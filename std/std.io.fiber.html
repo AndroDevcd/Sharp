@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=dc975607">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
-    <span class="version">0.6.10</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -40,27 +40,44 @@
       <ul class="mods">
         <li><a href="std.html">std</a></li>
         <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
         <li><a href="std.collections.html">std.collections</a></li>
         <li><a href="std.compress.html">std.compress</a></li>
         <li><a href="std.crypto.html">std.crypto</a></li>
         <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
         <li><a href="std.di.html">std.di</a></li>
-        <li><a href="std.export.html">std.export</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
         <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
         <li><a href="std.io.html">std.io</a></li>
         <li class="sub"><a href="std.io.console.html">std.io.console</a></li>
         <li class="sub"><a href="std.io.coroutines.html">std.io.coroutines</a></li>
         <li class="sub"><a href="std.io.coroutines.channels.html">std.io.coroutines.channels</a></li>
         <li class="sub"><a href="std.io.coroutines.sync.html">std.io.coroutines.sync</a></li>
         <li class="on sub"><a href="std.io.fiber.html">std.io.fiber</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
         <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
         <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
         <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
         <li><a href="std.system.html">std.system</a></li>
         <li><a href="std.testing.html">std.testing</a></li>
         <li><a href="std.text.html">std.text</a></li>
         <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
       </ul>
     </aside>
     <main>
@@ -171,7 +188,6 @@ if(woken != null) woken.unpark();    // outside the lock</pre></div>
 <div class="fn" id="waiter.abandon"><div class="sig">def <b>abandon</b>(new_state: _int64) : bool</div><p>Claim the waiter for its OWN fiber: &quot;I do not want to wait any more&quot; (the job was already cancelled, a timeout passed). MUST be called by the owner fiber while holding <code>guard</code>. Does not block.</p>
 <p>@return true when the waiter is now withdrawn (park() will return at once, nobody will unpark it). false when another fiber claimed it first: the owner must still call park() to finish the handshake and then act on <code>state</code>.</p></div>
 <div class="fn" id="waiter.is_waiting"><div class="sig">def <b>is_waiting</b>() : bool</div><p>true while nobody has claimed the waiter. Hold <code>guard</code> for an answer that stays true.</p></div>
-<div class="fn" id="waiter.now_millis"><div class="sig">static def <b>now_millis</b>() : decimal</div><p>wall clock in milliseconds, as a native number</p></div>
 <div class="fn" id="waiter.park"><div class="sig">def <b>park</b>()</div><p>Sleep until the waiter is claimed. Call it exactly once, from the owner fiber, WITHOUT holding <code>guard</code> (or any other lock: a fiber that sleeps while it holds a lock blocks everybody who wants that lock).</p>
 <p>Returns at once when the waiter was claimed already. On return <code>state</code> is never WAITING.</p>
 <p>SUSPENDS the calling fiber. The thread is free to run other fibers. Not a cancellation point by itself (see the class comment).</p></div>
@@ -182,11 +198,8 @@ if(woken != null) woken.unpark();    // outside the lock</pre></div>
 <div class="fn" id="waiter.resume"><div class="sig">def <b>resume</b>(new_state: _int64) : bool</div><p>Claim the waiter for another fiber: the event it waits for has happened. MUST be called while holding <code>guard</code>. Does not block.</p>
 <p>@param new_state RESUMED, CANCELLED or CLOSED @return true when this call claimed the waiter: the caller MUST then call unpark() (once, soon, preferably after releasing the lock). false when the waiter was claimed before (it timed out, was cancelled or resumed by somebody else): the caller must look for another waiter and must NOT call unpark().</p></div>
 <div class="fn" id="waiter.resume_with"><div class="sig">def <b>resume_with</b>(new_state: _int64, value: object?) : bool</div><p>resume() that also hands a value to the waiting fiber (it reads <code>item</code> after park() returns). Same rules as resume().</p></div>
-<div class="fn" id="waiter.sleep_raw"><div class="sig">static def <b>sleep_raw</b>(ms: decimal)</div><p>Sleep <code>ms</code> milliseconds with the plain runtime timer: no waiter, no cancellation, cannot be woken early. For the insides of the library only; user code calls delay().</p></div>
 <div class="fn" id="waiter.unpark"><div class="sig">def <b>unpark</b>()</div><p>Wake the owner fiber. Call it exactly once after resume() / resume_with() returned 1, from the fiber that made that call. Do NOT hold <code>guard</code> longer than needed around it (it is legal to hold it, the owner needs no lock to wake up, but other fibers wait for the lock meanwhile).</p>
 <p>Does not block. May retry for a moment while the owner fiber is between &quot;decided to sleep&quot; and &quot;asleep&quot; on another thread (see rule 3 above).</p></div>
-<div class="fn" id="waiter.yield_fiber"><div class="sig">static def <b>yield_fiber</b>()</div><p>give the other fibers of this thread a turn; no cancellation check (the raw delay(0))</p></div>
-<div class="fn" id="waiter.yield_os_thread"><div class="sig">static def <b>yield_os_thread</b>()</div><p>let the operating system run another thread for a moment (std::this_thread::yield)</p></div>
 </div>
 </section>
 <section class="type" id="functions"><h2>Functions</h2><div>
@@ -201,6 +214,6 @@ if(woken != null) woken.unpark();    // outside the lock</pre></div>
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=dc975607"></script>
+<script src="../site.js?v=5ebc6d7b"></script>
 </body>
 </html>

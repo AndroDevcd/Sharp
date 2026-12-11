@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.generate - Sharp standard library</title>
+<meta name="description" content="The std.generate module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li class="on"><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / std.generate</p>
+<h1>std.generate <small>module</small></h1>
+<p class="contents"><a href="#declared">declared</a> <a href="#declared_field">declared_field</a> <a href="#declared_function">declared_function</a> <a href="#declared_parameter">declared_parameter</a> <a href="#declared_type">declared_type</a> <a href="#generated_code">generated_code</a> <a href="#generator">generator</a> <a href="#generator_steps">generator_steps</a> <a href="#written_function">written_function</a> <a href="#written_parameter">written_parameter</a> <a href="#written_values">written_values</a></p>
+<section class="type" id="declared">
+<h2><span class="kind">class</span> declared</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/generate/generate.sharp">source</a></p>
+<p>A class, an interface or an enum of the program being compiled, as it is DECLARED: what a generator is handed for each one that has its annotation.</p>
+<p>The annotations are read with the words std.reflect has - <code>has&lt;x&gt;()</code>, <code>find&lt;x&gt;()</code> - on the class and on each field, function and parameter. They answer for the annotations a generator can know: the ones declared in the generator&#x27;s own module and in what that module imports (its own annotation always is).</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td>its name as written: &quot;point&quot;</td></tr><tr><td><code>full_name</code></td><td><code>string</code></td><td>with its module: &quot;shop#point&quot;</td></tr><tr><td><code>module</code></td><td><code>string</code></td><td>the module it is in: &quot;shop&quot; (&quot;&quot; for a file without one)</td></tr><tr><td><code>file</code></td><td><code>string</code></td><td>the file it is written in, and the line of its name there</td></tr><tr><td><code>line</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>string</code></td><td>&quot;class&quot;, &quot;interface&quot; or &quot;enum&quot; - or &quot;module&quot;: what a module declares outside every class (<code>name</code> is the module&#x27;s)</td></tr><tr><td><code>is_stable</code></td><td><code>bool</code></td><td>a <code>stable</code> class: nothing can be added to it with <code>mutate</code></td></tr><tr><td><code>base_class</code></td><td><code>string</code></td><td>the class above it as source (&quot;shop#shape&quot;); &quot;&quot; when none is written</td></tr><tr><td><code>interfaces</code></td><td><code>list&lt;string&gt;</code></td><td>the interfaces it names, as source</td></tr><tr><td><code>type_parameters</code></td><td><code>list&lt;string&gt;</code></td><td>the names of its type parameters (<code>class box&lt;t&gt;</code>: &quot;t&quot;)</td></tr><tr><td><code>fields</code></td><td><code>list&lt;declared_field&gt;</code></td><td>its own fields, functions and constructors, in the order they are written (not those of the classes above it)</td></tr><tr><td><code>functions</code></td><td><code>list&lt;declared_function&gt;</code></td><td></td></tr><tr><td><code>constructors</code></td><td><code>list&lt;declared_function&gt;</code></td><td></td></tr><tr><td><code>index</code></td><td><code>_int64</code></td><td>(the compiler&#x27;s: which of the classes handed over this one is, and where its annotations are read)</td></tr><tr><td><code>mirror</code></td><td><code>class_info?</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="declared.declared"><div class="sig"><b>declared</b>(name: string, full_name: string, module: string, file: string, line: _int64, kind: string, index: _int64)</div></div>
+<div class="fn" id="declared.class_of"><div class="sig">def <b>class_of</b>&lt;x&gt;(value: string) : declared?</div><p>the class written for the value <code>value</code> of the annotation x, described (a <code>declared</code>); null when there is none</p></div>
+<div class="fn" id="declared.classes_of"><div class="sig">def <b>classes_of</b>&lt;x&gt;(value: string) : list&lt;declared&gt;</div><p>the classes written for the value <code>value</code> of the annotation x - an array of them - described, in order</p></div>
+<div class="fn" id="declared.field"><div class="sig">def <b>field</b>(name: string) : declared_field?</div><p>its field with this name, or null</p></div>
+<div class="fn" id="declared.find"><div class="sig">def <b>find</b>&lt;x&gt;() : x?</div><p>its annotation x with the values written (defaults filled in), or null</p></div>
+<div class="fn" id="declared.function_of"><div class="sig">def <b>function_of</b>&lt;x&gt;(value: string) : written_function?</div><p>the function written for the value <code>value</code> of the annotation x (written_function); null when none is</p></div>
+<div class="fn" id="declared.functions_of"><div class="sig">def <b>functions_of</b>&lt;x&gt;(value: string) : list&lt;written_function&gt;</div><p>the functions written for the value <code>value</code> of the annotation x - an array of them - in order</p></div>
+<div class="fn" id="declared.has"><div class="sig">def <b>has</b>&lt;x&gt;() : bool</div><p>is the annotation x on it - written there, under an alias, or carried by one that is?</p></div>
+<div class="fn" id="declared.has_function"><div class="sig">def <b>has_function</b>(name: string) : bool</div><p>Is a function of it called this? (Its own functions, not its fields: what a generator asks before it writes a function of that name - a field of the same name does not stand in the way.)</p></div>
+<div class="fn" id="declared.has_member"><div class="sig">def <b>has_member</b>(name: string) : bool</div><p>is a field or a function of it called this?</p></div>
+<div class="fn" id="declared.known_at"><div class="sig">static def <b>known_at</b>(number: _int64) : declared</div></div>
+<div class="fn" id="declared.set_known"><div class="sig">static def <b>set_known</b>(all: list&lt;declared&gt;)</div></div>
+<div class="fn" id="declared.written"><div class="sig">def <b>written</b>&lt;x&gt;(value: string) : string</div><p>the function written for the value <code>value</code> of the annotation x as source that names it (written_function.reference); &quot;&quot; when none is</p></div>
+<div class="fn" id="declared.written_all"><div class="sig">def <b>written_all</b>&lt;x&gt;(value: string) : list&lt;string&gt;</div><p>... for an array of them: each as source that names it, in order</p></div>
+<div class="fn" id="declared.wrote"><div class="sig">def <b>wrote</b>(annotation: string, value: string, function: written_function) : declared</div><p>(the compiler&#x27;s) a function written as the value <code>value</code> of an annotation in front of this</p></div>
+<div class="fn" id="declared.wrote_class"><div class="sig">def <b>wrote_class</b>(annotation: string, value: string, number: _int64) : declared</div><p>(the compiler&#x27;s) the class numbered <code>number</code> is written as the value <code>value</code> of an annotation in front of this</p></div>
+</div>
+</section>
+<section class="type" id="declared_field">
+<h2><span class="kind">class</span> declared_field</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/generate/generate.sharp">source</a></p>
+<p>a field of a class</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>type</code></td><td><code>declared_type</code></td><td></td></tr><tr><td><code>is_static</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>is_private</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>is_protected</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>is_const</code></td><td><code>bool</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="declared_field.declared_field"><div class="sig"><b>declared_field</b>(name: string, type: declared_type, marks: _int64, mirror: field_info?)</div><p>@param marks  1 static, 2 private, 4 protected, 8 const - added up</p></div>
+<div class="fn" id="declared_field.class_of"><div class="sig">def <b>class_of</b>&lt;x&gt;(value: string) : declared?</div><p>the class written for the value <code>value</code> of the annotation x, described (a <code>declared</code>); null when there is none</p></div>
+<div class="fn" id="declared_field.classes_of"><div class="sig">def <b>classes_of</b>&lt;x&gt;(value: string) : list&lt;declared&gt;</div><p>the classes written for the value <code>value</code> of the annotation x - an array of them - described, in order</p></div>
+<div class="fn" id="declared_field.find"><div class="sig">def <b>find</b>&lt;x&gt;() : x?</div><p>its annotation x with the values written (defaults filled in), or null</p></div>
+<div class="fn" id="declared_field.function_of"><div class="sig">def <b>function_of</b>&lt;x&gt;(value: string) : written_function?</div><p>the function written for the value <code>value</code> of the annotation x (written_function); null when none is</p></div>
+<div class="fn" id="declared_field.functions_of"><div class="sig">def <b>functions_of</b>&lt;x&gt;(value: string) : list&lt;written_function&gt;</div><p>the functions written for the value <code>value</code> of the annotation x - an array of them - in order</p></div>
+<div class="fn" id="declared_field.has"><div class="sig">def <b>has</b>&lt;x&gt;() : bool</div><p>is the annotation x written in front of it?</p></div>
+<div class="fn" id="declared_field.written"><div class="sig">def <b>written</b>&lt;x&gt;(value: string) : string</div><p>the function written for the value <code>value</code> of the annotation x as source that names it (written_function.reference); &quot;&quot; when none is</p></div>
+<div class="fn" id="declared_field.written_all"><div class="sig">def <b>written_all</b>&lt;x&gt;(value: string) : list&lt;string&gt;</div><p>... for an array of them: each as source that names it, in order</p></div>
+<div class="fn" id="declared_field.wrote"><div class="sig">def <b>wrote</b>(annotation: string, value: string, function: written_function) : declared_field</div><p>(the compiler&#x27;s) a function written as the value <code>value</code> of an annotation in front of this</p></div>
+<div class="fn" id="declared_field.wrote_class"><div class="sig">def <b>wrote_class</b>(annotation: string, value: string, number: _int64) : declared_field</div><p>(the compiler&#x27;s) the class numbered <code>number</code> is written as the value <code>value</code> of an annotation in front of this</p></div>
+</div>
+</section>
+<section class="type" id="declared_function">
+<h2><span class="kind">class</span> declared_function</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/generate/generate.sharp">source</a></p>
+<p>a function or a constructor of a class</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>parameters</code></td><td><code>list&lt;declared_parameter&gt;</code></td><td></td></tr><tr><td><code>result</code></td><td><code>declared_type?</code></td><td>what it gives; null for a function that gives nothing, and for a constructor</td></tr><tr><td><code>is_static</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>is_private</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>is_protected</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>is_constructor</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>mirror</code></td><td><code>function_info?</code></td><td>(the compiler&#x27;s: where its annotations are read)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="declared_function.declared_function"><div class="sig"><b>declared_function</b>(name: string, result: declared_type?, marks: _int64, mirror: function_info?)</div><p>@param marks  1 static, 2 private, 4 protected, 8 a constructor - added up</p></div>
+<div class="fn" id="declared_function.class_of"><div class="sig">def <b>class_of</b>&lt;x&gt;(value: string) : declared?</div><p>the class written for the value <code>value</code> of the annotation x, described (a <code>declared</code>); null when there is none</p></div>
+<div class="fn" id="declared_function.classes_of"><div class="sig">def <b>classes_of</b>&lt;x&gt;(value: string) : list&lt;declared&gt;</div><p>the classes written for the value <code>value</code> of the annotation x - an array of them - described, in order</p></div>
+<div class="fn" id="declared_function.find"><div class="sig">def <b>find</b>&lt;x&gt;() : x?</div></div>
+<div class="fn" id="declared_function.function_of"><div class="sig">def <b>function_of</b>&lt;x&gt;(value: string) : written_function?</div><p>the function written for the value <code>value</code> of the annotation x (written_function); null when none is</p></div>
+<div class="fn" id="declared_function.functions_of"><div class="sig">def <b>functions_of</b>&lt;x&gt;(value: string) : list&lt;written_function&gt;</div><p>the functions written for the value <code>value</code> of the annotation x - an array of them - in order</p></div>
+<div class="fn" id="declared_function.has"><div class="sig">def <b>has</b>&lt;x&gt;() : bool</div></div>
+<div class="fn" id="declared_function.written"><div class="sig">def <b>written</b>&lt;x&gt;(value: string) : string</div><p>the function written for the value <code>value</code> of the annotation x as source that names it (written_function.reference); &quot;&quot; when none is</p></div>
+<div class="fn" id="declared_function.written_all"><div class="sig">def <b>written_all</b>&lt;x&gt;(value: string) : list&lt;string&gt;</div><p>... for an array of them: each as source that names it, in order</p></div>
+<div class="fn" id="declared_function.wrote"><div class="sig">def <b>wrote</b>(annotation: string, value: string, function: written_function) : declared_function</div><p>(the compiler&#x27;s) a function written as the value <code>value</code> of an annotation in front of this</p></div>
+<div class="fn" id="declared_function.wrote_class"><div class="sig">def <b>wrote_class</b>(annotation: string, value: string, number: _int64) : declared_function</div><p>(the compiler&#x27;s) the class numbered <code>number</code> is written as the value <code>value</code> of an annotation in front of this</p></div>
+</div>
+</section>
+<section class="type" id="declared_parameter">
+<h2><span class="kind">class</span> declared_parameter</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/generate/generate.sharp">source</a></p>
+<p>a parameter of a function or a constructor</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>type</code></td><td><code>declared_type</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="declared_parameter.declared_parameter"><div class="sig"><b>declared_parameter</b>(name: string, type: declared_type, mirror: parameter_info?)</div></div>
+<div class="fn" id="declared_parameter.class_of"><div class="sig">def <b>class_of</b>&lt;x&gt;(value: string) : declared?</div><p>the class written for the value <code>value</code> of the annotation x, described (a <code>declared</code>); null when there is none</p></div>
+<div class="fn" id="declared_parameter.classes_of"><div class="sig">def <b>classes_of</b>&lt;x&gt;(value: string) : list&lt;declared&gt;</div><p>the classes written for the value <code>value</code> of the annotation x - an array of them - described, in order</p></div>
+<div class="fn" id="declared_parameter.find"><div class="sig">def <b>find</b>&lt;x&gt;() : x?</div><p>its annotation x with the values written, or null</p></div>
+<div class="fn" id="declared_parameter.function_of"><div class="sig">def <b>function_of</b>&lt;x&gt;(value: string) : written_function?</div><p>the function written for the value <code>value</code> of the annotation x (written_function); null when none is</p></div>
+<div class="fn" id="declared_parameter.functions_of"><div class="sig">def <b>functions_of</b>&lt;x&gt;(value: string) : list&lt;written_function&gt;</div><p>the functions written for the value <code>value</code> of the annotation x - an array of them - in order</p></div>
+<div class="fn" id="declared_parameter.has"><div class="sig">def <b>has</b>&lt;x&gt;() : bool</div><p>is the annotation x written in front of it?</p></div>
+<div class="fn" id="declared_parameter.written"><div class="sig">def <b>written</b>&lt;x&gt;(value: string) : string</div><p>the function written for the value <code>value</code> of the annotation x as source that names it (written_function.reference); &quot;&quot; when none is</p></div>
+<div class="fn" id="declared_parameter.written_all"><div class="sig">def <b>written_all</b>&lt;x&gt;(value: string) : list&lt;string&gt;</div><p>... for an array of them: each as source that names it, in order</p></div>
+<div class="fn" id="declared_parameter.wrote"><div class="sig">def <b>wrote</b>(annotation: string, value: string, function: written_function) : declared_parameter</div><p>(the compiler&#x27;s) a function written as the value <code>value</code> of an annotation in front of this</p></div>
+<div class="fn" id="declared_parameter.wrote_class"><div class="sig">def <b>wrote_class</b>(annotation: string, value: string, number: _int64) : declared_parameter</div><p>(the compiler&#x27;s) the class numbered <code>number</code> is written as the value <code>value</code> of an annotation in front of this</p></div>
+</div>
+</section>
+<section class="type" id="declared_type">
+<h2><span class="kind">class</span> declared_type</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/generate/generate.sharp">source</a></p>
+<p>a type as it is declared</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>source</code></td><td><code>string</code></td><td>the type as source that means the same in every file: &quot;std#list&lt;shop#order&gt;?&quot; (&quot;&quot; when it is not written: <code>x := 5;</code>)</td></tr><tr><td><code>is_known</code></td><td><code>bool</code></td><td>false for a field written without a type (<code>x := compute();</code>): what it is, is not known when generators run</td></tr><tr><td><code>is_nullable</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>is_array</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>is_number</code></td><td><code>bool</code></td><td>a plain number (<code>_int64</code>, <code>decimal</code> ...), not <code>bool</code></td></tr><tr><td><code>is_bool</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>is_text</code></td><td><code>bool</code></td><td><code>string</code></td></tr><tr><td><code>class_name</code></td><td><code>string</code></td><td>the class it names, with its module (&quot;shop#order&quot;); &quot;&quot; for a number, a function value, a type parameter</td></tr><tr><td><code>is_enum</code></td><td><code>bool</code></td><td>an enum: <code>class_name</code> is the enum, and <code>enum_values</code> its values by name, in the order they are declared</td></tr><tr><td><code>enum_values</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr><tr><td><code>annotations</code></td><td><code>list&lt;string&gt;</code></td><td>the annotations in front of the class it names, each with its module (&quot;std.json#json&quot;) - see has_annotation</td></tr><tr><td><code>arguments</code></td><td><code>list&lt;declared_type&gt;</code></td><td><code>list&lt;order&gt;</code>: the types between <code>&lt;</code> and <code>&gt;</code>, in order (empty for a type without)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="declared_type.declared_type"><div class="sig"><b>declared_type</b>(source: string, marks: _int64, class_name: string)</div><p>@param marks  1 known, 2 nullable, 4 array, 8 number, 16 bool, 32 text, 64 an enum - added up</p></div>
+<div class="fn" id="declared_type.has_annotation"><div class="sig">def <b>has_annotation</b>(full_name: string) : bool</div><p>Does the class this type names have the annotation in front of it? By the annotation&#x27;s name with its module: <code>type.has_annotation(&quot;std.json#json&quot;)</code>. (What the annotation&#x27;s values are is only known for the class a generator writes for.)</p></div>
+<div class="fn" id="declared_type.with_annotations"><div class="sig">def <b>with_annotations</b>(names: string) : declared_type</div><p>(the compiler&#x27;s) the annotations of the class, with commas between them</p></div>
+<div class="fn" id="declared_type.with_argument"><div class="sig">def <b>with_argument</b>(type: declared_type) : declared_type</div><p>(the compiler&#x27;s) one more type argument</p></div>
+<div class="fn" id="declared_type.with_enum_values"><div class="sig">def <b>with_enum_values</b>(names: string) : declared_type</div><p>(the compiler&#x27;s) the names of the enum&#x27;s values, with commas between them</p></div>
+</div>
+</section>
+<section class="type" id="generated_code">
+<h2><span class="kind">class</span> generated_code</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/generate/generate.sharp">source</a></p>
+<p>what a generator hands back: the code to compile, and what it has to say about a class</p>
+<h3>Functions</h3><div>
+<div class="fn" id="generated_code.add"><div class="sig">def <b>add</b>(text: string)</div><p>Code for the compiler: one file&#x27;s worth of Sharp - a <code>mutate</code> block, new classes, functions. Without a <code>mod</code> line of its own it is put in the module of the class being written for.</p></div>
+<div class="fn" id="generated_code.add_for"><div class="sig">def <b>add_for</b>(target: declared, text: string)</div><p>Code for ONE class, from <code>finish</code> - where a generator that had to see every class first writes for each of them. As <code>add</code> in <code>write</code>: without a <code>mod</code> line the text goes into that class&#x27;s module.</p></div>
+<div class="fn" id="generated_code.error"><div class="sig">def <b>error</b>(target: declared, message: string)</div><p>This class cannot be written for: an error at the class, and the build stops. The error also shows the line of the generator that said it.</p></div>
+<div class="fn" id="generated_code.lines"><div class="sig">static def <b>lines</b>(all: list&lt;string&gt;) : string</div><p>Lines as one text, a line&#x27;s end between them and none after the last: what a <code>${ }</code> alone on its line in a text block takes - each line is put at the place it stands, and no lines leave no line behind.</p></div>
+<div class="fn" id="generated_code.literal"><div class="sig">static def <b>literal</b>(text: string) : string</div><p>Text as a string literal of Sharp source, quotes included: <code>&quot;</code> and the backslash escaped, <code>$</code> doubled. For a value the generator knows (a name from an annotation) that the written code is to hold as text:</p>
+<div class="code"><pre class="sharp">code.add(`def label() : string { return ${generated_code.literal(note.text)}; }`);</pre></div></div>
+<div class="fn" id="generated_code.save"><div class="sig">def <b>save</b>(path: string)</div><p>everything that was handed over, to the file the compiler reads</p></div>
+<div class="fn" id="generated_code.unique_name"><div class="sig">def <b>unique_name</b>(target: declared, wanted: string) : string</div><p><code>wanted</code>, with an underscore added for as long as a field or a function of the class is called that</p></div>
+<div class="fn" id="generated_code.warning"><div class="sig">def <b>warning</b>(target: declared, message: string)</div><p>something to say about a class that does not stop the build</p></div>
+<div class="fn" id="generated_code.writing_for"><div class="sig">def <b>writing_for</b>(generator: _int64, target: _int64)</div><p>which generator is writing, and for which class (-1: for all of them, in <code>finish</code>)</p></div>
+</div>
+</section>
+<section class="type" id="generator">
+<h2><span class="kind">class</span> generator&lt;t&gt;</h2>
+<p class="meta"><code>: generator_steps</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/generate/generate.sharp">source</a></p>
+<p>extend this to write code for every class that has the annotation t</p>
+<h3>Functions</h3><div>
+<div class="fn" id="generator.finish"><div class="sig">override def <b>finish</b>(all: list&lt;declared&gt;, code: generated_code)</div><p>called once after the last <code>write</code>, with every class there was: for code about all of them together. May be left out.</p></div>
+<div class="fn" id="generator.write"><div class="sig">def <b>write</b>(target: declared, code: generated_code)</div><p>Called once for each class that has the annotation: <code>code.add</code> what is to be compiled for it. EVERY generator gives this one - it is declared without a body, and a generator class that leaves it out does not compile.</p></div>
+</div>
+</section>
+<section class="type" id="generator_steps">
+<h2><span class="kind">interface</span> generator_steps</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/generate/generate.sharp">source</a></p>
+<p>what a generator may answer besides <code>write</code> (declared without a body, so that a generator class can give its own)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="generator_steps.finish"><div class="sig">def <b>finish</b>(all: list&lt;declared&gt;, code: generated_code)</div></div>
+</div>
+</section>
+<section class="type" id="written_function">
+<h2><span class="kind">class</span> written_function</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/generate/generate.sharp">source</a></p>
+<p>A FUNCTION WRITTEN IN AN ANNOTATION. An annotation may hold a function (<code>annotation guard(check: (request)(bool))</code>, <code>@guard(signed_in)</code>, <code>@guard({ r -&gt; r.is_local() })</code>). That function is code of the program being compiled: a generator cannot call it - <code>find&lt;guard&gt;()!!.check</code> is a stand-in that throws, and an array of functions is empty. What a generator gets instead is this description of it:</p>
+<div class="code"><pre class="sharp">check := function.function_of&lt;guard&gt;(&quot;check&quot;)!!;
+check.text              &quot;signed_in&quot; - as it is written; a lambda whole: &quot;{ r -&gt; r.is_local() }&quot;
+check.full_name         &quot;shop#shop_server.signed_in&quot; (&quot;&quot; for a lambda)
+check.is_lambda         false
+check.reference()       what names it from ANY place: the full name, or the lambda&#x27;s text
+check.parameters        each with its `name` and `type` (a declared_type): `asked`, std.net#http_exchange
+check.result            its result type; null for a function that gives nothing
+check.file, check.line  where it is written (for a lambda: where the annotation is)</pre></div>
+<div class="code"><pre class="sharp">code.add(`... sharp_check : (std.net#http_exchange)(bool) = ${check.reference()}; ...`);</pre></div>
+<p><code>functions_of&lt;guards&gt;(&quot;checks&quot;)</code> gives every function of an array, in order. Put where a value of the function&#x27;s type is expected, the text is that function again.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>text</code></td><td><code>string</code></td><td>the value as it is written: a name (&quot;signed_in&quot;, &quot;rules.even&quot;) or a whole lambda</td></tr><tr><td><code>full_name</code></td><td><code>string</code></td><td>the function&#x27;s name with its module and class (&quot;shop#rules.even&quot;); &quot;&quot; for a lambda, and for a name the compiler will report</td></tr><tr><td><code>is_lambda</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>parameters</code></td><td><code>list&lt;written_parameter&gt;</code></td><td>its parameters: for a named function as it declares them, for a lambda as it is written (the types the annotation declares)</td></tr><tr><td><code>result</code></td><td><code>declared_type?</code></td><td>what it gives; null when it gives nothing</td></tr><tr><td><code>file</code></td><td><code>string</code></td><td>where it is written: the function&#x27;s declaration - or, for a lambda, the annotation - file and line</td></tr><tr><td><code>line</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="written_function.written_function"><div class="sig"><b>written_function</b>(text: string, full_name: string, is_lambda: bool, file: string, line: _int64)</div></div>
+<div class="fn" id="written_function.reference"><div class="sig">def <b>reference</b>() : string</div><p>the source that names this function from any place in the program: its full name - or, for a lambda, the lambda</p></div>
+<div class="fn" id="written_function.with_parameter"><div class="sig">def <b>with_parameter</b>(name: string, type: declared_type) : written_function</div><p>(the compiler&#x27;s) one more parameter</p></div>
+<div class="fn" id="written_function.with_result"><div class="sig">def <b>with_result</b>(type: declared_type) : written_function</div><p>(the compiler&#x27;s) its result</p></div>
+</div>
+</section>
+<section class="type" id="written_parameter">
+<h2><span class="kind">class</span> written_parameter</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/generate/generate.sharp">source</a></p>
+<p>a parameter of a written_function</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>type</code></td><td><code>declared_type</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="written_parameter.written_parameter"><div class="sig"><b>written_parameter</b>(name: string, type: declared_type)</div></div>
+</div>
+</section>
+<section class="type" id="written_values">
+<h2><span class="kind">class</span> written_values</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/generate/generate.sharp">source</a></p>
+<p>THE CLASSES WRITTEN IN AN ANNOTATION. An annotation may hold a class (<code>annotation database(entities: class_info[])</code>, <code>@database(entities: { user, post })</code>): at run time its value is the class_info of that class; a generator is handed the class itself, DESCRIBED as every class it is written for is - its fields with their types and annotations, its functions, its place in the source:</p>
+<div class="code"><pre class="sharp">entities : list&lt;declared&gt; = target.classes_of&lt;database&gt;(&quot;entities&quot;);
+foreach(entity in entities) {
+    foreach(field in entity.fields) { ... field.name, field.type.source, field.find&lt;column&gt;() ... }
+}
+owner : declared? = field.class_of&lt;foreign_key&gt;(&quot;entity&quot;);</pre></div>
+<p>The compiler has checked each name, so the classes are there; a name that names no class is reported by the compile proper, and a generator would only see it missing from the list.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="written_values.add"><div class="sig">def <b>add</b>(annotation: string, value: string, function: written_function)</div></div>
+<div class="fn" id="written_values.add_class"><div class="sig">def <b>add_class</b>(annotation: string, value: string, number: _int64)</div><p>the class numbered <code>number</code> (declared.known) is written for the value <code>value</code> of the annotation with this full name</p></div>
+<div class="fn" id="written_values.all_of"><div class="sig">def <b>all_of</b>(annotation: string, value: string) : list&lt;written_function&gt;</div><p>every function written for the value <code>value</code> of the annotation with this full name, in order</p></div>
+<div class="fn" id="written_values.numbers_of"><div class="sig">def <b>numbers_of</b>(annotation: string, value: string) : list&lt;_int64&gt;</div><p>the numbers of the classes written for the value, in order</p></div>
+</div>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

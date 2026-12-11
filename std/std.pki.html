@@ -1,0 +1,812 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.pki - Sharp standard library</title>
+<meta name="description" content="The std.pki module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li class="on"><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / std.pki</p>
+<h1>std.pki <small>module</small></h1>
+<p class="contents"><a href="#asn1">asn1</a> <a href="#asn1_node">asn1_node</a> <a href="#asn1_tree">asn1_tree</a> <a href="#certificate_exception">certificate_exception</a> <a href="#general_name">general_name</a> <a href="#jwk">jwk</a> <a href="#jwk_set">jwk_set</a> <a href="#jwks_client">jwks_client</a> <a href="#jws">jws</a> <a href="#jws_json">jws_json</a> <a href="#jws_limits">jws_limits</a> <a href="#jws_result">jws_result</a> <a href="#jwt">jwt</a> <a href="#jwt_claims">jwt_claims</a> <a href="#jwt_verifier">jwt_verifier</a> <a href="#name_attribute">name_attribute</a> <a href="#pem_codec">pem_codec</a> <a href="#pem_exception">pem_exception</a> <a href="#pki_ip">pki_ip</a> <a href="#pki_util">pki_util</a> <a href="#rsa_crt_numbers">rsa_crt_numbers</a> <a href="#search_state">search_state</a> <a href="#token_exception">token_exception</a> <a href="#trust_store">trust_store</a> <a href="#x509_builder">x509_builder</a> <a href="#x509_certificate">x509_certificate</a> <a href="#x509_chain">x509_chain</a> <a href="#x509_constraints">x509_constraints</a> <a href="#x509_extension">x509_extension</a> <a href="#x509_hostname">x509_hostname</a> <a href="#x509_name">x509_name</a> <a href="#x509_request">x509_request</a> <a href="#x509_signatures">x509_signatures</a> <a href="#x509_verifier">x509_verifier</a></p>
+<section class="type" id="asn1">
+<h2><span class="kind">class</span> asn1</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/asn1_values.sharp">source</a></p>
+<p>ASN.1 VALUES on top of std.crypto&#x27;s DER reader and writer (<code>der</code>, <code>der_reader</code>, <code>der_item</code>): the kinds of value a certificate needs that the key code does not: booleans, signed integers, bit strings with unused bits, the character strings of names (UTF8, Printable, IA5, Teletex, Numeric, Visible, BMP, Universal) and the two time types.</p>
+<div class="code"><pre class="sharp">reader := der_reader.top(bytes);
+name := asn1.string_of(reader.read_any());                    // any of the string types, checked and turned into UTF-8 text
+when := asn1.time_of(reader.read_any());                      // UTCTime or GeneralizedTime: seconds since 1970
+out := der.sequence(native_crypto.join(asn1.utc_or_generalized(when), asn1.boolean(true)));</pre></div>
+<p>Every reading function throws a crypto_exception (&quot;asn1: ...&quot;) for a value that is not what DER allows: a BOOLEAN that is not 00 or FF, a character that its string type does not have, a time that is not in the one form DER allows (Z, with seconds, no fractions), a date that does not exist. Nothing reads outside its bytes.</p>
+<p>Not done: BER (indefinite lengths, constructed strings), tags above 30, REAL, ENUMERATED beyond a small number.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>BOOLEAN</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>ENUMERATED</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>NUMERIC_STRING</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>TELETEX_STRING</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>VISIBLE_STRING</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>UNIVERSAL_STRING</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>BMP_STRING</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="asn1.bit_set"><div class="sig">static def <b>bit_set</b>(bits: _int8[], index: _int64) : bool</div><p>is bit number <code>index</code> (0 = the first bit, the top bit of the first byte) of these bit string bytes set?</p></div>
+<div class="fn" id="asn1.bit_string_bits"><div class="sig">static def <b>bit_string_bits</b>(content: _int8[]?, unused: _int64) : _int8[]</div><p>a bit string with <code>unused</code> bits at the end of the last byte (0 to 7; they must be zero)</p></div>
+<div class="fn" id="asn1.bit_string_of"><div class="sig">static def <b>bit_string_of</b>(item: der_item) : _int8[]</div><p>the bytes of a BIT STRING and how many bits at the end do not count; the unused bits must be zero</p></div>
+<div class="fn" id="asn1.boolean"><div class="sig">static def <b>boolean</b>(value: bool) : _int8[]</div><p>TRUE is FF, FALSE 00 (DER)</p></div>
+<div class="fn" id="asn1.boolean_of"><div class="sig">static def <b>boolean_of</b>(item: der_item) : bool</div><p>TRUE or FALSE; any other byte is not DER</p></div>
+<div class="fn" id="asn1.ia5_string"><div class="sig">static def <b>ia5_string</b>(text: string) : _int8[]</div><p>an IA5String (ASCII)</p></div>
+<div class="fn" id="asn1.integer_content"><div class="sig">static def <b>integer_content</b>(item: der_item) : _int8[]</div><p>The bytes of an INTEGER as written (two&#x27;s complement, shortest form checked), for numbers that are not read as numbers (a certificate&#x27;s serial number): the exact content bytes.</p></div>
+<div class="fn" id="asn1.integer_signed"><div class="sig">static def <b>integer_signed</b>(value: _int64) : _int8[]</div><p>a signed integer from a small number (negative numbers in two&#x27;s complement, the shortest form)</p></div>
+<div class="fn" id="asn1.is_printable"><div class="sig">static def <b>is_printable</b>(data: _int8[]?) : bool</div><p>is every byte in the PrintableString alphabet (letters, digits, space and &#x27;()+,-./:=?)?</p></div>
+<div class="fn" id="asn1.is_string_tag"><div class="sig">static def <b>is_string_tag</b>(tag: _int64) : bool</div><p>is the tag one of the character string types string_of reads?</p></div>
+<div class="fn" id="asn1.name_string"><div class="sig">static def <b>name_string</b>(text: string) : _int8[]</div><p>the shortest string type for a name value: PrintableString when it fits, else UTF8String</p></div>
+<div class="fn" id="asn1.printable_string"><div class="sig">static def <b>printable_string</b>(text: string) : _int8[]</div><p>a PrintableString; throws when the text has a character that type does not have</p></div>
+<div class="fn" id="asn1.small_of"><div class="sig">static def <b>small_of</b>(item: der_item) : _int64</div><p>a small enumerated or integer value (0 up to 2^53)</p></div>
+<div class="fn" id="asn1.string_of"><div class="sig">static def <b>string_of</b>(item: der_item) : string</div><p>The text of any character string item, as UTF-8: UTF8String (checked), PrintableString, IA5String, VisibleString and NumericString (checked against their alphabets), TeletexString (read as Latin-1, as everybody does), BMPString (UTF-16BE) and UniversalString (UTF-32BE).</p></div>
+<div class="fn" id="asn1.time_of"><div class="sig">static def <b>time_of</b>(item: der_item) : _int64</div><p>seconds since 1970 of a UTCTime (&quot;YYMMDDHHMMSSZ&quot;, 50 to 99 is 19xx, 00 to 49 is 20xx) or a GeneralizedTime (&quot;YYYYMMDDHHMMSSZ&quot;)</p></div>
+<div class="fn" id="asn1.unused_bits_of"><div class="sig">static def <b>unused_bits_of</b>(item: der_item) : _int64</div><p>the number of unused bits of a BIT STRING item</p></div>
+<div class="fn" id="asn1.utc_or_generalized"><div class="sig">static def <b>utc_or_generalized</b>(epoch: _int64) : _int8[]</div><p>a time as DER (RFC 5280): UTCTime for the years 1950 to 2049, GeneralizedTime outside them, both in the form &quot;...Z&quot; with seconds</p></div>
+</div>
+</section>
+<section class="type" id="asn1_node">
+<h2><span class="kind">class</span> asn1_node</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/asn1_values.sharp">source</a></p>
+<p>One node of a parsed DER tree: its tag, whether it is constructed (holds nodes) and either its children or its content bytes. Made by <code>asn1_tree.parse</code>; used by tools that look at unknown structures (the way <code>openssl asn1parse</code> does) and by tests.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>tag</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>constructed</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>content</code></td><td><code>_int8[]</code></td><td></td></tr><tr><td><code>children</code></td><td><code>list&lt;asn1_node&gt;</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="asn1_node.asn1_node"><div class="sig"><b>asn1_node</b>(tag: _int64, constructed: bool, content: _int8[], children: list&lt;asn1_node&gt;)</div></div>
+<div class="fn" id="asn1_node.name_of"><div class="sig">static def <b>name_of</b>(tag: _int64) : string</div></div>
+<div class="fn" id="asn1_node.to_string"><div class="sig">def <b>to_string</b>() : string?</div><p>one line per node, indented by depth: &quot;SEQUENCE&quot;, &quot;INTEGER 05&quot;, &quot;OID 1.2.840.113549.1.1.1&quot;, &quot;UTF8 text&quot; ...</p></div>
+</div>
+</section>
+<section class="type" id="asn1_tree">
+<h2><span class="kind">class</span> asn1_tree</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/asn1_values.sharp">source</a></p>
+<p>Reads a whole DER value into a tree of asn1_node with a DEPTH LIMIT, strictly (shortest lengths, no indefinite lengths, no bytes after the value, every length inside its parent). The way to look at DER you know nothing about:</p>
+<div class="code"><pre class="sharp">root := asn1_tree.parse(bytes);                 // crypto_exception for anything that is not DER; deeper than 32: too deep
+print(root.to_string());</pre></div>
+<p>Constructed elements (SEQUENCE, SET, [n] with the constructed bit) are opened; a BIT STRING or OCTET STRING is kept as bytes (look inside it yourself with <code>asn1_tree.parse(node.content)</code> where a standard says there is DER inside).</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>most_depth</code></td><td><code>_int64</code></td><td>the deepest nesting read (a 4 KiB input could otherwise nest 2000 levels)</td></tr><tr><td><code>most_nodes</code></td><td><code>_int64</code></td><td>the most nodes one tree may have</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="asn1_tree.parse"><div class="sig">static def <b>parse</b>(bytes: _int8[]?) : asn1_node</div></div>
+</div>
+</section>
+<section class="type" id="certificate_exception">
+<h2><span class="kind">class</span> certificate_exception</h2>
+<p class="meta"><code>base crypto_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/pki_core.sharp">source</a></p>
+<p>Thrown by std.pki when a certificate, a certificate request or a key file cannot be read, or a chain of certificates cannot be trusted. <code>reason</code> is a short stable word the program can act on (the doc of each function names the ones it uses):</p>
+<div class="code"><pre class="sharp">try { chain := verifier.verify(leaf); }
+catch(e: certificate_exception) { if(e.reason == &quot;expired&quot;) { ... } }</pre></div>
+<p>Reasons: &quot;malformed&quot; (not DER / not a certificate), &quot;unsupported&quot;, &quot;signature&quot; (a signature does not verify), &quot;expired&quot;, &quot;not_yet_valid&quot;, &quot;unknown_authority&quot; (no path to a trusted root), &quot;not_a_ca&quot;, &quot;path_length&quot;, &quot;key_usage&quot;, &quot;usage&quot; (extended key usage), &quot;name_constraint&quot;, &quot;hostname&quot;, &quot;critical_extension&quot;, &quot;weak_algorithm&quot;, &quot;too_deep&quot;. Java: CertificateException / CertPathValidatorException; Go: x509.CertificateInvalidError and friends.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>reason</code></td><td><code>string</code></td><td>a short word naming what is wrong (see the class doc)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="certificate_exception.certificate_exception"><div class="sig">public <b>certificate_exception</b>(reason: string, message: string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="general_name">
+<h2><span class="kind">class</span> general_name</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/x509_parts.sharp">source</a></p>
+<p>One GENERAL NAME of a certificate (RFC 5280 4.2.1.6): what a subject alternative name, a name constraint or an issuer alternative name is made of. <code>kind</code> is one of the constants; the other fields are filled as the kind says.</p>
+<div class="code"><pre class="sharp">for(name in cert.alternative_names()) { if(name.kind == general_name.DNS) { print(name.text); } }
+general_name.dns(&quot;www.example.com&quot;);   general_name.ip(&quot;192.0.2.1&quot;);   general_name.email(&quot;a@example.com&quot;);</pre></div>
+<p>Kinds: DNS, EMAIL, URI hold <code>text</code>; IP holds <code>data</code> (4 or 16 bytes; 8 or 32 in a name constraint: address and mask); DIRECTORY holds <code>name</code>; OTHER and REGISTERED hold the content in <code>data</code>.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>OTHER</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>EMAIL</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>DNS</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>DIRECTORY</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>URI</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>IP</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>REGISTERED</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>text</code></td><td><code>string?</code></td><td></td></tr><tr><td><code>data</code></td><td><code>_int8[]?</code></td><td></td></tr><tr><td><code>name</code></td><td><code>x509_name?</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="general_name.directory"><div class="sig">static def <b>directory</b>(name: x509_name) : general_name</div></div>
+<div class="fn" id="general_name.dns"><div class="sig">static def <b>dns</b>(text: string) : general_name</div></div>
+<div class="fn" id="general_name.email"><div class="sig">static def <b>email</b>(text: string) : general_name</div></div>
+<div class="fn" id="general_name.ip"><div class="sig">static def <b>ip</b>(text: string) : general_name</div><p>an IP address from its text (&quot;192.0.2.1&quot;, &quot;2001:db8::1&quot;); certificate_exception(&quot;malformed&quot;) for text that is not one</p></div>
+<div class="fn" id="general_name.ip_range"><div class="sig">static def <b>ip_range</b>(text: string) : general_name</div><p>an IP address constraint: the address and the mask (&quot;10.0.0.0/8&quot; gives 8 bytes)</p></div>
+<div class="fn" id="general_name.of_item"><div class="sig">static def <b>of_item</b>(item: der_item) : general_name</div><p>reads one general name from the element (the context tag says what it is)</p></div>
+<div class="fn" id="general_name.to_der"><div class="sig">def <b>to_der</b>() : _int8[]</div><p>the DER of this name as it is written inside a general names sequence</p></div>
+<div class="fn" id="general_name.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;DNS:www.example.com&quot;, &quot;IP:192.0.2.1&quot;, &quot;email:a@b&quot;, &quot;URI:...&quot;, &quot;DirName:CN=x&quot; - the way OpenSSL shows them</p></div>
+<div class="fn" id="general_name.uri"><div class="sig">static def <b>uri</b>(text: string) : general_name</div></div>
+</div>
+</section>
+<section class="type" id="jwk">
+<h2><span class="kind">class</span> jwk</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/jwk.sharp">source</a></p>
+<p>A JSON WEB KEY (RFC 7517): a key in the JSON form tokens and key sets use. Holds one of four kinds (<code>kty</code>):</p>
+<div class="code"><pre class="sharp">&quot;RSA&quot;   an RSA public key (n, e), or a private one with the CRT numbers (d, p, q, dp, dq, qi)
+&quot;EC&quot;    an elliptic curve key on P-256, P-384 or P-521 (crv, x, y, d for a private key)
+&quot;OKP&quot;   an Ed25519 key (crv &quot;Ed25519&quot;, x, d) - RFC 8037 - or an X25519 key
+&quot;oct&quot;   a symmetric key (k): the secret of HS256 / HS384 / HS512</pre></div>
+<div class="code"><pre class="sharp">key := jwk.parse(text);                                       // one key from JSON
+key := jwk.of_public(cert.public_key()).with_kid(&quot;2026-12&quot;);  // from the keys of std.crypto
+key.thumbprint();                                             // RFC 7638, SHA-256, base64url: a stable name for a key
+key.to_string();                                              // the public JSON (private numbers never in it)
+key.to_json(true);                                            // with the private numbers, for storing</pre></div>
+<p>A jwk is a value: it does not change after it is made (<code>with_kid</code> and the like give a changed copy), so it can be shared between threads. Reading is strict: Base64url without padding, members of the right type, coordinates no longer than the curve&#x27;s size (RFC 7518 wants exactly that size, but some libraries drop leading zeros, so shorter ones are padded; the point is checked), an EC point on its curve, a private key that matches its public numbers; <code>use</code> must be &quot;sig&quot; or &quot;enc&quot; and <code>key_ops</code> an array of texts. Failures are token_exception with reason &quot;key&quot; (&quot;malformed&quot; for bad JSON).</p>
+<p><code>alg</code> and <code>use</code> are what the key&#x27;s owner says it is for; a verifier honours them (a key marked &quot;enc&quot; does not verify, a key with <code>alg</code> &quot;RS256&quot; does not verify an &quot;RS384&quot; token). Not read: x5c / x5t chains (kept out on purpose: nothing in a key set is trusted because it carries a certificate), encrypted keys, other curves.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>RSA</code></td><td><code>string</code></td><td></td></tr><tr><td><code>EC</code></td><td><code>string</code></td><td></td></tr><tr><td><code>OKP</code></td><td><code>string</code></td><td></td></tr><tr><td><code>OCT</code></td><td><code>string</code></td><td></td></tr><tr><td><code>kty</code></td><td><code>string</code></td><td></td></tr><tr><td><code>kid</code></td><td><code>string?</code></td><td></td></tr><tr><td><code>usage</code></td><td><code>string?</code></td><td></td></tr><tr><td><code>alg</code></td><td><code>string?</code></td><td></td></tr><tr><td><code>key_ops</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="jwk.bits"><div class="sig">def <b>bits</b>() : _int64</div><p>the size of the key in bits (RSA modulus, 8 * secret length, field size of a curve)</p></div>
+<div class="fn" id="jwk.curve"><div class="sig">def <b>curve</b>() : string?</div><p>&quot;P-256&quot;, &quot;P-384&quot;, &quot;P-521&quot;, &quot;Ed25519&quot;, &quot;X25519&quot;; null for RSA and oct</p></div>
+<div class="fn" id="jwk.from_json"><div class="sig">static def <b>from_json</b>(source: json_value) : jwk</div><p>one key from a parsed JSON object</p></div>
+<div class="fn" id="jwk.is_private"><div class="sig">def <b>is_private</b>() : bool</div><p>does it hold private numbers or a secret?</p></div>
+<div class="fn" id="jwk.of_private"><div class="sig">static def <b>of_private</b>(key: private_key) : jwk</div><p>a private key (it carries its public part too)</p></div>
+<div class="fn" id="jwk.of_public"><div class="sig">static def <b>of_public</b>(key: public_key) : jwk</div><p>a key from std.crypto&#x27;s public key (RSA, EC, Ed25519 or X25519)</p></div>
+<div class="fn" id="jwk.of_secret"><div class="sig">static def <b>of_secret</b>(bytes: _int8[]) : jwk</div><p>a symmetric key (for HS256 / HS384 / HS512): at least one byte</p></div>
+<div class="fn" id="jwk.parse"><div class="sig">static def <b>parse</b>(text: string) : jwk</div><p>one key from JSON text; token_exception (&quot;malformed&quot; for bad JSON, &quot;key&quot; for a key that is not acceptable)</p></div>
+<div class="fn" id="jwk.private_key"><div class="sig">def <b>private_key</b>() : private_key?</div><p>the private key; null when this is a public or symmetric key</p></div>
+<div class="fn" id="jwk.public_key"><div class="sig">def <b>public_key</b>() : public_key?</div><p>the public key (the public half of a private key); null for a symmetric key</p></div>
+<div class="fn" id="jwk.secret"><div class="sig">def <b>secret</b>() : _int8[]?</div><p>the secret of a symmetric key (a copy); null for the other kinds</p></div>
+<div class="fn" id="jwk.suits"><div class="sig">def <b>suits</b>(algorithm: string) : bool</div><p>can this key be used with this JWS algorithm (kind and curve, not <code>alg</code> or <code>use</code>)?</p></div>
+<div class="fn" id="jwk.thumbprint"><div class="sig">def <b>thumbprint</b>() : string</div><p>RFC 7638: the Base64url of the SHA-256 of the key&#x27;s required members in a fixed form (the same key always has the same one)</p></div>
+<div class="fn" id="jwk.thumbprint-2"><div class="sig">def <b>thumbprint</b>(kind: _int64) : string</div><p>the thumbprint with another hash (hash_kind.SHA384 ...)</p></div>
+<div class="fn" id="jwk.thumbprint_input"><div class="sig">def <b>thumbprint_input</b>() : string</div><p>the JSON text the thumbprint is the hash of: members in alphabetical order, no spaces</p></div>
+<div class="fn" id="jwk.to_json"><div class="sig">def <b>to_json</b>(with_private: bool) : json_value</div><p>the key as JSON; <code>with_private</code> adds the private numbers (or the secret) when there are any. Without it, a symmetric key has no JSON form.</p></div>
+<div class="fn" id="jwk.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>the public JSON text (throws for a symmetric key: it has no public form)</p></div>
+<div class="fn" id="jwk.with_alg"><div class="sig">def <b>with_alg</b>(value: string?) : jwk</div><p>a copy that is only for this algorithm (&quot;RS256&quot;, &quot;ES256&quot;, &quot;EdDSA&quot; ...)</p></div>
+<div class="fn" id="jwk.with_key_ops"><div class="sig">def <b>with_key_ops</b>(ops: list&lt;string&gt;) : jwk</div><p>a copy with key_ops (&quot;sign&quot;, &quot;verify&quot; ...)</p></div>
+<div class="fn" id="jwk.with_kid"><div class="sig">def <b>with_kid</b>(id: string?) : jwk</div><p>a copy with another key id</p></div>
+<div class="fn" id="jwk.with_usage"><div class="sig">def <b>with_usage</b>(value: string?) : jwk</div><p>a copy with <code>use</code>: &quot;sig&quot; or &quot;enc&quot;</p></div>
+</div>
+</section>
+<section class="type" id="jwk_set">
+<h2><span class="kind">class</span> jwk_set</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/jwk.sharp">source</a></p>
+<p>A JSON WEB KEY SET (RFC 7517 section 5): <code>{&quot;keys&quot;:[ ... ]}</code>, what an identity provider publishes at its jwks_uri.</p>
+<div class="code"><pre class="sharp">set := jwk_set.parse(text);                      // lenient: a key of a kind we cannot read is skipped and counted
+set := jwk_set.parse(text, true);                // strict: one bad key throws
+key := set.find(&quot;2026-12&quot;);                      // by key id; null when there is none
+set.size();   set.skipped();   set.keys();</pre></div>
+<p>Lenient is the default because key sets on the web carry keys for other uses (encryption keys, curves we do not have) and a verifier must not stop working when a provider adds one. Two keys with the same <code>kid</code> are both kept (a rotation in progress): <code>find_all(kid)</code> gives them all, <code>find(kid)</code> the first. Not thread safe to change; build a set once and share it.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>most_keys</code></td><td><code>_int64</code></td><td>the most keys a set may hold when read from text</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="jwk_set.jwk_set"><div class="sig"><b>jwk_set</b>()</div></div>
+<div class="fn" id="jwk_set.add"><div class="sig">def <b>add</b>(key: jwk) : self</div></div>
+<div class="fn" id="jwk_set.find"><div class="sig">def <b>find</b>(kid: string) : jwk?</div><p>the first key with this key id; null when there is none</p></div>
+<div class="fn" id="jwk_set.find_all"><div class="sig">def <b>find_all</b>(kid: string) : list&lt;jwk&gt;</div><p>every key with this key id</p></div>
+<div class="fn" id="jwk_set.find_by_thumbprint"><div class="sig">def <b>find_by_thumbprint</b>(value: string) : jwk?</div><p>the key with this thumbprint (RFC 7638, SHA-256); null when there is none</p></div>
+<div class="fn" id="jwk_set.keys"><div class="sig">def <b>keys</b>() : list&lt;jwk&gt;</div></div>
+<div class="fn" id="jwk_set.of"><div class="sig">static def <b>of</b>(items: list&lt;jwk&gt;) : jwk_set</div><p>a set of these keys</p></div>
+<div class="fn" id="jwk_set.parse"><div class="sig">static def <b>parse</b>(text: string) : jwk_set</div></div>
+<div class="fn" id="jwk_set.parse-2"><div class="sig">static def <b>parse</b>(text: string, strict: bool) : jwk_set</div></div>
+<div class="fn" id="jwk_set.size"><div class="sig">def <b>size</b>() : _int64</div></div>
+<div class="fn" id="jwk_set.skipped"><div class="sig">def <b>skipped</b>() : _int64</div><p>how many keys of the text were not readable (lenient parse)</p></div>
+<div class="fn" id="jwk_set.to_json"><div class="sig">def <b>to_json</b>() : json_value</div><p>the public JSON of the set (symmetric keys are left out: they have no public form)</p></div>
+<div class="fn" id="jwk_set.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
+</div>
+</section>
+<section class="type" id="jwks_client">
+<h2><span class="kind">class</span> jwks_client</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/jwt.sharp">source</a></p>
+<p>FETCHES AND KEEPS A KEY SET from an address (the <code>jwks_uri</code> of an identity provider), so tokens can be checked against keys that rotate.</p>
+<div class="code"><pre class="sharp">client := new jwks_client(&quot;https://login.example.com/.well-known/jwks.json&quot;);
+verifier := new jwt_verifier().allow(&quot;RS256&quot;).keys_from(client).issuer(&quot;https://login.example.com&quot;).audience(&quot;my-api&quot;);</pre></div>
+<p>HOW IT KEEPS THEM: the set is fetched on first use and kept for <code>ttl</code> seconds (600; or the answer&#x27;s <code>Cache-Control: max-age</code> when it has one, between <code>min_ttl</code> and <code>max_ttl</code>). A token whose <code>kid</code> is not in the kept set may mean the provider rotated its keys, so the set is fetched again - but never more often than every <code>min_refresh</code> seconds (30), so a stream of tokens with made-up key ids cannot make the program hammer the provider. When a fetch fails (provider down) the old set is used for up to <code>stale_for</code> seconds (3600) after it expired, so an outage of the provider does not stop every login; after that <code>keys()</code> throws. One fetch at a time (callers wait for it). Only https addresses are accepted (<code>allow_insecure</code> for tests); an answer of more than 1 MiB, not 200, or without a single readable key is a failed fetch.</p>
+<p>The http client is the one given (<code>engine</code>: a real http_client, or a test&#x27;s network). Time comes from the clock given.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>ttl</code></td><td><code>_int64</code></td><td>how long a fetched set is kept without a Cache-Control hint (seconds)</td></tr><tr><td><code>min_refresh</code></td><td><code>_int64</code></td><td>the shortest time between two fetches caused by an unknown kid (seconds)</td></tr><tr><td><code>stale_for</code></td><td><code>_int64</code></td><td>how long after its expiry a set may still be used when the provider cannot be reached (seconds)</td></tr><tr><td><code>min_ttl</code></td><td><code>_int64</code></td><td>the bounds for a Cache-Control max-age (seconds)</td></tr><tr><td><code>max_ttl</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>most_bytes</code></td><td><code>_int64</code></td><td>the largest answer taken (bytes)</td></tr><tr><td><code>follow_cache_control</code></td><td><code>bool</code></td><td>use the answer&#x27;s Cache-Control max-age</td></tr><tr><td><code>timeout</code></td><td><code>_int64</code></td><td>milliseconds to wait for the provider</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="jwks_client.jwks_client"><div class="sig"><b>jwks_client</b>(address: string)</div><p>a client for this address using a new http client and the system clock</p></div>
+<div class="fn" id="jwks_client.jwks_client-2"><div class="sig"><b>jwks_client</b>(address: string, engine: http_engine, source: clock)</div></div>
+<div class="fn" id="jwks_client.allow_insecure"><div class="sig">def <b>allow_insecure</b>() : self</div><p>accept an http:// address (for tests and private networks)</p></div>
+<div class="fn" id="jwks_client.fetches"><div class="sig">def <b>fetches</b>() : _int64</div><p>how many times the provider was asked</p></div>
+<div class="fn" id="jwks_client.find"><div class="sig">def <b>find</b>(kid: string) : jwk?</div><p>the key with this id; fetches again when it is unknown and the last fetch is older than min_refresh; null when it is still not there</p></div>
+<div class="fn" id="jwks_client.invalidate"><div class="sig">def <b>invalidate</b>()</div><p>forget the kept set: the next use fetches (still not before <code>min_refresh</code> has passed since the last attempt, when there is a kept set)</p></div>
+<div class="fn" id="jwks_client.keys"><div class="sig">def <b>keys</b>() : jwk_set</div><p>the current key set, fetched when there is none or it is too old; token_exception(&quot;key&quot;) when it cannot be had</p></div>
+<div class="fn" id="jwks_client.max_age_of"><div class="sig">static def <b>max_age_of</b>(value: string) : _int64</div><p>the max-age of a Cache-Control value; -1 when there is none (or &quot;no-store&quot; / &quot;no-cache&quot;: those are not obeyed as zero, the bounds apply)</p></div>
+</div>
+</section>
+<section class="type" id="jws">
+<h2><span class="kind">class</span> jws</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/jws.sharp">source</a></p>
+<p>JSON WEB SIGNATURES (RFC 7515), compact form: <code>header.payload.signature</code>, each part Base64url. This is the signing and the checking of the bytes; <code>jwt_verifier</code> builds the checks of claims (expiry, issuer, audience ...) on top.</p>
+<div class="code"><pre class="sharp">key := jwk.of_private(ec_private_key.generate(ec_curve.P256)).with_kid(&quot;k1&quot;);
+token := jws.sign(&quot;ES256&quot;, key, payload_bytes);                          // header {&quot;alg&quot;:&quot;ES256&quot;,&quot;kid&quot;:&quot;k1&quot;}
+result := jws.verify(token, allowed, keys, new jws_limits());            // jws_result, or token_exception</pre></div>
+<p>ALGORITHMS: HS256 HS384 HS512 (HMAC), RS256 RS384 RS512 (RSA PKCS#1 v1.5), PS256 PS384 PS512 (RSA-PSS, salt as long as the hash), ES256 (P-256, SHA-256), ES384 (P-384, SHA-384), ES512 (P-521, SHA-512; the &quot;512&quot; is the hash), EdDSA (Ed25519). Never &quot;none&quot;, on either side. ES256K, Ed448 and the others are not offered.</p>
+<p>HOW A TOKEN IS CHECKED (every failure is a token_exception with a reason; none is a <code>false</code>): 1. the size is under the limit, there are exactly three parts of strict Base64url (no padding, no spaces, no other alphabet); 2. the header is a JSON object without repeated names; <code>alg</code> is a text and one of the ALLOWED algorithms the caller names - the token does not choose how it is checked; &quot;none&quot; is never allowed even if the caller lists it; <code>crit</code> (a header that says &quot;you must understand these other members&quot;) makes the token unacceptable since none are understood; <code>b64</code> is refused; 3. the keys: only keys given by the caller are used (never a key named by the token: <code>jku</code>, <code>jwk</code> and <code>x5u</code> are ignored); <code>kid</code> picks among them, a token without <code>kid</code> is tried against each key that suits; a key must suit the algorithm by its kind (an RSA key never verifies an HS256 token, so a public key can not be misused as an HMAC secret), its curve (ES256 needs P-256), its <code>use</code> (not &quot;enc&quot;), <code>key_ops</code> (verify, when listed) and <code>alg</code> (when set it must match); 4. HMAC keys must be at least as long as the hash (RFC 7518 3.2), RSA keys at least <code>min_rsa_bits</code>; 5. the signature is checked over the exact bytes <code>header.payload</code> that were sent (HMAC with a constant-time comparison).</p>
+<p>Reasons: &quot;malformed&quot;, &quot;algorithm&quot;, &quot;key&quot;, &quot;signature&quot;, &quot;unsupported&quot;. Java: Nimbus JOSE / jjwt; Go: golang-jwt, go-jose.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="jws.algorithms"><div class="sig">static def <b>algorithms</b>() : list&lt;string&gt;</div><p>the algorithms this class implements</p></div>
+<div class="fn" id="jws.hash_of"><div class="sig">static def <b>hash_of</b>(algorithm: string) : _int64</div><p>the hash of an algorithm name; 0 for EdDSA and unknown names</p></div>
+<div class="fn" id="jws.is_known"><div class="sig">static def <b>is_known</b>(algorithm: string) : bool</div></div>
+<div class="fn" id="jws.peek_header"><div class="sig">static def <b>peek_header</b>(token: string) : json_value</div><p>The header and payload of a token WITHOUT checking anything: for looking at the <code>kid</code> or <code>iss</code> to decide which key to fetch. Never act on what this returns; verify first. token_exception(&quot;malformed&quot;) for a token that is not three Base64url parts of JSON.</p></div>
+<div class="fn" id="jws.sign"><div class="sig">static def <b>sign</b>(algorithm: string, key: jwk, payload: _int8[]?) : string</div><p>a token for <code>payload</code> signed with <code>key</code> (a private key, or a symmetric key for HS*). The header is {&quot;alg&quot;:...} and {&quot;kid&quot;:...} when the key has one.</p></div>
+<div class="fn" id="jws.sign-2"><div class="sig">static def <b>sign</b>(header: json_value, key: jwk, payload: _int8[]?) : string</div><p>the same with a header of the caller (&quot;typ&quot;, &quot;cty&quot; ...); its &quot;alg&quot; names the algorithm</p></div>
+<div class="fn" id="jws.sign_input"><div class="sig">static def <b>sign_input</b>(algorithm: string, key: jwk, input: _int8[], limits: jws_limits) : _int8[]</div><p>the signature of <code>input</code> (the ASCII bytes of header.payload)</p></div>
+<div class="fn" id="jws.verify"><div class="sig">static def <b>verify</b>(token: string, allowed: list&lt;string&gt;, keys: list&lt;jwk&gt;, limits: jws_limits) : jws_result</div><p>checks a compact token; see the class doc. <code>allowed</code> is the list of algorithm names the caller accepts, <code>keys</code> the keys it trusts.</p></div>
+</div>
+</section>
+<section class="type" id="jws_json">
+<h2><span class="kind">class</span> jws_json</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/jwk.sharp">source</a></p>
+<p>Strict JSON for tokens and keys: parsing that also refuses an object with the same member name twice (the parser of std.data keeps the last, which is how a token that says one thing to one library and another to another is made) at ANY depth, and checks what the caller expects the top to be.</p>
+<div class="code"><pre class="sharp">header := jws_json.parse_object(&quot;{\&quot;alg\&quot;:\&quot;ES256\&quot;}&quot;, &quot;the header&quot;);          // json_value; throws token_exception(&quot;malformed&quot;)
+jws_json.has_duplicate_names(text);                                     // true for {&quot;a&quot;:1,&quot;a&quot;:2}, also for escaped spellings (&quot;a&quot;)</pre></div>
+<p>Member names are compared after their escapes are resolved. Nesting deeper than 32 levels is refused.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>most_depth</code></td><td><code>_int64</code></td><td>the most levels of nesting a token&#x27;s JSON may have</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="jws_json.has_duplicate_names"><div class="sig">static def <b>has_duplicate_names</b>(text: string) : bool</div><p>does valid JSON text have an object with a repeated member name anywhere in it?</p></div>
+<div class="fn" id="jws_json.parse_object"><div class="sig">static def <b>parse_object</b>(text: string, what: string) : json_value</div><p><code>text</code> as a JSON object; token_exception(&quot;malformed&quot;) when it is not JSON, not an object, nested too deep or repeats a name</p></div>
+</div>
+</section>
+<section class="type" id="jws_limits">
+<h2><span class="kind">class</span> jws_limits</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/jws.sharp">source</a></p>
+<p>The limits a token check applies before it reads anything: how big a token may be and how small an RSA key.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>most_size</code></td><td><code>_int64</code></td><td>the longest compact token in characters (16 KiB); a longer one is refused before any decoding</td></tr><tr><td><code>min_rsa_bits</code></td><td><code>_int64</code></td><td>the smallest RSA key in bits that signs or verifies (2048, as RFC 7518 says)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="jws_limits.jws_limits"><div class="sig"><b>jws_limits</b>()</div></div>
+</div>
+</section>
+<section class="type" id="jws_result">
+<h2><span class="kind">class</span> jws_result</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/jws.sharp">source</a></p>
+<p>What a good signature check found: the header, the payload bytes, the algorithm, and the key that verified.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>header</code></td><td><code>json_value</code></td><td></td></tr><tr><td><code>payload</code></td><td><code>_int8[]</code></td><td></td></tr><tr><td><code>algorithm</code></td><td><code>string</code></td><td></td></tr><tr><td><code>key</code></td><td><code>jwk</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="jws_result.jws_result"><div class="sig"><b>jws_result</b>(header: json_value, payload: _int8[], algorithm: string, key: jwk)</div></div>
+<div class="fn" id="jws_result.payload_text"><div class="sig">def <b>payload_text</b>() : string</div><p>the payload as text (UTF-8); token_exception(&quot;malformed&quot;) when it is not</p></div>
+</div>
+</section>
+<section class="type" id="jwt">
+<h2><span class="kind">class</span> jwt</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/jwt.sharp">source</a></p>
+<p>MAKES TOKENS and reads what is in one without checking it.</p>
+<div class="code"><pre class="sharp">claims := jwt.claims(&quot;https://login.example.com&quot;, &quot;alice&quot;, &quot;my-api&quot;, 3600, system_clock.instance);     // iss sub aud iat nbf exp jti
+claims.put_string(&quot;role&quot;, &quot;admin&quot;);
+token := jwt.sign(&quot;ES256&quot;, key, claims);                // header {&quot;alg&quot;:&quot;ES256&quot;,&quot;typ&quot;:&quot;JWT&quot;,&quot;kid&quot;:...}</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="jwt.claims"><div class="sig">static def <b>claims</b>(issuer: string?, subject: string?, audience: string?, lifetime_seconds: _int64, source: clock) : json_value</div><p>a claims object with iss, sub, aud, iat, nbf, exp (iat + lifetime) and a random jti; null <code>issuer</code>, <code>subject</code> or <code>audience</code> leave that claim out</p></div>
+<div class="fn" id="jwt.sign"><div class="sig">static def <b>sign</b>(algorithm: string, key: jwk, claims: json_value) : string</div><p>a token for these claims</p></div>
+<div class="fn" id="jwt.unverified_claims"><div class="sig">static def <b>unverified_claims</b>(token: string) : json_value</div><p>The claims of a token WITHOUT checking its signature or anything else. For logging and for choosing which issuer&#x27;s keys to fetch. Nothing it returns may be trusted: an attacker writes every byte of it. token_exception(&quot;malformed&quot;) for what is not JSON.</p></div>
+</div>
+</section>
+<section class="type" id="jwt_claims">
+<h2><span class="kind">class</span> jwt_claims</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/jwt.sharp">source</a></p>
+<p>The checked content of a token: the header and the claims (the members of the payload), after the signature and the claims rules have passed. Made by <code>jwt_verifier.verify</code>.</p>
+<div class="code"><pre class="sharp">claims := verifier.verify(token);
+claims.subject();                          // &quot;alice&quot;; null when the token has no sub
+claims.audience();                         // a list: &quot;aud&quot; may be one text or an array of them
+claims.expires_at();                       // seconds since 1970 as a number; 0 when there is no exp
+claims.text(&quot;email&quot;);   claims.number(&quot;level&quot;, 1);   claims.find(&quot;roles&quot;);    // any other claim, as a json_value
+claims.key_id();   claims.algorithm();     // from the header</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="jwt_claims.jwt_claims"><div class="sig"><b>jwt_claims</b>(head: json_value, body: json_value)</div></div>
+<div class="fn" id="jwt_claims.algorithm"><div class="sig">def <b>algorithm</b>() : string</div></div>
+<div class="fn" id="jwt_claims.audience"><div class="sig">def <b>audience</b>() : list&lt;string&gt;</div><p>the audience as a list (an &quot;aud&quot; that is one text is a list of one)</p></div>
+<div class="fn" id="jwt_claims.expires_at"><div class="sig">def <b>expires_at</b>() : decimal</div><p>exp, nbf and iat as seconds since 1970; 0 when the claim is not there</p></div>
+<div class="fn" id="jwt_claims.find"><div class="sig">def <b>find</b>(name: string) : json_value?</div><p>a claim of any kind; null when it is not there</p></div>
+<div class="fn" id="jwt_claims.has"><div class="sig">def <b>has</b>(name: string) : bool</div></div>
+<div class="fn" id="jwt_claims.header"><div class="sig">def <b>header</b>() : json_value</div><p>the header of the token</p></div>
+<div class="fn" id="jwt_claims.issued_at"><div class="sig">def <b>issued_at</b>() : decimal</div></div>
+<div class="fn" id="jwt_claims.issuer"><div class="sig">def <b>issuer</b>() : string?</div></div>
+<div class="fn" id="jwt_claims.jwt_id"><div class="sig">def <b>jwt_id</b>() : string?</div></div>
+<div class="fn" id="jwt_claims.key_id"><div class="sig">def <b>key_id</b>() : string?</div></div>
+<div class="fn" id="jwt_claims.not_before"><div class="sig">def <b>not_before</b>() : decimal</div></div>
+<div class="fn" id="jwt_claims.number"><div class="sig">def <b>number</b>(name: string, fallback: decimal) : decimal</div><p>a claim that is a number</p></div>
+<div class="fn" id="jwt_claims.payload"><div class="sig">def <b>payload</b>() : json_value</div><p>all the claims</p></div>
+<div class="fn" id="jwt_claims.subject"><div class="sig">def <b>subject</b>() : string?</div></div>
+<div class="fn" id="jwt_claims.text"><div class="sig">def <b>text</b>(name: string, fallback: string) : string</div><p>a claim that is a text; <code>fallback</code> when it is not there or not a text</p></div>
+</div>
+</section>
+<section class="type" id="jwt_verifier">
+<h2><span class="kind">class</span> jwt_verifier</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/jwt.sharp">source</a></p>
+<p>CHECKS A JSON WEB TOKEN (RFC 7519): the signature, and the claims that say whether the token is good now, for you, from who you trust. Make one verifier when the program starts, share it between threads once configured.</p>
+<div class="code"><pre class="sharp">verifier := new jwt_verifier()
+                .allow(&quot;ES256&quot;)                                     // REQUIRED: the algorithms you accept; the token does not choose
+                .key(jwk.parse(public_key_json))                    // the keys you trust (or .keys(set) / .keys_from(client))
+                .issuer(&quot;https://login.example.com&quot;)                // iss must be this (a second call adds another accepted issuer)
+                .audience(&quot;my-api&quot;)                                 // aud must hold this
+                .leeway(60);                                        // seconds of tolerance for clocks that differ
+claims := verifier.verify(request_header_token);                    // jwt_claims, or token_exception (e.reason says why)</pre></div>
+<p>WHAT IS ALWAYS CHECKED: the token&#x27;s signature with an allowed algorithm and one of your keys (see <code>jws</code> for the rules: the algorithm is never taken from the token, &quot;none&quot; is refused, a public key is never an HMAC secret, <code>crit</code> is refused, duplicate members are refused, big tokens are refused); <code>exp</code> is there (unless <code>allow_no_expiry</code>) and in the future; <code>nbf</code> is not in the future; <code>iat</code> is not in the future. The time comes from <code>at_time</code> or the clock. Claims that have the wrong type are &quot;malformed&quot;, not ignored.</p>
+<p>WHAT YOU ASK FOR: <code>issuer</code> (exact match), <code>audience</code> (one of the token&#x27;s audiences equals one you give), <code>subject</code>, <code>type</code> (the header&#x27;s typ, &quot;JWT&quot; or &quot;at+jwt&quot; ...: ignoring case and a &quot;application/&quot; prefix), <code>require</code> (a claim must exist), <code>max_age</code> (iat must be no older than this many seconds). A verifier without <code>audience</code> does not look at <code>aud</code>: say what your service is called.</p>
+<p>Reasons: &quot;algorithm&quot;, &quot;key&quot;, &quot;signature&quot;, &quot;malformed&quot;, &quot;unsupported&quot;, &quot;expired&quot;, &quot;not_yet_valid&quot;, &quot;issuer&quot;, &quot;audience&quot;, &quot;subject&quot;, &quot;missing_claim&quot;. Not done: replay protection (<code>jti</code> is yours to track), token revocation, nested tokens (JWE inside JWS).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="jwt_verifier.jwt_verifier"><div class="sig"><b>jwt_verifier</b>()</div></div>
+<div class="fn" id="jwt_verifier.allow"><div class="sig">def <b>allow</b>(algorithm: string) : self</div><p>accept this algorithm (&quot;ES256&quot; ...); at least one must be allowed. &quot;none&quot; cannot be allowed.</p></div>
+<div class="fn" id="jwt_verifier.allow_no_expiry"><div class="sig">def <b>allow_no_expiry</b>() : self</div><p>tokens without an exp are accepted (by default they are not: a token that never expires is rarely what anybody wants)</p></div>
+<div class="fn" id="jwt_verifier.at_time"><div class="sig">def <b>at_time</b>(seconds: decimal) : self</div><p>check the claims at this time (seconds since 1970) instead of now</p></div>
+<div class="fn" id="jwt_verifier.audience"><div class="sig">def <b>audience</b>(value: string) : self</div><p>the token&#x27;s <code>aud</code> must contain this; call again to accept any of several</p></div>
+<div class="fn" id="jwt_verifier.issuer"><div class="sig">def <b>issuer</b>(value: string) : self</div><p>the token&#x27;s <code>iss</code> must be this; call again to accept more than one</p></div>
+<div class="fn" id="jwt_verifier.key"><div class="sig">def <b>key</b>(trusted_key: jwk) : self</div><p>trust this key</p></div>
+<div class="fn" id="jwt_verifier.key-2"><div class="sig">def <b>key</b>(pub: public_key, kid: string?) : self</div><p>trust a public key of std.crypto (RSA, EC or Ed25519), with a key id when the tokens carry one</p></div>
+<div class="fn" id="jwt_verifier.keys"><div class="sig">def <b>keys</b>(key_set: jwk_set) : self</div><p>trust every key of a set</p></div>
+<div class="fn" id="jwt_verifier.keys_from"><div class="sig">def <b>keys_from</b>(client: jwks_client) : self</div><p>trust the keys a JWKS address publishes (fetched and cached by the client; see jwks_client)</p></div>
+<div class="fn" id="jwt_verifier.leeway"><div class="sig">def <b>leeway</b>(seconds: decimal) : self</div><p>seconds of tolerance for exp, nbf and iat (0 by default; 30 to 60 is usual)</p></div>
+<div class="fn" id="jwt_verifier.max_age"><div class="sig">def <b>max_age</b>(seconds: decimal) : self</div><p>the token&#x27;s iat must be no more than this many seconds ago (it must have an iat)</p></div>
+<div class="fn" id="jwt_verifier.max_size"><div class="sig">def <b>max_size</b>(characters: _int64) : self</div><p>the longest token in characters (16384 by default)</p></div>
+<div class="fn" id="jwt_verifier.min_rsa_bits"><div class="sig">def <b>min_rsa_bits</b>(bits: _int64) : self</div><p>the smallest RSA key in bits (2048 by default)</p></div>
+<div class="fn" id="jwt_verifier.require"><div class="sig">def <b>require</b>(name: string) : self</div><p>the token must have this claim</p></div>
+<div class="fn" id="jwt_verifier.secret"><div class="sig">def <b>secret</b>(bytes: _int8[]) : self</div><p>trust a symmetric secret (for HS256 / HS384 / HS512)</p></div>
+<div class="fn" id="jwt_verifier.subject"><div class="sig">def <b>subject</b>(value: string) : self</div></div>
+<div class="fn" id="jwt_verifier.try_verify"><div class="sig">def <b>try_verify</b>(token: string) : jwt_claims?</div><p>the claims, or null when the token is not acceptable</p></div>
+<div class="fn" id="jwt_verifier.type"><div class="sig">def <b>type</b>(value: string) : self</div><p>the header <code>typ</code> must be this (&quot;JWT&quot;, &quot;at+jwt&quot;)</p></div>
+<div class="fn" id="jwt_verifier.use_clock"><div class="sig">def <b>use_clock</b>(source: clock) : self</div></div>
+<div class="fn" id="jwt_verifier.verify"><div class="sig">def <b>verify</b>(token: string) : jwt_claims</div><p>checks the token and gives its claims; token_exception (see the class doc for the reasons) when it is not acceptable</p></div>
+</div>
+</section>
+<section class="type" id="name_attribute">
+<h2><span class="kind">class</span> name_attribute</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/x509_name.sharp">source</a></p>
+<p>One attribute of a distinguished name: a type (an object identifier like &quot;2.5.4.3&quot;, which is &quot;CN&quot;) and a value. <code>text</code> is the value as text when it is a character string (UTF8String, PrintableString, IA5String ...); <code>raw</code> is its DER element, always there, which is what is written for values that are not text.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>oid</code></td><td><code>string</code></td><td></td></tr><tr><td><code>text</code></td><td><code>string?</code></td><td>the value as text; null when it is not a character string type</td></tr><tr><td><code>raw</code></td><td><code>_int8[]</code></td><td>the value&#x27;s DER element (tag, length, content)</td></tr><tr><td><code>tag</code></td><td><code>_int64</code></td><td>the tag byte of the value</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="name_attribute.name_attribute"><div class="sig"><b>name_attribute</b>(oid: string, text: string?, tag: _int64, raw: _int8[])</div></div>
+<div class="fn" id="name_attribute.type_name"><div class="sig">def <b>type_name</b>() : string</div><p>the short name of the type (&quot;CN&quot;, &quot;O&quot;, ...) when RFC 4514 names one, else the dotted object identifier</p></div>
+</div>
+</section>
+<section class="type" id="pem_codec">
+<h2><span class="kind">class</span> pem_codec</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/pem_codec.sharp">source</a></p>
+<p>PEM files (RFC 7468): DER in Base64 between &quot;-----BEGIN label-----&quot; and &quot;-----END label-----&quot; lines. This is the reader and writer the certificate code of std.pki uses; <code>std.crypto.pem</code> (used for keys) is the shorter, always lenient one.</p>
+<div class="code"><pre class="sharp">text := pem_codec.encode(&quot;CERTIFICATE&quot;, der_bytes);            // 64 characters per line, &quot;\n&quot; ends every line
+blocks := pem_codec.decode_all(bundle);                        // every block of a file: label + bytes (lenient)
+blocks := pem_codec.decode_all(bundle, true);                  // strict: only what RFC 7468 section 3 writes
+one := pem_codec.decode_one(text, &quot;CERTIFICATE&quot;);              // exactly one block, with this label</pre></div>
+<p>LENIENT (the default) is what OpenSSL and Go accept: explanatory text before, between and after blocks is skipped; &quot;\r\n&quot; or &quot;\n&quot; lines; any line length; spaces and tabs inside the Base64; missing &quot;=&quot; padding. The body must still be real Base64 of the STANDARD alphabet whose unused bits are zero, and a BEGIN needs its own END with the same label.</p>
+<p>STRICT adds what a generator writes: the file is nothing but blocks (blank lines between them), the BEGIN and END lines have no spaces around them, every Base64 line has 64 characters except the last (which has 1 to 64), no blank line inside a block, the padding is there. Use it for files you wrote yourself and for content that is signed or hashed as text.</p>
+<p>ENCRYPTED PEM is refused in both: the old OpenSSL form (headers &quot;Proc-Type: 4,ENCRYPTED&quot; and &quot;DEK-Info&quot;) and the label &quot;ENCRYPTED PRIVATE KEY&quot; (PKCS#8) throw a pem_exception that says to decrypt the file first (<code>openssl pkcs8 -nocrypt</code>, <code>openssl rsa -in key.pem -out plain.pem</code>). Any other header is refused too: RFC 7468 has none.</p>
+<p>Limits: no more than <code>most_blocks</code> (10000) blocks in a text; labels are printable ASCII up to 64 characters. Reading never allocates more than the size of the text.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>most_blocks</code></td><td><code>_int64</code></td><td>the most blocks one text may hold (a bundle of trusted roots has about 150)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="pem_codec.blocks_with_label"><div class="sig">static def <b>blocks_with_label</b>(text: string, label: string) : list&lt;pem_block&gt;</div><p>the blocks with this label, in order (the other labels are skipped)</p></div>
+<div class="fn" id="pem_codec.decode_all"><div class="sig">static def <b>decode_all</b>(text: string) : list&lt;pem_block&gt;</div><p>the blocks of a text, leniently; an empty list when there are none</p></div>
+<div class="fn" id="pem_codec.decode_all-2"><div class="sig">static def <b>decode_all</b>(text: string, strict: bool) : list&lt;pem_block&gt;</div><p>the blocks of a text; <code>strict</code> demands the form a generator writes (see the class doc)</p></div>
+<div class="fn" id="pem_codec.decode_one"><div class="sig">static def <b>decode_one</b>(text: string, label: string) : _int8[]</div><p>the one block of a text that must hold exactly one block with this label</p></div>
+<div class="fn" id="pem_codec.encode"><div class="sig">static def <b>encode</b>(label: string, bytes: _int8[]?) : string</div><p>the PEM text of <code>bytes</code> with this label: lines of 64 characters</p></div>
+<div class="fn" id="pem_codec.encode-2"><div class="sig">static def <b>encode</b>(label: string, bytes: _int8[]?, width: _int64) : string</div><p>the same with lines of <code>width</code> characters (4 to 1000, a multiple of 4 is not needed)</p></div>
+<div class="fn" id="pem_codec.label_ok"><div class="sig">static def <b>label_ok</b>(label: string) : bool</div><p>is this a label RFC 7468 allows (printable ASCII, no &quot;-&quot; at either end, 1 to 64 characters)?</p></div>
+</div>
+</section>
+<section class="type" id="pem_exception">
+<h2><span class="kind">class</span> pem_exception</h2>
+<p class="meta"><code>base crypto_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/pem_codec.sharp">source</a></p>
+<p>Thrown when a PEM text is not acceptable: no end line, a body that is not Base64, headers of the old encrypted form, text where the strict form allows none. The message says which line.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="pem_exception.pem_exception"><div class="sig">public <b>pem_exception</b>(message: string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="pki_ip">
+<h2><span class="kind">class</span> pki_ip</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/x509_parts.sharp">source</a></p>
+<p>IP addresses as bytes and as text, for the certificate code: the iPAddress of a subject alternative name (4 or 16 bytes), the address a hostname check is asked about, and the textual forms a certificate builder is given.</p>
+<div class="code"><pre class="sharp">pki_ip.parse(&quot;192.0.2.1&quot;);            // 4 bytes
+pki_ip.parse(&quot;2001:db8::1&quot;);          // 16 bytes
+pki_ip.text_of(bytes);                // &quot;192.0.2.1&quot; or the shortest IPv6 form (&quot;2001:db8::1&quot;)</pre></div>
+<p>parse returns null for text that is not an address (leading zeros in an IPv4 part, a part above 255, more than one &quot;::&quot;, a group longer than 4 hex digits ...); IPv4-in-IPv6 (&quot;::ffff:1.2.3.4&quot;) is read; a zone (&quot;%eth0&quot;) is not.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="pki_ip.parse"><div class="sig">static def <b>parse</b>(text: string) : _int8[]?</div></div>
+<div class="fn" id="pki_ip.text_of"><div class="sig">static def <b>text_of</b>(bytes: _int8[]?) : string?</div><p>the text of 4 or 16 bytes; null for another size</p></div>
+</div>
+</section>
+<section class="type" id="pki_util">
+<h2><span class="kind">class</span> pki_util</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/pki_core.sharp">source</a></p>
+<p>Small helpers shared by the std.pki files: UTF-8 checks, calendar arithmetic on seconds since 1970 and the strict Base64 of tokens. Public because the tests and the code on top of std.pki use them; not the point of the package.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="pki_util.append_utf8"><div class="sig">static def <b>append_utf8</b>(out: list&lt;_int64&gt;, code: _int64)</div><p>the UTF-8 bytes of a code point</p></div>
+<div class="fn" id="pki_util.array_of"><div class="sig">static def <b>array_of</b>(values: list&lt;_int64&gt;) : _int8[]</div><p>the bytes of a list of byte values</p></div>
+<div class="fn" id="pki_util.base64url_decode"><div class="sig">static def <b>base64url_decode</b>(text: string, what: string) : _int8[]</div><p>Base64url as tokens write it, STRICTLY: only the 64 characters of the URL alphabet, no padding, no line breaks, no spaces, and the unused bits of the last character zero (so one byte string has exactly one text). Throws token_exception(&quot;malformed&quot;).</p></div>
+<div class="fn" id="pki_util.base64url_encode"><div class="sig">static def <b>base64url_encode</b>(bytes: _int8[]?) : string</div><p>Base64url without padding</p></div>
+<div class="fn" id="pki_util.bytes_of_hex"><div class="sig">static def <b>bytes_of_hex</b>(text: string) : _int8[]</div><p>the bytes of a hex text; an empty array for &quot;&quot;</p></div>
+<div class="fn" id="pki_util.civil_from_days"><div class="sig">static def <b>civil_from_days</b>(days: _int64) : _int64[]</div><p>the civil date of a day number: { year, month, day }</p></div>
+<div class="fn" id="pki_util.days_from_civil"><div class="sig">static def <b>days_from_civil</b>(year: _int64, month: _int64, day: _int64) : _int64</div><p>days since 1970-01-01 of a civil date (proleptic Gregorian)</p></div>
+<div class="fn" id="pki_util.days_in_month"><div class="sig">static def <b>days_in_month</b>(year: _int64, month: _int64) : _int64</div></div>
+<div class="fn" id="pki_util.epoch_of"><div class="sig">static def <b>epoch_of</b>(year: _int64, month: _int64, day: _int64, hour: _int64, minute: _int64, second: _int64) : _int64</div><p>seconds since 1970 of a date and time of day in UTC; throws a certificate_exception(&quot;malformed&quot;) for a date that does not exist</p></div>
+<div class="fn" id="pki_util.find"><div class="sig">static def <b>find</b>(text: string, needle: string) : _int64</div><p>the position of the first <code>needle</code> in <code>text</code>, or -1</p></div>
+<div class="fn" id="pki_util.hex_of"><div class="sig">static def <b>hex_of</b>(bytes: _int8[]?) : string</div><p>the hex text (lowercase) of bytes; &quot;&quot; for none</p></div>
+<div class="fn" id="pki_util.is_leap"><div class="sig">static def <b>is_leap</b>(year: _int64) : bool</div></div>
+<div class="fn" id="pki_util.is_utf8"><div class="sig">static def <b>is_utf8</b>(bytes: _int8[]?) : bool</div><p>are these bytes well formed UTF-8 (shortest forms, no surrogates, nothing above U+10FFFF)?</p></div>
+<div class="fn" id="pki_util.iso_of"><div class="sig">static def <b>iso_of</b>(epoch: _int64) : string</div><p>&quot;2026-12-10T09:30:00Z&quot; for seconds since 1970</p></div>
+<div class="fn" id="pki_util.lower"><div class="sig">static def <b>lower</b>(text: string) : string</div><p>ASCII lower case of a text (other bytes unchanged)</p></div>
+<div class="fn" id="pki_util.seconds_of"><div class="sig">static def <b>seconds_of</b>(source: clock) : _int64</div><p>the current time in whole seconds since 1970 from a clock</p></div>
+<div class="fn" id="pki_util.text_of"><div class="sig">static def <b>text_of</b>(bytes: _int8[]?) : string?</div><p>the text of bytes that are UTF-8; null when they are not</p></div>
+<div class="fn" id="pki_util.two"><div class="sig">static def <b>two</b>(value: _int64, width: _int64) : string</div></div>
+</div>
+</section>
+<section class="type" id="rsa_crt_numbers">
+<h2><span class="kind">class</span> rsa_crt_numbers</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/jwk.sharp">source</a></p>
+<p>The six private numbers of an RSA key, read out of its PKCS#1 file form.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>d</code></td><td><code>_int8[]</code></td><td></td></tr><tr><td><code>p</code></td><td><code>_int8[]</code></td><td></td></tr><tr><td><code>q</code></td><td><code>_int8[]</code></td><td></td></tr><tr><td><code>dp</code></td><td><code>_int8[]</code></td><td></td></tr><tr><td><code>dq</code></td><td><code>_int8[]</code></td><td></td></tr><tr><td><code>qi</code></td><td><code>_int8[]</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="rsa_crt_numbers.of"><div class="sig">static def <b>of</b>(key: rsa_private_key) : rsa_crt_numbers</div></div>
+</div>
+</section>
+<section class="type" id="search_state">
+<h2><span class="kind">class</span> search_state</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/x509_verifier.sharp">source</a></p>
+<p>What the chain search remembers: the best failure so far and how much work it has done.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>failure</code></td><td><code>certificate_exception?</code></td><td></td></tr><tr><td><code>rank</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>steps</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="search_state.search_state"><div class="sig"><b>search_state</b>()</div></div>
+<div class="fn" id="search_state.note"><div class="sig">def <b>note</b>(e: certificate_exception)</div><p>keeps the failure that says most: a check that failed on a complete path beats a bad signature, which beats nothing found</p></div>
+</div>
+</section>
+<section class="type" id="token_exception">
+<h2><span class="kind">class</span> token_exception</h2>
+<p class="meta"><code>base crypto_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/pki_core.sharp">source</a></p>
+<p>Thrown by the token code of std.pki (jws, jwt_verifier, jwk, jwe) for a token or key that is not acceptable. <code>reason</code> is a short stable word:</p>
+<div class="code"><pre class="sharp">try { claims := verifier.verify(token); }
+catch(e: token_exception) { if(e.reason == &quot;expired&quot;) { refresh(); } else { reject(); } }</pre></div>
+<p>Reasons: &quot;malformed&quot; (not three parts, bad Base64, not JSON, wrong types, duplicate members, too big), &quot;algorithm&quot; (the algorithm is not one the verifier allows, or is &quot;none&quot;), &quot;key&quot; (no key, a key of the wrong kind for the algorithm, an unknown key id), &quot;signature&quot; (does not verify), &quot;expired&quot;, &quot;not_yet_valid&quot;, &quot;issuer&quot;, &quot;audience&quot;, &quot;subject&quot;, &quot;missing_claim&quot;, &quot;unsupported&quot; (a critical header we do not know), &quot;decrypt&quot; (JWE did not open). Java: the JWT libraries&#x27; JwtException family; Go: jwt.ErrTokenXxx.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>reason</code></td><td><code>string</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="token_exception.token_exception"><div class="sig">public <b>token_exception</b>(reason: string, message: string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="trust_store">
+<h2><span class="kind">class</span> trust_store</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/x509_verifier.sharp">source</a></p>
+<p>A SET OF TRUSTED ROOT CERTIFICATES (trust anchors): what a chain must end in to be believed. Make one from a PEM bundle (the &quot;ca-certificates.crt&quot; of Linux, Mozilla&#x27;s cacert.pem, your own CA&#x27;s file) or add certificates one by one.</p>
+<div class="code"><pre class="sharp">roots := trust_store.from_file(new dir_fs(&quot;/etc/ssl/certs&quot;), &quot;ca-certificates.crt&quot;);
+roots := trust_store.from_pem(bundle_text);                 // lenient: a block that is not a certificate is skipped and counted
+roots := trust_store.from_pem(bundle_text, true);           // strict: any bad block throws
+own := new trust_store().add(my_ca_certificate);            // chained: add returns the store
+roots.size();   roots.skipped();                            // how many were read, how many blocks were not certificates</pre></div>
+<p>Duplicates (the same bytes) are kept once. A store may be shared between threads once it is filled (do not add while others verify). Java: KeyStore of trust anchors / TrustManagerFactory; Go: x509.CertPool.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="trust_store.trust_store"><div class="sig"><b>trust_store</b>()</div></div>
+<div class="fn" id="trust_store.add"><div class="sig">def <b>add</b>(cert: x509_certificate) : self</div><p>adds a certificate (unless the same one is there); returns the store</p></div>
+<div class="fn" id="trust_store.add_pem"><div class="sig">def <b>add_pem</b>(text: string, strict: bool) : _int64</div><p>adds the CERTIFICATE blocks of a PEM text; returns how many were added or already there</p></div>
+<div class="fn" id="trust_store.add_pem-2"><div class="sig">def <b>add_pem</b>(text: string) : _int64</div></div>
+<div class="fn" id="trust_store.contains"><div class="sig">def <b>contains</b>(cert: x509_certificate) : bool</div><p>is exactly this certificate in the store?</p></div>
+<div class="fn" id="trust_store.from_file"><div class="sig">static def <b>from_file</b>(files: fs, path: string) : trust_store</div><p>a store from a PEM bundle file on this file system</p></div>
+<div class="fn" id="trust_store.from_pem"><div class="sig">static def <b>from_pem</b>(text: string, strict: bool) : trust_store</div><p>a store from the CERTIFICATE blocks of a PEM text; with <code>strict</code>, a block that cannot be read throws (otherwise it is counted in skipped())</p></div>
+<div class="fn" id="trust_store.from_pem-2"><div class="sig">static def <b>from_pem</b>(text: string) : trust_store</div></div>
+<div class="fn" id="trust_store.issuers_of"><div class="sig">def <b>issuers_of</b>(cert: x509_certificate) : list&lt;x509_certificate&gt;</div><p>the certificates of the store whose subject is the issuer of <code>cert</code></p></div>
+<div class="fn" id="trust_store.roots"><div class="sig">def <b>roots</b>() : list&lt;x509_certificate&gt;</div><p>the certificates (a copy of the list)</p></div>
+<div class="fn" id="trust_store.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many certificates are in the store</p></div>
+<div class="fn" id="trust_store.skipped"><div class="sig">def <b>skipped</b>() : _int64</div><p>how many CERTIFICATE blocks of the PEM texts added were not readable certificates</p></div>
+</div>
+</section>
+<section class="type" id="x509_builder">
+<h2><span class="kind">class</span> x509_builder</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/x509_builder.sharp">source</a></p>
+<p>MAKES CERTIFICATES: a self-signed root for a test, a CA for a private PKI, a server certificate for a development machine, a certificate for a request someone sent you. The result is an ordinary <code>x509_certificate</code> (it is read back from its own DER, so everything the reader checks has been checked), to be written with <code>to_pem()</code>.</p>
+<div class="code"><pre class="sharp">// a self-signed CA
+ca_key := ec_private_key.generate(ec_curve.P256);
+ca := new x509_builder()
+          .subject(&quot;CN=Dev Root CA,O=My Company,C=US&quot;)
+          .valid_for_days(now, 3650)
+          .ca(1)                                              // a CA that may have one intermediate below it
+          .self_sign(ca_key);</pre></div>
+<div class="code"><pre class="sharp">// a server certificate signed by it
+key := ec_private_key.generate(ec_curve.P256);
+leaf := new x509_builder()
+          .subject(&quot;CN=app.dev.test&quot;)
+          .public_key(key.public_part())
+          .dns_name(&quot;app.dev.test&quot;).dns_name(&quot;*.app.dev.test&quot;).ip_address(&quot;127.0.0.1&quot;)
+          .valid_for_days(now, 90)
+          .server_certificate()                               // key usage and extended key usage of a TLS server
+          .sign(ca, ca_key);
+store(leaf.to_pem());</pre></div>
+<p><code>now</code> is the time in seconds since 1970 (<code>pki_util.seconds_of(system_clock.instance)</code>); every date is given as such a number.</p>
+<p>DEFAULTS: version 3; a random 16 byte serial number (positive); subjectKeyIdentifier (SHA-1 of the key) and, when an issuer certificate is known, authorityKeyIdentifier. The signature algorithm follows the signing key: RSA gives sha256WithRSAEncryption (<code>hash</code> changes the hash, <code>rsa_pss()</code> uses RSASSA-PSS), P-256 / P-384 / P-521 give ECDSA with SHA-256 / 384 / 512, Ed25519 gives Ed25519. Times are written as UTCTime up to 2049 and GeneralizedTime after, as RFC 5280 says.</p>
+<p>A builder that is missing something (a subject, a public key, a validity) throws a certificate_exception(&quot;malformed&quot;) from <code>sign</code>/<code>self_sign</code> with a message naming it. A builder can be used again after changing it: each <code>sign</code> makes a new certificate. Not a certificate authority: no revocation lists, no policies, no database of what was issued.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="x509_builder.x509_builder"><div class="sig"><b>x509_builder</b>()</div></div>
+<div class="fn" id="x509_builder.alternative_name"><div class="sig">def <b>alternative_name</b>(name: general_name) : self</div><p>any subject alternative name</p></div>
+<div class="fn" id="x509_builder.ca"><div class="sig">def <b>ca</b>(path_length: _int64) : self</div><p>a CA certificate (basicConstraints cA, key usage keyCertSign and cRLSign); <code>path_length</code> is how many CA certificates may follow it, -1 for no limit</p></div>
+<div class="fn" id="x509_builder.ca-2"><div class="sig">def <b>ca</b>() : self</div></div>
+<div class="fn" id="x509_builder.client_certificate"><div class="sig">def <b>client_certificate</b>() : self</div><p>what a client certificate needs: not a CA, digitalSignature, client authentication</p></div>
+<div class="fn" id="x509_builder.dns_name"><div class="sig">def <b>dns_name</b>(name: string) : self</div></div>
+<div class="fn" id="x509_builder.email"><div class="sig">def <b>email</b>(address: string) : self</div></div>
+<div class="fn" id="x509_builder.exclude"><div class="sig">def <b>exclude</b>(name: general_name) : self</div><p>an excluded subtree of the name constraints</p></div>
+<div class="fn" id="x509_builder.extended_key_usage"><div class="sig">def <b>extended_key_usage</b>(oid: string) : self</div><p>an extended key usage (x509_certificate.SERVER_AUTH ...)</p></div>
+<div class="fn" id="x509_builder.extension"><div class="sig">def <b>extension</b>(oid: string, critical: bool, value: _int8[]) : self</div><p>an extension written as it is (<code>value</code> is the DER inside the OCTET STRING)</p></div>
+<div class="fn" id="x509_builder.from_request"><div class="sig">def <b>from_request</b>(request: x509_request) : self</div><p>takes the subject, the key and the alternative names from a certificate request (it must have a good signature)</p></div>
+<div class="fn" id="x509_builder.hash"><div class="sig">def <b>hash</b>(kind: _int64) : self</div><p>the hash of RSA signatures (hash_kind.SHA256 by default)</p></div>
+<div class="fn" id="x509_builder.ip_address"><div class="sig">def <b>ip_address</b>(text: string) : self</div></div>
+<div class="fn" id="x509_builder.key_identifiers"><div class="sig">def <b>key_identifiers</b>(on: bool) : self</div><p>write (or not) the subjectKeyIdentifier and authorityKeyIdentifier (on by default)</p></div>
+<div class="fn" id="x509_builder.key_usage"><div class="sig">def <b>key_usage</b>(bits: _int64) : self</div><p>the key usage bits (x509_certificate.DIGITAL_SIGNATURE | ...)</p></div>
+<div class="fn" id="x509_builder.key_usage_der"><div class="sig">static def <b>key_usage_der</b>(bits: _int64) : _int8[]</div><p>the BIT STRING of a key usage mask, in the shortest form (trailing zero bits dropped)</p></div>
+<div class="fn" id="x509_builder.not_ca"><div class="sig">def <b>not_ca</b>() : self</div><p>a certificate that is not a CA (basicConstraints cA false)</p></div>
+<div class="fn" id="x509_builder.permit"><div class="sig">def <b>permit</b>(name: general_name) : self</div><p>a permitted subtree of the name constraints (a CA certificate): general_name.dns(&quot;corp.test&quot;), ip_range(&quot;10.0.0.0/8&quot;) ...</p></div>
+<div class="fn" id="x509_builder.public_key"><div class="sig">def <b>public_key</b>(key: public_key) : self</div><p>the key the certificate is about (not needed for self_sign: the signing key&#x27;s public part is used)</p></div>
+<div class="fn" id="x509_builder.rsa_pss"><div class="sig">def <b>rsa_pss</b>() : self</div><p>sign RSA keys with RSASSA-PSS (salt as long as the hash) instead of PKCS#1 v1.5</p></div>
+<div class="fn" id="x509_builder.self_sign"><div class="sig">def <b>self_sign</b>(key: private_key) : x509_certificate</div><p>a self-signed certificate: the subject is also the issuer and the key signs for itself</p></div>
+<div class="fn" id="x509_builder.serial"><div class="sig">def <b>serial</b>(bytes: _int8[]) : self</div><p>a serial number: up to 20 bytes, big endian; the top bit is cleared so that it is positive</p></div>
+<div class="fn" id="x509_builder.serial-2"><div class="sig">def <b>serial</b>(number: _int64) : self</div><p>a small serial number</p></div>
+<div class="fn" id="x509_builder.server_certificate"><div class="sig">def <b>server_certificate</b>() : self</div><p>what a TLS server certificate needs: not a CA, digitalSignature, server authentication (and client authentication when <code>both</code>)</p></div>
+<div class="fn" id="x509_builder.sign"><div class="sig">def <b>sign</b>(issuer: x509_certificate, issuer_key: private_key) : x509_certificate</div><p>a certificate for the subject, signed by the CA certificate <code>issuer</code> with its key</p></div>
+<div class="fn" id="x509_builder.sign_bytes"><div class="sig">def <b>sign_bytes</b>(key: private_key, message: _int8[]) : _int8[]</div><p>the signature of <code>message</code> with the scheme <code>signature_algorithm</code> names</p></div>
+<div class="fn" id="x509_builder.signature_algorithm"><div class="sig">def <b>signature_algorithm</b>(key: private_key) : _int8[]</div><p>the AlgorithmIdentifier this builder writes for a signing key</p></div>
+<div class="fn" id="x509_builder.subject"><div class="sig">def <b>subject</b>(text: string) : self</div><p>the subject as RFC 4514 text (&quot;CN=www.example.com,O=Example,C=US&quot;)</p></div>
+<div class="fn" id="x509_builder.subject-2"><div class="sig">def <b>subject</b>(name: x509_name) : self</div></div>
+<div class="fn" id="x509_builder.subject_key_id_of"><div class="sig">static def <b>subject_key_id_of</b>(key: public_key) : _int8[]</div><p>SHA-1 of the bit string of a key: the keyIdentifier of RFC 5280 (method 1)</p></div>
+<div class="fn" id="x509_builder.uri"><div class="sig">def <b>uri</b>(text: string) : self</div></div>
+<div class="fn" id="x509_builder.valid"><div class="sig">def <b>valid</b>(first: _int64, last: _int64) : self</div><p>valid from <code>first</code> to <code>last</code>, both seconds since 1970</p></div>
+<div class="fn" id="x509_builder.valid_for_days"><div class="sig">def <b>valid_for_days</b>(first: _int64, days: _int64) : self</div><p>valid from <code>first</code> (seconds since 1970) for this many days</p></div>
+</div>
+</section>
+<section class="type" id="x509_certificate">
+<h2><span class="kind">class</span> x509_certificate</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/x509_certificate.sharp">source</a></p>
+<p>AN X.509 CERTIFICATE (RFC 5280), read and checked as DER: who it is for, who made it, how long it is good, the key in it and the extensions that say what the key may be used for.</p>
+<div class="code"><pre class="sharp">cert := x509_certificate.parse_pem(text);                    // the first CERTIFICATE block (crypto_exception for anything else)
+all := x509_certificate.parse_pem_all(bundle);               // every CERTIFICATE block of a file
+cert.subject().common_name();                                // &quot;www.example.com&quot;
+cert.issuer().to_string();                                   // &quot;CN=Example Intermediate CA,O=Example Co,C=US&quot;
+cert.dns_names();                                            // the subject alternative names that are DNS names
+cert.valid_at(now);                                          // seconds since 1970
+cert.is_ca();   cert.path_length();   cert.has_key_usage(x509_certificate.KEY_CERT_SIGN);
+cert.verify_signature(issuer.public_key());                  // true when the issuer&#x27;s key made the signature
+cert.fingerprint(hash_kind.SHA256);                          // hex, as browsers show it</pre></div>
+<p>WHAT THE READER CHECKS (a certificate that fails any of it is a certificate_exception with reason &quot;malformed&quot;): strict DER with nothing after the certificate; version 1, 2 or 3 (extensions only in version 3); a serial number of 1 to 20 bytes; the signature algorithm inside the certificate equal to the one outside; the two times in the one form DER allows; every extension once only and well formed (the ones listed below), a critical flag that is not written when it is false. Not checked here (the verifier does it): whether the times make sense now, whether the signature is good, whether the extensions are acceptable for the use.</p>
+<p>EXTENSIONS read: basicConstraints, keyUsage, extKeyUsage, subjectAltName, subjectKeyIdentifier, authorityKeyIdentifier, authorityInfoAccess, crlDistributionPoints, nameConstraints. Others are kept as bytes (<code>extensions()</code>, <code>extension(oid)</code>); a critical one that nobody here knows makes the verifier refuse the certificate (&quot;critical_extension&quot;).</p>
+<p>The public key is made on the first use (<code>public_key()</code>): RSA, EC (P-256, P-384, P-521), Ed25519 and X25519 can be read; a certificate with a key of another kind still parses (names, dates, extensions are all there) and its <code>public_key()</code> throws certificate_exception(&quot;unsupported&quot;).</p>
+<p>Objects are not changed after they are made and can be shared between threads. Java: java.security.cert.X509Certificate; Go: crypto/x509.Certificate.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>DIGITAL_SIGNATURE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>NON_REPUDIATION</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>KEY_ENCIPHERMENT</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>DATA_ENCIPHERMENT</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>KEY_AGREEMENT</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>KEY_CERT_SIGN</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CRL_SIGN</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>ENCIPHER_ONLY</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>DECIPHER_ONLY</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>SERVER_AUTH</code></td><td><code>string</code></td><td></td></tr><tr><td><code>CLIENT_AUTH</code></td><td><code>string</code></td><td></td></tr><tr><td><code>CODE_SIGNING</code></td><td><code>string</code></td><td></td></tr><tr><td><code>EMAIL_PROTECTION</code></td><td><code>string</code></td><td></td></tr><tr><td><code>TIME_STAMPING</code></td><td><code>string</code></td><td></td></tr><tr><td><code>OCSP_SIGNING</code></td><td><code>string</code></td><td></td></tr><tr><td><code>ANY_USAGE</code></td><td><code>string</code></td><td></td></tr><tr><td><code>EXT_SUBJECT_KEY_ID</code></td><td><code>string</code></td><td></td></tr><tr><td><code>EXT_KEY_USAGE</code></td><td><code>string</code></td><td></td></tr><tr><td><code>EXT_SUBJECT_ALT_NAME</code></td><td><code>string</code></td><td></td></tr><tr><td><code>EXT_BASIC_CONSTRAINTS</code></td><td><code>string</code></td><td></td></tr><tr><td><code>EXT_NAME_CONSTRAINTS</code></td><td><code>string</code></td><td></td></tr><tr><td><code>EXT_CRL_DISTRIBUTION</code></td><td><code>string</code></td><td></td></tr><tr><td><code>EXT_CERTIFICATE_POLICIES</code></td><td><code>string</code></td><td></td></tr><tr><td><code>EXT_AUTHORITY_KEY_ID</code></td><td><code>string</code></td><td></td></tr><tr><td><code>EXT_EXTENDED_KEY_USAGE</code></td><td><code>string</code></td><td></td></tr><tr><td><code>EXT_AUTHORITY_INFO_ACCESS</code></td><td><code>string</code></td><td></td></tr><tr><td><code>most_size</code></td><td><code>_int64</code></td><td>the biggest certificate read (a real one has 1 to 5 KiB)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="x509_certificate.allows_usage"><div class="sig">def <b>allows_usage</b>(purpose: string) : bool</div><p>may the key be used for this purpose (SERVER_AUTH ...)? True without the extension, and with ANY_USAGE</p></div>
+<div class="fn" id="x509_certificate.alternative_names"><div class="sig">def <b>alternative_names</b>() : list&lt;general_name&gt;</div><p>the subject alternative names, all kinds</p></div>
+<div class="fn" id="x509_certificate.authority_key_id"><div class="sig">def <b>authority_key_id</b>() : _int8[]?</div><p>the keyIdentifier of authorityKeyIdentifier; null when there is none</p></div>
+<div class="fn" id="x509_certificate.crl_urls"><div class="sig">def <b>crl_urls</b>() : list&lt;string&gt;</div><p>the addresses of crlDistributionPoints</p></div>
+<div class="fn" id="x509_certificate.dns_names"><div class="sig">def <b>dns_names</b>() : list&lt;string&gt;</div><p>the DNS names among the subject alternative names, as written</p></div>
+<div class="fn" id="x509_certificate.email_addresses"><div class="sig">def <b>email_addresses</b>() : list&lt;string&gt;</div><p>the e-mail addresses among the subject alternative names</p></div>
+<div class="fn" id="x509_certificate.excluded_subtrees"><div class="sig">def <b>excluded_subtrees</b>() : list&lt;general_name&gt;</div><p>the excluded subtrees of nameConstraints</p></div>
+<div class="fn" id="x509_certificate.extended_key_usages"><div class="sig">def <b>extended_key_usages</b>() : list&lt;string&gt;</div><p>the object identifiers of extKeyUsage</p></div>
+<div class="fn" id="x509_certificate.extension"><div class="sig">def <b>extension</b>(oid: string) : x509_extension?</div><p>the extension of this type; null when there is none</p></div>
+<div class="fn" id="x509_certificate.extensions"><div class="sig">def <b>extensions</b>() : list&lt;x509_extension&gt;</div><p>every extension, in the order they are written</p></div>
+<div class="fn" id="x509_certificate.fingerprint"><div class="sig">def <b>fingerprint</b>(kind: _int64) : string</div><p>the fingerprint of the whole DER with a hash (hash_kind.SHA256 ...) as lowercase hex</p></div>
+<div class="fn" id="x509_certificate.has_basic_constraints"><div class="sig">def <b>has_basic_constraints</b>() : bool</div><p>does the certificate have a basicConstraints extension?</p></div>
+<div class="fn" id="x509_certificate.has_constraints"><div class="sig">def <b>has_constraints</b>() : bool</div><p>does it carry name constraints?</p></div>
+<div class="fn" id="x509_certificate.has_extended_key_usage"><div class="sig">def <b>has_extended_key_usage</b>() : bool</div><p>does the certificate have an extKeyUsage extension?</p></div>
+<div class="fn" id="x509_certificate.has_key_usage"><div class="sig">def <b>has_key_usage</b>(bit: _int64) : bool</div><p>is this keyUsage bit set? (a certificate without the extension allows every use: true)</p></div>
+<div class="fn" id="x509_certificate.has_key_usage_extension"><div class="sig">def <b>has_key_usage_extension</b>() : bool</div><p>does the certificate have a keyUsage extension?</p></div>
+<div class="fn" id="x509_certificate.ip_addresses"><div class="sig">def <b>ip_addresses</b>() : list&lt;string&gt;</div><p>the IP addresses among the subject alternative names, as text</p></div>
+<div class="fn" id="x509_certificate.is_ca"><div class="sig">def <b>is_ca</b>() : bool</div><p>basicConstraints says it is a CA</p></div>
+<div class="fn" id="x509_certificate.is_critical"><div class="sig">def <b>is_critical</b>(oid: string) : bool</div><p>does the extension list hold an extension of this type that is marked critical?</p></div>
+<div class="fn" id="x509_certificate.is_self_issued"><div class="sig">def <b>is_self_issued</b>() : bool</div><p>is the issuer the subject (by name)? Roots are; so are some certificates that renew a key</p></div>
+<div class="fn" id="x509_certificate.is_self_signed"><div class="sig">def <b>is_self_signed</b>() : bool</div><p>is it self-issued AND signed with its own key?</p></div>
+<div class="fn" id="x509_certificate.issuer"><div class="sig">def <b>issuer</b>() : x509_name</div></div>
+<div class="fn" id="x509_certificate.issuer_urls"><div class="sig">def <b>issuer_urls</b>() : list&lt;string&gt;</div><p>where the issuer&#x27;s certificate can be fetched (authorityInfoAccess, &quot;CA Issuers&quot;)</p></div>
+<div class="fn" id="x509_certificate.key_usage"><div class="sig">def <b>key_usage</b>() : _int64</div><p>the bits of keyUsage (x509_certificate.DIGITAL_SIGNATURE ...); 0 when there is none</p></div>
+<div class="fn" id="x509_certificate.not_after"><div class="sig">def <b>not_after</b>() : _int64</div><p>the last second it is good, in seconds since 1970</p></div>
+<div class="fn" id="x509_certificate.not_before"><div class="sig">def <b>not_before</b>() : _int64</div><p>the first moment the certificate is good, in seconds since 1970</p></div>
+<div class="fn" id="x509_certificate.ocsp_urls"><div class="sig">def <b>ocsp_urls</b>() : list&lt;string&gt;</div><p>the OCSP responder addresses of authorityInfoAccess</p></div>
+<div class="fn" id="x509_certificate.parse_der"><div class="sig">static def <b>parse_der</b>(bytes: _int8[]?) : x509_certificate</div><p>a certificate from its DER; certificate_exception(&quot;malformed&quot;) when it is not a well formed one</p></div>
+<div class="fn" id="x509_certificate.parse_pem"><div class="sig">static def <b>parse_pem</b>(text: string) : x509_certificate</div><p>the first CERTIFICATE block of a PEM text</p></div>
+<div class="fn" id="x509_certificate.parse_pem_all"><div class="sig">static def <b>parse_pem_all</b>(text: string) : list&lt;x509_certificate&gt;</div><p>every CERTIFICATE block of a PEM text, in order (an empty list when there are none); one bad certificate throws</p></div>
+<div class="fn" id="x509_certificate.path_length"><div class="sig">def <b>path_length</b>() : _int64</div><p>the pathLenConstraint of basicConstraints: how many CA certificates may follow below this one; -1 when there is none</p></div>
+<div class="fn" id="x509_certificate.permitted_subtrees"><div class="sig">def <b>permitted_subtrees</b>() : list&lt;general_name&gt;</div><p>the permitted subtrees of nameConstraints</p></div>
+<div class="fn" id="x509_certificate.public_key"><div class="sig">def <b>public_key</b>() : public_key</div><p>the key of the certificate; certificate_exception(&quot;unsupported&quot;) for a kind we cannot read</p></div>
+<div class="fn" id="x509_certificate.public_key_algorithm"><div class="sig">def <b>public_key_algorithm</b>() : string</div><p>&quot;RSA&quot;, &quot;EC P-256&quot;, &quot;Ed25519&quot; ...; the dotted algorithm identifier when we cannot read the key</p></div>
+<div class="fn" id="x509_certificate.public_key_der"><div class="sig">def <b>public_key_der</b>() : _int8[]</div><p>the SubjectPublicKeyInfo DER</p></div>
+<div class="fn" id="x509_certificate.same_as"><div class="sig">def <b>same_as</b>(other: x509_certificate) : bool</div><p>are the two certificates the same bytes?</p></div>
+<div class="fn" id="x509_certificate.serial_hex"><div class="sig">def <b>serial_hex</b>() : string</div><p>the serial number as lowercase hex (without a leading zero byte)</p></div>
+<div class="fn" id="x509_certificate.serial_number"><div class="sig">def <b>serial_number</b>() : _int8[]</div><p>the serial number as it is written (big endian, two&#x27;s complement)</p></div>
+<div class="fn" id="x509_certificate.signature"><div class="sig">def <b>signature</b>() : _int8[]</div><p>the signature bytes</p></div>
+<div class="fn" id="x509_certificate.signature_algorithm"><div class="sig">def <b>signature_algorithm</b>() : string</div><p>the object identifier of the signature algorithm, and its readable name</p></div>
+<div class="fn" id="x509_certificate.signature_algorithm_name"><div class="sig">def <b>signature_algorithm_name</b>() : string</div></div>
+<div class="fn" id="x509_certificate.subject"><div class="sig">def <b>subject</b>() : x509_name</div></div>
+<div class="fn" id="x509_certificate.subject_key_id"><div class="sig">def <b>subject_key_id</b>() : _int8[]?</div><p>the subjectKeyIdentifier bytes; null when there is none</p></div>
+<div class="fn" id="x509_certificate.tbs_der"><div class="sig">def <b>tbs_der</b>() : _int8[]</div><p>the part the signature covers (TBSCertificate)</p></div>
+<div class="fn" id="x509_certificate.to_der"><div class="sig">def <b>to_der</b>() : _int8[]</div><p>the DER of the whole certificate</p></div>
+<div class="fn" id="x509_certificate.to_pem"><div class="sig">def <b>to_pem</b>() : string</div><p>the certificate as a PEM &quot;CERTIFICATE&quot; block</p></div>
+<div class="fn" id="x509_certificate.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>a short description: subject, issuer, validity, serial</p></div>
+<div class="fn" id="x509_certificate.uris"><div class="sig">def <b>uris</b>() : list&lt;string&gt;</div><p>the URIs among the subject alternative names</p></div>
+<div class="fn" id="x509_certificate.valid_at"><div class="sig">def <b>valid_at</b>(moment: _int64) : bool</div><p>is <code>moment</code> (seconds since 1970) from not_before to not_after, both included?</p></div>
+<div class="fn" id="x509_certificate.verify_signature"><div class="sig">def <b>verify_signature</b>(issuer_key: public_key, allow_weak: bool) : bool</div><p>Did the owner of <code>issuer_key</code> make this certificate&#x27;s signature? false for a wrong signature or a key of the wrong kind. certificate_exception: &quot;weak_algorithm&quot; for an MD5 or SHA-1 signature (unless <code>allow_weak</code>), &quot;unsupported&quot; for an algorithm we do not have.</p></div>
+<div class="fn" id="x509_certificate.verify_signature-2"><div class="sig">def <b>verify_signature</b>(issuer_key: public_key) : bool</div><p>verify_signature with SHA-1 refused</p></div>
+<div class="fn" id="x509_certificate.version"><div class="sig">def <b>version</b>() : _int64</div><p>1, 2 or 3</p></div>
+</div>
+</section>
+<section class="type" id="x509_chain">
+<h2><span class="kind">class</span> x509_chain</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/x509_verifier.sharp">source</a></p>
+<p>A chain that was verified: the certificate that was asked about first, the trusted root last.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="x509_chain.x509_chain"><div class="sig"><b>x509_chain</b>(links: list&lt;x509_certificate&gt;)</div></div>
+<div class="fn" id="x509_chain.certificates"><div class="sig">def <b>certificates</b>() : list&lt;x509_certificate&gt;</div><p>the certificates, the leaf first and the trust anchor last</p></div>
+<div class="fn" id="x509_chain.leaf"><div class="sig">def <b>leaf</b>() : x509_certificate</div></div>
+<div class="fn" id="x509_chain.root"><div class="sig">def <b>root</b>() : x509_certificate</div></div>
+<div class="fn" id="x509_chain.size"><div class="sig">def <b>size</b>() : _int64</div></div>
+<div class="fn" id="x509_chain.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>one line per certificate: its subject</p></div>
+</div>
+</section>
+<section class="type" id="x509_constraints">
+<h2><span class="kind">class</span> x509_constraints</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/x509_verifier.sharp">source</a></p>
+<p>Name constraints (RFC 5280 4.2.1.10): the check of one certificate against the constraints of one CA above it.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="x509_constraints.check"><div class="sig">static def <b>check</b>(ca: x509_certificate, below: x509_certificate)</div><p>throws certificate_exception(&quot;name_constraint&quot;) when a name of <code>below</code> is outside what <code>ca</code> permits or inside what it excludes</p></div>
+</div>
+</section>
+<section class="type" id="x509_extension">
+<h2><span class="kind">class</span> x509_extension</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/x509_parts.sharp">source</a></p>
+<p>An extension of a certificate as it was written: its type, whether it is critical, and the bytes of its value (DER inside).</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>oid</code></td><td><code>string</code></td><td></td></tr><tr><td><code>critical</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>value</code></td><td><code>_int8[]</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="x509_extension.x509_extension"><div class="sig"><b>x509_extension</b>(oid: string, critical: bool, value: _int8[])</div></div>
+</div>
+</section>
+<section class="type" id="x509_hostname">
+<h2><span class="kind">class</span> x509_hostname</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/x509_verifier.sharp">source</a></p>
+<p>Host name checks for certificates (RFC 6125 and what browsers do): the names a certificate vouches for are its subject alternative names ONLY - the common name is not looked at (RFC 2818 deprecated that in 2000, browsers and Go removed it).</p>
+<div class="code"><pre class="sharp">x509_hostname.matches(cert, &quot;www.example.com&quot;);          // DNS names, wildcards included
+x509_hostname.matches(cert, &quot;192.0.2.7&quot;);                // an IP address: only iPAddress entries are looked at
+x509_hostname.pattern_matches(&quot;*.example.com&quot;, &quot;a.example.com&quot;);     // one pattern</pre></div>
+<p>Rules: ASCII letters compare without case; one trailing dot (a fully qualified name) is ignored on both sides; a wildcard is only the WHOLE leftmost label (&quot;*.example.com&quot;; &quot;f*.example.com&quot;, &quot;*.*.example.com&quot; and &quot;www.*.example.com&quot; never match), stands for exactly one non-empty label, and needs at least two more labels after it (&quot;*.com&quot; matches nothing); an IP address is not matched by a DNS entry, and a name with empty labels, spaces or a &quot;*&quot; in the host matches nothing. Internationalised names must be given in their ASCII form (&quot;xn--bcher-kva.example&quot;).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="x509_hostname.matches"><div class="sig">static def <b>matches</b>(cert: x509_certificate, host: string) : bool</div><p>does the certificate vouch for this host name or IP address?</p></div>
+<div class="fn" id="x509_hostname.pattern_matches"><div class="sig">static def <b>pattern_matches</b>(pattern: string, host: string) : bool</div><p>does one DNS name of a certificate (perhaps with a wildcard) match the host?</p></div>
+</div>
+</section>
+<section class="type" id="x509_name">
+<h2><span class="kind">class</span> x509_name</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/x509_name.sharp">source</a></p>
+<p>A DISTINGUISHED NAME (the issuer or subject of a certificate): a sequence of relative names, each one or more attributes.</p>
+<div class="code"><pre class="sharp">subject := cert.subject();
+subject.common_name();                      // &quot;www.example.com&quot; (the most specific CN; null when there is none)
+subject.first(x509_name.ORGANIZATION);      // &quot;Example Co&quot;
+subject.to_string();                        // &quot;CN=www.example.com,O=Example Co,C=US&quot;  (RFC 4514: last relative name first)
+n := x509_name.parse(&quot;CN=Test CA,O=Example\\, Inc,C=US&quot;);     // for builders and tests
+n.matches(other);                           // the comparison of RFC 5280 (case and spaces do not matter in text values)</pre></div>
+<p><code>matches</code> is what chain building uses: issuer names are compared by their attributes&#x27; types and their text values with ASCII case folded and runs of spaces made one (not by bytes, as one CA may write &quot;Example Co&quot; as a PrintableString and another as a UTF8String). <code>same_bytes</code> compares the encodings exactly.</p>
+<p>Limits: no Unicode normalisation (so two canonically equivalent but differently composed texts differ), no LDAP string preparation beyond case and spaces. Values with a character that PrintableString has not are written as UTF8String.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>COMMON_NAME</code></td><td><code>string</code></td><td></td></tr><tr><td><code>SURNAME</code></td><td><code>string</code></td><td></td></tr><tr><td><code>SERIAL_NUMBER</code></td><td><code>string</code></td><td></td></tr><tr><td><code>COUNTRY</code></td><td><code>string</code></td><td></td></tr><tr><td><code>LOCALITY</code></td><td><code>string</code></td><td></td></tr><tr><td><code>STATE</code></td><td><code>string</code></td><td></td></tr><tr><td><code>STREET</code></td><td><code>string</code></td><td></td></tr><tr><td><code>ORGANIZATION</code></td><td><code>string</code></td><td></td></tr><tr><td><code>ORGANIZATIONAL_UNIT</code></td><td><code>string</code></td><td></td></tr><tr><td><code>TITLE</code></td><td><code>string</code></td><td></td></tr><tr><td><code>GIVEN_NAME</code></td><td><code>string</code></td><td></td></tr><tr><td><code>DOMAIN_COMPONENT</code></td><td><code>string</code></td><td></td></tr><tr><td><code>USER_ID</code></td><td><code>string</code></td><td></td></tr><tr><td><code>EMAIL_ADDRESS</code></td><td><code>string</code></td><td></td></tr><tr><td><code>most_parts</code></td><td><code>_int64</code></td><td>the most relative names and attributes one name may have (a name of a certificate has 3 to 8)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="x509_name.attributes"><div class="sig">def <b>attributes</b>() : list&lt;name_attribute&gt;</div><p>every attribute in DER order (the relative names flattened)</p></div>
+<div class="fn" id="x509_name.common_name"><div class="sig">def <b>common_name</b>() : string?</div><p>the most specific common name; null when there is none</p></div>
+<div class="fn" id="x509_name.country"><div class="sig">def <b>country</b>() : string?</div></div>
+<div class="fn" id="x509_name.descriptor_of"><div class="sig">static def <b>descriptor_of</b>(oid: string) : string</div><p>the RFC 4514 short name of a type, else the dotted object identifier</p></div>
+<div class="fn" id="x509_name.empty"><div class="sig">static def <b>empty</b>() : x509_name</div><p>the empty name (a SEQUENCE of nothing)</p></div>
+<div class="fn" id="x509_name.first"><div class="sig">def <b>first</b>(oid: string) : string?</div><p>the text of the LAST attribute with this type in DER order (the most specific: the CN of a name is its last one); null when there is none</p></div>
+<div class="fn" id="x509_name.fold"><div class="sig">static def <b>fold</b>(text: string) : string</div><p>a value as it is compared: trimmed, runs of spaces made one, ASCII lower case</p></div>
+<div class="fn" id="x509_name.from_der"><div class="sig">static def <b>from_der</b>(bytes: _int8[]?) : x509_name</div><p>a name from its DER (a SEQUENCE of SETs of SEQUENCE { type, value }); crypto_exception when it is not one</p></div>
+<div class="fn" id="x509_name.is_empty"><div class="sig">def <b>is_empty</b>() : bool</div><p>is there no attribute at all?</p></div>
+<div class="fn" id="x509_name.is_prefix_of"><div class="sig">def <b>is_prefix_of</b>(other: x509_name) : bool</div><p>Is this name a leading part of <code>other</code> (the same first relative names in the same order, perhaps more after them)? The test name constraints of type directoryName make.</p></div>
+<div class="fn" id="x509_name.matches"><div class="sig">def <b>matches</b>(other: x509_name) : bool</div><p>the comparison of RFC 5280 section 7.1 (see the class doc)</p></div>
+<div class="fn" id="x509_name.oid_of"><div class="sig">static def <b>oid_of</b>(descriptor: string) : string?</div><p>the type for a short name or a dotted identifier (&quot;CN&quot;, &quot;emailAddress&quot;, &quot;2.5.4.3&quot;); null when unknown</p></div>
+<div class="fn" id="x509_name.organization"><div class="sig">def <b>organization</b>() : string?</div></div>
+<div class="fn" id="x509_name.parse"><div class="sig">static def <b>parse</b>(text: string) : x509_name</div><p>A name from its RFC 4514 text, the most specific part FIRST as <code>to_string</code> writes it: &quot;CN=Test CA,O=Example Co,C=US&quot;. <code>+</code> joins the attributes of one relative name; <code>\</code> escapes (<code>\,</code> or <code>\2C</code>); <code>#hex</code> is a DER value. Attribute types are the short names (CN, SN, serialNumber, C, L, ST, STREET, O, OU, title, GN, DC, UID, emailAddress) or dotted identifiers. Values are written as PrintableString when they can be (country always), IA5String for emailAddress and DC, else UTF8String. Throws certificate_exception(&quot;malformed&quot;) for text it cannot read.</p></div>
+<div class="fn" id="x509_name.read"><div class="sig">static def <b>read</b>(reader: der_reader) : x509_name</div><p>the name that the next element of the reader is; the reader moves past it</p></div>
+<div class="fn" id="x509_name.same_bytes"><div class="sig">def <b>same_bytes</b>(other: x509_name) : bool</div><p>do the two names have exactly the same bytes?</p></div>
+<div class="fn" id="x509_name.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many relative names</p></div>
+<div class="fn" id="x509_name.to_der"><div class="sig">def <b>to_der</b>() : _int8[]</div><p>the DER of this name</p></div>
+<div class="fn" id="x509_name.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>RFC 4514: &quot;CN=www.example.com,O=Example Co,C=US&quot; - the relative names from the LAST to the first, the types as short names where the RFC has one (CN, L, ST, O, OU, C, STREET, DC, UID) and dotted otherwise, values escaped (<code>,</code> <code>+</code> <code>&quot;</code> <code>\</code> <code>&lt;</code> <code>&gt;</code> <code>;</code>, a leading <code>#</code> or space, a trailing space); values that are not text as &quot;#&quot; and the hex of their DER. &quot;&quot; for the empty name.</p></div>
+<div class="fn" id="x509_name.values"><div class="sig">def <b>values</b>(oid: string) : list&lt;string&gt;</div><p>the texts of every attribute with this type, in DER order</p></div>
+</div>
+</section>
+<section class="type" id="x509_request">
+<h2><span class="kind">class</span> x509_request</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/x509_builder.sharp">source</a></p>
+<p>A CERTIFICATE REQUEST (PKCS#10, RFC 2986): what you send a CA to get a certificate - your name, your public key, the names you want in it, all signed with your private key to show you hold it.</p>
+<div class="code"><pre class="sharp">// making one
+key := ec_private_key.generate(ec_curve.P256);
+request := x509_request.create(key, &quot;CN=app.example.test,O=Example&quot;, names);     // names: a list of general_name, may be empty
+send(request.to_pem());                                                          // &quot;-----BEGIN CERTIFICATE REQUEST-----&quot;</pre></div>
+<div class="code"><pre class="sharp">// reading one (the CA&#x27;s side)
+request := x509_request.parse_pem(text);
+if(!request.verify()) { reject(); }                                              // the signature must be checked
+leaf := new x509_builder().from_request(request).valid_for_days(now, 90).server_certificate().sign(ca, ca_key);</pre></div>
+<p>Reading is strict DER like the certificate reader (certificate_exception &quot;malformed&quot;). The requested extensions are kept as they were (<code>extensions()</code>); the subject alternative names are read out (<code>alternative_names()</code>). A request is only a request: nothing in it is trusted until the CA decides what to put in the certificate (<code>from_request</code> takes the subject, the key and the alternative names, and nothing else - not the key usage, not &quot;cA&quot;).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="x509_request.alternative_names"><div class="sig">def <b>alternative_names</b>() : list&lt;general_name&gt;</div><p>the subject alternative names the request asks for (empty when none)</p></div>
+<div class="fn" id="x509_request.create"><div class="sig">static def <b>create</b>(key: private_key, subject: string, names: list&lt;general_name&gt;) : x509_request</div><p>a request for <code>key</code> with this subject (RFC 4514 text) and these alternative names, signed by <code>key</code></p></div>
+<div class="fn" id="x509_request.extensions"><div class="sig">def <b>extensions</b>() : list&lt;x509_extension&gt;</div><p>the extensions the request asks for, as written</p></div>
+<div class="fn" id="x509_request.parse_der"><div class="sig">static def <b>parse_der</b>(bytes: _int8[]?) : x509_request</div></div>
+<div class="fn" id="x509_request.parse_pem"><div class="sig">static def <b>parse_pem</b>(text: string) : x509_request</div></div>
+<div class="fn" id="x509_request.public_key"><div class="sig">def <b>public_key</b>() : public_key</div><p>the key the request is for; certificate_exception(&quot;unsupported&quot;) for a kind we cannot read</p></div>
+<div class="fn" id="x509_request.signature_algorithm_name"><div class="sig">def <b>signature_algorithm_name</b>() : string</div></div>
+<div class="fn" id="x509_request.subject"><div class="sig">def <b>subject</b>() : x509_name</div></div>
+<div class="fn" id="x509_request.to_der"><div class="sig">def <b>to_der</b>() : _int8[]</div></div>
+<div class="fn" id="x509_request.to_pem"><div class="sig">def <b>to_pem</b>() : string</div></div>
+<div class="fn" id="x509_request.verify"><div class="sig">def <b>verify</b>() : bool</div><p>is the signature good, made by the key that is in the request? (false for a wrong signature)</p></div>
+</div>
+</section>
+<section class="type" id="x509_signatures">
+<h2><span class="kind">class</span> x509_signatures</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/x509_parts.sharp">source</a></p>
+<p>The signature algorithms of certificates: which hash and scheme an algorithm identifier names, and checking with them.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>RSA_MD5</code></td><td><code>string</code></td><td></td></tr><tr><td><code>RSA_SHA1</code></td><td><code>string</code></td><td></td></tr><tr><td><code>RSA_SHA256</code></td><td><code>string</code></td><td></td></tr><tr><td><code>RSA_SHA384</code></td><td><code>string</code></td><td></td></tr><tr><td><code>RSA_SHA512</code></td><td><code>string</code></td><td></td></tr><tr><td><code>RSA_SHA224</code></td><td><code>string</code></td><td></td></tr><tr><td><code>RSA_PSS</code></td><td><code>string</code></td><td></td></tr><tr><td><code>MGF1</code></td><td><code>string</code></td><td></td></tr><tr><td><code>ECDSA_SHA1</code></td><td><code>string</code></td><td></td></tr><tr><td><code>ECDSA_SHA224</code></td><td><code>string</code></td><td></td></tr><tr><td><code>ECDSA_SHA256</code></td><td><code>string</code></td><td></td></tr><tr><td><code>ECDSA_SHA384</code></td><td><code>string</code></td><td></td></tr><tr><td><code>ECDSA_SHA512</code></td><td><code>string</code></td><td></td></tr><tr><td><code>ED25519</code></td><td><code>string</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="x509_signatures.hash_kind_of"><div class="sig">static def <b>hash_kind_of</b>(oid: string) : _int64</div><p>the hash kind (hash_kind.SHA256 ...) for the object identifier of a hash; 0 when it is not one of ours</p></div>
+<div class="fn" id="x509_signatures.hash_oid_of"><div class="sig">static def <b>hash_oid_of</b>(kind: _int64) : string</div><p>the object identifier of a hash kind</p></div>
+<div class="fn" id="x509_signatures.is_weak"><div class="sig">static def <b>is_weak</b>(oid: string, params: _int8[]?) : bool</div><p>is this algorithm one that must not protect anything any more (MD5, SHA-1)?</p></div>
+<div class="fn" id="x509_signatures.name_of"><div class="sig">static def <b>name_of</b>(oid: string) : string</div><p>a readable name for a signature algorithm (&quot;sha256WithRSAEncryption&quot;, &quot;ecdsa-with-SHA256&quot;, &quot;Ed25519&quot;) or the dotted text</p></div>
+<div class="fn" id="x509_signatures.pss_hash"><div class="sig">static def <b>pss_hash</b>(params: _int8[]?) : _int64</div><p>the hash of an RSASSA-PSS parameter block (SHA-1 when the block is empty, as RFC 4055 says)</p></div>
+<div class="fn" id="x509_signatures.verify"><div class="sig">static def <b>verify</b>(oid: string, params: _int8[]?, key: public_key, message: _int8[]?, signature: _int8[]?, allow_weak: bool) : bool</div><p>Checks <code>signature</code> over <code>message</code> with the algorithm identifier (<code>oid</code> and its <code>params</code> DER, null when absent) and a key. Returns false for a wrong signature and for a key of the wrong kind for the algorithm. Throws certificate_exception: &quot;unsupported&quot; for an algorithm we do not have, &quot;weak_algorithm&quot; for MD5 and SHA-1 unless <code>allow_weak</code>.</p></div>
+</div>
+</section>
+<section class="type" id="x509_verifier">
+<h2><span class="kind">class</span> x509_verifier</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/pki/x509_verifier.sharp">source</a></p>
+<p>VERIFIES A CERTIFICATE: builds a chain from it through the intermediates you give to a root you trust and checks every link, the way a browser or Go&#x27;s <code>Certificate.Verify</code> does.</p>
+<div class="code"><pre class="sharp">verifier := new x509_verifier(roots)
+                .add_intermediates_pem(sent_by_the_server)        // the certificates the peer sent after its own
+                .hostname(&quot;www.example.com&quot;);                     // the name the connection was made to
+chain := verifier.verify(leaf);                                   // certificate_exception (reason ...) when it cannot be trusted
+ok := verifier.is_valid(leaf);                                    // the same as a bool</pre></div>
+<p>WHAT IS CHECKED, in every certificate of the chain unless said: the signature of each link (by the next certificate&#x27;s key; MD5 never, SHA-1 only with <code>allow_sha1</code>); the time (<code>at_time</code>, or the clock: a certificate not yet valid or past its end); every CRITICAL extension is one we know (&quot;critical_extension&quot; otherwise; certificatePolicies is known and not evaluated); each issuer is a CA (basicConstraints cA, keyCertSign when it has a key usage, &quot;not_a_ca&quot; / &quot;key_usage&quot;); path length constraints (&quot;path_length&quot;); extended key usage of every certificate that has one (<code>usage</code>, server authentication by default: &quot;usage&quot;); the key usage of the leaf fits the purpose (&quot;key_usage&quot;); name constraints of every CA, on the leaf&#x27;s and the intermediates&#x27; subject alternative names and subject names (&quot;name_constraint&quot;); the host name when one is set (&quot;hostname&quot;: subject alternative names only, RFC 6125 wildcard rules, see <code>x509_hostname</code>).</p>
+<p>The chain is BUILT by search: every issuer candidate with the right name (and key identifier, when both certificates have one) is tried, depth first, trusted roots first, so a cross-signed intermediate or a server that sends its certificates in the wrong order works. The first path that passes every check is the answer; when none does, the exception names the failure of the most complete path tried (a path that reached a root and failed a check beats &quot;unknown_authority&quot;).</p>
+<p>NOT DONE: revocation (CRL and OCSP are not asked - a revoked certificate verifies), policy mapping and policy constraints, name constraints in the form of otherName, certificate transparency, the common name as a host name (never used), IDN hosts in U-label form (give the xn-- form).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="x509_verifier.x509_verifier"><div class="sig"><b>x509_verifier</b>(store: trust_store)</div><p>a verifier that trusts these roots</p></div>
+<div class="fn" id="x509_verifier.add_intermediate"><div class="sig">def <b>add_intermediate</b>(cert: x509_certificate) : self</div><p>an intermediate certificate that may be used to build chains (does not make it trusted)</p></div>
+<div class="fn" id="x509_verifier.add_intermediates"><div class="sig">def <b>add_intermediates</b>(certs: list&lt;x509_certificate&gt;) : self</div></div>
+<div class="fn" id="x509_verifier.add_intermediates_pem"><div class="sig">def <b>add_intermediates_pem</b>(text: string) : self</div><p>the CERTIFICATE blocks of a PEM text as intermediates (a block that is not a certificate throws)</p></div>
+<div class="fn" id="x509_verifier.allow_sha1"><div class="sig">def <b>allow_sha1</b>(allowed: bool) : self</div><p>accept signatures made with SHA-1 (broken since 2017: only for old private PKIs); MD5 is never accepted</p></div>
+<div class="fn" id="x509_verifier.any_usage"><div class="sig">def <b>any_usage</b>() : self</div><p>do not check the purpose at all</p></div>
+<div class="fn" id="x509_verifier.at_time"><div class="sig">def <b>at_time</b>(seconds: _int64) : self</div><p>check the certificates at this time (seconds since 1970) instead of now</p></div>
+<div class="fn" id="x509_verifier.could_issue"><div class="sig">static def <b>could_issue</b>(issuer: x509_certificate, cert: x509_certificate) : bool</div><p>could <code>issuer</code> have issued <code>cert</code> (its subject is the other&#x27;s issuer, and the key identifiers agree when both are there)?</p></div>
+<div class="fn" id="x509_verifier.hostname"><div class="sig">def <b>hostname</b>(name: string) : self</div><p>the leaf must be valid for this host name or IP address (subject alternative names only)</p></div>
+<div class="fn" id="x509_verifier.is_valid"><div class="sig">def <b>is_valid</b>(leaf: x509_certificate) : bool</div></div>
+<div class="fn" id="x509_verifier.most_depth"><div class="sig">def <b>most_depth</b>(count: _int64) : self</div><p>the most intermediate certificates between the leaf and the root (10 by default)</p></div>
+<div class="fn" id="x509_verifier.try_verify"><div class="sig">def <b>try_verify</b>(leaf: x509_certificate) : x509_chain?</div><p>the chain, or null when the certificate cannot be trusted</p></div>
+<div class="fn" id="x509_verifier.usage"><div class="sig">def <b>usage</b>(purpose: string) : self</div><p>the purpose the leaf must allow: x509_certificate.SERVER_AUTH (the default), CLIENT_AUTH, CODE_SIGNING, EMAIL_PROTECTION ...</p></div>
+<div class="fn" id="x509_verifier.use_clock"><div class="sig">def <b>use_clock</b>(source: clock) : self</div><p>take &quot;now&quot; from this clock (the default is the system clock)</p></div>
+<div class="fn" id="x509_verifier.verify"><div class="sig">def <b>verify</b>(leaf: x509_certificate) : x509_chain</div><p>the chain from <code>leaf</code> to a trusted root; certificate_exception (see its reason) when there is none</p></div>
+</div>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

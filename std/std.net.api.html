@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.net.api - Sharp standard library</title>
+<meta name="description" content="The std.net.api module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li class="on sub"><a href="std.net.api.html">std.net.api</a></li>
+        <li class="sub"><a href="std.net.redis.html">std.net.redis</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / <a href="std.net.html">std.net</a> / std.net.api</p>
+<h1>std.net.api <small>module</small></h1>
+<p class="contents"><a href="#api_call">api_call</a> <a href="#api_client">api_client</a> <a href="#api_generator">api_generator</a> <a href="#api_interceptor">api_interceptor</a> <a href="#api_server">api_server</a> <a href="#cas_rate_store">cas_rate_store</a> <a href="#counter_rate_store">counter_rate_store</a> <a href="#memory_backend">memory_backend</a> <a href="#memory_cas_view">memory_cas_view</a> <a href="#memory_cell">memory_cell</a> <a href="#memory_counter_view">memory_counter_view</a> <a href="#memory_rate_store">memory_rate_store</a> <a href="#rate_algorithm">rate_algorithm</a> <a href="#rate_answer">rate_answer</a> <a href="#rate_backend_kit">rate_backend_kit</a> <a href="#rate_cas_backend">rate_cas_backend</a> <a href="#rate_clock_offset">rate_clock_offset</a> <a href="#rate_codec">rate_codec</a> <a href="#rate_counter">rate_counter</a> <a href="#rate_counter_backend">rate_counter_backend</a> <a href="#rate_entry">rate_entry</a> <a href="#rate_event">rate_event</a> <a href="#rate_fill">rate_fill</a> <a href="#rate_fillable">rate_fillable</a> <a href="#rate_key">rate_key</a> <a href="#rate_kit_worker">rate_kit_worker</a> <a href="#rate_limit_generator">rate_limit_generator</a> <a href="#rate_limiting">rate_limiting</a> <a href="#rate_result">rate_result</a> <a href="#rate_route">rate_route</a> <a href="#rate_rule">rate_rule</a> <a href="#rate_settings">rate_settings</a> <a href="#rate_store">rate_store</a> <a href="#redis_backend">redis_backend</a> <a href="#redis_cas_view">redis_cas_view</a> <a href="#redis_counter_view">redis_counter_view</a> <a href="#redis_slot">redis_slot</a> <a href="#server_generator">server_generator</a> <a href="#sqlite_rate_store">sqlite_rate_store</a> <a href="#functions">functions</a></p>
+<section class="type" id="api_call">
+<h2><span class="kind">class</span> api_call</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/api.sharp">source</a></p>
+<p>what an interceptor is given: the request, and the way on</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>request</code></td><td><code>http_request</code></td><td>the request as it stands: an interceptor may add to it before proceed()</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="api_call.api_call"><div class="sig"><b>api_call</b>(client: api_client, request: http_request, next: _int64)</div></div>
+<div class="fn" id="api_call.proceed"><div class="sig">def <b>proceed</b>() : http_response</div><p>on to the next interceptor, and after the last one to the server: the answer, whatever its status</p></div>
+</div>
+</section>
+<section class="type" id="api_client">
+<h2><span class="kind">class</span> api_client</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/api.sharp">source</a></p>
+<p>What every class written for <code>@api</code> is: the settings of one client and the sending. (The functions that start with <code>api_</code> are for the written classes.)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="api_client.add_interceptor"><div class="sig">def <b>add_interceptor</b>(work: (api_call)(http_response))</div><p>One more interceptor: it is given every call of this client and hands back the answer - <code>call.proceed()</code> sends it on. The first one added is the first to see a request and the last to see its answer.</p></div>
+<div class="fn" id="api_client.api_default_base_url"><div class="sig">def <b>api_default_base_url</b>(address: string)</div><p>(the written constructor&#x27;s) the address the annotation names: not a call of base_url</p></div>
+<div class="fn" id="api_client.api_proceed"><div class="sig">def <b>api_proceed</b>(asked: http_request, next: _int64) : http_response</div><p>the interceptor at <code>next</code>, or - behind the last - the server</p></div>
+<div class="fn" id="api_client.api_request"><div class="sig">def <b>api_request</b>(method: string, route: string) : http_request</div><p>a request for a route of this client</p></div>
+<div class="fn" id="api_client.api_send"><div class="sig">def <b>api_send</b>(asked: http_request) : http_response</div><p>send it; a status that is not 200 to 299 throws http_status_exception</p></div>
+<div class="fn" id="api_client.api_send_any"><div class="sig">def <b>api_send_any</b>(asked: http_request) : http_response</div><p>send it through the interceptors: the answer, whatever its status</p></div>
+<div class="fn" id="api_client.api_send_or_missing"><div class="sig">def <b>api_send_or_missing</b>(asked: http_request) : http_response?</div><p>send it; null when the server says 404, any other status that is not 200 to 299 throws</p></div>
+<div class="fn" id="api_client.base_url"><div class="sig">def <b>base_url</b>(address: string)</div><p>Where the server is. For a client whose <code>@api</code> names no base_url, or to point this client somewhere else (a test server, staging). Throws illegal_state_exception when called a second time for a client.</p></div>
+<div class="fn" id="api_client.basic"><div class="sig">def <b>basic</b>(user: string, password: string)</div></div>
+<div class="fn" id="api_client.bearer"><div class="sig">def <b>bearer</b>(token: string)</div></div>
+<div class="fn" id="api_client.header"><div class="sig">def <b>header</b>(name: string, value: string)</div><p>a header of every request of this client</p></div>
+<div class="fn" id="api_client.log"><div class="sig">def <b>log</b>(level: _int64)</div><p>print each request and answer: http_log.basic, headers, body</p></div>
+<div class="fn" id="api_client.retry"><div class="sig">def <b>retry</b>(times: _int64, wait: _int64)</div><p>try again when there is no answer or the server is busy (http_service.retry)</p></div>
+<div class="fn" id="api_client.timeout"><div class="sig">def <b>timeout</b>(milliseconds: _int64)</div><p>how long a request of this client may take, in milliseconds</p></div>
+<div class="fn" id="api_client.use"><div class="sig">def <b>use</b>(engine: http_engine)</div><p>send through another engine: a client with other settings</p></div>
+</div>
+</section>
+<section class="type" id="api_generator">
+<h2><span class="kind">class</span> api_generator</h2>
+<p class="meta"><code>base generator&lt;api&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/api_generator.sharp">source</a></p>
+<p>Writes the class for an interface with <code>@api</code> (api.sharp says what the programmer sees). The class is THIN: each function packs its arguments into a request as the annotations say, hands it to api_client, and reads the answer into the result type. Sending, interceptors, retries and the log are ordinary library code (api_client, std.net#http_service).</p>
+<div class="code"><pre class="sharp">@GET(&quot;/users/{name}/repos&quot;)
+def repos(name: string, @query(&quot;per_page&quot;) count: _int64) : list&lt;repo&gt;;</pre></div>
+<div class="code"><pre class="sharp">override def repos(name: std#string, count: _int64) : std#list&lt;shop#repo&gt; {
+    sharp_api_request := api_request(&quot;GET&quot;, &quot;/users/{name}/repos&quot;);
+    sharp_api_request.path(&quot;name&quot;, name);
+    sharp_api_request.query(&quot;per_page&quot;, count);
+    sharp_api_from := new std.data#json_reader(api_send(sharp_api_request).text());
+    sharp_api_items := new std#list&lt;shop#repo&gt;();
+    sharp_api_from.begin_array();
+    while(sharp_api_from.next_item()) { sharp_api_items.add(shop#repo.read_json(sharp_api_from)); }
+    sharp_api_from.finish();
+    return sharp_api_items;
+}</pre></div>
+<p>Everything that cannot be written is an error at the interface that names the function and the parameter.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="api_generator.has_json"><div class="sig">static def <b>has_json</b>(type: declared_type) : bool</div></div>
+<div class="fn" id="api_generator.is_json_body"><div class="sig">static def <b>is_json_body</b>(type: declared_type) : bool</div><p>a class with @json, or a list of them: what is a body when nothing says so</p></div>
+<div class="fn" id="api_generator.item_of"><div class="sig">static def <b>item_of</b>(type: declared_type) : declared_type?</div><p><code>list&lt;x&gt;</code>: x; null for anything else</p></div>
+<div class="fn" id="api_generator.names_in"><div class="sig">static def <b>names_in</b>(route: string) : list&lt;string&gt;</div><p><code>{owner}</code> and <code>{repo}</code> of &quot;/repos/{owner}/{repo}&quot;: owner, repo</p></div>
+<div class="fn" id="api_generator.whole_name"><div class="sig">static def <b>whole_name</b>(type: declared_type) : string</div><p>the class a type names with its type arguments, as source: <code>shop#page&lt;shop#user&gt;</code> (the type without its <code>?</code>)</p></div>
+<div class="fn" id="api_generator.write"><div class="sig">override def <b>write</b>(target: declared, code: generated_code)</div></div>
+</div>
+</section>
+<section class="type" id="api_interceptor">
+<h2><span class="kind">class</span> api_interceptor</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/api.sharp">source</a></p>
+
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>work</code></td><td><code>(api_call)(http_response)</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="api_interceptor.api_interceptor"><div class="sig"><b>api_interceptor</b>(work: (api_call)(http_response))</div></div>
+</div>
+</section>
+<section class="type" id="api_server">
+<h2><span class="kind">class</span> api_server</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/api_server.sharp">source</a></p>
+<p>The server behind a class with <code>@server</code>: an http_server and what is done with it. (The static functions are for the written code.)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="api_server.after"><div class="sig">def <b>after</b>(hook: (http_exchange)())</div><p>runs after every function, the answer still open to change</p></div>
+<div class="fn" id="api_server.answer_json"><div class="sig">static def <b>answer_json</b>(asked: http_exchange, text: string)</div><p>JSON written already, as the answer</p></div>
+<div class="fn" id="api_server.bad_body"><div class="sig">static def <b>bad_body</b>(problem: json_exception) : http_error</div><p>(a body that does not fit)</p></div>
+<div class="fn" id="api_server.before"><div class="sig">def <b>before</b>(hook: (http_exchange)())</div><p>runs before every function; when it answers (say 401) the function is not called</p></div>
+<div class="fn" id="api_server.flag"><div class="sig">static def <b>flag</b>(text: string, name: string) : bool</div><p><code>text</code> as true or false; 400 when it is neither</p></div>
+<div class="fn" id="api_server.form"><div class="sig">static def <b>form</b>(asked: http_exchange, name: string) : string</div><p>the field <code>name</code> of the request&#x27;s form; 400 when it has none</p></div>
+<div class="fn" id="api_server.header"><div class="sig">static def <b>header</b>(asked: http_exchange, name: string) : string</div><p>the header <code>name</code> of the request; 400 when it has none</p></div>
+<div class="fn" id="api_server.is_running"><div class="sig">def <b>is_running</b>() : bool</div></div>
+<div class="fn" id="api_server.missing"><div class="sig">static def <b>missing</b>() : http_error</div><p>(a result that is null)</p></div>
+<div class="fn" id="api_server.no_such_value"><div class="sig">static def <b>no_such_value</b>(text: string, name: string, values: string) : http_error</div><p>(an enum&#x27;s name that is none of its values)</p></div>
+<div class="fn" id="api_server.number"><div class="sig">static def <b>number</b>(text: string, name: string) : decimal</div><p><code>text</code> as a number; 400 when it is none</p></div>
+<div class="fn" id="api_server.port"><div class="sig">def <b>port</b>() : _int64</div></div>
+<div class="fn" id="api_server.query"><div class="sig">static def <b>query</b>(asked: http_exchange, name: string) : string</div><p>?name=... of the request; 400 when it has none</p></div>
+<div class="fn" id="api_server.rate_limits"><div class="sig">def <b>rate_limits</b>() : rate_limiting</div><p>the rate limits of this server (<code>@rate_limit</code>): where the counts are kept, the proxies it trusts, what is told of what happens</p></div>
+<div class="fn" id="api_server.refuse"><div class="sig">static def <b>refuse</b>(asked: http_exchange, guard: string)</div><p>a guard said false: 403, unless the guard answered the request itself</p></div>
+<div class="fn" id="api_server.serve"><div class="sig">def <b>serve</b>(port: _int64)</div><p>serve and wait: returns when stop() is called</p></div>
+<div class="fn" id="api_server.server"><div class="sig">def <b>server</b>() : http_server</div><p>the http_server itself: files(...), socket(...), workers</p></div>
+<div class="fn" id="api_server.start"><div class="sig">def <b>start</b>(port: _int64) : _int64</div><p>serve in the background and return the port (0: any free port)</p></div>
+<div class="fn" id="api_server.start-2"><div class="sig">def <b>start</b>(port: _int64, local_only: bool) : _int64</div><p>... for this machine only (127.0.0.1)</p></div>
+<div class="fn" id="api_server.stop"><div class="sig">def <b>stop</b>()</div></div>
+<div class="fn" id="api_server.upload"><div class="sig">static def <b>upload</b>(asked: http_exchange, name: string) : upload</div><p>the file sent under <code>name</code> with the request&#x27;s form; 400 when there is none</p></div>
+</div>
+</section>
+<section class="type" id="cas_rate_store">
+<h2><span class="kind">class</span> cas_rate_store</h2>
+<p class="meta"><code>: rate_store, rate_fillable</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/cas_rate_store.sharp">source</a></p>
+<p>THE EXACT LIMIT ON ANY PLATFORM THAT CAN CHANGE A VALUE ATOMICALLY (a rate_cas_backend). Each caller of each bucket is one key holding the numbers of rate_algorithm as a short text; a check is ONE <code>update</code>: the platform gives the old text, the algorithm decides here, in Sharp, the new text is kept - and when another server changed the key meanwhile, the platform asks again with what that server left. So it is the same decision on every machine and the algorithm exists once.</p>
+<div class="code"><pre class="sharp">limits.use_cas(my_backend);                         // clock of the backend, keys under &quot;ratelimit:&quot;
+limits.use_store(new cas_rate_store(my_backend, &quot;myapp:limits:&quot;, false));      // this machine&#x27;s clock, other keys</pre></div>
+<p>THE CLOCK. Machines differ about the time by a little, and a limit that several share must not. The algorithm is given the backend&#x27;s clock (clock_ms(), asked again each minute, kept as its difference to this machine&#x27;s) unless the backend has none (-1) or <code>backend_clock</code> is false.</p>
+<p>A caller&#x27;s key that is a secret (an API key) is kept as its SHA-256 fingerprint. The backend forgets a caller <code>keep_ms + 1 s</code> after its last call (its longest window), so nothing needs cleaning up.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="cas_rate_store.cas_rate_store"><div class="sig"><b>cas_rate_store</b>(backend: rate_cas_backend, prefix: string, backend_clock: bool)</div></div>
+<div class="fn" id="cas_rate_store.check"><div class="sig">override def <b>check</b>(bucket: string, key: string, rule: rate_rule, weight: _int64, now_ms: _int64) : rate_result</div></div>
+<div class="fn" id="cas_rate_store.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="cas_rate_store.fill"><div class="sig">override def <b>fill</b>(bucket: string, key: string, rule: rate_rule, used: _int64, burst_used: _int64, now_ms: _int64)</div></div>
+<div class="fn" id="cas_rate_store.forget_idle"><div class="sig">override def <b>forget_idle</b>(now_ms: _int64) : _int64</div><p>the backend forgets idle callers by itself (their keys expire): nothing is done here, 0</p></div>
+<div class="fn" id="cas_rate_store.size"><div class="sig">override def <b>size</b>() : _int64</div><p>a cas backend cannot be asked how many keys it holds: 0</p></div>
+</div>
+</section>
+<section class="type" id="counter_rate_store">
+<h2><span class="kind">class</span> counter_rate_store</h2>
+<p class="meta"><code>: rate_store, rate_fillable</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/counter_rate_store.sharp">source</a></p>
+<p>THE SLIDING LIMIT ON ANY PLATFORM THAT CAN ADD TO A NUMBER ATOMICALLY (a rate_counter_backend): Redis INCRBY, memcached incr, DynamoDB <code>ADD</code>, a SQL upsert <code>n = n + ?</code>. Nothing but counters is kept, one for each window slice - the algorithm the burst window of rate_algorithm has, carried out in the platform:</p>
+<div class="code"><pre class="sharp">time is cut into slices of one window each: slice k holds the calls from k * W to (k + 1) * W
+cur  = add(&lt;caller&gt;:w&lt;k&gt;, weight)           the counter of this slice, and what it holds now
+prev = get(&lt;caller&gt;:w&lt;k - 1&gt;)               the slice before
+estimate = prev * (W - elapsed) / W + cur   the calls in the last W milliseconds
+over the limit: add(&lt;caller&gt;:w&lt;k&gt;, -weight) takes the call back, and it is refused</pre></div>
+<p>BOTH WINDOWS ARE SLIDING here. The fixed window that opens with the caller&#x27;s first call needs the time of that call kept, which counters cannot do (rate_cas_backend can); a rule that asks for it is carried out as a sliding window of the same length. The slices are aligned to the clock (to multiples of W since 1970), the same on every machine.</p>
+<p>A burst refusal also takes back the long window&#x27;s count. &quot;Reported once for each slice&quot; (the <code>burst_hit</code> event) is done by a counter of its own that only the first call to reach it sees as 1.</p>
+<p>WHAT THIS IS NOT: exact under a race. A call that is counted and taken back again is counted for a moment, and calls that arrive in that moment may be refused with it: a limit that is a little STRICTER than said when many calls hit it at once, never looser.</p>
+<p>Each call is, for one window, an add and a get (two round trips, or one where the platform can pipeline them), and an add more when it is refused; with a burst window twice that.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="counter_rate_store.counter_rate_store"><div class="sig"><b>counter_rate_store</b>(backend: rate_counter_backend, prefix: string, backend_clock: bool)</div></div>
+<div class="fn" id="counter_rate_store.check"><div class="sig">override def <b>check</b>(bucket: string, key: string, rule: rate_rule, weight_given: _int64, now_ms: _int64) : rate_result</div></div>
+<div class="fn" id="counter_rate_store.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="counter_rate_store.fill"><div class="sig">override def <b>fill</b>(bucket: string, key: string, rule: rate_rule, used: _int64, burst_used: _int64, now_ms: _int64)</div></div>
+<div class="fn" id="counter_rate_store.forget_idle"><div class="sig">override def <b>forget_idle</b>(now_ms: _int64) : _int64</div><p>the backend forgets idle counters by itself (they expire): nothing is done here, 0</p></div>
+<div class="fn" id="counter_rate_store.size"><div class="sig">override def <b>size</b>() : _int64</div><p>a counter backend cannot be asked how many keys it holds: 0</p></div>
+</div>
+</section>
+<section class="type" id="memory_backend">
+<h2><span class="kind">class</span> memory_backend</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/memory_backend.sharp">source</a></p>
+<p>A SHARED BACKEND IN THIS PROCESS&#x27;S MEMORY - both kinds (rate_cas_backend and rate_counter_backend) kept in a map under a lock: <code>backend.cas()</code> and <code>backend.counters()</code> are the two views of it, for <code>limits.use_cas(...)</code> / <code>use_counters(...)</code> and the kit. (Two views and not one class with both interfaces: a class that implements two interfaces with a function of the same name cannot be called through the second of them - a fault of the language that was found writing this.)</p>
+<p>It shares nothing: it is the reference every other backend is written after (what <code>update</code>, <code>add</code>, ttl and the clock must do, in the smallest code that does it), the stand-in for tests of a limit built on the shared stores without a platform, and what <code>rate_backend_kit</code> is first run against. The clock is the system&#x27;s, or <code>use_clock(...)</code> for tests that move it by hand.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="memory_backend.add"><div class="sig">def <b>add</b>(key: string, delta: _int64, ttl_ms: _int64) : _int64</div></div>
+<div class="fn" id="memory_backend.cas"><div class="sig">def <b>cas</b>() : rate_cas_backend</div><p>the compare-and-set view</p></div>
+<div class="fn" id="memory_backend.clock_ms"><div class="sig">def <b>clock_ms</b>() : _int64</div></div>
+<div class="fn" id="memory_backend.close"><div class="sig">def <b>close</b>()</div></div>
+<div class="fn" id="memory_backend.counters"><div class="sig">def <b>counters</b>() : rate_counter_backend</div><p>the counter view</p></div>
+<div class="fn" id="memory_backend.read"><div class="sig">def <b>read</b>(key: string) : _int64</div></div>
+<div class="fn" id="memory_backend.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many keys are held (and not forgotten yet)</p></div>
+<div class="fn" id="memory_backend.update"><div class="sig">def <b>update</b>(key: string, ttl_ms: _int64, change: (string?)(string)) : string</div></div>
+<div class="fn" id="memory_backend.use_clock"><div class="sig">def <b>use_clock</b>(milliseconds: ()(_int64)) : self</div><p>the clock in milliseconds since 1970 that ttls and clock_ms() use (the system&#x27;s without saying)</p></div>
+</div>
+</section>
+<section class="type" id="memory_cas_view">
+<h2><span class="kind">class</span> memory_cas_view</h2>
+<p class="meta"><code>: rate_cas_backend</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/memory_backend.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="memory_cas_view.memory_cas_view"><div class="sig"><b>memory_cas_view</b>(core: memory_backend)</div></div>
+<div class="fn" id="memory_cas_view.clock_ms"><div class="sig">override def <b>clock_ms</b>() : _int64</div></div>
+<div class="fn" id="memory_cas_view.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="memory_cas_view.update"><div class="sig">override def <b>update</b>(key: string, ttl_ms: _int64, change: (string?)(string)) : string</div></div>
+</div>
+</section>
+<section class="type" id="memory_cell">
+<h2><span class="kind">class</span> memory_cell</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/memory_backend.sharp">source</a></p>
+<p>one key of a memory_backend: a text (for update) and a number (for add), and when it is forgotten</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>text</code></td><td><code>string?</code></td><td></td></tr><tr><td><code>number</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>expires_ms</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="memory_counter_view">
+<h2><span class="kind">class</span> memory_counter_view</h2>
+<p class="meta"><code>: rate_counter_backend</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/memory_backend.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="memory_counter_view.memory_counter_view"><div class="sig"><b>memory_counter_view</b>(core: memory_backend)</div></div>
+<div class="fn" id="memory_counter_view.add"><div class="sig">override def <b>add</b>(key: string, delta: _int64, ttl_ms: _int64) : _int64</div></div>
+<div class="fn" id="memory_counter_view.clock_ms"><div class="sig">override def <b>clock_ms</b>() : _int64</div></div>
+<div class="fn" id="memory_counter_view.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="memory_counter_view.read"><div class="sig">override def <b>read</b>(key: string) : _int64</div></div>
+</div>
+</section>
+<section class="type" id="memory_rate_store">
+<h2><span class="kind">class</span> memory_rate_store</h2>
+<p class="meta"><code>: rate_store, rate_fillable</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_store.sharp">source</a></p>
+<p>The counts in this process&#x27;s memory. The fastest store, and each process has its own: with <code>processes: 4</code> a limit of 100 is 100 in each. At most <code>max_entries</code> callers are kept (100,000 without saying): when there are more the callers that have been idle longest are forgotten first, so an attacker who sends a different key every time cannot make the server run out of memory - at the price of forgetting the counts of the others along with the ones the attacker made.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="memory_rate_store.memory_rate_store"><div class="sig"><b>memory_rate_store</b>(max_entries: _int64)</div></div>
+<div class="fn" id="memory_rate_store.check"><div class="sig">override def <b>check</b>(bucket: string, key: string, rule: rate_rule, weight: _int64, now_ms: _int64) : rate_result</div></div>
+<div class="fn" id="memory_rate_store.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="memory_rate_store.fill"><div class="sig">override def <b>fill</b>(bucket: string, key: string, rule: rate_rule, used: _int64, burst_used: _int64, now_ms: _int64)</div></div>
+<div class="fn" id="memory_rate_store.forget_idle"><div class="sig">override def <b>forget_idle</b>(now_ms: _int64) : _int64</div></div>
+<div class="fn" id="memory_rate_store.size"><div class="sig">override def <b>size</b>() : _int64</div></div>
+</div>
+</section>
+<section class="type" id="rate_algorithm">
+<h2><span class="kind">class</span> rate_algorithm</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_algorithm.sharp">source</a></p>
+
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>BURST_WINDOW_MIN_MS</code></td><td><code>_int64</code></td><td>the shortest and longest burst window there can be (a burst is short; what is asked for outside is brought inside)</td></tr><tr><td><code>BURST_WINDOW_MAX_MS</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>BURST_MIN_ALLOWANCE</code></td><td><code>_int64</code></td><td>the burst allowance of a rule given as a percentage is never below this (or the limit, if that is less)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="rate_algorithm.advance"><div class="sig">static def <b>advance</b>(c: rate_counter, now: _int64, window: _int64)</div><p>rolls the counter forward to the sub-window that holds <code>now</code>: one window over moves the count to <code>prev</code>, two or more clear both</p></div>
+<div class="fn" id="rate_algorithm.burst_allowance"><div class="sig">static def <b>burst_allowance</b>(limit: _int64, percent: _int64) : _int64</div><p>ceil(limit * percent / 100), percent brought into 1 .. 100, never below min(limit, 3), never above the limit</p></div>
+<div class="fn" id="rate_algorithm.check"><div class="sig">static def <b>check</b>(entry: rate_entry, rule: rate_rule, weight_given: _int64, now: _int64) : rate_result</div><p>One call of <code>weight</code> at <code>now</code> against <code>rule</code>, for what is kept in <code>entry</code>. The entry is CHANGED as the call counts (a call that is let through is counted in both windows; a refusal by either counts nowhere, though the windows are rolled forward to <code>now</code>). Whoever holds the entry must do this one at a time.</p></div>
+<div class="fn" id="rate_algorithm.clamp_burst_window"><div class="sig">static def <b>clamp_burst_window</b>(window_ms: _int64) : _int64</div><p>a window length brought into the burst range</p></div>
+<div class="fn" id="rate_algorithm.estimate"><div class="sig">static def <b>estimate</b>(c: rate_counter, now: _int64, window: _int64) : decimal</div><p>the estimate of the weighted calls in the last <code>window</code> milliseconds (the counter is advanced)</p></div>
+<div class="fn" id="rate_algorithm.near_threshold"><div class="sig">static def <b>near_threshold</b>(limit: _int64) : _int64</div><p>the count that is 90% of the limit, rounded up: the call that reaches it is the &quot;near the limit&quot; one</p></div>
+<div class="fn" id="rate_algorithm.reset_at"><div class="sig">static def <b>reset_at</b>(c: rate_counter, now: _int64, window: _int64, max: _int64, weight: _int64) : _int64</div><p>The first moment a call of <code>weight</code> would fit, assuming nothing else is let through. Only meaningful for a call that was just refused, with the counter advanced to <code>now</code>.</p></div>
+</div>
+</section>
+<section class="type" id="rate_answer">
+<h2><span class="kind">class</span> rate_answer</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/cas_rate_store.sharp">source</a></p>
+<p>a place for the answer of the lambda that <code>update</code> may call more than once: the last call&#x27;s is the one that counts</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>result</code></td><td><code>rate_result?</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="rate_backend_kit">
+<h2><span class="kind">class</span> rate_backend_kit</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_backend.sharp">source</a></p>
+<p>THE CONFORMANCE KIT: what a backend must do for the limits built on it to be right. Each check gives the list of what is wrong, in words; an empty list means the backend conforms. It uses keys that begin with <code>ratelimit-kit:</code> and leaves them to expire (a minute).</p>
+<p>The important one is the last: THREADS CANNOT LOSE AN UPDATE. Without it two servers can both read &quot;4 of 5 used&quot;, both let a call through and both write &quot;5&quot; - and a limit is not a limit.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="rate_backend_kit.check_cas"><div class="sig">static def <b>check_cas</b>(backend: rate_cas_backend, with_expiry: bool, threads: _int64, rounds: _int64) : list&lt;string&gt;</div><p>Check a rate_cas_backend. <code>with_expiry</code> also checks that a key is forgotten after its <code>ttl_ms</code> (it waits 300 ms; a platform whose timeouts are coarse - seconds - passes false). <code>threads</code> threads each make <code>rounds</code> updates to one key.</p></div>
+<div class="fn" id="rate_backend_kit.check_cas-2"><div class="sig">static def <b>check_cas</b>(backend: rate_cas_backend) : list&lt;string&gt;</div><p><code>check_cas</code> with the usual numbers: expiry checked, 4 threads of 50 updates</p></div>
+<div class="fn" id="rate_backend_kit.check_counters"><div class="sig">static def <b>check_counters</b>(backend: rate_counter_backend, with_expiry: bool, threads: _int64, rounds: _int64) : list&lt;string&gt;</div><p>Check a rate_counter_backend (the same meanings as check_cas).</p></div>
+<div class="fn" id="rate_backend_kit.check_counters-2"><div class="sig">static def <b>check_counters</b>(backend: rate_counter_backend) : list&lt;string&gt;</div></div>
+</div>
+</section>
+<section class="type" id="rate_cas_backend">
+<h2><span class="kind">interface</span> rate_cas_backend</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_backend.sharp">source</a></p>
+<p>ONE RATE LIMIT FOR MANY SERVERS, ON ANY PLATFORM</p>
+<p>A limit shared by several processes or machines needs somewhere they all can read and write. Which platform that is - Redis, Postgres, MySQL, DynamoDB, memcached, etcd, a REST service of yours, a file on a shared disk - changes, and so do the rules about what it can do. So the shared limit is built on two SMALL CONTRACTS, and a platform needs only ONE of them:</p>
+<p>rate_cas_backend      &quot;change this value, atomically&quot; - the platform can replace a value only if nobody changed it meanwhile (compare-and-set: SQL <code>update ... where version = ?</code>, DynamoDB conditional puts, etcd transactions, memcached <code>cas</code>, Redis WATCH, HTTP <code>If-Match</code>, S3 conditional writes). EXACT: every rule of std.net.api, the fixed window anchored at the first call too. cas_rate_store runs the algorithm.</p>
+<p>rate_counter_backend  &quot;add to this counter, atomically&quot; - the platform can add to a number and give back the result (Redis INCRBY, memcached incr, DynamoDB <code>ADD</code>, SQL <code>insert ... on conflict do update set n = n + ?</code>). Almost every platform has it. Both windows are SLIDING there (counter_rate_store), the fixed window anchored at a caller&#x27;s first call is not possible - it is read as a sliding one.</p>
+<p>A platform that can do neither (or can do the whole check in one round trip, a stored function, a Lua script) implements rate_store (rate_store.sharp) itself: one atomic function.</p>
+<div class="code"><pre class="sharp">limits.use_cas(my_backend);           // a rate_cas_backend
+limits.use_counters(my_backend);      // a rate_counter_backend
+limits.use_redis(&quot;redis://...&quot;);      // Redis, which is both: the exact one</pre></div>
+<p>WRITING A BACKEND: implement the interface (three or four small functions), then run the conformance kit:</p>
+<div class="code"><pre class="sharp">problems := rate_backend_kit.check_cas(my_backend);         // or check_counters
+// an empty list: the backend does what the limit relies on, atomicity under threads included</pre></div>
+<p>Keys are text without spaces or control characters (<code>ratelimit:bucket:ip:203.0.113.7</code>); a caller&#x27;s secret (an API key) is only ever in them as a SHA-256 fingerprint. Values are short ASCII text.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="rate_cas_backend.clock_ms"><div class="sig">def <b>clock_ms</b>() : _int64</div><p>the platform&#x27;s own clock, milliseconds since 1970, so that machines whose clocks differ agree; -1 when it has none</p></div>
+<div class="fn" id="rate_cas_backend.close"><div class="sig">def <b>close</b>()</div><p>let go of connections and the like</p></div>
+<div class="fn" id="rate_cas_backend.update"><div class="sig">def <b>update</b>(key: string, ttl_ms: _int64, change: (string?)(string)) : string</div><p>Replace the value under <code>key</code> - atomically: <code>change</code> is given the value now there (null when there is none) and says the new one, and the new one is kept only if nobody else changed the key since <code>change</code> was given it. If somebody did, <code>change</code> is given the NEW value and asked again. So <code>change</code> must only work out the new value from the old: it may be called several times, and the last answer is the one that was kept. The key is forgotten <code>ttl_ms</code> after this update. Returns the value that was kept. Throws when the platform cannot be reached (io_exception, or what it throws) - the limit then refuses the call, or lets it through, as its settings say (<code>fail_open</code>).</p></div>
+</div>
+</section>
+<section class="type" id="rate_clock_offset">
+<h2><span class="kind">class</span> rate_clock_offset</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/cas_rate_store.sharp">source</a></p>
+<p>the clock of a shared backend, as the difference to this machine&#x27;s clock, looked at again each minute</p>
+<h3>Functions</h3><div>
+<div class="fn" id="rate_clock_offset.rate_clock_offset"><div class="sig"><b>rate_clock_offset</b>(uses_backend_clock: bool)</div></div>
+<div class="fn" id="rate_clock_offset.adjust"><div class="sig">def <b>adjust</b>(now_ms: _int64, backend_clock: ()(_int64)) : _int64</div><p>this machine&#x27;s <code>now_ms</code> brought to the backend&#x27;s clock (as it is when the backend has none, or it is not used)</p></div>
+</div>
+</section>
+<section class="type" id="rate_codec">
+<h2><span class="kind">class</span> rate_codec</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/cas_rate_store.sharp">source</a></p>
+<p>the numbers of one rate_entry as one short text, and back: what a shared backend keeps under a caller&#x27;s key</p>
+<h3>Functions</h3><div>
+<div class="fn" id="rate_codec.decode"><div class="sig">static def <b>decode</b>(text: string) : rate_entry</div></div>
+<div class="fn" id="rate_codec.encode"><div class="sig">static def <b>encode</b>(entry: rate_entry) : string</div></div>
+</div>
+</section>
+<section class="type" id="rate_counter">
+<h2><span class="kind">class</span> rate_counter</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_algorithm.sharp">source</a></p>
+<p>the numbers kept for one counter: where its window opened, what was counted in it and in the one before</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>fresh</code></td><td><code>bool</code></td><td>false until the first call</td></tr><tr><td><code>start</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>count</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>prev</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="rate_counter_backend">
+<h2><span class="kind">interface</span> rate_counter_backend</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_backend.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="rate_counter_backend.add"><div class="sig">def <b>add</b>(key: string, delta: _int64, ttl_ms: _int64) : _int64</div><p>add <code>delta</code> (it may be negative) to the counter <code>key</code> - a counter that is not there is 0 - atomically; it is forgotten <code>ttl_ms</code> after this call; returns the value after</p></div>
+<div class="fn" id="rate_counter_backend.clock_ms"><div class="sig">def <b>clock_ms</b>() : _int64</div><p>the platform&#x27;s own clock, milliseconds since 1970; -1 when it has none</p></div>
+<div class="fn" id="rate_counter_backend.close"><div class="sig">def <b>close</b>()</div></div>
+<div class="fn" id="rate_counter_backend.read"><div class="sig">def <b>read</b>(key: string) : _int64</div><p>the counter <code>key</code> (read, because <code>get</code> is a reserved word); 0 when there is none</p></div>
+</div>
+</section>
+<section class="type" id="rate_entry">
+<h2><span class="kind">class</span> rate_entry</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_algorithm.sharp">source</a></p>
+<p>everything kept for one caller and one bucket</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>long</code></td><td><code>rate_counter</code></td><td></td></tr><tr><td><code>burst</code></td><td><code>rate_counter</code></td><td></td></tr><tr><td><code>burst_logged</code></td><td><code>_int64</code></td><td>the burst sub-window a &quot;burst hit&quot; was last reported for (one report per sub-window)</td></tr><tr><td><code>touched</code></td><td><code>_int64</code></td><td>the time of the last call, for forgetting callers that are gone</td></tr><tr><td><code>keep_ms</code></td><td><code>_int64</code></td><td>how long after its last call nothing in this entry matters any more: its longest window (set by the store)</td></tr></table></div>
+</section>
+<section class="type" id="rate_event">
+<h2><span class="kind">class</span> rate_event</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_limiting.sharp">source</a></p>
+<p>WHAT HAPPENED to a call, said to the hook of rate_limiting.on_event:</p>
+<div class="code"><pre class="sharp">&quot;blocked&quot;       refused with 429
+&quot;would_block&quot;   shadow mode: it would have been refused (and was let through)
+&quot;near_limit&quot;    the call took the long window past 90% for the first time
+&quot;burst_hit&quot;     the burst window was over - once for each sub-window, so a log cannot be flooded
+&quot;store_failed&quot;  the store could not be asked</pre></div>
+<p><code>who</code> is the caller as the limit told them apart: &quot;ip:203.0.113.7&quot;, or - for a key from a header or a function - &quot;h:&quot; / &quot;k:&quot; and the first 8 characters of its SHA-256 (never the key itself).</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind</code></td><td><code>string</code></td><td></td></tr><tr><td><code>bucket</code></td><td><code>string</code></td><td></td></tr><tr><td><code>who</code></td><td><code>string</code></td><td></td></tr><tr><td><code>scope</code></td><td><code>string</code></td><td>&quot;window&quot; or &quot;burst&quot; (&quot;&quot; when it does not apply)</td></tr><tr><td><code>retry_ms</code></td><td><code>_int64</code></td><td>the milliseconds until the call would fit again (for &quot;blocked&quot;), else 0</td></tr><tr><td><code>problem</code></td><td><code>string</code></td><td>the exception of a store that failed, else &quot;&quot;</td></tr></table></div>
+</section>
+<section class="type" id="rate_fill">
+<h2><span class="kind">class</span> rate_fill</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_store.sharp">source</a></p>
+<p>what <code>fill</code> does to an entry (the stores that keep entries share it)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="rate_fill.apply"><div class="sig">static def <b>apply</b>(entry: rate_entry, rule: rate_rule, used: _int64, burst_used: _int64, now_ms: _int64)</div></div>
+</div>
+</section>
+<section class="type" id="rate_fillable">
+<h2><span class="kind">interface</span> rate_fillable</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_store.sharp">source</a></p>
+<p>FOR TESTS: a store whose counts can be SET. A test that wants to know what happens at the limit - the call that fits, the one that does not, a caller that is far over - does not have to make thousands of calls to get there:</p>
+<div class="code"><pre class="sharp">limits.fill(&quot;todo_add&quot;, limits.address_key(&quot;127.0.0.1&quot;), 99);        // this caller has used 99 of its 100
+http.POST(...)                                                       // 200: the hundredth
+http.POST(...)                                                       // 429</pre></div>
+<p>Every store that std.net.api makes has it (memory, SQLite, the two shared stores - so Redis and any backend too); a store of your own may. It is for tests: nothing in a server calls it.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="rate_fillable.fill"><div class="sig">def <b>fill</b>(bucket: string, key: string, rule: rate_rule, used: _int64, burst_used: _int64, now_ms: _int64)</div><p>Set what the caller <code>key</code> of <code>bucket</code> has used, as if <code>used</code> (weights) had been let through at <code>now_ms</code> under <code>rule</code>: the long window opens at <code>now_ms</code> with <code>used</code> in it - which may be MORE than the limit, to see that nothing slips through - and, when the rule has a burst window, <code>burst_used</code> in the burst window. What the caller had before is replaced.</p></div>
+</div>
+</section>
+<section class="type" id="rate_key">
+<h2><span class="kind">class</span> rate_key</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_store.sharp">source</a></p>
+<p>how a caller&#x27;s key is kept where it outlives the process (a file, a shared backend)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="rate_key.stored"><div class="sig">static def <b>stored</b>(key: string) : string</div><p>a key that is a secret (an API key, <code>h:</code> or <code>k:</code>) is kept as its SHA-256 fingerprint; a client&#x27;s address as it is</p></div>
+</div>
+</section>
+<section class="type" id="rate_kit_worker">
+<h2><span class="kind">class</span> rate_kit_worker</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_backend.sharp">source</a></p>
+<p>what one thread of the conformance kit does: <code>rounds</code> updates or adds of 1 to one key</p>
+<h3>Functions</h3><div>
+<div class="fn" id="rate_kit_worker.cas"><div class="sig">static def <b>cas</b>(args: object[]) : int</div></div>
+<div class="fn" id="rate_kit_worker.counters"><div class="sig">static def <b>counters</b>(args: object[]) : int</div></div>
+</div>
+</section>
+<section class="type" id="rate_limit_generator">
+<h2><span class="kind">class</span> rate_limit_generator</h2>
+<p class="meta"><code>base generator&lt;rate_limit&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_limit_generator.sharp">source</a></p>
+<p>Checks where <code>@rate_limit</code> stands. It does something only in a class or interface with <code>@server</code> (api_server.sharp): anywhere else the routes are not written, the limit would never be asked, and the function would look limited and not be - so it is an error of the build, not a silent nothing.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="rate_limit_generator.write"><div class="sig">override def <b>write</b>(target: declared, code: generated_code)</div></div>
+</div>
+</section>
+<section class="type" id="rate_limiting">
+<h2><span class="kind">class</span> rate_limiting</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_limiting.sharp">source</a></p>
+<p>THE RATE LIMITS OF A SERVER. <code>@rate_limit</code> in front of a route writes the checks; this is what runs them and where the choices live that belong to the server, not to a route: where the counts are kept, which proxies to believe about a client&#x27;s address, what to do about what happens.</p>
+<div class="code"><pre class="sharp">served := new todo_service_server(new todos());             // or the api_server of a class with @server
+limits := served.host().rate_limits();                       // (an interface&#x27;s server: served.rate_limits())
+limits.use_file(&quot;limits.db&quot;, true);                          // the counts in a file all the processes share
+limits.trust_proxy(&quot;10.0.0.0/8&quot;);                            // the address a proxy of ours says is the client&#x27;s
+limits.on_event({ e -&gt; println(e.kind + &quot; &quot; + e.bucket + &quot; &quot; + e.who); });</pre></div>
+<p>THE CLIENT&#x27;S ADDRESS is the one the connection came from - unless that is a proxy this server trusts (<code>trust_proxy</code>), when it is the first address from the right in <code>X-Forwarded-For</code> that is not one of the trusted proxies. Without <code>trust_proxy</code> the header is NEVER read: anyone can write it.</p>
+<p>The answer to a call over its limit is <code>429</code> with <code>Retry-After</code> (whole seconds, at least 1) and a body of</p>
+<div class="code"><pre class="sharp">{&quot;error&quot;:&quot;rate_limited&quot;,&quot;bucket&quot;:&quot;todo_add&quot;,&quot;reset_at_sec&quot;:1790000000,&quot;scope&quot;:&quot;burst&quot;}</pre></div>
+<p><code>scope</code> says which window refused (&quot;burst&quot; or &quot;window&quot;) and nothing says how large the limit is or how many calls the caller has made: that only helps whoever is trying to stay just under it. (<code>expose_limits()</code> of the settings adds the RateLimit-Limit / -Remaining / -Reset headers when a public API wants them.)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="rate_limiting.address_key"><div class="sig">static def <b>address_key</b>(address: string) : string</div><p>the key a call from the client address <code>address</code> is counted under (what <code>key_by_ip</code> and the default use)</p></div>
+<div class="fn" id="rate_limiting.admit"><div class="sig">def <b>admit</b>(call: http_exchange, route: rate_route) : bool</div><p>Every limit of the route against this call. true: it goes on. false: it was answered (429, or 500 when the store failed and the limit does not <code>fail_open</code>) and the function must not be called. (A call refused by a later limit has counted in the earlier ones: the counts are not taken back.)</p></div>
+<div class="fn" id="rate_limiting.client_address"><div class="sig">def <b>client_address</b>(call: http_exchange) : string</div><p>the address of the client of this call (see the top of this class)</p></div>
+<div class="fn" id="rate_limiting.custom_key"><div class="sig">static def <b>custom_key</b>(value: string) : string</div><p>the key a call is counted under when <code>key_by({ ... })</code> gave <code>value</code></p></div>
+<div class="fn" id="rate_limiting.fill"><div class="sig">def <b>fill</b>(bucket: string, who: string, used: _int64)</div><p>FOR TESTS. The caller <code>who</code> (address_key, header_key, custom_key) of the bucket <code>bucket</code> has used <code>used</code> of its limit - more than the limit is fine, to see that nothing slips through. The numbers of the limit are the ones of <code>@rate_limit</code> for the bucket. The store must be one that can be filled (every store of std.net.api is: rate_fillable).</p>
+<div class="code"><pre class="sharp">limits.fill(&quot;todo_add&quot;, limits.address_key(&quot;127.0.0.1&quot;), 99);    // one more call fits, the one after is refused</pre></div></div>
+<div class="fn" id="rate_limiting.fill-2"><div class="sig">def <b>fill</b>(bucket: string, who: string, used: _int64, burst_used: _int64)</div><p>... and <code>burst_used</code> calls in the burst window too</p></div>
+<div class="fn" id="rate_limiting.header_key"><div class="sig">static def <b>header_key</b>(value: string) : string</div><p>the key a call with the header value <code>value</code> is counted under (<code>key_by_header</code>)</p></div>
+<div class="fn" id="rate_limiting.know"><div class="sig">def <b>know</b>(route: rate_route)</div><p>(written by the compiler for a route) the limits of this route are known by their buckets</p></div>
+<div class="fn" id="rate_limiting.of"><div class="sig">static def <b>of</b>(server: http_server) : rate_limiting</div><p>the limits of <code>server</code> (made the first time they are asked for)</p></div>
+<div class="fn" id="rate_limiting.on_event"><div class="sig">def <b>on_event</b>(hook: (rate_event)()) : self</div><p><code>hook</code> is told of every blocked call, every call shadow mode would have blocked, near limits, burst hits and failures of the store (see rate_event)</p></div>
+<div class="fn" id="rate_limiting.set_clock"><div class="sig">def <b>set_clock</b>(milliseconds: ()(_int64)) : self</div><p>the clock in milliseconds (the system clock without saying): for tests, which then do not have to wait</p></div>
+<div class="fn" id="rate_limiting.store"><div class="sig">def <b>store</b>() : rate_store</div><p>the store in use (a memory store when none was chosen)</p></div>
+<div class="fn" id="rate_limiting.trust_proxy"><div class="sig">def <b>trust_proxy</b>(range: string) : self</div><p>Believe a proxy: when a call comes from an address in <code>range</code> (one address, or an IPv4 range as <code>10.0.0.0/8</code>), the client is told by the <code>X-Forwarded-For</code> header the proxy wrote. Say it once for each range.</p></div>
+<div class="fn" id="rate_limiting.use_cas"><div class="sig">def <b>use_cas</b>(backend: rate_cas_backend) : self</div><p>ONE LIMIT FOR MANY SERVERS on any platform that can change a value atomically (a rate_cas_backend, rate_backend.sharp): the exact limit, every rule - see cas_rate_store. The keys begin with &quot;ratelimit:&quot;; the algorithm is given the backend&#x27;s clock.</p></div>
+<div class="fn" id="rate_limiting.use_counters"><div class="sig">def <b>use_counters</b>(backend: rate_counter_backend) : self</div><p>ONE LIMIT FOR MANY SERVERS on any platform that can add to a number atomically (a rate_counter_backend): sliding windows only - see counter_rate_store.</p></div>
+<div class="fn" id="rate_limiting.use_file"><div class="sig">def <b>use_file</b>(path: string, shared: bool) : self</div><p>The counts in the SQLite file <code>path</code>. <code>shared</code>: the file is the same for every process of a server, so a limit is one limit for all of them; otherwise each process has a file of its own (<code>path</code> with <code>-</code> and the process&#x27;s number at the end), and the limit is each one&#x27;s.</p></div>
+<div class="fn" id="rate_limiting.use_keystone"><div class="sig">def <b>use_keystone</b>(connection: sqlite) : self</div><p>The counts in the SQLite connection of a Keystone database (<code>data.connection()</code>): the table <code>rate_limit_counters</code> is made in it when it is not there. Whether that is one limit for all the processes or one each depends on whether they open the same file. (See sqlite_rate_store about <code>drop_removed</code>.)</p></div>
+<div class="fn" id="rate_limiting.use_memory"><div class="sig">def <b>use_memory</b>(max_entries: _int64) : self</div><p>the counts in this process&#x27;s memory (what there is without saying); <code>max_entries</code> callers at most (see memory_rate_store)</p></div>
+<div class="fn" id="rate_limiting.use_memory-2"><div class="sig">def <b>use_memory</b>() : self</div></div>
+<div class="fn" id="rate_limiting.use_redis"><div class="sig">def <b>use_redis</b>(address: string) : self</div><p>The Redis at <code>address</code> (<code>redis://[user:password@]host[:port][/database]</code>, <code>rediss://</code> for TLS): the exact limit, for every server - process or machine - that uses that Redis (redis_backend says how a check stays atomic).</p></div>
+<div class="fn" id="rate_limiting.use_redis-2"><div class="sig">def <b>use_redis</b>(address: string, connections: _int64) : self</div><p>... with <code>connections</code> connections to Redis (4 without saying)</p></div>
+<div class="fn" id="rate_limiting.use_redis_counters"><div class="sig">def <b>use_redis_counters</b>(address: string) : self</div><p>Redis again, but one command for each step and sliding windows only (redis_backend, counter_rate_store)</p></div>
+<div class="fn" id="rate_limiting.use_store"><div class="sig">def <b>use_store</b>(store: rate_store) : self</div><p>a store of your own</p></div>
+</div>
+</section>
+<section class="type" id="rate_result">
+<h2><span class="kind">class</span> rate_result</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_algorithm.sharp">source</a></p>
+<p>what one check says</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>NONE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>WINDOW</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>BURST</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>allowed</code></td><td><code>bool</code></td><td>may the call go on?</td></tr><tr><td><code>scope</code></td><td><code>_int64</code></td><td>which window refused: NONE, WINDOW or BURST (set for a refusal, and for what shadow mode would have refused)</td></tr><tr><td><code>would_block</code></td><td><code>bool</code></td><td>a refusal that shadow mode let through</td></tr><tr><td><code>count</code></td><td><code>_int64</code></td><td>the calls (weights) counted in the long window after this one</td></tr><tr><td><code>remaining</code></td><td><code>_int64</code></td><td>what is left of the long window after this call (0 when refused)</td></tr><tr><td><code>reset_at_ms</code></td><td><code>_int64</code></td><td>when a refused call fits again, or when the long window ends - epoch milliseconds</td></tr><tr><td><code>near_limit</code></td><td><code>bool</code></td><td>the long window was 90% used by this call for the first time (reported once)</td></tr><tr><td><code>burst_report</code></td><td><code>bool</code></td><td>the burst window was over: reported ONCE for each sub-window (so a log cannot be flooded)</td></tr></table></div>
+</section>
+<section class="type" id="rate_route">
+<h2><span class="kind">class</span> rate_route</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_limiting.sharp">source</a></p>
+<p>one route&#x27;s limits: the bucket and settings of <code>@rate_limit</code> (and the limits stacked on them with <code>also</code>)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="rate_route.limits"><div class="sig">def <b>limits</b>() : list&lt;rate_settings&gt;</div><p>every limit of the route, the first the one of <code>@rate_limit</code></p></div>
+<div class="fn" id="rate_route.make"><div class="sig">static def <b>make</b>(bucket: string, limit: _int64, per_ms: _int64, setup: (rate_settings)()) : rate_route</div><p>(written by the compiler for a route) the settings of the bucket, as <code>setup</code> leaves them</p></div>
+</div>
+</section>
+<section class="type" id="rate_rule">
+<h2><span class="kind">class</span> rate_rule</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_algorithm.sharp">source</a></p>
+<p>THE RATE LIMIT ALGORITHM, with nothing around it: numbers in, a decision out. No clock, no storage, no thread - the store (rate_store.sharp) holds the state and makes one check atomic, the server (rate_limiting.sharp) turns a decision into an answer. All times are milliseconds.</p>
+<p>TWO WINDOWS, ONE DECISION. A rule has a long window (<code>limit</code> calls in <code>window_ms</code>, an hour say) and a short burst window on top of it (no more than <code>burst_max</code> in <code>burst_window_ms</code>), so that a caller cannot spend the whole hour in the first second. A call is let through only when BOTH have room, and a refusal by either consumes nothing. (This is the design of Rolling Record&#x27;s rate limiter: its SQL function and burst.ts are the model, and the tests of this file follow burst_test.ts.)</p>
+<p>THE LONG WINDOW is fixed and anchored: it opens with the first call after the last window ended (not at a clock hour), and counts up to <code>limit</code> until <code>window_ms</code> have passed. Or, with <code>sliding</code>, it is the same counter as the burst window uses (below), so it has no edge to game.</p>
+<p>THE BURST WINDOW is a sliding-window counter: the count of the current sub-window and of the one before it are kept, the older one decays linearly, and</p>
+<div class="code"><pre class="sharp">estimate = previous * (W - elapsed) / W + current</pre></div>
+<p>is the estimate of the calls in the last W milliseconds. Two numbers per caller, no log of calls, no double spending at the boundary. A call of weight w is let through when estimate + w &lt;= max.</p>
+<p>WEIGHTS. A call has a weight (1, or what the route says it costs). One that does not fit is refused whole: there is no partial admission.</p>
+<p>MODES. <code>enforce</code> refuses; <code>shadow</code> does the arithmetic and says what it would have refused, but lets the call through (for measuring an endpoint before enforcing on it); <code>off</code> does not look at all.</p>
+<p>THE RETRY TIME says when a refused call would fit, assuming nothing else is let through meanwhile.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>OFF</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>SHADOW</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>ENFORCE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>limit</code></td><td><code>_int64</code></td><td>calls (weights) in the long window</td></tr><tr><td><code>window_ms</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>sliding</code></td><td><code>bool</code></td><td>the long window slides (like the burst window) instead of being fixed and anchored</td></tr><tr><td><code>mode</code></td><td><code>_int64</code></td><td>OFF, SHADOW or ENFORCE for the whole rule</td></tr><tr><td><code>burst_mode</code></td><td><code>_int64</code></td><td>OFF, SHADOW or ENFORCE for the burst window alone (the rule&#x27;s mode counts too)</td></tr><tr><td><code>burst_max</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>burst_window_ms</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="rate_settings">
+<h2><span class="kind">class</span> rate_settings</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_settings.sharp">source</a></p>
+<p>THE SETTINGS OF A RATE LIMIT: what the lambda of <code>@rate_config</code> is given, and calls to say more than <code>@rate_limit(limit, per_ms)</code> does. Every function returns the settings, so the calls chain.</p>
+<div class="code"><pre class="sharp">@POST(&quot;/todos&quot;)
+@rate_limit(100, 3600000, &quot;todo_add&quot;)
+@rate_config({ it -&gt;
+    it.burst(10, 1000)                                  // at most 10 in any second
+      .sliding()                                        // the hour slides too
+      .key_by_header(&quot;X-Api-Key&quot;)                       // who is counted: the client&#x27;s address without this
+      .cost_by { call -&gt; call.body_bytes().size() &gt; 100000 ? 5 : 1 }
+      .limit_for { call -&gt; call.header(&quot;X-Plan&quot;) == &quot;pro&quot; ? 1000 : 100 }
+      .exempt { call -&gt; call.header(&quot;X-Admin&quot;) == &quot;yes&quot; }
+      .shadow();                                        // count, report, never refuse
+})</pre></div>
+<p>The lambda runs ONCE, when the server&#x27;s routes are made. What it sets is kept; the functions it is given (<code>key_by</code>, <code>cost_by</code>, <code>limit_for</code>, <code>exempt</code>) run for every request.</p>
+<p>WHAT IS THERE WITHOUT SAYING - the caller is told by the client&#x27;s address (the proxy&#x27;s <code>X-Forwarded-For</code> only when the server trusts that proxy: rate_limiting.trust_proxy) - a call costs 1 - a burst window of 40% of the limit per 60 seconds, enforced - for a limit over a window of at least two minutes (a shorter window is a burst window already). <code>no_burst()</code> takes it away. - the long window is fixed and anchored at the caller&#x27;s first call - when the store breaks the call is refused (500): a failing store must not open every limit at once</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>DEFAULT_BURST_WINDOW_MS</code></td><td><code>_int64</code></td><td>the burst window every limit over a long enough window has, unless it says another (milliseconds)</td></tr><tr><td><code>DEFAULT_BURST_PERCENT</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>KEY_ADDRESS</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>KEY_HEADER</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>KEY_FUNCTION</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="rate_settings.rate_settings"><div class="sig"><b>rate_settings</b>(bucket: string, limit: _int64, per_ms: _int64)</div><p>the settings of the bucket <code>bucket</code>: <code>limit</code> calls (weights) in <code>per_ms</code> milliseconds</p></div>
+<div class="fn" id="rate_settings.also"><div class="sig">def <b>also</b>(bucket: string, limit: _int64, per_ms: _int64, setup: (rate_settings)()) : self</div><p>A second limit on the same route, with a name and rule of its own and its own settings - per client address AND per API key, say. A call goes on only when every limit lets it.</p>
+<div class="code"><pre class="sharp">it.also(&quot;per_key&quot;, 50, 60000, { more -&gt; more.key_by_header(&quot;X-Api-Key&quot;); });</pre></div></div>
+<div class="fn" id="rate_settings.also_limits"><div class="sig">def <b>also_limits</b>() : list&lt;rate_settings&gt;</div></div>
+<div class="fn" id="rate_settings.bucket"><div class="sig">def <b>bucket</b>() : string</div></div>
+<div class="fn" id="rate_settings.burst"><div class="sig">def <b>burst</b>(max: _int64, per_ms: _int64) : self</div><p>at most <code>max</code> (weights) in any <code>per_ms</code> milliseconds, on top of the long window (a sliding window; <code>per_ms</code> is held between 10 ms and 5 minutes)</p></div>
+<div class="fn" id="rate_settings.burst_percent"><div class="sig">def <b>burst_percent</b>(percent: _int64, per_ms: _int64) : self</div><p>at most <code>percent</code> percent of the limit (1 to 100; never fewer than 3 calls) in any <code>per_ms</code> milliseconds</p></div>
+<div class="fn" id="rate_settings.burst_shadow"><div class="sig">def <b>burst_shadow</b>() : self</div><p>the burst window counts and reports what it would refuse, but refuses nothing (measure before enforcing)</p></div>
+<div class="fn" id="rate_settings.cost"><div class="sig">def <b>cost</b>(weight: _int64) : self</div><p>every call costs <code>weight</code> (at least 1)</p></div>
+<div class="fn" id="rate_settings.cost_by"><div class="sig">def <b>cost_by</b>(weigh: (http_exchange)(_int64)) : self</div><p>a call costs what <code>weigh</code> says (at least 1): the SERVER decides, never the client</p></div>
+<div class="fn" id="rate_settings.cost_of"><div class="sig">def <b>cost_of</b>(call: http_exchange) : _int64</div><p>what the call costs</p></div>
+<div class="fn" id="rate_settings.exempt"><div class="sig">def <b>exempt</b>(skip: (http_exchange)(bool)) : self</div><p>a call for which <code>skip</code> says true is not counted at all</p></div>
+<div class="fn" id="rate_settings.expose_limits"><div class="sig">def <b>expose_limits</b>() : self</div><p>every answer carries RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset, and a refusal says what the limit is (it does not otherwise)</p></div>
+<div class="fn" id="rate_settings.fail_open"><div class="sig">def <b>fail_open</b>() : self</div><p>when the store fails, the call goes on (it is refused with 500 otherwise)</p></div>
+<div class="fn" id="rate_settings.fails_open"><div class="sig">def <b>fails_open</b>() : bool</div></div>
+<div class="fn" id="rate_settings.fixed_cost"><div class="sig">def <b>fixed_cost</b>() : _int64</div></div>
+<div class="fn" id="rate_settings.is_exempt"><div class="sig">def <b>is_exempt</b>(call: http_exchange) : bool</div><p>is this call outside the limit?</p></div>
+<div class="fn" id="rate_settings.key_by"><div class="sig">def <b>key_by</b>(find: (http_exchange)(string)) : self</div><p>the calls for which <code>find</code> gives the same text are counted together; &quot;&quot; falls back to the client address</p></div>
+<div class="fn" id="rate_settings.key_by_header"><div class="sig">def <b>key_by_header</b>(name: string) : self</div><p>the calls with one value of the header <code>name</code> (an API key) are counted together. A call without it falls back to its client address. The value is never kept as it is when the store is a file: only its fingerprint.</p></div>
+<div class="fn" id="rate_settings.key_by_ip"><div class="sig">def <b>key_by_ip</b>() : self</div><p>the calls of one client address are counted together (what there is without saying)</p></div>
+<div class="fn" id="rate_settings.key_function_set"><div class="sig">def <b>key_function_set</b>() : bool</div></div>
+<div class="fn" id="rate_settings.key_header"><div class="sig">def <b>key_header</b>() : string</div></div>
+<div class="fn" id="rate_settings.key_kind"><div class="sig">def <b>key_kind</b>() : _int64</div></div>
+<div class="fn" id="rate_settings.key_of"><div class="sig">def <b>key_of</b>(call: http_exchange) : string</div><p>the key of a call, as these settings say; &quot;&quot; when it is the client address (the caller finds that)</p></div>
+<div class="fn" id="rate_settings.limit"><div class="sig">def <b>limit</b>() : _int64</div></div>
+<div class="fn" id="rate_settings.limit_for"><div class="sig">def <b>limit_for</b>(choose: (http_exchange)(_int64)) : self</div><p>the limit of a call is what <code>choose</code> says (at least 1), the one of <code>@rate_limit</code> where it is not asked: plans and tiers</p></div>
+<div class="fn" id="rate_settings.limit_of"><div class="sig">def <b>limit_of</b>(call: http_exchange) : _int64</div><p>the limit for this call: <code>limit_for</code>&#x27;s answer, or the one given with the bucket</p></div>
+<div class="fn" id="rate_settings.mode"><div class="sig">def <b>mode</b>() : _int64</div></div>
+<div class="fn" id="rate_settings.no_burst"><div class="sig">def <b>no_burst</b>() : self</div><p>no burst window: only the long one counts</p></div>
+<div class="fn" id="rate_settings.off"><div class="sig">def <b>off</b>() : self</div><p>the kill switch: this limit is not looked at</p></div>
+<div class="fn" id="rate_settings.per_ms"><div class="sig">def <b>per_ms</b>() : _int64</div></div>
+<div class="fn" id="rate_settings.rule_for"><div class="sig">def <b>rule_for</b>(limit: _int64) : rate_rule</div><p>the numbers the algorithm works with, for a call that has <code>limit</code></p></div>
+<div class="fn" id="rate_settings.shadow"><div class="sig">def <b>shadow</b>() : self</div><p>count and report, refuse nothing: the arithmetic is done and <code>would_block</code> said, the call goes on</p></div>
+<div class="fn" id="rate_settings.shows"><div class="sig">def <b>shows</b>() : bool</div></div>
+<div class="fn" id="rate_settings.sliding"><div class="sig">def <b>sliding</b>() : self</div><p>the long window slides (the counter the burst window uses) instead of being fixed from the first call: nothing to gain at its edge</p></div>
+</div>
+</section>
+<section class="type" id="rate_store">
+<h2><span class="kind">interface</span> rate_store</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_store.sharp">source</a></p>
+<p>WHERE THE COUNTS OF A RATE LIMIT ARE KEPT. A store does ONE thing atomically: for a bucket and a caller it finds what is kept, lets rate_algorithm decide, and keeps what the decision changed - nobody else&#x27;s call sees the state in between. That is the whole contract, so a store can be anything that can do it: this process&#x27;s memory, a SQLite file (one that every process of a server shares, or one for each), the connection of a Keystone database.</p>
+<div class="code"><pre class="sharp">server.rate_limits().use_memory();                           // what there is without saying: per process
+server.rate_limits().use_file(&quot;limits.db&quot;, true);            // one file for all the processes of a server
+server.rate_limits().use_file(&quot;limits.db&quot;, false);           // a file for each process (limits.db-1234)
+server.rate_limits().use_keystone(data.connection());        // the connection of a Keystone database
+server.rate_limits().use_redis(&quot;redis://cache.internal:6379&quot;); // ONE limit for every server that uses that Redis
+server.rate_limits().use_cas(my_backend);                    // ... or any platform that can change a value atomically
+server.rate_limits().use_counters(my_backend);               // ... or add to a number atomically (rate_backend.sharp)</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="rate_store.check"><div class="sig">def <b>check</b>(bucket: string, key: string, rule: rate_rule, weight: _int64, now_ms: _int64) : rate_result</div><p>one call: the counts of (bucket, key) are looked up, the decision made, the changed counts kept - all at once</p></div>
+<div class="fn" id="rate_store.close"><div class="sig">def <b>close</b>()</div><p>let go of what the store holds (a file, a connection it opened itself)</p></div>
+<div class="fn" id="rate_store.forget_idle"><div class="sig">def <b>forget_idle</b>(now_ms: _int64) : _int64</div><p>forget the callers that have been idle longer than their windows (a store does this by itself now and then too); how many</p></div>
+<div class="fn" id="rate_store.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many callers (of all buckets) are kept</p></div>
+</div>
+</section>
+<section class="type" id="redis_backend">
+<h2><span class="kind">class</span> redis_backend</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/redis_backend.sharp">source</a></p>
+<p>REDIS AS A SHARED BACKEND - both kinds, so <code>use_redis</code> is the exact limit and <code>use_redis_counters</code> the sliding one (<code>exact()</code> and <code>counters()</code> are the two views of one backend, for the reason memory_backend gives).</p>
+<div class="code"><pre class="sharp">limits.use_redis(&quot;redis://:secret@cache.internal:6379/2&quot;);           // rate_cas_backend: exact
+limits.use_redis_counters(&quot;redis://cache.internal:6379&quot;);            // rate_counter_backend: sliding windows, one command per step</pre></div>
+<p><code>update</code> is the transaction of Redis that does not lock, WATCH:</p>
+<div class="code"><pre class="sharp">WATCH key / GET key                       (one round trip)
+... change(old) ...                       (in Sharp)
+MULTI / SET key value PX n / EXEC         (one more)</pre></div>
+<p>and when another client changed the key in between, EXEC answers nothing and <code>change</code> is asked again with what it left (64 tries at most, then it is an error). <code>add</code> is INCRBY and PEXPIRE in one round trip; the clock is TIME.</p>
+<p>A POOL: several connections, each used by one thread at a time (4 without saying), so a busy server&#x27;s calls do not queue on one socket. A connection that broke is made again at the next call.</p>
+<p>NOT THE SAME AS: Redis Cluster (one caller is one key, which lives on one node and works, but a resharding&#x27;s redirects are not followed) and replicas that lag (use the master).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="redis_backend.redis_backend"><div class="sig"><b>redis_backend</b>(connector: ()(redis_client), pool: _int64)</div><p>a backend that opens its connections with <code>connector</code> (it is called again for a connection that broke): <code>pool</code> of them</p></div>
+<div class="fn" id="redis_backend.add"><div class="sig">def <b>add</b>(key: string, delta: _int64, ttl_ms: _int64) : _int64</div></div>
+<div class="fn" id="redis_backend.at"><div class="sig">st<b>at</b>ic def at(address: string, pool: _int64) : redis_backend</div><p>the Redis at <code>address</code> (<code>redis://[user:password@]host[:port][/database]</code>, <code>rediss://</code> for TLS), <code>pool</code> connections</p></div>
+<div class="fn" id="redis_backend.clock_ms"><div class="sig">def <b>clock_ms</b>() : _int64</div></div>
+<div class="fn" id="redis_backend.close"><div class="sig">def <b>close</b>()</div></div>
+<div class="fn" id="redis_backend.counters"><div class="sig">def <b>counters</b>() : rate_counter_backend</div><p>the sliding view: a rate_counter_backend</p></div>
+<div class="fn" id="redis_backend.exact"><div class="sig">def <b>exact</b>() : rate_cas_backend</div><p>the exact view: a rate_cas_backend</p></div>
+<div class="fn" id="redis_backend.read"><div class="sig">def <b>read</b>(key: string) : _int64</div></div>
+<div class="fn" id="redis_backend.update"><div class="sig">def <b>update</b>(key: string, ttl_ms: _int64, change: (string?)(string)) : string</div></div>
+</div>
+</section>
+<section class="type" id="redis_cas_view">
+<h2><span class="kind">class</span> redis_cas_view</h2>
+<p class="meta"><code>: rate_cas_backend</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/redis_backend.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="redis_cas_view.redis_cas_view"><div class="sig"><b>redis_cas_view</b>(core: redis_backend)</div></div>
+<div class="fn" id="redis_cas_view.clock_ms"><div class="sig">override def <b>clock_ms</b>() : _int64</div></div>
+<div class="fn" id="redis_cas_view.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="redis_cas_view.update"><div class="sig">override def <b>update</b>(key: string, ttl_ms: _int64, change: (string?)(string)) : string</div></div>
+</div>
+</section>
+<section class="type" id="redis_counter_view">
+<h2><span class="kind">class</span> redis_counter_view</h2>
+<p class="meta"><code>: rate_counter_backend</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/redis_backend.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="redis_counter_view.redis_counter_view"><div class="sig"><b>redis_counter_view</b>(core: redis_backend)</div></div>
+<div class="fn" id="redis_counter_view.add"><div class="sig">override def <b>add</b>(key: string, delta: _int64, ttl_ms: _int64) : _int64</div></div>
+<div class="fn" id="redis_counter_view.clock_ms"><div class="sig">override def <b>clock_ms</b>() : _int64</div></div>
+<div class="fn" id="redis_counter_view.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="redis_counter_view.read"><div class="sig">override def <b>read</b>(key: string) : _int64</div></div>
+</div>
+</section>
+<section class="type" id="redis_slot">
+<h2><span class="kind">class</span> redis_slot</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/redis_backend.sharp">source</a></p>
+<p>one connection of the pool of a redis_backend</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>client</code></td><td><code>redis_client?</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="server_generator">
+<h2><span class="kind">class</span> server_generator</h2>
+<p class="meta"><code>base generator&lt;server&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/server_generator.sharp">source</a></p>
+<p>Writes the routes for <code>@server</code> (api_server.sharp says what the programmer sees). Each route is THIN: it reads the parameters out of the request as the annotations say, calls the function, and writes what it gives back.</p>
+<div class="code"><pre class="sharp">@GET(&quot;/users/{name}/repos&quot;)
+def repos(name: string, @query(&quot;per_page&quot;) count: _int64) : list&lt;repo&gt; { ... }</pre></div>
+<div class="code"><pre class="sharp">into.GET(&quot;/users/{name}/repos&quot;) {
+    sharp_api_0 : std#string = it.path(&quot;name&quot;);
+    sharp_api_1 : _int64 = std.net.api#api_server.number(std.net.api#api_server.query(it, &quot;per_page&quot;), &quot;per_page&quot;);
+    sharp_api_answer := repos(sharp_api_0, sharp_api_1);
+    sharp_api_out := new std.data#json_output();
+    ...
+};</pre></div>
+<p>In front of a class the routes and <code>serve</code>, <code>start</code> ... are added to the class; in front of an interface a class <code>&lt;interface&gt;_server</code> is written that asks an object of the interface.</p>
+<p>A route with <code>@rate_limit</code> (or in a class or interface that has one) gets, in front of everything else (the guards too), a check of its limit: rate_limiting.admit answers 429 itself when the call is over it.</p>
+<div class="code"><pre class="sharp">sharp_api_limits_0 : std.net.api#rate_limiting = std.net.api#rate_limiting.of(into);
+sharp_api_rate_0 : std.net.api#rate_route = std.net.api#rate_route.make(&quot;todo_add&quot;, 100, 3600000, { it -&gt; ... });
+into.POST(&quot;/todos&quot;) {
+    if(!sharp_api_limits_0.admit(it, sharp_api_rate_0)) { return; }
+    ...</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="server_generator.write"><div class="sig">override def <b>write</b>(target: declared, code: generated_code)</div></div>
+</div>
+</section>
+<section class="type" id="sqlite_rate_store">
+<h2><span class="kind">class</span> sqlite_rate_store</h2>
+<p class="meta"><code>: rate_store, rate_fillable</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/rate_store.sharp">source</a></p>
+<p>The counts in a SQLite database: a table <code>rate_limit_counters</code> made when it is not there. Used by several processes (the same file), each check is one <code>begin immediate</code> transaction, so two processes cannot both read the old count - one waits for the other (up to the database&#x27;s busy timeout, 5 seconds).</p>
+<p>A caller&#x27;s key may be a secret (an API key): what is written to the table is its SHA-256 fingerprint, never the key. A client&#x27;s address is written as it is.</p>
+<p>Callers that have been idle longer than their windows are deleted, at most once a minute.</p>
+<p>With a Keystone database: put the table in a database of its own, or one whose <code>@keystone</code> does not say <code>drop_removed</code> - a migration that removes what the entities no longer have would take this table with it.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="sqlite_rate_store.sqlite_rate_store"><div class="sig"><b>sqlite_rate_store</b>(connection: sqlite, owns: bool)</div><p>the counts in <code>connection</code>; <code>owns</code>: this store closes it when it is closed</p></div>
+<div class="fn" id="sqlite_rate_store.check"><div class="sig">override def <b>check</b>(bucket: string, key: string, rule: rate_rule, weight: _int64, now_ms: _int64) : rate_result</div></div>
+<div class="fn" id="sqlite_rate_store.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="sqlite_rate_store.fill"><div class="sig">override def <b>fill</b>(bucket: string, key: string, rule: rate_rule, used: _int64, burst_used: _int64, now_ms: _int64)</div></div>
+<div class="fn" id="sqlite_rate_store.forget_idle"><div class="sig">override def <b>forget_idle</b>(now_ms: _int64) : _int64</div></div>
+<div class="fn" id="sqlite_rate_store.in_file"><div class="sig">static def <b>in_file</b>(path: string) : sqlite_rate_store</div><p>the file <code>path</code> (made when it is not there), closed with the store</p></div>
+<div class="fn" id="sqlite_rate_store.size"><div class="sig">override def <b>size</b>() : _int64</div></div>
+</div>
+</section>
+<section class="type" id="functions"><h2>Functions</h2><div>
+<div class="fn" id="no_rate_config"><div class="sig">def <b>no_rate_config</b>(settings: rate_settings)</div><p>what <code>config</code> is when none is written: it does nothing (the compiler tells a function written in the annotation from this one left out)</p></div>
+</div></section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

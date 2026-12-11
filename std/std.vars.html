@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.vars - Sharp standard library</title>
+<meta name="description" content="The std.vars module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li class="on"><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / std.vars</p>
+<h1>std.vars <small>module</small></h1>
+<p class="contents"><a href="#published_var">published_var</a> <a href="#var_counts">var_counts</a> <a href="#var_decimal">var_decimal</a> <a href="#var_function">var_function</a> <a href="#var_integer">var_integer</a> <a href="#var_text">var_text</a> <a href="#vars">vars</a> <a href="#vars_http">vars_http</a></p>
+<section class="type" id="published_var">
+<h2><span class="kind">interface</span> published_var</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/vars/vars.sharp">source</a></p>
+<p>PUBLISHED VARIABLES (Go&#x27;s <code>expvar</code>): named numbers and texts of a running program that anyone who may can look at, as one JSON object at <code>/debug/vars</code> - no metrics system, no dashboards, a <code>curl</code> and <code>jq</code> are enough.</p>
+<div class="code"><pre class="sharp">jobs := vars.shared().integer(&quot;jobs_done&quot;);             // a whole number many threads change (an atomic_int)
+jobs.increment();</pre></div>
+<div class="code"><pre class="sharp">vars.shared().text(&quot;build&quot;).write(&quot;2026-12-10 abc123&quot;);
+by_route := vars.shared().counts(&quot;hits_by_route&quot;);      // a table of counters, by name
+by_route.add(&quot;/users&quot;, 1);
+vars.shared().function(&quot;queue&quot;, { -&gt; json_value.of_number(queue.size()) });     // worked out when asked for</pre></div>
+<div class="code"><pre class="sharp">vars_http.mount(server);                                // GET /debug/vars (this machine only) and /debug/profile</pre></div>
+<div class="code"><pre class="sharp">curl localhost:8080/debug/vars
+{&quot;jobs_done&quot;:12,&quot;build&quot;:&quot;2026-12-10 abc123&quot;,&quot;hits_by_route&quot;:{&quot;/users&quot;:3},&quot;queue&quot;:4,&quot;runtime&quot;:{...},&quot;uptime_seconds&quot;:412.5}</pre></div>
+<p>WHAT IS THERE WITHOUT ASKING: <code>runtime</code> (the memory and the garbage collector: what gc.stats() says) and <code>uptime_seconds</code>. The kinds of variable are the ones of expvar: a whole number, a decimal, a text, a table of counters and a function. The first four are changed without a lock by any thread (the table takes one for a new name); a function runs for every request of the page and must be quick.</p>
+<p>A NAME is published once: asking for it again returns the variable that is there (so a library can <code>integer(&quot;x&quot;)</code> wherever it counts without passing the variable around) - unless the kind differs, which throws illegal_state_exception.</p>
+<div class="code"><pre class="sharp">Go comparison: expvar (Publish, NewInt, NewMap, Func, Handler); Java: JMX MBeans, much more work.</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="published_var.to_json_value"><div class="sig">def <b>to_json_value</b>() : json_value</div><p>the variable as json, as it is now</p></div>
+</div>
+</section>
+<section class="type" id="var_counts">
+<h2><span class="kind">class</span> var_counts</h2>
+<p class="meta"><code>: published_var</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/vars/vars.sharp">source</a></p>
+<p>a table of counters by name (<code>hits_by_route</code>): a JSON object of numbers; the table takes a lock to add a name, a counter that exists is changed without one</p>
+<h3>Functions</h3><div>
+<div class="fn" id="var_counts.add"><div class="sig">def <b>add</b>(name: string, amount: _int64) : _int64</div><p><code>amount</code> more under <code>name</code> (made at 0 when new); gives the new value</p></div>
+<div class="fn" id="var_counts.increment"><div class="sig">def <b>increment</b>(name: string) : _int64</div></div>
+<div class="fn" id="var_counts.read"><div class="sig">def <b>read</b>(name: string) : _int64</div><p>the count under <code>name</code>; 0 when there is none</p></div>
+<div class="fn" id="var_counts.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many names there are</p></div>
+<div class="fn" id="var_counts.to_json_value"><div class="sig">override def <b>to_json_value</b>() : json_value</div></div>
+<div class="fn" id="var_counts.write"><div class="sig">def <b>write</b>(name: string, value: _int64)</div></div>
+</div>
+</section>
+<section class="type" id="var_decimal">
+<h2><span class="kind">class</span> var_decimal</h2>
+<p class="meta"><code>: published_var</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/vars/vars.sharp">source</a></p>
+<p>a decimal that is published</p>
+<h3>Functions</h3><div>
+<div class="fn" id="var_decimal.add"><div class="sig">def <b>add</b>(amount: decimal) : decimal</div></div>
+<div class="fn" id="var_decimal.read"><div class="sig">def <b>read</b>() : decimal</div></div>
+<div class="fn" id="var_decimal.to_json_value"><div class="sig">override def <b>to_json_value</b>() : json_value</div></div>
+<div class="fn" id="var_decimal.write"><div class="sig">def <b>write</b>(value: decimal)</div></div>
+</div>
+</section>
+<section class="type" id="var_function">
+<h2><span class="kind">class</span> var_function</h2>
+<p class="meta"><code>: published_var</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/vars/vars.sharp">source</a></p>
+<p>a variable worked out when it is asked for</p>
+<h3>Functions</h3><div>
+<div class="fn" id="var_function.var_function"><div class="sig"><b>var_function</b>(work: ()(json_value))</div></div>
+<div class="fn" id="var_function.to_json_value"><div class="sig">override def <b>to_json_value</b>() : json_value</div></div>
+</div>
+</section>
+<section class="type" id="var_integer">
+<h2><span class="kind">class</span> var_integer</h2>
+<p class="meta"><code>: published_var</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/vars/vars.sharp">source</a></p>
+<p>a whole number: an atomic_int that is published</p>
+<h3>Functions</h3><div>
+<div class="fn" id="var_integer.add"><div class="sig">def <b>add</b>(amount: _int64) : _int64</div></div>
+<div class="fn" id="var_integer.increment"><div class="sig">def <b>increment</b>() : _int64</div></div>
+<div class="fn" id="var_integer.read"><div class="sig">def <b>read</b>() : _int64</div></div>
+<div class="fn" id="var_integer.to_json_value"><div class="sig">override def <b>to_json_value</b>() : json_value</div></div>
+<div class="fn" id="var_integer.write"><div class="sig">def <b>write</b>(value: _int64)</div></div>
+</div>
+</section>
+<section class="type" id="var_text">
+<h2><span class="kind">class</span> var_text</h2>
+<p class="meta"><code>: published_var</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/vars/vars.sharp">source</a></p>
+<p>a text that is published (replaced as a whole: a reader sees the old text or the new, never half of each)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="var_text.read"><div class="sig">def <b>read</b>() : string</div></div>
+<div class="fn" id="var_text.to_json_value"><div class="sig">override def <b>to_json_value</b>() : json_value</div></div>
+<div class="fn" id="var_text.write"><div class="sig">def <b>write</b>(value: string)</div></div>
+</div>
+</section>
+<section class="type" id="vars">
+<h2><span class="kind">class</span> vars</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/vars/vars.sharp">source</a></p>
+<p>THE VARIABLES OF A PROGRAM, by name (see the top of this file for the whole story). <code>vars.shared()</code> is the one of the program; <code>new vars()</code> makes a private set.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="vars.vars"><div class="sig"><b>vars</b>()</div></div>
+<div class="fn" id="vars.counts"><div class="sig">def <b>counts</b>(name: string) : var_counts</div></div>
+<div class="fn" id="vars.decimal_number"><div class="sig">def <b>decimal_number</b>(name: string) : var_decimal</div></div>
+<div class="fn" id="vars.find"><div class="sig">def <b>find</b>(name: string) : published_var?</div><p>the variable called <code>name</code>; null when there is none</p></div>
+<div class="fn" id="vars.function"><div class="sig">def <b>function</b>(name: string, work: ()(json_value))</div><p>a variable worked out by <code>work</code> whenever the page is asked for</p></div>
+<div class="fn" id="vars.integer"><div class="sig">def <b>integer</b>(name: string) : var_integer</div><p>the whole number called <code>name</code>: made and published the first time, the same one after that</p></div>
+<div class="fn" id="vars.publish"><div class="sig">def <b>publish</b>(name: string, variable: published_var)</div><p>publish <code>variable</code> under <code>name</code> (any published_var of your own); throws illegal_state_exception when the name is used</p></div>
+<div class="fn" id="vars.runtime_json"><div class="sig">static def <b>runtime_json</b>() : json_value</div><p>what gc.stats() says, as json</p></div>
+<div class="fn" id="vars.shared"><div class="sig">static def <b>shared</b>() : vars</div></div>
+<div class="fn" id="vars.text"><div class="sig">def <b>text</b>(name: string) : var_text</div></div>
+<div class="fn" id="vars.to_json"><div class="sig">def <b>to_json</b>() : json_value</div><p>every variable, and <code>runtime</code> and <code>uptime_seconds</code>, as one json object (names in the order they were published, the built-in two last)</p></div>
+</div>
+</section>
+<section class="type" id="vars_http">
+<h2><span class="kind">class</span> vars_http</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/vars/vars_http.sharp">source</a></p>
+<p>THE DEBUG PAGES, for http_server (nothing of the server is changed):</p>
+<div class="code"><pre class="sharp">vars_http.mount(server);                              // GET /debug/vars  and  GET /debug/profile, for this machine only
+vars_http.mount(server, vars.shared(), { call -&gt; call.header(&quot;X-Debug-Token&quot;) == &quot;s3cret&quot; });     // who may: your own rule</pre></div>
+<div class="code"><pre class="sharp">GET  /debug/vars              every published variable, as one JSON object (vars.sharp)
+GET  /debug/profile           the table of -profile / timings: how often each function ran and where the time went
+POST /debug/profile/reset     forget the table so far (count from here, after a warm-up)</pre></div>
+<p>THESE PAGES SHOW THE INSIDES OF A PROGRAM - memory, names of functions, whatever you published - so they answer ONLY requests from this machine (127.0.0.1 and ::1) unless you give a rule: a function from the request to true (who may). Note that behind a reverse proxy every request comes from the proxy&#x27;s address, &quot;this machine&quot; included: put the rule where the proxy cannot be talked past (a token, a header the proxy sets, a port of its own). A request the rule refuses is answered 404 - the pages do not announce themselves.</p>
+<p><code>/debug/profile</code> uses the table of std.time&#x27;s <code>timings</code> (timings.sharp): the program must have been compiled with <code>-profile</code> (<code>sharpc -O -profile all -run app.sharp</code>, or <code>@profile</code> on the code to watch with <code>-profile marked</code>) - without it there is no table and the answer says so. There is no programmatic switch to turn the profile on in a running program: it is a way the program is compiled, and what it costs (a program with -profile runs a little slower) is why it is not always on.</p>
+<div class="code"><pre class="sharp">Go comparison: net/http/pprof and expvar&#x27;s /debug/vars.</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="vars_http.is_local"><div class="sig">static def <b>is_local</b>(call: http_exchange) : bool</div><p>is the request from this machine? (the rule when none is given)</p></div>
+<div class="fn" id="vars_http.mount"><div class="sig">static def <b>mount</b>(server: http_server)</div></div>
+<div class="fn" id="vars_http.mount-2"><div class="sig">static def <b>mount</b>(server: http_server, source: vars, allowed: (http_exchange)(bool))</div><p>/debug/vars of <code>source</code> and /debug/profile, for the requests <code>allowed</code> says yes to</p></div>
+<div class="fn" id="vars_http.profile_handler"><div class="sig">static def <b>profile_handler</b>(allowed: (http_exchange)(bool)) : (http_exchange)()</div><p>the handler of /debug/profile</p></div>
+<div class="fn" id="vars_http.reset_handler"><div class="sig">static def <b>reset_handler</b>(allowed: (http_exchange)(bool)) : (http_exchange)()</div><p>the handler of POST /debug/profile/reset</p></div>
+<div class="fn" id="vars_http.vars_handler"><div class="sig">static def <b>vars_handler</b>(source: vars, allowed: (http_exchange)(bool)) : (http_exchange)()</div><p>the handler of /debug/vars, for a route you register another way</p></div>
+</div>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

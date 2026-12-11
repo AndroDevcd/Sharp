@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.resilience - Sharp standard library</title>
+<meta name="description" content="The std.resilience module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li class="on"><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / std.resilience</p>
+<h1>std.resilience <small>module</small></h1>
+<p class="contents"><a href="#bulkhead">bulkhead</a> <a href="#bulkhead_full_exception">bulkhead_full_exception</a> <a href="#circuit_breaker">circuit_breaker</a> <a href="#circuit_event">circuit_event</a> <a href="#circuit_open_exception">circuit_open_exception</a> <a href="#circuit_state">circuit_state</a> <a href="#circuit_stats">circuit_stats</a> <a href="#hedge">hedge</a> <a href="#hedge_job">hedge_job</a> <a href="#hedge_race">hedge_race</a> <a href="#recording_sleeper">recording_sleeper</a> <a href="#resilience_box">resilience_box</a> <a href="#resilience_job">resilience_job</a> <a href="#retry">retry</a> <a href="#retry_event">retry_event</a> <a href="#retry_exhausted_exception">retry_exhausted_exception</a> <a href="#retry_jitter">retry_jitter</a> <a href="#sleeper">sleeper</a> <a href="#thread_sleeper">thread_sleeper</a> <a href="#timeout_guard">timeout_guard</a></p>
+<section class="type" id="bulkhead">
+<h2><span class="kind">class</span> bulkhead</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/circuit_breaker.sharp">source</a></p>
+<p>A BULKHEAD: at most <code>max_concurrent</code> calls at a time, so one slow dependency cannot use up every thread of the program (java: Resilience4j Bulkhead, Hystrix semaphore isolation).</p>
+<div class="code"><pre class="sharp">reports := new bulkhead(4).wait_up_to(200);                 // 4 at once; a fifth waits up to 200 ms, then is refused
+reports.run({ -&gt; build_report(); });                        // bulkhead_full_exception when there is no room in time</pre></div>
+<p><code>wait_up_to(0)</code> (the default) refuses at once. Works from threads and fibers (it is a semaphore). The permit is given back when the call ends, however it ends. Stats: <code>active()</code>, <code>accepted()</code>, <code>rejected()</code>.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="bulkhead.bulkhead"><div class="sig"><b>bulkhead</b>(max_concurrent: _int64)</div></div>
+<div class="fn" id="bulkhead.accepted"><div class="sig">def <b>accepted</b>() : _int64</div></div>
+<div class="fn" id="bulkhead.active"><div class="sig">def <b>active</b>() : _int64</div></div>
+<div class="fn" id="bulkhead.call"><div class="sig">def <b>call</b>&lt;t&gt;(work: ()(t)) : t</div></div>
+<div class="fn" id="bulkhead.max_concurrent"><div class="sig">def <b>max_concurrent</b>() : _int64</div></div>
+<div class="fn" id="bulkhead.rejected"><div class="sig">def <b>rejected</b>() : _int64</div></div>
+<div class="fn" id="bulkhead.run"><div class="sig">def <b>run</b>(work: ()())</div></div>
+<div class="fn" id="bulkhead.wait_up_to"><div class="sig">def <b>wait_up_to</b>(milliseconds: _int64) : self</div><p>a call that finds no room waits up to this long (0: not at all)</p></div>
+</div>
+</section>
+<section class="type" id="bulkhead_full_exception">
+<h2><span class="kind">class</span> bulkhead_full_exception</h2>
+<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/circuit_breaker.sharp">source</a></p>
+<p>thrown by a bulkhead that has no room</p>
+<h3>Functions</h3><div>
+<div class="fn" id="bulkhead_full_exception.bulkhead_full_exception"><div class="sig">public <b>bulkhead_full_exception</b>(message : string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="circuit_breaker">
+<h2><span class="kind">class</span> circuit_breaker</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/circuit_breaker.sharp">source</a></p>
+<p>A CIRCUIT BREAKER: stop calling something that is failing, so it can recover and so callers fail fast instead of waiting for a timeout each (java: Resilience4j CircuitBreaker / Hystrix, go: sony/gobreaker, python: pybreaker).</p>
+<div class="code"><pre class="sharp">payments := new circuit_breaker(&quot;payments&quot;).failure_rate(50).window(20).minimum_calls(10).open_for(30000);
+try {
+    receipt := payments.call({ -&gt; gateway.charge(order); });
+} catch(e: circuit_open_exception) {
+    // fail fast: e.retry_after_ms says when a probe will be allowed
+}</pre></div>
+<p>CLOSED: every call goes through and its outcome (an exception is a failure) is put in a ROLLING WINDOW: the last <code>window</code> calls (default 20), and when <code>window_ms</code> is set only those of the last <code>window_ms</code> milliseconds. Once the window holds at least <code>minimum_calls</code> (default 10) and the failures are at least <code>failure_rate</code> percent of it (default 50), the breaker OPENS. OPEN: calls throw circuit_open_exception without running, for <code>open_for</code> milliseconds (default 30000). HALF OPEN: after that, up to <code>probes</code> calls (default 3) may run at the same time; if <code>probes</code> of them have succeeded in a row the breaker CLOSES (with an empty window); one failure opens it again.</p>
+<p>WHAT IS A FAILURE. By default every exception; <code>failure_if(f)</code> says which exceptions count - the others (a bad request that is the caller&#x27;s fault, say) are rethrown and counted as neither success nor failure (&quot;ignored&quot; in the hook). <code>slow_after(ms)</code> makes a call that SUCCEEDS but took longer than that count as a failure too (a service that answers in 20 seconds is down).</p>
+<p>METRICS. <code>on_event(f)</code> is told of every call&#x27;s outcome and of every state change (circuit_event) - after the lock is free, on the calling thread; <code>stats()</code> is a snapshot. <code>force_open()</code>, <code>force_closed()</code> (stays closed whatever happens until <code>reset()</code>), <code>reset()</code>.</p>
+<p>TIME comes from a clock (<code>use_clock</code>). Thread safe: the breaker&#x27;s lock is held for a few steps only, the call itself runs outside it.</p>
+<p>LIMITS. One breaker guards one dependency: keep one per dependency (not one per call). The window is per breaker process, not shared between processes. A call that never returns holds a probe slot - combine with timeout_guard.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="circuit_breaker.circuit_breaker"><div class="sig"><b>circuit_breaker</b>(name: string)</div></div>
+<div class="fn" id="circuit_breaker.call"><div class="sig">def <b>call</b>&lt;t&gt;(work: ()(t)) : t</div><p>run <code>work</code> through the breaker and give its value</p></div>
+<div class="fn" id="circuit_breaker.failure_if"><div class="sig">def <b>failure_if</b>(which: (throwable)(bool)) : self</div><p>only exceptions this answers true for count as failures</p></div>
+<div class="fn" id="circuit_breaker.failure_rate"><div class="sig">def <b>failure_rate</b>(percent: decimal) : self</div><p>open when this percent (1-100) of the window failed</p></div>
+<div class="fn" id="circuit_breaker.force_closed"><div class="sig">def <b>force_closed</b>()</div><p>closed, and nothing opens it until <code>reset</code> (calls are counted but not judged)</p></div>
+<div class="fn" id="circuit_breaker.force_open"><div class="sig">def <b>force_open</b>()</div><p>open at once, and stay open until <code>reset</code> or <code>force_closed</code> (no half open)</p></div>
+<div class="fn" id="circuit_breaker.minimum_calls"><div class="sig">def <b>minimum_calls</b>(calls: _int64) : self</div><p>the window must hold this many calls before the failure rate counts (at least 1)</p></div>
+<div class="fn" id="circuit_breaker.name"><div class="sig">def <b>name</b>() : string</div></div>
+<div class="fn" id="circuit_breaker.on_event"><div class="sig">def <b>on_event</b>(told: (circuit_event)()) : self</div></div>
+<div class="fn" id="circuit_breaker.open_for"><div class="sig">def <b>open_for</b>(milliseconds: _int64) : self</div><p>stay open this long before a probe is allowed</p></div>
+<div class="fn" id="circuit_breaker.probes"><div class="sig">def <b>probes</b>(count: _int64) : self</div><p>how many probes may run at once in the half open state, and how many must succeed (at least 1)</p></div>
+<div class="fn" id="circuit_breaker.reset"><div class="sig">def <b>reset</b>()</div><p>closed, with an empty window and no pin; the totals stay</p></div>
+<div class="fn" id="circuit_breaker.run"><div class="sig">def <b>run</b>(work: ()())</div><p>run <code>work</code> through the breaker; circuit_open_exception when it is refused</p></div>
+<div class="fn" id="circuit_breaker.slow_after"><div class="sig">def <b>slow_after</b>(milliseconds: _int64) : self</div><p>a successful call that takes longer than this counts as a failure (0: off)</p></div>
+<div class="fn" id="circuit_breaker.state"><div class="sig">def <b>state</b>() : circuit_state</div><p>the state now (an open breaker whose time is up reads as half open)</p></div>
+<div class="fn" id="circuit_breaker.stats"><div class="sig">def <b>stats</b>() : circuit_stats</div></div>
+<div class="fn" id="circuit_breaker.use_clock"><div class="sig">def <b>use_clock</b>(source: clock) : self</div></div>
+<div class="fn" id="circuit_breaker.window"><div class="sig">def <b>window</b>(calls: _int64) : self</div><p>how many calls the rolling window keeps (at least 1)</p></div>
+<div class="fn" id="circuit_breaker.window_ms"><div class="sig">def <b>window_ms</b>(milliseconds: _int64) : self</div><p>also forget outcomes older than this (0: by count only)</p></div>
+</div>
+</section>
+<section class="type" id="circuit_event">
+<h2><span class="kind">class</span> circuit_event</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/circuit_breaker.sharp">source</a></p>
+<p>what a circuit breaker tells its hook: &quot;success&quot;, &quot;failure&quot;, &quot;ignored&quot;, &quot;rejected&quot; or &quot;state&quot; (with <code>from</code> and <code>to</code>)</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind</code></td><td><code>string</code></td><td></td></tr><tr><td><code>from</code></td><td><code>circuit_state</code></td><td></td></tr><tr><td><code>to</code></td><td><code>circuit_state</code></td><td></td></tr><tr><td><code>name</code></td><td><code>string</code></td><td>the breaker&#x27;s name</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="circuit_event.circuit_event"><div class="sig"><b>circuit_event</b>(name: string, kind: string, from: circuit_state, to: circuit_state)</div></div>
+</div>
+</section>
+<section class="type" id="circuit_open_exception">
+<h2><span class="kind">class</span> circuit_open_exception</h2>
+<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/circuit_breaker.sharp">source</a></p>
+<p>thrown by a circuit_breaker that is open (or half open and full of probes) instead of making the call</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>retry_after_ms</code></td><td><code>_int64</code></td><td>milliseconds until the breaker lets a probe through (0 when it is half open)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="circuit_open_exception.circuit_open_exception"><div class="sig">public <b>circuit_open_exception</b>(message : string?, retry_after_ms: _int64) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="circuit_state">
+<h2><span class="kind">enum</span> circuit_state</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/circuit_breaker.sharp">source</a></p>
+<p>the three states of a circuit breaker</p>
+</section>
+<section class="type" id="circuit_stats">
+<h2><span class="kind">class</span> circuit_stats</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/circuit_breaker.sharp">source</a></p>
+<p>the numbers of a breaker at one moment</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>state</code></td><td><code>circuit_state</code></td><td></td></tr><tr><td><code>window_calls</code></td><td><code>_int64</code></td><td>calls in the window now</td></tr><tr><td><code>window_failures</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>failure_percent</code></td><td><code>decimal</code></td><td>failures / calls of the window, in percent (0 when empty)</td></tr><tr><td><code>total_successes</code></td><td><code>_int64</code></td><td>since the breaker was made (or reset)</td></tr><tr><td><code>total_failures</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>total_rejected</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>times_opened</code></td><td><code>_int64</code></td><td>how many times it went from closed or half open to open</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="circuit_stats.circuit_stats"><div class="sig"><b>circuit_stats</b>(state: circuit_state, window_calls: _int64, window_failures: _int64, total_successes: _int64, total_failures: _int64, total_rejected: _int64, times_opened: _int64)</div></div>
+</div>
+</section>
+<section class="type" id="hedge">
+<h2><span class="kind">class</span> hedge</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/time_limits.sharp">source</a></p>
+<p>HEDGING (the &quot;hedged request&quot; of Google&#x27;s &quot;The Tail at Scale&quot;): when the first try has not answered after <code>after_ms</code>, start a second one without stopping the first, and take whichever answers first - cuts the slow tail of a service whose answers are sometimes very late.</p>
+<div class="code"><pre class="sharp">reply := hedge.call(50, 3, { -&gt; replica.read(key); });          // a 2nd try after 50 ms, a 3rd after 100 ms: at most 3</pre></div>
+<p>Each try runs on a thread of its own; the first VALUE wins and the others are interrupted (see timeout_guard about what that means). A try that FAILS starts the next try at once (not after the delay); when every try failed, the exception of the last one is thrown. Only use it for work that is safe to run twice at the same time (a read, an idempotent request) and keep <code>max_tries</code> small: it multiplies the load.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="hedge.call"><div class="sig">static def <b>call</b>&lt;t&gt;(after_ms: _int64, max_tries: _int64, work: ()(t)) : t</div></div>
+<div class="fn" id="hedge.go"><div class="sig">static def <b>go</b>&lt;t&gt;(args: object[]) : int</div></div>
+</div>
+</section>
+<section class="type" id="hedge_job">
+<h2><span class="kind">class</span> hedge_job&lt;t&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/time_limits.sharp">source</a></p>
+<p>the work and the race, for a thread</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>work</code></td><td><code>()(t)</code></td><td></td></tr><tr><td><code>race</code></td><td><code>hedge_race&lt;t&gt;</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="hedge_job.hedge_job"><div class="sig"><b>hedge_job</b>(work: ()(t), race: hedge_race&lt;t&gt;)</div></div>
+</div>
+</section>
+<section class="type" id="hedge_race">
+<h2><span class="kind">class</span> hedge_race&lt;t&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/time_limits.sharp">source</a></p>
+<p>what the tries of a hedged call share</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>won</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>value</code></td><td><code>t?</code></td><td></td></tr><tr><td><code>failures</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>last_problem</code></td><td><code>throwable?</code></td><td></td></tr><tr><td><code>gate</code></td><td><code></code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="hedge_race.hedge_race"><div class="sig"><b>hedge_race</b>(tries: _int64)</div></div>
+</div>
+</section>
+<section class="type" id="recording_sleeper">
+<h2><span class="kind">class</span> recording_sleeper</h2>
+<p class="meta"><code>: sleeper</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/retry.sharp">source</a></p>
+<p>A sleeper for tests: it does not wait, it moves a manual_clock by the wait and keeps what was asked for in <code>waits</code>.</p>
+<div class="code"><pre class="sharp">clock := new manual_clock();
+sleeps := new recording_sleeper(clock);
+retry.times(4).exponential(100, 2, 10000).use_clock(clock).use_sleeper(sleeps).run(work);
+sleeps.waits         // 100, 200, 400</pre></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>waits</code></td><td><code></code></td><td>the waits asked for, in order</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="recording_sleeper.recording_sleeper"><div class="sig"><b>recording_sleeper</b>()</div><p>a sleeper that only records</p></div>
+<div class="fn" id="recording_sleeper.recording_sleeper-2"><div class="sig"><b>recording_sleeper</b>(clock: manual_clock)</div><p>a sleeper that records and moves this clock</p></div>
+<div class="fn" id="recording_sleeper.pause"><div class="sig">override def <b>pause</b>(milliseconds: _int64)</div></div>
+<div class="fn" id="recording_sleeper.total"><div class="sig">def <b>total</b>() : _int64</div><p>the total of the waits</p></div>
+</div>
+</section>
+<section class="type" id="resilience_box">
+<h2><span class="kind">class</span> resilience_box&lt;t&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/time_limits.sharp">source</a></p>
+<p>a result or an exception handed from one thread to another</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>value</code></td><td><code>t?</code></td><td></td></tr><tr><td><code>problem</code></td><td><code>throwable?</code></td><td></td></tr><tr><td><code>done</code></td><td><code>bool</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="resilience_job">
+<h2><span class="kind">class</span> resilience_job&lt;t&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/time_limits.sharp">source</a></p>
+<p>carries the work and the box to a thread</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>work</code></td><td><code>()(t)</code></td><td></td></tr><tr><td><code>box</code></td><td><code>resilience_box&lt;t&gt;</code></td><td></td></tr><tr><td><code>gate</code></td><td><code>semaphore</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="resilience_job.resilience_job"><div class="sig"><b>resilience_job</b>(work: ()(t), box: resilience_box&lt;t&gt;, gate: semaphore)</div></div>
+</div>
+</section>
+<section class="type" id="retry">
+<h2><span class="kind">class</span> retry</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/retry.sharp">source</a></p>
+<p>TRY AGAIN, WITH PATIENCE: run something that can fail for a moment (a network call, a lock, a busy file) again after a wait that grows (java: Resilience4j Retry / Failsafe, go: cenkalti/backoff, python: tenacity).</p>
+<div class="code"><pre class="sharp">reply := retry.times(5).exponential(100, 2, 5000).jitter(retry_jitter.full)
+            .retry_if({ e: throwable -&gt; e is io_exception })           // only what is worth trying again
+            .max_elapsed(20000)                                         // and give up after 20 seconds in all
+            .call({ -&gt; fetch(&quot;https://example.com/data&quot;); });</pre></div>
+<p><code>times(n)</code> is the number of TRIES, the first included (times(1) never retries). The wait before try 2, 3, 4 ... is fixed(ms)                      ms, always linear(ms, cap)                ms, 2 ms, 3 ms ... up to cap exponential(ms, factor, cap)   ms, ms * factor, ms * factor^2 ... up to cap           (the default: 100, 2, 30000) then changed by the jitter (default none - always say <code>full</code> when many callers may fail together, or they all come back at once).</p>
+<p>WHEN IT STOPS. A try that works returns its value. A failure that <code>retry_if</code> refuses (default: any exception), the last try, or a wait that would take the total past <code>max_elapsed</code> (default: no limit): the LAST exception is rethrown as it was. The hook <code>on_retry</code> is told before each wait (attempt, delay, exception). <code>call_until(work, acceptable)</code> also retries a result that <code>acceptable</code> refuses, ending with retry_exhausted_exception when it never is.</p>
+<p>TIME is a <code>clock</code> (for max_elapsed) and a <code>sleeper</code> (for the waits); <code>use_clock</code> and <code>use_sleeper</code> let a test run a whole backoff without waiting. The random numbers are a seeded_random (<code>seed(n)</code> makes the jitter repeat).</p>
+<p>LIMITS. A try that hangs is not interrupted (wrap it in timeout_guard). Retrying something that is not safe to repeat (a payment) is the caller&#x27;s decision: <code>retry_if</code> is where to say so. A policy is not thread safe while it is being configured; once set up, <code>call</code> may be used by several threads (each call has its own count; the jitter&#x27;s random source is locked).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="retry.call"><div class="sig">def <b>call</b>&lt;t&gt;(work: ()(t)) : t</div><p>run <code>work</code> with this policy and give its value</p></div>
+<div class="fn" id="retry.call_until"><div class="sig">def <b>call_until</b>&lt;t&gt;(work: ()(t), acceptable: (t)(bool)) : t</div><p>like <code>call</code>, and a value <code>acceptable</code> says false for counts as a failure (retry_exhausted_exception when the last try&#x27;s is refused too)</p></div>
+<div class="fn" id="retry.exponential"><div class="sig">def <b>exponential</b>(first_ms: _int64, multiplier: decimal, cap_ms: _int64) : self</div></div>
+<div class="fn" id="retry.fixed"><div class="sig">def <b>fixed</b>(milliseconds: _int64) : self</div></div>
+<div class="fn" id="retry.jitter"><div class="sig">def <b>jitter</b>(choice: retry_jitter) : self</div></div>
+<div class="fn" id="retry.linear"><div class="sig">def <b>linear</b>(step_ms: _int64, cap_ms: _int64) : self</div></div>
+<div class="fn" id="retry.max_elapsed"><div class="sig">def <b>max_elapsed</b>(milliseconds: _int64) : self</div><p>give up when the waits would take the whole thing past this many milliseconds (0: no limit)</p></div>
+<div class="fn" id="retry.on_retry"><div class="sig">def <b>on_retry</b>(told: (retry_event)()) : self</div><p>told before each wait</p></div>
+<div class="fn" id="retry.retry_if"><div class="sig">def <b>retry_if</b>(worth_it: (throwable)(bool)) : self</div><p>only exceptions this answers true for are tried again (default: all)</p></div>
+<div class="fn" id="retry.run"><div class="sig">def <b>run</b>(work: ()())</div><p>run <code>work</code> with this policy</p></div>
+<div class="fn" id="retry.seed"><div class="sig">def <b>seed</b>(value: _int64) : self</div><p>make the jitter repeat</p></div>
+<div class="fn" id="retry.times"><div class="sig">static def <b>times</b>(tries: _int64) : retry</div><p>a policy of <code>tries</code> tries in all (at least 1)</p></div>
+<div class="fn" id="retry.use_clock"><div class="sig">def <b>use_clock</b>(source: clock) : self</div></div>
+<div class="fn" id="retry.use_sleeper"><div class="sig">def <b>use_sleeper</b>(choice: sleeper) : self</div></div>
+<div class="fn" id="retry.wait_after"><div class="sig">def <b>wait_after</b>(attempt: _int64) : _int64</div><p>the wait before try <code>attempt + 1</code>, after <code>attempt</code> tries failed, before jitter</p></div>
+</div>
+</section>
+<section class="type" id="retry_event">
+<h2><span class="kind">class</span> retry_event</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/retry.sharp">source</a></p>
+<p>what a retry hook is told before each wait</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>attempt</code></td><td><code>_int64</code></td><td>the number of the try that just failed (1 for the first)</td></tr><tr><td><code>delay_ms</code></td><td><code>_int64</code></td><td>the milliseconds it will wait before the next try</td></tr><tr><td><code>problem</code></td><td><code>throwable</code></td><td>what went wrong</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="retry_event.retry_event"><div class="sig"><b>retry_event</b>(attempt: _int64, delay_ms: _int64, problem: throwable)</div></div>
+</div>
+</section>
+<section class="type" id="retry_exhausted_exception">
+<h2><span class="kind">class</span> retry_exhausted_exception</h2>
+<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/retry.sharp">source</a></p>
+<p>thrown when the result of a try is never acceptable (retry.call_until)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="retry_exhausted_exception.retry_exhausted_exception"><div class="sig">public <b>retry_exhausted_exception</b>(message : string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="retry_jitter">
+<h2><span class="kind">enum</span> retry_jitter</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/retry.sharp">source</a></p>
+<p>how the wait is mixed with chance</p>
+</section>
+<section class="type" id="sleeper">
+<h2><span class="kind">interface</span> sleeper</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/retry.sharp">source</a></p>
+<p>how a wait between tries is spent: really (thread_sleeper) or, in a test, only written down (recording_sleeper)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="sleeper.pause"><div class="sig">def <b>pause</b>(milliseconds: _int64)</div></div>
+</div>
+</section>
+<section class="type" id="thread_sleeper">
+<h2><span class="kind">class</span> thread_sleeper</h2>
+<p class="meta"><code>: sleeper</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/retry.sharp">source</a></p>
+<p>waits by sleeping the thread</p>
+<h3>Functions</h3><div>
+<div class="fn" id="thread_sleeper.pause"><div class="sig">override def <b>pause</b>(milliseconds: _int64)</div></div>
+</div>
+</section>
+<section class="type" id="timeout_guard">
+<h2><span class="kind">class</span> timeout_guard</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/time_limits.sharp">source</a></p>
+<p>A TIME LIMIT FOR BLOCKING CODE (java: Future.get(timeout) / Resilience4j TimeLimiter, go: context.WithTimeout): the work runs on a thread of its own and the caller waits for it at most <code>milliseconds</code>.</p>
+<div class="code"><pre class="sharp">page := timeout_guard.call(2000, { -&gt; download(url); });         // timeout_exception after 2 s</pre></div>
+<p>When the time is up the caller gets timeout_exception (std) and the worker thread is INTERRUPTED (thread.interrupt); a thread that is in a sleep or a wait stops at once, one that computes or sits in a blocking system call goes on until it looks - it is abandoned, not killed, and what it still does may happen after the exception. Give the work its own way to stop (a flag, a deadline) when that matters. An exception from the work is thrown to the caller as it is. The work runs on another thread: it must not use things that belong to the caller&#x27;s thread. For coroutines use <code>with_timeout</code> (std.io.coroutines) instead.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="timeout_guard.call"><div class="sig">static def <b>call</b>&lt;t&gt;(milliseconds: _int64, work: ()(t)) : t</div><p>run <code>work</code>, wait at most <code>milliseconds</code> for its value</p></div>
+<div class="fn" id="timeout_guard.go"><div class="sig">static def <b>go</b>&lt;t&gt;(args: object[]) : int</div></div>
+<div class="fn" id="timeout_guard.run"><div class="sig">static def <b>run</b>(milliseconds: _int64, work: ()())</div><p>run <code>work</code>, wait at most <code>milliseconds</code> for it to end</p></div>
+</div>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

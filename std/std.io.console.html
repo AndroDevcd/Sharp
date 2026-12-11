@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=dc975607">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
-    <span class="version">0.6.10</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -40,27 +40,44 @@
       <ul class="mods">
         <li><a href="std.html">std</a></li>
         <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
         <li><a href="std.collections.html">std.collections</a></li>
         <li><a href="std.compress.html">std.compress</a></li>
         <li><a href="std.crypto.html">std.crypto</a></li>
         <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
         <li><a href="std.di.html">std.di</a></li>
-        <li><a href="std.export.html">std.export</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
         <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
         <li><a href="std.io.html">std.io</a></li>
         <li class="on sub"><a href="std.io.console.html">std.io.console</a></li>
         <li class="sub"><a href="std.io.coroutines.html">std.io.coroutines</a></li>
         <li class="sub"><a href="std.io.coroutines.channels.html">std.io.coroutines.channels</a></li>
         <li class="sub"><a href="std.io.coroutines.sync.html">std.io.coroutines.sync</a></li>
         <li class="sub"><a href="std.io.fiber.html">std.io.fiber</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
         <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
         <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
         <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
         <li><a href="std.system.html">std.system</a></li>
         <li><a href="std.testing.html">std.testing</a></li>
         <li><a href="std.text.html">std.text</a></li>
         <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
       </ul>
     </aside>
     <main>
@@ -142,18 +159,8 @@ if(console.confirm(&quot;Continue?&quot;)) { ... }</pre></div>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>after_return</code></td><td><code>_int64</code></td><td>1 when the last line read ended with <code>\r</code>: a <code>\n</code> right after it belongs to that line end</td></tr></table></div>
 </section>
 <section class="type" id="functions"><h2>Functions</h2><div>
-<div class="fn" id="chars_to_decimal"><div class="sig">def <b>chars_to_decimal</b>(digits: _int8[]) : decimal</div><p>The number written in <code>digits</code>, read the way strtod() reads it, for a caller that has the characters and wants the plain number: no string and no <code>double</code> object is made.</p></div>
 <div class="fn" id="exit"><div class="sig">def <b>exit</b>(val : int)</div></div>
 <div class="fn" id="exit-2"><div class="sig">def <b>exit</b>()</div></div>
-<div class="fn" id="flush"><div class="sig">def <b>flush</b>()</div><p>Everything printed so far is out when this returns. Rarely needed: the runtime flushes on its own (see print above).</p></div>
-<div class="fn" id="key_waiting"><div class="sig">def <b>key_waiting</b>() : bool</div><p>IS A KEY WAITING TO BE READ? - without waiting for one.</p>
-<p><code>read_char()</code> waits until a key is pressed, which stops everything else the program does. A program that has to keep going - a game&#x27;s loop, a machine&#x27;s control loop - asks first:</p>
-<div class="code"><pre class="sharp">if(key_waiting()) {
-    key := read_raw_char();         // comes back at once: the key is already there
-}</pre></div>
-<p>(C: kbhit(). Java has no such thing: System.in.available() is the nearest.) It is false when the input is not a console at all (a file, a pipe that has ended).</p></div>
-<div class="fn" id="memory_size"><div class="sig">def <b>memory_size</b>(data: object) : _int64</div><p>how many bytes an object takes in memory (the object itself: not what its fields refer to)</p></div>
-<div class="fn" id="memory_size-2"><div class="sig">def <b>memory_size</b>(data: object[]) : _int64</div><p>how many bytes an array of objects takes in memory (the array itself: not its elements)</p></div>
 <div class="fn" id="nano_time"><div class="sig">def <b>nano_time</b>() : long</div><p>nanoseconds since 1970-01-01T00:00:00Z</p></div>
 <div class="fn" id="print"><div class="sig">def <b>print</b>(data: _int8[])</div><p>PRINTING. print() writes its value, println() the value and a line end.</p>
 <p>What is printed goes into a buffer of the runtime and reaches the screen (or the file, or the program that reads it) a few milliseconds later, in large pieces - at once when the program waits for input or ends. Nothing here flushes, and a program does not have to: flush() is for the rare case that the output must be out before the very next instruction.</p>
@@ -182,9 +189,6 @@ if(console.confirm(&quot;Continue?&quot;)) { ... }</pre></div>
 <div class="fn" id="read_line"><div class="sig">def <b>read_line</b>() : string</div></div>
 <div class="fn" id="read_passwd"><div class="sig">def <b>read_passwd</b>() : string</div></div>
 <div class="fn" id="read_raw_char"><div class="sig">def <b>read_raw_char</b>() : char</div></div>
-<div class="fn" id="snprintf"><div class="sig">def <b>snprintf</b>(fmt: int, num: double, precision: int) : string</div></div>
-<div class="fn" id="strtod"><div class="sig">def <b>strtod</b>(str: string) : double</div></div>
-<div class="fn" id="sys"><div class="sig">def <b>sys</b>(str: string) : int</div></div>
 <div class="fn" id="utc_mills"><div class="sig">def <b>utc_mills</b>() : long</div><p>milliseconds since 1970-01-01T00:00:00Z (dates, durations and clocks: std.time)</p></div>
 </div></section>
     </main>
@@ -192,6 +196,6 @@ if(console.confirm(&quot;Continue?&quot;)) { ... }</pre></div>
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=dc975607"></script>
+<script src="../site.js?v=5ebc6d7b"></script>
 </body>
 </html>

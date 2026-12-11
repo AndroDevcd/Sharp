@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.ipc - Sharp standard library</title>
+<meta name="description" content="The std.ipc module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li class="on"><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / std.ipc</p>
+<h1>std.ipc <small>module</small></h1>
+<p class="contents"><a href="#ipc_call">ipc_call</a> <a href="#ipc_caller">ipc_caller</a> <a href="#ipc_child">ipc_child</a> <a href="#ipc_client">ipc_client</a> <a href="#ipc_collector">ipc_collector</a> <a href="#ipc_exception">ipc_exception</a> <a href="#ipc_flow">ipc_flow</a> <a href="#ipc_frame">ipc_frame</a> <a href="#ipc_generator">ipc_generator</a> <a href="#ipc_host">ipc_host</a> <a href="#ipc_link">ipc_link</a> <a href="#ipc_no_such_method">ipc_no_such_method</a> <a href="#ipc_pool">ipc_pool</a> <a href="#ipc_posix">ipc_posix</a> <a href="#ipc_remote_error">ipc_remote_error</a> <a href="#ipc_service_generator">ipc_service_generator</a> <a href="#ipc_system">ipc_system</a> <a href="#ipc_timeout">ipc_timeout</a> <a href="#ipc_unreachable">ipc_unreachable</a> <a href="#ipc_windows">ipc_windows</a> <a href="#ipc_wire">ipc_wire</a> <a href="#ipc_workers">ipc_workers</a></p>
+<section class="type" id="ipc_call">
+<h2><span class="kind">class</span> ipc_call</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
+<p>one call being answered (for the written host)</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>replied</code></td><td><code>bool</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_call.ipc_call"><div class="sig"><b>ipc_call</b>(line: tcp_socket)</div></div>
+<div class="fn" id="ipc_call.is_cancelled"><div class="sig">def <b>is_cancelled</b>() : bool</div></div>
+<div class="fn" id="ipc_call.item"><div class="sig">def <b>item</b>(text: string) : bool</div><p>one value of a stream; false when the caller wants no more</p></div>
+<div class="fn" id="ipc_call.reply"><div class="sig">def <b>reply</b>(text: string)</div></div>
+</div>
+</section>
+<section class="type" id="ipc_caller">
+<h2><span class="kind">class</span> ipc_caller</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
+<p>who sent the call being answered: <code>ipc_caller.current()</code> in a function of a service</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>process_id</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_caller.ipc_caller"><div class="sig"><b>ipc_caller</b>(process_id: _int64, line: tcp_socket)</div></div>
+<div class="fn" id="ipc_caller.current"><div class="sig">static def <b>current</b>() : ipc_caller?</div><p>null outside a call</p></div>
+<div class="fn" id="ipc_caller.enter"><div class="sig">static def <b>enter</b>(caller: ipc_caller)</div></div>
+<div class="fn" id="ipc_caller.is_cancelled"><div class="sig">def <b>is_cancelled</b>() : bool</div><p>did the caller give up (timed out, closed, ended)? A long function may ask now and then and stop.</p></div>
+<div class="fn" id="ipc_caller.leave"><div class="sig">static def <b>leave</b>()</div></div>
+</div>
+</section>
+<section class="type" id="ipc_child">
+<h2><span class="kind">class</span> ipc_child</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
+<p>(for the library) a copy of this program that this program started and talks to: a worker of a pool, or one process of a clustered std.net#http_server. The child is told through <code>setting</code> (an environment variable), listens on <code>file</code>, and ends when this program does: its <code>life</code> line closes. What it prints comes out here.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>program</code></td><td><code>subprocess</code></td><td></td></tr><tr><td><code>link</code></td><td><code>ipc_client</code></td><td></td></tr><tr><td><code>life</code></td><td><code>tcp_socket?</code></td><td></td></tr><tr><td><code>file</code></td><td><code>string</code></td><td></td></tr><tr><td><code>busy</code></td><td><code>bool</code></td><td>(a pool&#x27;s)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_child.ipc_child"><div class="sig"><b>ipc_child</b>(service: string, setting: string, value: string, file: string)</div></div>
+<div class="fn" id="ipc_child.attach"><div class="sig">def <b>attach</b>() : bool</div><p>one try at reaching the child; false while it is not listening yet</p></div>
+<div class="fn" id="ipc_child.copy_output"><div class="sig">static def <b>copy_output</b>(args: object[]) : int</div></div>
+<div class="fn" id="ipc_child.end"><div class="sig">def <b>end</b>()</div></div>
+<div class="fn" id="ipc_child.hang_up"><div class="sig">def <b>hang_up</b>()</div><p>no more: the child ends by itself when its line closes</p></div>
+<div class="fn" id="ipc_child.heard"><div class="sig">def <b>heard</b>() : ipc_frame?</div><p>what the child said with tell_parent(), once <code>life</code> has something to read; null when it is gone</p></div>
+</div>
+</section>
+<section class="type" id="ipc_client">
+<h2><span class="kind">class</span> ipc_client</h2>
+<p class="meta"><code>: ipc_link</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
+<p>what <code>&lt;interface&gt;_service_client</code> is: one connection for each thread that calls, made when it is first needed</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_client.at_file"><div class="sig">def <b>at_file</b>(file: string) : self</div><p>(for a pool) a socket file in place of a name</p></div>
+<div class="fn" id="ipc_client.close"><div class="sig">def <b>close</b>()</div><p>end the connections; a later call connects again</p></div>
+<div class="fn" id="ipc_client.ipc_ask"><div class="sig">override def <b>ipc_ask</b>(method: string, args: string) : string</div></div>
+<div class="fn" id="ipc_client.ipc_tell"><div class="sig">override def <b>ipc_tell</b>(method: string, args: string)</div></div>
+<div class="fn" id="ipc_client.ipc_watch"><div class="sig">override def <b>ipc_watch</b>(method: string, args: string, take: (string)(bool))</div><p>a stream has a connection of its own: closing it is how the rest is turned down</p></div>
+<div class="fn" id="ipc_client.is_running"><div class="sig">def <b>is_running</b>() : bool</div><p>is the service there?</p></div>
+<div class="fn" id="ipc_client.named"><div class="sig">def <b>named</b>(name: string) : self</div><p>another name (before the first call)</p></div>
+<div class="fn" id="ipc_client.on_disconnect"><div class="sig">def <b>on_disconnect</b>(hook: ()())</div><p>runs once, when the service goes away (it is watched by a thread of its own from now on)</p></div>
+<div class="fn" id="ipc_client.setup"><div class="sig">def <b>setup</b>(name: string)</div></div>
+<div class="fn" id="ipc_client.timeout"><div class="sig">def <b>timeout</b>(milliseconds: _int64) : self</div><p>how long a call may take, in milliseconds (0: for ever)</p></div>
+<div class="fn" id="ipc_client.watch"><div class="sig">def <b>watch</b>(life: tcp_socket)</div></div>
+<div class="fn" id="ipc_client.watch_thread"><div class="sig">static def <b>watch_thread</b>(args: object[]) : int</div></div>
+</div>
+</section>
+<section class="type" id="ipc_collector">
+<h2><span class="kind">class</span> ipc_collector&lt;t&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
+<p>where the producer of an ipc_flow puts its values</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_collector.ipc_collector"><div class="sig"><b>ipc_collector</b>(take: (t)(bool))</div></div>
+<div class="fn" id="ipc_collector.emit"><div class="sig">def <b>emit</b>(value: t) : bool</div></div>
+<div class="fn" id="ipc_collector.is_wanted"><div class="sig">def <b>is_wanted</b>() : bool</div></div>
+</div>
+</section>
+<section class="type" id="ipc_exception">
+<h2><span class="kind">class</span> ipc_exception</h2>
+<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
+<p>anything std.ipc could not do</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_exception.ipc_exception"><div class="sig">public <b>ipc_exception</b>(message : string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="ipc_flow">
+<h2><span class="kind">class</span> ipc_flow&lt;t&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
+<p>MANY VALUES, one after the other. What is collected is produced then and there: nothing happens before <code>collect</code>.</p>
+<div class="code"><pre class="sharp">override def progress(path: string) : ipc_flow&lt;_int64&gt; {
+    return new ipc_flow&lt;_int64&gt;({ out -&gt; for(i : _int64 = 0; i &lt;= 100; i++) { if(!out.emit(i)) { return; } } });
+}</pre></div>
+<p><code>emit</code> waits while the reader is behind, and gives false once nobody wants more.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_flow.ipc_flow"><div class="sig"><b>ipc_flow</b>(produce: (ipc_collector&lt;t&gt;)())</div></div>
+<div class="fn" id="ipc_flow.collect"><div class="sig">def <b>collect</b>(work: (t)())</div><p>every value, until the end</p></div>
+<div class="fn" id="ipc_flow.collect_while"><div class="sig">def <b>collect_while</b>(work: (t)(bool))</div><p>values until <code>work</code> gives false</p></div>
+</div>
+</section>
+<section class="type" id="ipc_frame">
+<h2><span class="kind">class</span> ipc_frame</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
+<p>one message: its kind (a character) and its text</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>text</code></td><td><code>string</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_frame.ipc_frame"><div class="sig"><b>ipc_frame</b>(kind: _int64, text: string)</div></div>
+</div>
+</section>
+<section class="type" id="ipc_generator">
+<h2><span class="kind">class</span> ipc_generator</h2>
+<p class="meta"><code>base generator&lt;ipc&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc_generator.sharp">source</a></p>
+<p>writes <code>&lt;interface&gt;_service_client</code>, <code>_host</code> and <code>_pool</code> for <code>@ipc</code> (std.ipc#ipc says what they do)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_generator.write"><div class="sig">override def <b>write</b>(target: declared, code: generated_code)</div></div>
+</div>
+</section>
+<section class="type" id="ipc_host">
+<h2><span class="kind">class</span> ipc_host</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
+<p>what <code>&lt;interface&gt;_service_host</code> is: listens under a name and answers</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_host.accept_loop"><div class="sig">def <b>accept_loop</b>()</div></div>
+<div class="fn" id="ipc_host.accept_thread"><div class="sig">static def <b>accept_thread</b>(args: object[]) : int</div></div>
+<div class="fn" id="ipc_host.answer"><div class="sig">def <b>answer</b>(method: string, args: json_reader, call: ipc_call) : bool</div><p>(the written host) run the function <code>method</code>; false when there is none</p></div>
+<div class="fn" id="ipc_host.connection_thread"><div class="sig">static def <b>connection_thread</b>(args: object[]) : int</div></div>
+<div class="fn" id="ipc_host.converse"><div class="sig">def <b>converse</b>(line: tcp_socket)</div><p>one connection, from its greeting to its end</p></div>
+<div class="fn" id="ipc_host.has_lost_parent"><div class="sig">def <b>has_lost_parent</b>(waited: _int64) : bool</div><p>(for a pool&#x27;s worker) the program that started it has gone, or never came</p></div>
+<div class="fn" id="ipc_host.is_running"><div class="sig">def <b>is_running</b>() : bool</div></div>
+<div class="fn" id="ipc_host.let_go"><div class="sig">def <b>let_go</b>()</div><p>The program is ending: the connections and the socket file are dropped, and nothing else. (Not stop(): that would let serve() return on the main thread, and the program would end with main&#x27;s code in place of the one given to exit.)</p></div>
+<div class="fn" id="ipc_host.listen_at"><div class="sig">def <b>listen_at</b>(place: string)</div><p>(for a pool&#x27;s worker) listen on this file</p></div>
+<div class="fn" id="ipc_host.named"><div class="sig">def <b>named</b>(name: string) : self</div><p>listen under another name (before start)</p></div>
+<div class="fn" id="ipc_host.on_connect"><div class="sig">def <b>on_connect</b>(hook: (ipc_caller)())</div><p>runs when a program&#x27;s first connection arrives</p></div>
+<div class="fn" id="ipc_host.on_disconnect"><div class="sig">def <b>on_disconnect</b>(hook: (ipc_caller)())</div><p>runs when a program&#x27;s last connection has ended</p></div>
+<div class="fn" id="ipc_host.serve"><div class="sig">def <b>serve</b>()</div><p>start() and wait until stop()</p></div>
+<div class="fn" id="ipc_host.setup"><div class="sig">def <b>setup</b>(name: string)</div></div>
+<div class="fn" id="ipc_host.start"><div class="sig">def <b>start</b>()</div><p>listen and answer in the background. Throws ipc_exception when the name is taken.</p></div>
+<div class="fn" id="ipc_host.stop"><div class="sig">def <b>stop</b>()</div></div>
+<div class="fn" id="ipc_host.tell_parent"><div class="sig">def <b>tell_parent</b>(kind: _int64, text: string)</div><p>(for the library, in a child process) say something to the program that started this one: it hears it with ipc_child.heard()</p></div>
+</div>
+</section>
+<section class="type" id="ipc_link">
+<h2><span class="kind">interface</span> ipc_link</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
+<p>what a client and a pool can both do (for the written classes)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_link.ipc_ask"><div class="sig">def <b>ipc_ask</b>(method: string, args: string) : string</div></div>
+<div class="fn" id="ipc_link.ipc_tell"><div class="sig">def <b>ipc_tell</b>(method: string, args: string)</div></div>
+<div class="fn" id="ipc_link.ipc_watch"><div class="sig">def <b>ipc_watch</b>(method: string, args: string, take: (string)(bool))</div></div>
+</div>
+</section>
+<section class="type" id="ipc_no_such_method">
+<h2><span class="kind">class</span> ipc_no_such_method</h2>
+<p class="meta"><code>base ipc_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
+<p>the other side does not have the function (it was built from an older interface)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_no_such_method.ipc_no_such_method"><div class="sig">public <b>ipc_no_such_method</b>(message : string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="ipc_pool">
+<h2><span class="kind">class</span> ipc_pool</h2>
+<p class="meta"><code>: ipc_link</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
+<p>what <code>&lt;interface&gt;_service_pool&lt;t&gt;</code> is: worker processes, each running a <code>t</code>; a call goes to one that is free</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_pool.close"><div class="sig">def <b>close</b>()</div><p>end the workers; the pool is not used afterwards. (They end by themselves when the program does.)</p></div>
+<div class="fn" id="ipc_pool.ipc_ask"><div class="sig">override def <b>ipc_ask</b>(method: string, args: string) : string</div></div>
+<div class="fn" id="ipc_pool.ipc_tell"><div class="sig">override def <b>ipc_tell</b>(method: string, args: string)</div></div>
+<div class="fn" id="ipc_pool.ipc_watch"><div class="sig">override def <b>ipc_watch</b>(method: string, args: string, take_value: (string)(bool))</div></div>
+<div class="fn" id="ipc_pool.setup"><div class="sig">def <b>setup</b>(service: string, count: _int64)</div><p>start the workers (<code>count</code> 0: one for every processor)</p></div>
+<div class="fn" id="ipc_pool.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many workers there are</p></div>
+<div class="fn" id="ipc_pool.timeout"><div class="sig">def <b>timeout</b>(milliseconds: _int64) : self</div><p>how long a call may take, in milliseconds (0: for ever)</p></div>
+</div>
+</section>
+<section class="type" id="ipc_posix">
+<h2><span class="kind">class</span> ipc_posix</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/local_socket.sharp">source</a></p>
+<p>THE TRANSPORT of std.ipc: a socket that is a file (a Unix domain socket, on Linux and on Windows 10 and later). It never leaves the machine, and who can open the file can connect: the folder is the user&#x27;s own (%USERPROFILE%\.sharp\ipc, $XDG_RUNTIME_DIR/sharp-ipc, or /tmp/sharp-ipc-&lt;user&gt; closed to others). Once connected it is a std.net#tcp_socket like any other: read, write, set_timeout, close.</p>
+</section>
+<section class="type" id="ipc_remote_error">
+<h2><span class="kind">class</span> ipc_remote_error</h2>
+<p class="meta"><code>base ipc_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
+<p>the function ran on the other side and threw: <code>kind</code> is its exception&#x27;s class</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind</code></td><td><code>string</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_remote_error.ipc_remote_error"><div class="sig">public <b>ipc_remote_error</b>(message : string?) -&gt; base(message)</div></div>
+<div class="fn" id="ipc_remote_error.of"><div class="sig">static def <b>of</b>(kind: string, message: string) : ipc_remote_error</div></div>
+</div>
+</section>
+<section class="type" id="ipc_service_generator">
+<h2><span class="kind">class</span> ipc_service_generator</h2>
+<p class="meta"><code>base generator&lt;ipc_service&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc_generator.sharp">source</a></p>
+<p>gives each <code>@ipc_service</code> class its host, and lets a pool&#x27;s worker run it</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_service_generator.write"><div class="sig">override def <b>write</b>(target: declared, code: generated_code)</div></div>
+</div>
+</section>
+<section class="type" id="ipc_system">
+<h2><span class="kind">class</span> ipc_system</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/local_socket.sharp">source</a></p>
+
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>PROTOCOL_INFO</code></td><td><code>_int64</code></td><td>the size of WSAPROTOCOL_INFOA: what Windows needs to open another process&#x27;s socket in this one</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_system.accept_from"><div class="sig">static def <b>accept_from</b>(listener: _int64) : tcp_socket?</div></div>
+<div class="fn" id="ipc_system.claim"><div class="sig">static def <b>claim</b>(path: string) : _int64</div><p>hold a name for as long as this process lives (or until release): -1 when another process holds it</p></div>
+<div class="fn" id="ipc_system.connect_to"><div class="sig">static def <b>connect_to</b>(path: string) : tcp_socket?</div><p>connect to the socket file; null when nobody listens there</p></div>
+<div class="fn" id="ipc_system.folder"><div class="sig">static def <b>folder</b>() : string</div><p>the folder the sockets of this user are in; made when it is not there</p></div>
+<div class="fn" id="ipc_system.hand_over"><div class="sig">static def <b>hand_over</b>(connection: _int64, process_id: _int64) : string?</div><p>what process <code>process_id</code> needs to open <code>connection</code>, as text to send it; null when it cannot be done</p></div>
+<div class="fn" id="ipc_system.listen_on"><div class="sig">static def <b>listen_on</b>(path: string) : _int64</div><p>listen on the socket file. The caller holds the name (claim), so a file that is there was left by a crash.</p></div>
+<div class="fn" id="ipc_system.path_of"><div class="sig">static def <b>path_of</b>(name: string) : string</div><p>the socket file of a name; a name is letters, digits, <code>_</code>, <code>-</code> and <code>.</code></p></div>
+<div class="fn" id="ipc_system.peer_process"><div class="sig">static def <b>peer_process</b>(line: tcp_socket) : _int64</div><p>the process at the other end; -1 when the system does not say</p></div>
+<div class="fn" id="ipc_system.release"><div class="sig">static def <b>release</b>(claimed: _int64)</div></div>
+<div class="fn" id="ipc_system.remove_file"><div class="sig">static def <b>remove_file</b>(path: string)</div></div>
+<div class="fn" id="ipc_system.take_over"><div class="sig">static def <b>take_over</b>(text: string) : _int64</div><p>(in the process it was meant for) the connection hand_over() described, or -1</p></div>
+</div>
+</section>
+<section class="type" id="ipc_timeout">
+<h2><span class="kind">class</span> ipc_timeout</h2>
+<p class="meta"><code>base ipc_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
+<p>no answer within the timeout</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_timeout.ipc_timeout"><div class="sig">public <b>ipc_timeout</b>(message : string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="ipc_unreachable">
+<h2><span class="kind">class</span> ipc_unreachable</h2>
+<p class="meta"><code>base ipc_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
+<p>nobody listens under the name, or the connection ended</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_unreachable.ipc_unreachable"><div class="sig">public <b>ipc_unreachable</b>(message : string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="ipc_windows">
+<h2><span class="kind">class</span> ipc_windows</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/local_socket.sharp">source</a></p>
+
+</section>
+<section class="type" id="ipc_wire">
+<h2><span class="kind">class</span> ipc_wire</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
+
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>VERSION</code></td><td><code>string</code></td><td>the version of the messages; both sides must speak the same</td></tr><tr><td><code>LIMIT</code></td><td><code>_int64</code></td><td>the largest message</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_wire.is_gone"><div class="sig">static def <b>is_gone</b>(line: tcp_socket) : bool</div><p>has the other side closed? (asked only when it is not its turn to send)</p></div>
+<div class="fn" id="ipc_wire.receive"><div class="sig">static def <b>receive</b>(line: tcp_socket) : ipc_frame?</div><p>the next message; null when the other side is gone. Throws socket_timeout past the line&#x27;s timeout.</p></div>
+<div class="fn" id="ipc_wire.send"><div class="sig">static def <b>send</b>(line: tcp_socket, kind: _int64, text: string)</div></div>
+</div>
+</section>
+<section class="type" id="ipc_workers">
+<h2><span class="kind">class</span> ipc_workers</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
+<p>HOW A PROGRAM BECOMES A WORKER. Every @ipc_service class offers itself while the program&#x27;s static setup runs (the compiler writes that); in a process a pool started, the one it asked for takes the place of <code>main</code>.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ipc_workers.offer"><div class="sig">static def <b>offer</b>(class_name: string, make: ()(ipc_host)) : bool</div></div>
+</div>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

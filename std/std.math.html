@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=dc975607">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
-    <span class="version">0.6.10</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -40,22 +40,39 @@
       <ul class="mods">
         <li><a href="std.html">std</a></li>
         <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
         <li><a href="std.collections.html">std.collections</a></li>
         <li><a href="std.compress.html">std.compress</a></li>
         <li><a href="std.crypto.html">std.crypto</a></li>
         <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
         <li><a href="std.di.html">std.di</a></li>
-        <li><a href="std.export.html">std.export</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
         <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
         <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
         <li class="on"><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
         <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
         <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
         <li><a href="std.system.html">std.system</a></li>
         <li><a href="std.testing.html">std.testing</a></li>
         <li><a href="std.text.html">std.text</a></li>
         <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
       </ul>
     </aside>
     <main>
@@ -76,6 +93,7 @@ f := big_integer.factorial(30);     // 265252859812191058636308480000000</pre></
 <p>REPRESENTATION A sign flag plus the magnitude in an array of &quot;limbs&quot;. Each limb holds 9 decimal digits (base 1 000 000 000), the least significant limb first:</p>
 <div class="code"><pre class="sharp">123456789012345  -&gt;  limbs { 789012345, 123456 }</pre></div>
 <p>The limbs are 64-bit whole numbers (_int64). Base 10^9 is used because the school multiplication step limb + limb * limb + carry stays below 10^18 &lt; 2^63 (every carry is below the base), so all limb arithmetic is exact, and because converting to and from decimal text needs no division. The array never has leading zero limbs (zero is the single limb { 0 }) and zero is never negative, so equal numbers always have equal fields.</p>
+<p>THE VM DOES THE LONG ONES. When the VM has its native library (std#native_library) the adding, subtracting, multiplying and dividing of numbers of some size is done there (runtime/native_library/bigint.cpp: the school method with delayed carries, Karatsuba from 64 limbs on, Knuth&#x27;s algorithm D for division) - several times faster for numbers of thousands of digits. Short numbers are done here: a call into the VM costs more than their loops. Without the native library everything is done here, and the answers are the same.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="big_integer.big_integer"><div class="sig"><b>big_integer</b>(text: string)</div><p>Read a number from decimal text: an optional + or - followed by one or more digits (&quot;0&quot;, &quot;-42&quot;, &quot;+123456789012345678901234567890&quot;). Leading zeros are allowed.</p>
 <p>Throws number_format_exception for anything else (empty text, spaces, a decimal point, letters).</p></div>
@@ -556,28 +574,22 @@ d : decimal = (a + b).length(); // sqrt(2)</pre></div>
 </div>
 </section>
 <section class="type" id="functions"><h2>Functions</h2><div>
-<div class="fn" id="abs"><div class="sig">def <b>abs</b>(v: decimal) : decimal</div><p>the distance of v from zero: abs(-3) is 3</p></div>
-<div class="fn" id="abs-2"><div class="sig">def <b>abs</b>(num: double) : double</div></div>
-<div class="fn" id="abs-3"><div class="sig">def <b>abs</b>(num: int) : int</div></div>
-<div class="fn" id="abs-4"><div class="sig">def <b>abs</b>(num: long) : long</div></div>
-<div class="fn" id="abs-5"><div class="sig">def <b>abs</b>(num: short) : short</div></div>
-<div class="fn" id="abs-6"><div class="sig">def <b>abs</b>(num: char) : char</div></div>
-<div class="fn" id="abs-7"><div class="sig">def <b>abs</b>(num: byte) : byte</div></div>
-<div class="fn" id="acos"><div class="sig">def <b>acos</b>(v: decimal): decimal</div><p>arc cosine as a native number, in 0 .. pi; NaN outside -1 .. 1</p></div>
+<div class="fn" id="abs"><div class="sig">def <b>abs</b>(num: double) : double</div></div>
+<div class="fn" id="abs-2"><div class="sig">def <b>abs</b>(num: int) : int</div></div>
+<div class="fn" id="abs-3"><div class="sig">def <b>abs</b>(num: long) : long</div></div>
+<div class="fn" id="abs-4"><div class="sig">def <b>abs</b>(num: short) : short</div></div>
+<div class="fn" id="abs-5"><div class="sig">def <b>abs</b>(num: char) : char</div></div>
+<div class="fn" id="abs-6"><div class="sig">def <b>abs</b>(num: byte) : byte</div></div>
 <div class="fn" id="acosh"><div class="sig">def <b>acosh</b>(v: decimal): decimal</div><p>Inverse hyperbolic cosine, defined for v &gt;= 1 (NaN below 1). Formula: log(v + sqrt(v^2 - 1)).</p></div>
 <div class="fn" id="angle_difference_degrees"><div class="sig">def <b>angle_difference_degrees</b>(from: decimal, to: decimal): decimal</div><p>The shortest way to turn from angle <code>from</code> to angle <code>to</code>, both in degrees, as a signed angle in -180 .. 180 (positive = counter clockwise): angle_difference_degrees(350, 10) == 20, angle_difference_degrees(10, 350) == -20.</p></div>
 <div class="fn" id="approx_equals"><div class="sig">def <b>approx_equals</b>(a: decimal, b: decimal, tolerance: decimal): bool</div><p>True when a and b differ by at most <code>tolerance</code>. Use it instead of == for results of floating point arithmetic: approx_equals(0.1 + 0.2, 0.3, 1e-9). Always false when either number is NaN.</p></div>
-<div class="fn" id="asin"><div class="sig">def <b>asin</b>(v: decimal): decimal</div><p>arc sine as a native number, in -pi/2 .. pi/2; NaN outside -1 .. 1</p></div>
 <div class="fn" id="asinh"><div class="sig">def <b>asinh</b>(v: decimal): decimal</div><p>Inverse hyperbolic sine, defined for every number. Formula: log(v + sqrt(v^2 + 1)), using asinh(-v) == -asinh(v) so the sum inside the logarithm never cancels for negative v.</p></div>
-<div class="fn" id="atan"><div class="sig">def <b>atan</b>(v: decimal): decimal</div><p>arc tangent as a native number, in -pi/2 .. pi/2</p></div>
-<div class="fn" id="atan2"><div class="sig">def <b>atan2</b>(y: decimal, x: decimal): decimal</div><p>The angle of the point (x, y) seen from the origin, in -pi .. pi. Unlike atan(y / x) it knows the quadrant and copes with x == 0: atan2(1, 1) == pi/4, atan2(1, -1) == 3pi/4, atan2(-1, 0) == -pi/2. Note the argument order: y first (the same as C, Java and Kotlin).</p></div>
 <div class="fn" id="atanh"><div class="sig">def <b>atanh</b>(v: decimal): decimal</div><p>Inverse hyperbolic tangent, defined for -1 &lt; v &lt; 1 (+-infinity at +-1, NaN outside). Formula: log((1 + v) / (1 - v)) / 2.</p></div>
 <div class="fn" id="binomial"><div class="sig">def <b>binomial</b>(n: decimal, k: decimal): decimal</div><p>The binomial coefficient &quot;n choose k&quot;: the number of ways to pick k items out of n when the order does not matter. binomial(5, 2) == 10, binomial(n, 0) == 1, and 0 when k &gt; n.</p>
 <p>Algorithm: the product (n - k + 1) / 1 * (n - k + 2) / 2 * ... * n / k, where every partial product is itself a binomial coefficient and so the division is always exact.</p>
 <p>Throws illegal_argument_exception when n or k is negative.</p></div>
 <div class="fn" id="cbrt"><div class="sig">def <b>cbrt</b>(v: decimal): decimal</div><p>Cube root, also for negative numbers: cbrt(27) == 3, cbrt(-8) == -2.</p>
 <p>Algorithm: |v|^(1/3) with the runtime&#x27;s pow, then one Newton step r = r - (r^3 - |v|) / (3 r^2) which removes the rounding error of the inexact exponent 1/3, so perfect cubes come out exact.</p></div>
-<div class="fn" id="ceil"><div class="sig">def <b>ceil</b>(v: decimal): decimal</div><p>the smallest whole number that is &gt;= v: ceil(2.1) is 3, ceil(-2.5) is -2</p></div>
 <div class="fn" id="ceil_div"><div class="sig">def <b>ceil_div</b>(dividend: decimal, divisor: decimal): decimal</div><p>Division that rounds toward positive infinity: ceil_div(7, 2) == 4, ceil_div(-7, 2) == -3. Useful for &quot;how many pages of size n do I need&quot;.</p>
 <p>Throws division_by_zero_exception when divisor is 0.</p></div>
 <div class="fn" id="ceil_to"><div class="sig">def <b>ceil_to</b>(v: decimal, decimals: decimal): decimal</div><p>round UP to <code>decimals</code> digits after the point: ceil_to(3.141, 2) == 3.15</p></div>
@@ -585,26 +597,21 @@ d : decimal = (a + b).length(); // sqrt(2)</pre></div>
 <p>Throws illegal_argument_exception when low &gt; high.</p></div>
 <div class="fn" id="compare"><div class="sig">def <b>compare</b>(a: decimal, b: decimal): decimal</div><p>Three-way comparison of two numbers, the convention used by comparators: -1 when a &lt; b, 1 when a &gt; b, 0 when they are equal. NaN compares as equal to everything (no ordering exists for it).</p></div>
 <div class="fn" id="copy_sign"><div class="sig">def <b>copy_sign</b>(magnitude: decimal, sign_source: decimal): decimal</div><p>The size of <code>magnitude</code> with the sign of <code>sign_source</code>: copy_sign(3, -0.5) == -3, copy_sign(-3, 2) == 3. A sign_source of 0 counts as positive.</p></div>
-<div class="fn" id="cos"><div class="sig">def <b>cos</b>(radians: decimal): decimal</div><p>cosine of an angle in radians</p></div>
-<div class="fn" id="cosh"><div class="sig">def <b>cosh</b>(v: decimal): decimal</div><p>hyperbolic cosine as a native number: (e^v + e^-v) / 2</p></div>
 <div class="fn" id="cot"><div class="sig">def <b>cot</b>(radians: decimal): decimal</div><p>cotangent: cos / sin. Infinite where the sine is 0.</p></div>
 <div class="fn" id="csc"><div class="sig">def <b>csc</b>(radians: decimal): decimal</div><p>cosecant: 1 / sin. Infinite where the sine is 0.</p></div>
 <div class="fn" id="cube"><div class="sig">def <b>cube</b>(v: decimal): decimal</div><p>v * v * v</p></div>
 <div class="fn" id="digit_count"><div class="sig">def <b>digit_count</b>(n: decimal): decimal</div><p>How many decimal digits the whole part of n has, ignoring the sign: digit_count(0) == 1, digit_count(999) == 3, digit_count(-1000) == 4.</p></div>
 <div class="fn" id="digit_sum"><div class="sig">def <b>digit_sum</b>(n: decimal): decimal</div><p>the sum of the decimal digits of the whole part of n, ignoring the sign: digit_sum(1234) == 10</p></div>
-<div class="fn" id="exp"><div class="sig">def <b>exp</b>(v: decimal): decimal</div><p>e raised to the power v</p></div>
 <div class="fn" id="exp2"><div class="sig">def <b>exp2</b>(v: decimal): decimal</div><p>2 raised to the power v: exp2(10) == 1024</p></div>
 <div class="fn" id="factorial"><div class="sig">def <b>factorial</b>(n: decimal): decimal</div><p>n! = 1 * 2 * ... * n, with 0! == 1. Exact up to 18! (6402373705728000); larger results are rounded to 53 bits and 171! and above are infinity. Use big_integer.factorial() when every digit matters.</p>
 <p>Throws illegal_argument_exception when n is negative or not whole.</p></div>
 <div class="fn" id="fibonacci"><div class="sig">def <b>fibonacci</b>(n: decimal): decimal</div><p>The n-th Fibonacci number, counting from fibonacci(0) == 0 and fibonacci(1) == 1: 0, 1, 1, 2, 3, 5, 8, 13 ... Exact up to fibonacci(78) == 8944394323791464.</p>
 <p>Algorithm: a loop that keeps the last two numbers (no recursion). Throws illegal_argument_exception when n is negative or not whole.</p></div>
-<div class="fn" id="floor"><div class="sig">def <b>floor</b>(v: decimal): decimal</div><p>the largest whole number that is &lt;= v: floor(2.9) is 2, floor(-2.5) is -3</p></div>
 <div class="fn" id="floor_div"><div class="sig">def <b>floor_div</b>(dividend: decimal, divisor: decimal): decimal</div><p>Division that rounds toward negative infinity (Kotlin floorDiv): floor_div(7, 2) == 3, floor_div(-7, 2) == -4, floor_div(7, -2) == -4.</p>
 <p>Throws division_by_zero_exception when divisor is 0.</p></div>
 <div class="fn" id="floor_mod"><div class="sig">def <b>floor_mod</b>(dividend: decimal, divisor: decimal): decimal</div><p>The remainder that goes with floor_div (Kotlin mod / Java floorMod); it has the sign of the DIVISOR, so for a positive divisor it is never negative, which is what indexing and clock arithmetic need: floor_mod(7, 3) == 1, floor_mod(-7, 3) == 2, floor_mod(7, -3) == -2.</p>
 <p>Formula: dividend - floor(dividend / divisor) * divisor. Throws division_by_zero_exception when divisor is 0.</p></div>
 <div class="fn" id="floor_to"><div class="sig">def <b>floor_to</b>(v: decimal, decimals: decimal): decimal</div><p>round DOWN to <code>decimals</code> digits after the point: floor_to(3.149, 2) == 3.14</p></div>
-<div class="fn" id="fmod"><div class="sig">def <b>fmod</b>(a: decimal, b: decimal): decimal</div><p>what is left of a / b, with the sign of a (the <code>%</code> of plain numbers, for fractions too): fmod(7.5, 2) is 1.5</p></div>
 <div class="fn" id="fract"><div class="sig">def <b>fract</b>(v: decimal): decimal</div><p>The fractional part, with the sign of v: fract(2.75) == 0.75, fract(-2.75) == -0.75. Always v == trunc(v) + fract(v).</p></div>
 <div class="fn" id="gcd"><div class="sig">def <b>gcd</b>(a: decimal, b: decimal): decimal</div><p>Greatest common divisor: the largest whole number that divides both a and b. Signs are ignored and the result is never negative: gcd(12, 18) == 6, gcd(-12, 18) == 6, gcd(0, 5) == 5, gcd(0, 0) == 0.</p>
 <p>Algorithm: Euclid - replace (a, b) by (b, a mod b) until b is 0.</p></div>
@@ -633,23 +640,14 @@ d : decimal = (a + b).length(); // sqrt(2)</pre></div>
 <p>Throws illegal_argument_exception when n is negative.</p></div>
 <div class="fn" id="lcm"><div class="sig">def <b>lcm</b>(a: decimal, b: decimal): decimal</div><p>Least common multiple: the smallest positive whole number that both a and b divide. lcm(4, 6) == 12; lcm(0, n) == 0.</p>
 <p>Formula: |a| / gcd(a, b) * |b| (dividing first keeps the intermediate value small).</p></div>
-<div class="fn" id="ldexp"><div class="sig">def <b>ldexp</b>(v: decimal, exponent: decimal): decimal</div><p>v * 2 to the power <code>exponent</code></p></div>
 <div class="fn" id="lerp"><div class="sig">def <b>lerp</b>(a: decimal, b: decimal, t: decimal): decimal</div><p>Linear interpolation: the value a fraction t of the way from a to b. lerp(10, 20, 0) == 10, lerp(10, 20, 1) == 20, lerp(10, 20, 0.25) == 12.5. t outside 0 .. 1 extrapolates along the same line.</p>
 <p>Formula: a + (b - a) * t.</p></div>
-<div class="fn" id="log"><div class="sig">def <b>log</b>(v: decimal): decimal</div><p>the natural logarithm of v (base e); log(0) is negative infinity, of a negative number NaN</p></div>
-<div class="fn" id="log10"><div class="sig">def <b>log10</b>(v: decimal): decimal</div><p>the logarithm of v to the base 10: log10(1000) is 3</p></div>
 <div class="fn" id="log2"><div class="sig">def <b>log2</b>(v: decimal): decimal</div><p>Base 2 logarithm: log2(8) == 3, log2(1) == 0. log2(0) is negative infinity, log2 of a negative number is NaN.</p>
 <p>Whole powers of two (and their reciprocals) are returned exactly: the result of log(v) / LN2 is rounded and kept when 2^rounded == v.</p></div>
 <div class="fn" id="log_base"><div class="sig">def <b>log_base</b>(v: decimal, base_value: decimal): decimal</div><p>Logarithm of v in any base: log_base(81, 3) == 4. Formula: log(v) / log(base).</p>
 <p>Throws illegal_argument_exception when base is &lt;= 0 or is 1 (no such logarithm exists).</p></div>
 <div class="fn" id="map_range"><div class="sig">def <b>map_range</b>(v: decimal, in_low: decimal, in_high: decimal, out_low: decimal, out_high: decimal): decimal</div><p>Re-scale v from the range in_low .. in_high to the range out_low .. out_high, keeping its relative position: map_range(5, 0, 10, 100, 200) == 150 (half way stays half way). Values outside the input range land outside the output range; the output range may run backwards (map_range(2, 0, 10, 10, 0) == 8).</p>
 <p>Throws arithmetic_exception when in_low == in_high.</p></div>
-<div class="fn" id="math_call"><div class="sig">def <b>math_call</b>(a: decimal, b: decimal, proc: _int64): decimal</div><p>Run math procedure <code>proc</code> of the runtime on <code>a</code> (and <code>b</code> for the procedures that take two; 0 otherwise): for code that only knows WHICH function when it runs. The functions of this module do not come here: each is an instruction of the runtime with its number written in it (<code>dmath</code>; sqrt, ceil, floor and abs have instructions of their own), and with -O a call of one becomes that instruction where it is written.</p>
-<div class="code"><pre class="sharp">0x00 sin    0x01 cos    0x02 tan    0x03 sinh   0x04 cosh   0x05 tanh
-0x06 asin   0x07 acos   0x08 atan   0x09 atan2(a, b)        0x0a exp
-0x0b log    0x0c log10  0x0d pow(a, b)          0x0e sqrt   0x0f ceil
-0x10 floor  0x11 fabs   0x12 ldexp(a, b)        0x13 fmod(a, b)</pre></div>
-<p>Throws invalid_operation_exception (raised by the runtime) when <code>proc</code> is not one of these numbers.</p></div>
 <div class="fn" id="max"><div class="sig">def <b>max</b>(a: decimal, b: decimal): decimal</div><p>the larger of two numbers; NaN if either one is NaN</p></div>
 <div class="fn" id="max-2"><div class="sig">def <b>max</b>(a: decimal, b: decimal, c: decimal): decimal</div><p>the largest of three numbers</p></div>
 <div class="fn" id="max_of"><div class="sig">def <b>max_of</b>(values: decimal[]): decimal</div><p>The largest number in an array (any number of values). Throws illegal_argument_exception when the array is empty.</p></div>
@@ -674,7 +672,6 @@ NaN      -&gt; &quot;NaN&quot;          1 / 0  -&gt; &quot;Infinity&quot;   -1 /
 <p>The VM makes this text (the fewest digits that give the same number again), so a number printed here, added to a string, or written by json always looks the same.</p></div>
 <div class="fn" id="permutations"><div class="sig">def <b>permutations</b>(n: decimal, k: decimal): decimal</div><p>The number of ways to pick k items out of n when the order DOES matter: n * (n - 1) * ... * (n - k + 1). permutations(5, 2) == 20; 0 when k &gt; n.</p>
 <p>Throws illegal_argument_exception when n or k is negative.</p></div>
-<div class="fn" id="pow"><div class="sig">def <b>pow</b>(base_value: decimal, exponent: decimal): decimal</div><p><code>base_value</code> raised to the power <code>exponent</code>: pow(2, 10) is 1024, pow(2, 0.5) is sqrt(2), pow(x, 0) is 1. A negative base with a fractional exponent gives NaN.</p></div>
 <div class="fn" id="prime_factors"><div class="sig">def <b>prime_factors</b>(n: decimal): decimal[]</div><p>The prime factors of n in rising order, repeated as often as they divide n: prime_factors(360) is { 2, 2, 2, 3, 3, 5 }. A prime gives an array holding just itself; 1 gives an empty array.</p>
 <p>Throws illegal_argument_exception when n is &lt; 1 or not whole.</p></div>
 <div class="fn" id="round"><div class="sig">def <b>round</b>(v: decimal): decimal</div><p>Round to the nearest whole number; a tie (x.5) goes away from zero: round(2.5) is 3, round(2.4) is 2, round(-2.5) is -3 (round_half_away of rounding.sharp; round_half_even is the other rule).</p></div>
@@ -686,14 +683,9 @@ NaN      -&gt; &quot;NaN&quot;          1 / 0  -&gt; &quot;Infinity&quot;   -1 /
 <p>Throws division_by_zero_exception when step is 0.</p></div>
 <div class="fn" id="sec"><div class="sig">def <b>sec</b>(radians: decimal): decimal</div><p>secant: 1 / cos. Infinite where the cosine is 0.</p></div>
 <div class="fn" id="sign"><div class="sig">def <b>sign</b>(v: decimal): decimal</div><p>The sign of a number: -1 for negative, 1 for positive, 0 for zero. NaN is returned unchanged (it is neither negative nor positive).</p></div>
-<div class="fn" id="sin"><div class="sig">def <b>sin</b>(radians: decimal): decimal</div><p>sine of an angle in radians</p></div>
-<div class="fn" id="sinh"><div class="sig">def <b>sinh</b>(v: decimal): decimal</div><p>hyperbolic sine as a native number: (e^v - e^-v) / 2</p></div>
 <div class="fn" id="smoothstep"><div class="sig">def <b>smoothstep</b>(edge0: decimal, edge1: decimal, x: decimal): decimal</div><p>A smooth 0 -&gt; 1 transition as x goes from edge0 to edge1: 0 at or below edge0, 1 at or above edge1, and an S shaped curve with zero slope at both ends in between (smoothstep(0, 10, 5) == 0.5).</p>
 <p>Formula: t = clamp((x - edge0) / (edge1 - edge0), 0, 1); t * t * (3 - 2 t). Throws arithmetic_exception when edge0 == edge1.</p></div>
-<div class="fn" id="sqrt"><div class="sig">def <b>sqrt</b>(v: decimal): decimal</div><p>The square root; NaN for a negative number. It is one instruction of the runtime (<code>dsqrt</code>: the processor&#x27;s own square root), and with -O a call of this function becomes that instruction where it is written.</p></div>
 <div class="fn" id="square"><div class="sig">def <b>square</b>(v: decimal): decimal</div><p>v * v</p></div>
-<div class="fn" id="tan"><div class="sig">def <b>tan</b>(radians: decimal): decimal</div><p>tangent of an angle in radians</p></div>
-<div class="fn" id="tanh"><div class="sig">def <b>tanh</b>(v: decimal): decimal</div><p>hyperbolic tangent as a native number: sinh / cosh, always in -1 .. 1</p></div>
 <div class="fn" id="to_degrees"><div class="sig">def <b>to_degrees</b>(radians: decimal): decimal</div><p>radians -&gt; degrees: to_degrees(pi) == 180</p></div>
 <div class="fn" id="to_radians"><div class="sig">def <b>to_radians</b>(degrees: decimal): decimal</div><p>degrees -&gt; radians: to_radians(180) == pi</p></div>
 <div class="fn" id="trunc"><div class="sig">def <b>trunc</b>(v: decimal): decimal</div><p>Drop the fractional part (round toward zero): trunc(2.9) == 2, trunc(-2.9) == -2. NaN and the infinities are returned unchanged.</p></div>
@@ -706,6 +698,6 @@ NaN      -&gt; &quot;NaN&quot;          1 / 0  -&gt; &quot;Infinity&quot;   -1 /
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=dc975607"></script>
+<script src="../site.js?v=5ebc6d7b"></script>
 </body>
 </html>

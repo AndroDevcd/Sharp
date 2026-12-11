@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.health - Sharp standard library</title>
+<meta name="description" content="The std.health module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li class="on"><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / std.health</p>
+<h1>std.health <small>module</small></h1>
+<p class="contents"><a href="#check_outcome">check_outcome</a> <a href="#check_result">check_result</a> <a href="#check_run">check_run</a> <a href="#health">health</a> <a href="#health_check">health_check</a> <a href="#health_http">health_http</a> <a href="#health_report">health_report</a> <a href="#round_item">round_item</a></p>
+<section class="type" id="check_outcome">
+<h2><span class="kind">class</span> check_outcome</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/health/health.sharp">source</a></p>
+<p>what a check said in a report: its result and how it came by it</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>result</code></td><td><code>check_result</code></td><td></td></tr><tr><td><code>took_ms</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>cached</code></td><td><code>bool</code></td><td>true: an answer from an earlier run (cache_for), not a new one</td></tr><tr><td><code>critical</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>skipped</code></td><td><code>bool</code></td><td>true: not run at all because a check it depends on is down</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="check_outcome.check_outcome"><div class="sig"><b>check_outcome</b>(name: string, result: check_result, took_ms: _int64, cached: bool, critical: bool)</div></div>
+<div class="fn" id="check_outcome.status"><div class="sig">def <b>status</b>() : string</div></div>
+</div>
+</section>
+<section class="type" id="check_result">
+<h2><span class="kind">class</span> check_result</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/health/check_result.sharp">source</a></p>
+<p>WHAT A HEALTH CHECK SAYS: up, degraded or down, a sentence, and anything worth showing next to it.</p>
+<div class="code"><pre class="sharp">check_result.up()
+check_result.up(&quot;3 connections&quot;).detail(&quot;pool&quot;, 3)
+check_result.degraded(&quot;replica is 40 seconds behind&quot;)
+check_result.down(&quot;cannot reach the database&quot;)</pre></div>
+<p><code>up</code>: it works. <code>degraded</code>: it works but not as it should - the service still takes traffic (HTTP 200). <code>down</code>: it does not work (HTTP 503 when the check is critical; a check that is not critical only degrades the service). A check that THROWS is <code>down</code>, with the exception&#x27;s message; one that takes longer than its timeout is <code>down</code> with &quot;timed out after N ms&quot;.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>UP</code></td><td><code>string</code></td><td></td></tr><tr><td><code>DEGRADED</code></td><td><code>string</code></td><td></td></tr><tr><td><code>DOWN</code></td><td><code>string</code></td><td></td></tr><tr><td><code>status</code></td><td><code>string</code></td><td></td></tr><tr><td><code>message</code></td><td><code>string</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="check_result.check_result"><div class="sig"><b>check_result</b>(status: string, message: string)</div></div>
+<div class="fn" id="check_result.degraded"><div class="sig">static def <b>degraded</b>(message: string) : check_result</div></div>
+<div class="fn" id="check_result.detail"><div class="sig">def <b>detail</b>(name: string, value: string) : check_result</div><p>a fact to show with the result (in the verbose report); returns the result</p></div>
+<div class="fn" id="check_result.detail-2"><div class="sig">def <b>detail</b>(name: string, value: decimal) : check_result</div></div>
+<div class="fn" id="check_result.detail-3"><div class="sig">def <b>detail</b>(name: string, value: bool) : check_result</div></div>
+<div class="fn" id="check_result.details"><div class="sig">def <b>details</b>() : json_value?</div><p>the facts shown with the result; null when there are none</p></div>
+<div class="fn" id="check_result.down"><div class="sig">static def <b>down</b>(message: string) : check_result</div></div>
+<div class="fn" id="check_result.is_down"><div class="sig">def <b>is_down</b>() : bool</div></div>
+<div class="fn" id="check_result.is_up"><div class="sig">def <b>is_up</b>() : bool</div></div>
+<div class="fn" id="check_result.of"><div class="sig">static def <b>of</b>(ok: bool, message: string) : check_result</div><p>the result of a yes or no: up when <code>ok</code>, else down with <code>message</code></p></div>
+<div class="fn" id="check_result.up"><div class="sig">static def <b>up</b>() : check_result</div></div>
+<div class="fn" id="check_result.up-2"><div class="sig">static def <b>up</b>(message: string) : check_result</div></div>
+</div>
+</section>
+<section class="type" id="check_run">
+<h2><span class="kind">class</span> check_run</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/health/health.sharp">source</a></p>
+<p>a run of one check on its own thread: what it started with and, when it ends, what it said</p>
+<h3>Functions</h3><div>
+<div class="fn" id="check_run.check_run"><div class="sig"><b>check_run</b>(owner: health_check, work: ()(check_result), began_at: _int64)</div></div>
+<div class="fn" id="check_run.began"><div class="sig">def <b>began</b>() : _int64</div></div>
+<div class="fn" id="check_run.execute"><div class="sig">def <b>execute</b>()</div></div>
+<div class="fn" id="check_run.is_done"><div class="sig">def <b>is_done</b>() : bool</div></div>
+<div class="fn" id="check_run.main"><div class="sig">static def <b>main</b>(args: object[]) : int</div><p>(the thread&#x27;s function)</p></div>
+<div class="fn" id="check_run.result"><div class="sig">def <b>result</b>() : check_result</div></div>
+<div class="fn" id="check_run.start"><div class="sig">def <b>start</b>()</div></div>
+<div class="fn" id="check_run.took"><div class="sig">def <b>took</b>() : _int64</div></div>
+</div>
+</section>
+<section class="type" id="health">
+<h2><span class="kind">class</span> health</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/health/health.sharp">source</a></p>
+<p>THE HEALTH OF A SERVICE, as the people who run it ask for it: is it alive, is it ready for traffic, has it finished starting.</p>
+<div class="code"><pre class="sharp">db := health.shared().check(&quot;database&quot;, { -&gt; check_result.of(pool.ping(), &quot;no answer from the database&quot;) }).timeout(2000).cache_for(3000);
+health.shared().check(&quot;disk&quot;, { -&gt; disk_ok() }).kinds(&quot;ready&quot;).not_critical();
+health.shared().check(&quot;loop&quot;, { -&gt; check_result.up() }).kinds(&quot;live&quot;);
+health_http.mount(server);                               // GET /health, /live, /ready, /startup</pre></div>
+<div class="code"><pre class="sharp">report := health.shared().run(&quot;ready&quot;);                  // by hand: the report of one probe
+println(report.status());</pre></div>
+<p>THE THREE PROBES (the names Kubernetes uses; every orchestrator has them under some name) live        &quot;is the process stuck?&quot; - on failure the orchestrator RESTARTS it. Keep these checks cheap and local: a database that is down is no reason to restart the service. Without any liveness check a service is live as long as it answers. ready       &quot;may it take traffic?&quot; - on failure it is taken out of the load balancer, and not restarted. The checks of dependencies. startup     &quot;has it finished starting?&quot; - until it says yes the other two are not asked. (health)    every check, for a person or a dashboard.</p>
+<p><code>set_ready(false)</code> is the switch of a graceful shutdown: the readiness probe says 503 &quot;draining&quot; at once and the checks are not run, so the load balancer stops sending traffic while requests in flight are finished. <code>set_started(true)</code> ends the startup probe&#x27;s 503 (it is true without saying, so a service with no startup checks is &quot;started&quot;).</p>
+<p>Checks of one probe run at the same time (each on its own thread), after the ones they depend on. The report waits for the slowest, never longer than its timeout; see health_check for what a stuck check costs.</p>
+<div class="code"><pre class="sharp">Java comparison: Spring Boot Actuator&#x27;s health groups and HealthIndicator; Go: heptiolabs/healthcheck; Kubernetes: the three probes.</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="health.health"><div class="sig"><b>health</b>()</div></div>
+<div class="fn" id="health.all_checks"><div class="sig">def <b>all_checks</b>() : list&lt;health_check&gt;</div><p>every check, in the order they were added</p></div>
+<div class="fn" id="health.check"><div class="sig">def <b>check</b>(name: string, work: ()(check_result)) : health_check</div><p>add a check (ready, critical, 5 seconds, not cached unless told otherwise); throws illegal_argument_exception for a name used already</p></div>
+<div class="fn" id="health.find"><div class="sig">def <b>find</b>(name: string) : health_check?</div></div>
+<div class="fn" id="health.has_started"><div class="sig">def <b>has_started</b>() : bool</div></div>
+<div class="fn" id="health.is_ready"><div class="sig">def <b>is_ready</b>() : bool</div></div>
+<div class="fn" id="health.ping"><div class="sig">def <b>ping</b>(name: string, works: ()(bool)) : health_check</div><p>a check from a function that says yes or no (an exception is &quot;down&quot; too)</p></div>
+<div class="fn" id="health.run"><div class="sig">def <b>run</b>(kind: string) : health_report</div><p>Run the checks of one probe: &quot;live&quot;, &quot;ready&quot;, &quot;startup&quot;, or &quot;all&quot; (the checks of every probe). A probe with no check is up - except &quot;ready&quot; while draining and &quot;startup&quot; before set_started(true), which say down with no check run.</p></div>
+<div class="fn" id="health.set_ready"><div class="sig">def <b>set_ready</b>(on: bool)</div><p>the checks of this probe fail (&quot;draining&quot;) when <code>on</code> is false - see the top of this file</p></div>
+<div class="fn" id="health.set_started"><div class="sig">def <b>set_started</b>(on: bool)</div><p>the startup probe says 503 while <code>on</code> is false</p></div>
+<div class="fn" id="health.shared"><div class="sig">static def <b>shared</b>() : health</div><p>the health of the whole program</p></div>
+</div>
+</section>
+<section class="type" id="health_check">
+<h2><span class="kind">class</span> health_check</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/health/health.sharp">source</a></p>
+<p>ONE CHECK: a name, a function that says how it is, and the rules it is run by. <code>health.check(...)</code> makes it and hands it back to be told the rules, which return it, so they chain:</p>
+<div class="code"><pre class="sharp">health.shared().check(&quot;database&quot;, { -&gt; ping_database() })      // a function that gives a check_result
+    .timeout(2000)                                           // down when it takes longer than 2 seconds (5000 without saying)
+    .cache_for(5000)                                         // an answer is used for 5 seconds (0: ask every time)
+    .kinds(&quot;ready&quot;)                                          // which probes ask it: &quot;live&quot;, &quot;ready&quot;, &quot;startup&quot; (ready without saying)
+    .not_critical();                                         // down degrades the service instead of taking it down</pre></div>
+<p>A check runs on a thread of its own so that the timeout is true even when the check is stuck in a database driver that never gives up. A check that has timed out is NOT started again until the stuck run ends (threads cannot be killed safely): its answer meanwhile is &quot;down: still running since ...&quot;. <code>depends_on(&quot;database&quot;)</code> makes the check wait for that one and say &quot;down: dependency database is down&quot; without running when it is - a cache check that needs the network need not wait for its own timeout when the network check has said so already.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="health_check.health_check"><div class="sig"><b>health_check</b>(name: string, work: ()(check_result))</div></div>
+<div class="fn" id="health_check.cache_for"><div class="sig">def <b>cache_for</b>(milliseconds: _int64) : health_check</div><p>an answer is used again for this many milliseconds (0: the check runs for every report)</p></div>
+<div class="fn" id="health_check.dependencies"><div class="sig">def <b>dependencies</b>() : list&lt;string&gt;</div></div>
+<div class="fn" id="health_check.depends_on"><div class="sig">def <b>depends_on</b>(other: string) : health_check</div><p>this check runs only when <code>other</code> (the name of a check registered before) is not down</p></div>
+<div class="fn" id="health_check.finished"><div class="sig">def <b>finished</b>(from: check_run)</div><p>(for check_run) a run ended: its result is what is kept</p></div>
+<div class="fn" id="health_check.is_critical"><div class="sig">def <b>is_critical</b>() : bool</div></div>
+<div class="fn" id="health_check.is_for"><div class="sig">def <b>is_for</b>(kind: string) : bool</div></div>
+<div class="fn" id="health_check.kinds"><div class="sig">def <b>kinds</b>(first: string) : health_check</div><p>the probes that run this check: any of &quot;live&quot;, &quot;ready&quot;, &quot;startup&quot; (the report of <code>health</code> itself runs every check)</p></div>
+<div class="fn" id="health_check.kinds-2"><div class="sig">def <b>kinds</b>(names: string[]) : health_check</div></div>
+<div class="fn" id="health_check.name"><div class="sig">def <b>name</b>() : string</div></div>
+<div class="fn" id="health_check.not_critical"><div class="sig">def <b>not_critical</b>() : health_check</div><p>this check being down only DEGRADES the service (200 with &quot;degraded&quot;) instead of making it down (503)</p></div>
+<div class="fn" id="health_check.run"><div class="sig">def <b>run</b>() : check_outcome</div><p>Run the check, or use what it said lately (cache_for), and give what it said: the result, how long it took, and whether it is an old answer. Waits at most <code>timeout</code> milliseconds.</p></div>
+<div class="fn" id="health_check.timeout"><div class="sig">def <b>timeout</b>(milliseconds: _int64) : health_check</div><p>the check is down when it takes longer than this many milliseconds (at least 1)</p></div>
+<div class="fn" id="health_check.timeout_ms"><div class="sig">def <b>timeout_ms</b>() : _int64</div></div>
+</div>
+</section>
+<section class="type" id="health_http">
+<h2><span class="kind">class</span> health_http</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/health/health_http.sharp">source</a></p>
+<p>THE PROBES AS HTTP PAGES, for http_server (nothing of the server is changed):</p>
+<div class="code"><pre class="sharp">health_http.mount(server);                      // the shared `health`: GET /health /live /ready /startup
+health_http.mount(server, my_health);           // another registry
+health_http.mount(server, my_health, true);     // ... with each check&#x27;s message and details (not for a public port)</pre></div>
+<div class="code"><pre class="sharp">GET /live       the checks of kind &quot;live&quot;       200 {&quot;status&quot;:&quot;up&quot;,&quot;checks&quot;:{}}
+GET /ready      the checks of kind &quot;ready&quot;      503 {&quot;status&quot;:&quot;down&quot;,&quot;checks&quot;:{&quot;database&quot;:{&quot;status&quot;:&quot;down&quot;,&quot;duration_ms&quot;:2001}}}
+GET /startup    the checks of kind &quot;startup&quot;    503 until set_started(true)
+GET /health     every check</pre></div>
+<p>The status is 200 for &quot;up&quot; and &quot;degraded&quot;, 503 for &quot;down&quot;, the body is health_report.to_json(): the answer a load balancer reads is the status code, the body is for the person who looks. <code>Cache-Control: no-store</code> is set: a probe&#x27;s answer is never a cached one. HEAD asks the same and gets no body. <code>verbose</code> adds each check&#x27;s message, details and whether its answer was cached; leave it off on a port the world can reach, since messages are written for the people who run the service.</p>
+<p>(The paths are the usual ones: /health, /healthz and /livez /readyz are the other common spellings - <code>mount_at</code> takes your own.)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="health_http.handler"><div class="sig">static def <b>handler</b>(source: health, kind: string, verbose: bool) : (http_exchange)()</div><p>the handler itself, for a route you register another way</p></div>
+<div class="fn" id="health_http.mount"><div class="sig">static def <b>mount</b>(server: http_server)</div></div>
+<div class="fn" id="health_http.mount-2"><div class="sig">static def <b>mount</b>(server: http_server, source: health, verbose: bool)</div></div>
+<div class="fn" id="health_http.mount-3"><div class="sig">static def <b>mount</b>(server: http_server, source: health)</div></div>
+<div class="fn" id="health_http.mount_at"><div class="sig">static def <b>mount_at</b>(server: http_server, path: string, source: health, kind: string, verbose: bool)</div><p>GET and HEAD of <code>path</code> answer the report of the probe <code>kind</code> (&quot;live&quot;, &quot;ready&quot;, &quot;startup&quot; or &quot;all&quot;)</p></div>
+</div>
+</section>
+<section class="type" id="health_report">
+<h2><span class="kind">class</span> health_report</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/health/health.sharp">source</a></p>
+<p>THE ANSWER OF A PROBE: the status of the service as a whole and what each check said.</p>
+<div class="code"><pre class="sharp">&quot;up&quot;          every check is up
+&quot;degraded&quot;    a check is degraded, or one that is not critical is down: the service still works
+&quot;down&quot;        a critical check is down</pre></div>
+<p>http_status() is 200 for up and degraded, 503 for down.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="health_report.health_report"><div class="sig"><b>health_report</b>(outcomes: list&lt;check_outcome&gt;)</div></div>
+<div class="fn" id="health_report.checks"><div class="sig">def <b>checks</b>() : list&lt;check_outcome&gt;</div></div>
+<div class="fn" id="health_report.find"><div class="sig">def <b>find</b>(name: string) : check_outcome?</div><p>the outcome of the check called <code>name</code>; null when it was not run</p></div>
+<div class="fn" id="health_report.http_status"><div class="sig">def <b>http_status</b>() : _int64</div></div>
+<div class="fn" id="health_report.is_up"><div class="sig">def <b>is_up</b>() : bool</div></div>
+<div class="fn" id="health_report.status"><div class="sig">def <b>status</b>() : string</div></div>
+<div class="fn" id="health_report.to_json"><div class="sig">def <b>to_json</b>(verbose: bool) : json_value</div><p>The report as json:</p>
+<div class="code"><pre class="sharp">{&quot;status&quot;:&quot;degraded&quot;,&quot;checks&quot;:{&quot;database&quot;:{&quot;status&quot;:&quot;up&quot;,&quot;duration_ms&quot;:3},&quot;cache&quot;:{&quot;status&quot;:&quot;down&quot;,&quot;duration_ms&quot;:2001}}}</pre></div>
+<p><code>verbose</code> adds each check&#x27;s message, whether the answer was cached, and its details. A public endpoint leaves it off: messages are written for people who run the service (a host name, a driver&#x27;s error) and not for the ones who ask whether it is up.</p></div>
+<div class="fn" id="health_report.to_json-2"><div class="sig">def <b>to_json</b>() : json_value</div></div>
+</div>
+</section>
+<section class="type" id="round_item">
+<h2><span class="kind">class</span> round_item</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/health/health.sharp">source</a></p>
+<p>one check of a round, being run: <code>run()</code> waits, so it is the round&#x27;s thread that does the waiting</p>
+<h3>Functions</h3><div>
+<div class="fn" id="round_item.round_item"><div class="sig"><b>round_item</b>(target: health_check)</div></div>
+<div class="fn" id="round_item.check"><div class="sig">def <b>check</b>() : health_check</div></div>
+<div class="fn" id="round_item.main"><div class="sig">static def <b>main</b>(args: object[]) : int</div></div>
+<div class="fn" id="round_item.outcome"><div class="sig">def <b>outcome</b>() : check_outcome</div><p>waits for the check&#x27;s answer (which comes within the check&#x27;s timeout)</p></div>
+<div class="fn" id="round_item.start"><div class="sig">def <b>start</b>()</div></div>
+<div class="fn" id="round_item.work"><div class="sig">def <b>work</b>()</div></div>
+</div>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

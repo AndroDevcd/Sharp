@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=dc975607">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
-    <span class="version">0.6.10</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html" aria-current="page">Guide</a>
@@ -48,6 +48,7 @@
         <li><a href="your-first-window.html">Your first window</a></li>
         <li><a href="your-first-3d-scene.html">Your first 3D scene</a></li>
         <li class="on"><a href="calling-a-c-library.html">Calling a C library</a></li>
+        <li><a href="annotations.html">Annotations</a></li>
         <li><a href="where-to-go-next.html">Where to go next</a></li>
         <li><a href="../projects.html">Projects</a></li>
         <li><a href="../testing.html">Testing</a></li>
@@ -58,7 +59,7 @@
       </ul>
     </aside>
     <main>
-      <p class="crumbs">Guide / 12 of 13</p>
+      <p class="crumbs">Guide / 12 of 14</p>
       <h1>Calling a C library</h1>
 <p>A Sharp program can call the functions of any C library directly. List them in an <code>extern</code> block, each without a body and under its C name:</p>
 <div class="code"><pre class="sharp">mod app;
@@ -81,13 +82,24 @@ def main() {
 }</pre></div>
 <div class="code"><pre>strlen says 8
 sorted by C: 3 7 19 42</pre></div>
-<ul class="plainlist"><li><b><code>extern &quot;c&quot;</code></b> is C&#x27;s own library, the functions every C program has. Any other name is a library file: <code>extern &quot;SDL2&quot; { ... }</code> opens <code>SDL2.dll</code> on Windows and <code>libSDL2.so</code> on Linux. <code>c_library(&quot;sdl&quot;, &quot;path/or/name&quot;)</code> says which file a name is, and so does <code>&quot;c_libraries&quot;</code> in a project&#x27;s <code>settings.json</code>.</li><li><b>The types</b> are C&#x27;s by their C names: <code>c_int</code>, <code>c_float</code>, <code>c_double</code>, <code>c_size</code>, <code>pointer</code> (an address) and so on. A <code>string</code> is handed over as a C string, an array of numbers as the address of its items.</li><li><b>A C struct</b> is a class based on <code>c_struct</code> whose fields are the members. Written as a parameter it travels by value; written with a <code>?</code> it is a pointer, and what C writes through it is in your object after the call.</li><li><b>A function</b> can be handed to C, as <code>qsort</code> is handed the comparison above.</li><li><b>When something is wrong</b> - the library is not found, the function is not in it - the message lists what was looked for. A crash inside C names the C function, how it was declared and what it was handed.</li></ul>
+<ul class="plainlist"><li><b><code>extern &quot;c&quot;</code></b> is C&#x27;s own library, the functions every C program has. Any other name is a library file: <code>extern &quot;SDL2&quot; { ... }</code> opens <code>SDL2.dll</code> on Windows and <code>libSDL2.so</code> on Linux. <code>c_library(&quot;sdl&quot;, &quot;path/or/name&quot;)</code> says which file a name is, and so does the <code>native</code> block of a project&#x27;s <code>settings.json</code>: list the file in <code>libraries</code> (<code>&quot;windows&quot;: { &quot;libraries&quot;: [ &quot;libs/SDL2.dll&quot; ] }</code>) and <code>extern &quot;SDL2&quot;</code> finds it by its base name. A listed file that is not there is an error at build time.</li><li><b>The types</b> are C&#x27;s by their C names: <code>c_int</code>, <code>c_float</code>, <code>c_double</code>, <code>c_size</code>, <code>pointer</code> (an address) and so on. A <code>string</code> is handed over as a C string, an array of numbers as the address of its items.</li><li><b>A C struct</b> is a class based on <code>c_struct</code> whose fields are the members. Written as a parameter it travels by value; written with a <code>?</code> it is a pointer, and what C writes through it is in your object after the call.</li><li><b>A function</b> can be handed to C, as <code>qsort</code> is handed the comparison above.</li><li><b>When something is wrong</b> - the library is not found, the function is not in it - the message lists what was looked for. A crash inside C names the C function, how it was declared and what it was handed.</li></ul>
 <p><a href="https://github.com/AndroDevcd/Sharp/blob/master/compiler/doc/extern.md"><code>compiler/doc/extern.md</code></a> has all of it.</p>
-      <div class="pager"><a href="your-first-3d-scene.html">&larr; Your first 3D scene</a><a href="where-to-go-next.html">Where to go next &rarr;</a></div>
+<h3 id="your-own-c-and-other-people-s-packages">Your own C++, and other people&#x27;s packages</h3>
+<p>One <code>native</code> block in <code>settings.json</code> says where a project&#x27;s C++ is, what it links, and which ready-made libraries it brings - the same block in a program and in a package:</p>
+<div class="code"><pre>&quot;native&quot;: {
+  &quot;sources&quot;: [ &quot;src/cpp&quot; ],
+  &quot;flags&quot;: [ &quot;-O2&quot;, &quot;-Isrc/include&quot; ],
+  &quot;libraries&quot;: [ &quot;m&quot;, &quot;libs/vendor.dll&quot; ],
+  &quot;windows&quot;: { &quot;libraries&quot;: [ &quot;ws2_32&quot; ] },
+  &quot;linux&quot;:   { &quot;arm&quot;: { &quot;flags&quot;: [ &quot;-DUSE_GPIO&quot; ] } }
+}</pre></div>
+<p><code>sources</code> are C++ folders, built with the project (<code>sharpc -p</code> writes the library of every <code>native &quot;group&quot; { }</code> of the program; the C++ compiler is found, or named with <code>&quot;cxx&quot;: &quot;...&quot;</code> or <code>-cxx</code>). <code>flags</code> are written as on the command line. In <code>libraries</code> a bare name is a system library to link (<code>&quot;m&quot;</code> is <code>-lm</code>) and a path to a <code>.dll</code> / <code>.so</code> / <code>.dylib</code> is a ready-made library that <code>extern &quot;vendor&quot;</code> finds by its base name. The blocks <code>windows</code> / <code>linux</code> / <code>mac</code> and <code>x86</code> / <code>arm</code> hold the same keys and count only on that system or processor (and nest: <code>&quot;linux&quot;: { &quot;arm&quot;: { } }</code>). The old <code>toolchain</code> and <code>c_libraries</code> settings are gone.</p>
+<p>A <b>package</b> is someone else&#x27;s Sharp library, a GitHub repository brought in by <code>hone</code> (<code>hone install github.com/owner/name</code>): <code>settings.json</code> lists it under <code>packages</code>, <code>hone</code> writes <code>packages.lock</code>, and <code>sharpc -p</code> builds the project with it - from the packages folder of this machine, never from the network. Every build checks that each package from that folder is the very code <code>hone</code> locked (its hash is in <code>packages.lock</code>) and stops if it is not (<code>run: hone install</code>); a linked folder is your working copy and is not checked. <code>&quot;kind&quot;: &quot;package&quot;</code> in a settings.json makes the project itself a package (no <code>main</code>; its tests run with <code>-tests</code>). A package&#x27;s own C++ becomes <code>&lt;repository name&gt;.dll</code> / <code>.so</code> beside the program (<code>load_library(program_folder() + &quot;/yaml&quot;)</code>). <a href="https://github.com/AndroDevcd/Sharp/blob/master/doc/HONE.md"><code>doc/HONE.md</code></a> has all of it.</p>
+      <div class="pager"><a href="your-first-3d-scene.html">&larr; Your first 3D scene</a><a href="annotations.html">Annotations &rarr;</a></div>
     </main>
 </div></div>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=dc975607"></script>
+<script src="../site.js?v=5ebc6d7b"></script>
 </body>
 </html>

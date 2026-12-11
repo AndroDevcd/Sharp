@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.sync - Sharp standard library</title>
+<meta name="description" content="The std.sync module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li class="on"><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / std.sync</p>
+<h1>std.sync <small>module</small></h1>
+<p class="contents"><a href="#barrier_broken_exception">barrier_broken_exception</a> <a href="#cancel_hook">cancel_hook</a> <a href="#chan_node">chan_node</a> <a href="#context">context</a> <a href="#context_cancelled_exception">context_cancelled_exception</a> <a href="#count_down_latch">count_down_latch</a> <a href="#cyclic_barrier">cyclic_barrier</a> <a href="#deadline_exceeded_exception">deadline_exceeded_exception</a> <a href="#deadline_timer">deadline_timer</a> <a href="#default_case">default_case</a> <a href="#error_group">error_group</a> <a href="#event">event</a> <a href="#event_case">event_case</a> <a href="#flight">flight</a> <a href="#key_entry">key_entry</a> <a href="#keyed_mutex">keyed_mutex</a> <a href="#keyed_shard">keyed_shard</a> <a href="#map_shard">map_shard</a> <a href="#node_queue">node_queue</a> <a href="#object_pool">object_pool</a> <a href="#once">once</a> <a href="#once_gate">once_gate</a> <a href="#once_value">once_value</a> <a href="#receive_case">receive_case</a> <a href="#rw_lock">rw_lock</a> <a href="#select_case">select_case</a> <a href="#select_channel">select_channel</a> <a href="#select_run">select_run</a> <a href="#select_ticket">select_ticket</a> <a href="#selector">selector</a> <a href="#send_case">send_case</a> <a href="#sharded_map">sharded_map</a> <a href="#single_flight">single_flight</a> <a href="#sync_support">sync_support</a> <a href="#task_body">task_body</a> <a href="#timer_case">timer_case</a> <a href="#wait_group">wait_group</a></p>
+<section class="type" id="barrier_broken_exception">
+<h2><span class="kind">class</span> barrier_broken_exception</h2>
+<p class="meta"><code>base illegal_state_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/cyclic_barrier.sharp">source</a></p>
+<p>Thrown by cyclic_barrier when a party gave up (time out, cancellation, a failing barrier action) or reset() was called while others waited.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="barrier_broken_exception.barrier_broken_exception"><div class="sig">public <b>barrier_broken_exception</b>(message: string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="cancel_hook">
+<h2><span class="kind">class</span> cancel_hook</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/context.sharp">source</a></p>
+<p>A registration made by context.on_cancel(): remove() takes the hook back.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="cancel_hook.cancel_hook"><div class="sig"><b>cancel_hook</b>(action: ()(), owner: context)</div></div>
+<div class="fn" id="cancel_hook.fire"><div class="sig">def <b>fire</b>()</div><p>run the hook, once; an exception is dropped</p></div>
+<div class="fn" id="cancel_hook.remove"><div class="sig">def <b>remove</b>()</div><p>the hook will not run any more (when it has not run yet)</p></div>
+</div>
+</section>
+<section class="type" id="chan_node">
+<h2><span class="kind">class</span> chan_node</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/select_support.sharp">source</a></p>
+<p>One entry in the queue of a channel or an event: either a plain operation that waits (<code>w</code> is its waiter) or a case of a select (<code>ticket</code>). <code>item</code> is the element that travels (the one a waiting sender offers, or the one that was handed to a waiting receiver); <code>result</code> says how the wait ended: 1 an exchange happened, 4 the channel / event was closed.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>ticket</code></td><td><code>select_ticket?</code></td><td></td></tr><tr><td><code>index</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>w</code></td><td><code>waiter?</code></td><td></td></tr><tr><td><code>item</code></td><td><code>object?</code></td><td></td></tr><tr><td><code>result</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>next</code></td><td><code>chan_node?</code></td><td>links of the node_queue this node is in</td></tr><tr><td><code>prev</code></td><td><code>chan_node?</code></td><td></td></tr><tr><td><code>queue</code></td><td><code>node_queue?</code></td><td></td></tr><tr><td><code>home</code></td><td><code>object?</code></td><td>the lock of the resource whose queue this node is in, to take it out again</td></tr><tr><td><code>after</code></td><td><code>chan_node?</code></td><td>link used to collect claimed nodes that are woken together after the lock is released</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="chan_node.chan_node"><div class="sig"><b>chan_node</b>(w: waiter)</div><p>a plain operation that waits on <code>w</code></p></div>
+<div class="fn" id="chan_node.chan_node-2"><div class="sig"><b>chan_node</b>(ticket: select_ticket?, index: _int64)</div><p>a case of a select</p></div>
+<div class="fn" id="chan_node.claim_queued"><div class="sig">static def <b>claim_queued</b>(arrival: chan_node?, queued: chan_node, result: _int64) : _int64</div><p>Claim <code>queued</code>, a node that sits in a queue, for an exchange with <code>arrival</code> (a case of a select that is looking for a partner) or with a plain operation (<code>arrival</code> null). Call it under the lock of the queue.</p>
+<p>@return 1 <code>queued</code> is claimed (and <code>arrival</code>&#x27;s ticket, when there is one); 0 <code>queued</code> is dead (its wait ended): take it out and try the next; 2 the ticket of <code>arrival</code> was gone: stop, nothing was claimed <code>queued.result</code> is set to <code>result</code> first (the element, for a waiting receiver, must be in queued.item before the call).</p></div>
+<div class="fn" id="chan_node.leave"><div class="sig">def <b>leave</b>()</div><p>Take the node out of its queue if it is still in one (the select is over, or the plain wait was cancelled). Takes the lock of the resource itself.</p></div>
+<div class="fn" id="chan_node.wake"><div class="sig">def <b>wake</b>()</div><p>Wake the one that waits behind this (already claimed) node. After the lock is released.</p></div>
+<div class="fn" id="chan_node.wake_all"><div class="sig">static def <b>wake_all</b>(chain: chan_node?)</div><p>wake a chain of claimed nodes (linked through <code>after</code>)</p></div>
+</div>
+</section>
+<section class="type" id="context">
+<h2><span class="kind">class</span> context</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/context.sharp">source</a></p>
+<p>context - the &quot;stop, you are not needed any more&quot; signal that travels with a piece of work: it can be cancelled, it can have a deadline, it carries values, and cancelling a parent cancels every context made from it.</p>
+<p>USAGE root := context.background();                     // never cancelled: the start of every chain request := context.with_timeout(root, 5000);      // cancelled by itself after 5 s user := context.with_value(request, &quot;user&quot;, alice);</p>
+<div class="code"><pre class="sharp">// in the code that does the work: look at it, or wait together with it
+for(i : _int64 = 0; i &lt; rows; i++) {
+    user.check();                                  // throws when the context is done
+    crunch(i);
+}
+new selector().receive(replies, { r: reply? -&gt; use(r); }).on_done(user, { -&gt; give_up(); }).run();</pre></div>
+<div class="code"><pre class="sharp">// in the code that owns the work: cancel when it is not needed (it is idempotent)
+request.cancel();                                  // children are cancelled with it</pre></div>
+<div class="code"><pre class="sharp">// run a block so that cancelling the context interrupts it:
+request.run({ -&gt; download(url); delay(1000); });  // throws deadline_exceeded_exception when the 5 s pass</pre></div>
+<p>WHAT A CONTEXT IS - <code>background()</code>: a context that is never done. - <code>with_cancel(parent)</code>: done when its cancel() is called, or when the parent is done (it then has the parent&#x27;s exception). - <code>with_timeout(parent, ms)</code> / <code>with_deadline(parent, at)</code>: as with_cancel, and done by itself when the time has come. A child never outlives the deadline of its parent: its deadline is the earlier of the two. - <code>with_value(parent, key, value)</code>: the same cancellation as <code>parent</code> (it IS the parent as far as cancelling goes) plus one value. value(key) looks through the chain from the inside out. Keys are texts: put the name of your library in them (&quot;myapp.user&quot;, not &quot;user&quot;). - ALWAYS cancel a context you made with with_cancel/with_timeout when the work is over (a try / finally): it takes the context out of its parent and stops its timer. A forgotten context is only collected when its parent is.</p>
+<p>HOW A BLOCK LEARNS THAT IT IS DONE (cancellation is cooperative, as it is everywhere in Sharp: nothing is killed) check()              throws context_cancelled_exception / deadline_exceeded_exception is_done()            asks done()               an <code>event</code> for selector.on_event / wait / wait_for on_cancel(hook)      runs <code>hook</code> when the context ends (right away when it has); the hook runs on the fiber that cancels: keep it short, it must not suspend attach(job)          cancels a coroutine&#x27;s job when the context ends: its delay / channel / mutex waits then end with cancellation_exception run(block)           block in-line in a scope of its own that is cancelled with the context err()                why it is done: null, or the exception</p>
+<p>THREADS AND COROUTINES: everything works from both; the deadline timer is a coroutine of the global scope that sleeps (delay), so it costs no thread.</p>
+<p>CONTEXT FOR HTTP HANDLERS: a handler makes <code>context.with_timeout(context.background(), 3000)</code> (or one with the server&#x27;s shutdown context as parent), passes it down, and cancels it in a finally; std.net.http does not do it for you (yet).</p>
+<p>Go equivalent: the context package (Background, WithCancel, WithTimeout, WithDeadline, WithValue, ctx.Done(), ctx.Err()). Kotlin: a Job plus withTimeout. Java: none (CompletableFuture.orTimeout, Thread.interrupt).</p>
+<p>LOCKING DISCIPLINE <code>lk</code> (a lock stripe) guards state, cause, children, hooks and timer; it is never held while another context&#x27;s lock is taken, while a hook runs or while another context is cancelled (the parent&#x27;s lock is taken only after the child&#x27;s was released). Nothing suspends under it.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="context.attach"><div class="sig">def <b>attach</b>(j: job) : cancel_hook</div><p>cancel the coroutine <code>j</code> when this context is done (see job.cancel). The registration can be removed.</p></div>
+<div class="fn" id="context.background"><div class="sig">static def <b>background</b>() : context</div><p>The context that is never done. Every chain starts here (or at a context handed in).</p></div>
+<div class="fn" id="context.cancel"><div class="sig">def <b>cancel</b>()</div><p>End the context: its done() event fires, children and hooks follow. Harmless when it is done already.</p></div>
+<div class="fn" id="context.cancel-2"><div class="sig">def <b>cancel</b>(reason: string)</div><p>cancel() with a reason that goes into the exception</p></div>
+<div class="fn" id="context.check"><div class="sig">def <b>check</b>()</div><p>Throw err() when the context is done; return otherwise. The cheapest cancellation point of a long loop. Never suspends.</p></div>
+<div class="fn" id="context.deadline"><div class="sig">def <b>deadline</b>() : decimal</div><p>the deadline as a reading of the steady clock (context.now() + ms), or -1 when there is none. Go: ctx.Deadline()</p></div>
+<div class="fn" id="context.done"><div class="sig">def <b>done</b>() : event</div><p>the event that fires when the context is done (never, for background()). Go: ctx.Done()</p></div>
+<div class="fn" id="context.drop"><div class="sig">def <b>drop</b>(registration: cancel_hook)</div><p>called by cancel_hook.remove()</p></div>
+<div class="fn" id="context.err"><div class="sig">def <b>err</b>() : throwable?</div><p>why the context is done: context_cancelled_exception or deadline_exceeded_exception; null while it is not. Go: ctx.Err()</p></div>
+<div class="fn" id="context.expire"><div class="sig">def <b>expire</b>()</div><p>the deadline passed (called by the deadline timer; harmless when the context is done)</p></div>
+<div class="fn" id="context.is_cancelled"><div class="sig">def <b>is_cancelled</b>() : bool</div><p>true when the context was cancelled (not by a deadline)</p></div>
+<div class="fn" id="context.is_deadline_exceeded"><div class="sig">def <b>is_deadline_exceeded</b>() : bool</div><p>true when the context ended because its deadline passed</p></div>
+<div class="fn" id="context.is_done"><div class="sig">def <b>is_done</b>() : bool</div><p>true when the context was cancelled or its deadline passed</p></div>
+<div class="fn" id="context.now"><div class="sig">static def <b>now</b>() : decimal</div><p>the steady clock the deadlines are measured on, in milliseconds (what with_deadline wants)</p></div>
+<div class="fn" id="context.on_cancel"><div class="sig">def <b>on_cancel</b>(hook: ()()) : cancel_hook</div><p>Run <code>hook</code> when the context is done: at once, on this fiber, when it is done already; otherwise on the fiber that cancels it (or the deadline timer). Hooks run in the order they were registered; one that throws is ignored. Keep a hook short and non-suspending. @return the registration; remove() takes the hook back</p></div>
+<div class="fn" id="context.remaining"><div class="sig">def <b>remaining</b>() : decimal</div><p>milliseconds until the deadline (0 when it has passed), or -1 when there is no deadline</p></div>
+<div class="fn" id="context.run"><div class="sig">def <b>run</b>(block: ()())</div><p>Run <code>block</code> in-line; when the context is done before the block has finished, the block is interrupted at its next cancellation point (delay, channel and lock waits, ensure_active ...) and run() throws the context&#x27;s exception. Coroutines the block launches are cancelled too, and run() returns only after they stopped.</p>
+<p>Throws at once (the block does not run) when the context is done already. SUSPENDS as long as the block does. @throws context_cancelled_exception / deadline_exceeded_exception @throws illegal_state_exception directly inside another context.run { } of the same fiber (THE NESTING RULE, std/io/coroutines/scope/scopes.sharp)</p></div>
+<div class="fn" id="context.value"><div class="sig">def <b>value</b>(key: string) : object?</div><p>the value of <code>key</code> in this context or the nearest one above it that has it; null when none has</p></div>
+<div class="fn" id="context.wait_done"><div class="sig">def <b>wait_done</b>(ms: decimal) : bool</div><p>Wait until the context is done, at most <code>ms</code> milliseconds (negative: for ever). True when it is done. SUSPENDS; a cancellation point.</p></div>
+<div class="fn" id="context.with_cancel"><div class="sig">static def <b>with_cancel</b>(parent: context) : context</div><p>a context that is done when <code>cancel()</code> is called or <code>parent</code> is done</p></div>
+<div class="fn" id="context.with_deadline"><div class="sig">static def <b>with_deadline</b>(parent: context, at: decimal) : context</div><p>with_cancel() that is also done at the moment <code>at</code> of the steady clock (context.now() + ms); a moment that has passed makes the context done at once.</p></div>
+<div class="fn" id="context.with_timeout"><div class="sig">static def <b>with_timeout</b>(parent: context, ms: decimal) : context</div><p>with_cancel() that is also done by itself after <code>ms</code> milliseconds (or earlier when the parent&#x27;s deadline is)</p></div>
+<div class="fn" id="context.with_value"><div class="sig">static def <b>with_value</b>(parent: context, key: string, value: object?) : context</div><p>a context with the cancellation of <code>parent</code> and one more value, see value()</p></div>
+</div>
+</section>
+<section class="type" id="context_cancelled_exception">
+<h2><span class="kind">class</span> context_cancelled_exception</h2>
+<p class="meta"><code>base cancellation_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/context.sharp">source</a></p>
+<p>What a context ends with when somebody cancelled it (context.cancel()), or its parent was cancelled.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="context_cancelled_exception.context_cancelled_exception"><div class="sig">public <b>context_cancelled_exception</b>(message: string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="count_down_latch">
+<h2><span class="kind">class</span> count_down_latch</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/wait_group.sharp">source</a></p>
+<p>count_down_latch - the top of this file says what it is for.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="count_down_latch.count_down_latch"><div class="sig"><b>count_down_latch</b>(count: _int64)</div><p>@param count how many count_down() calls open the latch @throws illegal_argument_exception for a negative count</p></div>
+<div class="fn" id="count_down_latch.count_down"><div class="sig">def <b>count_down</b>()</div><p>one thing happened; at zero nothing changes. Never suspends.</p></div>
+<div class="fn" id="count_down_latch.get_count"><div class="sig">def <b>get_count</b>() : _int64</div><p>how many count_down() calls are still needed</p></div>
+<div class="fn" id="count_down_latch.wait"><div class="sig">def <b>wait</b>()</div><p>Wait until the count is zero. SUSPENDS; a cancellation point.</p></div>
+<div class="fn" id="count_down_latch.wait_for"><div class="sig">def <b>wait_for</b>(ms: decimal) : bool</div><p>wait() with a time limit; true when the latch is open</p></div>
+</div>
+</section>
+<section class="type" id="cyclic_barrier">
+<h2><span class="kind">class</span> cyclic_barrier</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/cyclic_barrier.sharp">source</a></p>
+<p>cyclic_barrier - a meeting point: N fibers each call arrive_and_wait(), and none continues until all N have arrived. Then it starts over for the next round.</p>
+<p>USAGE phase := new cyclic_barrier(4);                    // four parties phase := new cyclic_barrier(4, { -&gt; merge(); });   // the last one to arrive runs this before anybody continues</p>
+<div class="code"><pre class="sharp">// in each of the four workers, round after round:
+step_one();
+phase.arrive_and_wait();                           // wait for the others
+step_two();
+phase.arrive_and_wait();</pre></div>
+<div class="code"><pre class="sharp">phase.arrive_and_wait_for(1000);                   // -1 when the others did not come in time</pre></div>
+<p>RULES - arrive_and_wait() returns the arrival number: parties - 1 for the first to arrive, 0 for the last (Java&#x27;s await()). The last one runs the optional action, in its own fiber, before the others are released. - THE BARRIER BREAKS when a party gives up: it times out (arrive_and_wait_for), is cancelled, or the action throws. Everybody waiting then gets barrier_broken_exception, and so does everybody who arrives, until reset() is called - a barrier that silently goes on with fewer parties would be wrong. The party that timed out gets -1, the one whose action threw gets that exception, a cancelled one its cancellation_exception. - reset() breaks the round in progress (waiting parties get barrier_broken_exception) and makes the barrier usable again. - Reusable without any further care: a party that races ahead into the next round waits for the next round&#x27;s meeting.</p>
+<p>Works from coroutines and plain threads; waits suspend, never spin. Java: CyclicBarrier. Go: none (WaitGroup per round). C++: std::barrier.</p>
+<p>LOCKING DISCIPLINE: <code>lk</code> (a lock stripe) guards arrived, generation, broken and the queue. The action runs with no lock held; waking happens after the lock is released.</p>
+<p>Suspends: arrive_and_wait, arrive_and_wait_for. Cancellation points.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="cyclic_barrier.cyclic_barrier"><div class="sig"><b>cyclic_barrier</b>(parties: _int64)</div><p>@throws illegal_argument_exception for fewer than one party</p></div>
+<div class="fn" id="cyclic_barrier.cyclic_barrier-2"><div class="sig"><b>cyclic_barrier</b>(parties: _int64, action: ()())</div><p>a barrier whose last arrival runs <code>action</code> before the round is released</p></div>
+<div class="fn" id="cyclic_barrier.arrive_and_wait"><div class="sig">def <b>arrive_and_wait</b>() : _int64</div><p>Wait for the other parties; returns the arrival number (see the top). SUSPENDS.</p></div>
+<div class="fn" id="cyclic_barrier.arrive_and_wait_for"><div class="sig">def <b>arrive_and_wait_for</b>(ms: decimal) : _int64</div><p>arrive_and_wait() with a time limit. @return the arrival number, or -1 when the time ran out (the barrier is broken then)</p></div>
+<div class="fn" id="cyclic_barrier.get_parties"><div class="sig">def <b>get_parties</b>() : _int64</div></div>
+<div class="fn" id="cyclic_barrier.is_broken"><div class="sig">def <b>is_broken</b>() : bool</div><p>true after a party gave up and before reset()</p></div>
+<div class="fn" id="cyclic_barrier.reset"><div class="sig">def <b>reset</b>()</div><p>Break the round in progress (waiting parties get barrier_broken_exception) and start afresh.</p></div>
+<div class="fn" id="cyclic_barrier.waiting_count"><div class="sig">def <b>waiting_count</b>() : _int64</div><p>number of parties that wait right now</p></div>
+</div>
+</section>
+<section class="type" id="deadline_exceeded_exception">
+<h2><span class="kind">class</span> deadline_exceeded_exception</h2>
+<p class="meta"><code>base context_cancelled_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/context.sharp">source</a></p>
+<p>What a context ends with when its deadline passed. It is a context_cancelled_exception too.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="deadline_exceeded_exception.deadline_exceeded_exception"><div class="sig">public <b>deadline_exceeded_exception</b>(message: string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="deadline_timer">
+<h2><span class="kind">class</span> deadline_timer</h2>
+<p class="meta"><code>: coroutine_body</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/context.sharp">source</a></p>
+<p>the coroutine behind a deadline: sleeps, then ends the context (cancelled with the context)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="deadline_timer.deadline_timer"><div class="sig"><b>deadline_timer</b>(target: context, ms: decimal)</div></div>
+<div class="fn" id="deadline_timer.run_body"><div class="sig">override def <b>run_body</b>()</div></div>
+</div>
+</section>
+<section class="type" id="default_case">
+<h2><span class="kind">class</span> default_case</h2>
+<p class="meta"><code>: select_case</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/selector.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="default_case.default_case"><div class="sig"><b>default_case</b>(handler: ()())</div></div>
+<div class="fn" id="default_case.delay_ms"><div class="sig">override def <b>delay_ms</b>() : decimal</div></div>
+<div class="fn" id="default_case.enter"><div class="sig">override def <b>enter</b>(state: select_run, index: _int64, queue: bool) : _int64</div></div>
+<div class="fn" id="default_case.fire"><div class="sig">override def <b>fire</b>(state: select_run, index: _int64)</div></div>
+<div class="fn" id="default_case.kind"><div class="sig">override def <b>kind</b>() : _int64</div></div>
+<div class="fn" id="default_case.source"><div class="sig">override def <b>source</b>() : object?</div></div>
+</div>
+</section>
+<section class="type" id="error_group">
+<h2><span class="kind">class</span> error_group</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/error_group.sharp">source</a></p>
+<p>error_group - run a group of tasks, wait for all of them, and get the FIRST error; the first error also stops the others.</p>
+<p>USAGE group := error_group.with_context(request);      // <code>request</code> is a context (or context.background()) group.set_limit(4);                              // at most 4 tasks run at the same time (optional)</p>
+<div class="code"><pre class="sharp">for(i : _int64 = 0; i &lt; urls.size(); i++) {
+    fetch_in(group, urls.at(i));                 // a helper function: see &quot;ONE THING ABOUT LAMBDAS&quot; below
+}
+// def fetch_in(group: error_group, url: string) { group.go({ -&gt; fetch(url); }); }   // starts a coroutine;
+//                                                                                  // waits here while 4 are running
+group.go_with({ c: context -&gt; watch_feed(c); }); // a task that watches the group&#x27;s context itself</pre></div>
+<div class="code"><pre class="sharp">group.wait();                                    // all tasks are over; throws the FIRST error</pre></div>
+<div class="code"><pre class="sharp">// or look at it instead of catching:
+err := group.wait_result();                      // null when every task succeeded</pre></div>
+<p>WHAT HAPPENS WHEN A TASK THROWS 1. its exception is remembered as THE error of the group (only the first one counts; later ones - including the cancellation exceptions of the tasks that were stopped because of the first - are dropped); 2. the group&#x27;s context (get_context()) is cancelled, so tasks that watch it stop at their next check; 3. every other running task is cancelled (job.cancel): a task that sleeps in delay / channel / mutex / wait wakes with cancellation_exception; 4. tasks that were waiting for a free slot, and tasks started with go() afterwards, do NOT run: go() returns null. wait() returns after every task that started has ended, then throws the first error, rethrown as the very object the task threw.</p>
+<p>Cancellation of tasks is cooperative: a task that only computes and never reaches a cancellation point (delay, yield, ensure_active, a channel or lock wait, ctx.check()) runs to its end - wait() waits for it.</p>
+<p>ONE THING ABOUT LAMBDAS (it applies to every block handed to another fiber, here and in launch) A lambda sees the variables of its function BY REFERENCE, and a loop body does not get fresh variables for every round: tasks made in one loop that all use a variable declared inside the loop body see ITS LAST VALUE when they run. Hand per-round values over through the parameters of a function that makes the task (every call of a function has its own variables), as above.</p>
+<p>RULES - The tasks run as coroutines: children of the coroutine or scope that called go() (so a cancelled caller cancels them), or of the global scope when called from a plain thread. - With a limit, go() SUSPENDS the caller until a slot is free (first come first served); try_go() never waits and answers false instead. - wait() (and wait_for(ms)) may be called by several fibers; they all get the same result. wait() cancels the group&#x27;s context when it returns (like Go), so a context made by with_context() is always released. - A group is used once: go() all the tasks, wait(). (Calling go() again after a wait() that succeeded works and starts a new round; after a failure the group stays failed.)</p>
+<p>Go: golang.org/x/sync/errgroup (Group.Go, TryGo, SetLimit, WithContext, Wait). Kotlin: coroutineScope { launch... } (the first failure cancels the scope). Java: StructuredTaskScope.ShutdownOnFailure.</p>
+<p>LOCKING DISCIPLINE: <code>lk</code> (a lock stripe) guards first_error, running, slots_taken and the slot queue. Jobs are cancelled and waiters woken after it is released.</p>
+<p>Suspends: go (with a limit), wait, wait_for. Cancellation points.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="error_group.error_group"><div class="sig"><b>error_group</b>()</div><p>a group without a context of its own: get_context() is background()</p></div>
+<div class="fn" id="error_group.active_count"><div class="sig">def <b>active_count</b>() : _int64</div><p>number of tasks running or waiting for a slot right now</p></div>
+<div class="fn" id="error_group.begin"><div class="sig">def <b>begin</b>(own: job) : bool</div><p>called on the task&#x27;s own fiber before it runs: false when the group has failed meanwhile (the task must not run)</p></div>
+<div class="fn" id="error_group.cancel_running"><div class="sig">def <b>cancel_running</b>()</div><p>cancel every task that is running (job.cancel); the one that is calling is spared</p></div>
+<div class="fn" id="error_group.finish"><div class="sig">def <b>finish</b>(error: throwable?, own: job?)</div><p>called on the task&#x27;s own fiber when it is over; <code>error</code> is what it threw, or null</p></div>
+<div class="fn" id="error_group.get_context"><div class="sig">def <b>get_context</b>() : context</div><p>the context of the group (pass it to tasks; see go_with)</p></div>
+<div class="fn" id="error_group.get_error"><div class="sig">def <b>get_error</b>() : throwable?</div><p>the first error so far, or null</p></div>
+<div class="fn" id="error_group.go"><div class="sig">def <b>go</b>(task: ()()) : job?</div><p>Run <code>task</code> as a coroutine. With a limit, SUSPENDS until a slot is free (a cancellation point then). @return the task&#x27;s job, or null when the group has failed already and the task was not started</p></div>
+<div class="fn" id="error_group.go_with"><div class="sig">def <b>go_with</b>(task: (context)()) : job?</div><p>go() for a task that wants the group&#x27;s context as a parameter</p></div>
+<div class="fn" id="error_group.set_limit"><div class="sig">def <b>set_limit</b>(n: _int64) : self</div><p>At most <code>n</code> tasks run at once; go() waits for a free slot. 0 removes the limit. Set it before the first go(). @throws illegal_argument_exception for a negative number</p></div>
+<div class="fn" id="error_group.try_go"><div class="sig">def <b>try_go</b>(task: ()()) : bool</div><p>go() that never waits: false (and nothing started) when all slots are in use or the group has failed.</p></div>
+<div class="fn" id="error_group.wait"><div class="sig">def <b>wait</b>()</div><p>Wait for every task, then throw the first error (if any). SUSPENDS; a cancellation point (the tasks go on - cancel the group&#x27;s context to stop them).</p></div>
+<div class="fn" id="error_group.wait_for"><div class="sig">def <b>wait_for</b>(ms: decimal) : bool</div><p>wait() with a time limit; false when some tasks are still running (nothing is thrown then). When it returns true, the first error is thrown as wait() does.</p></div>
+<div class="fn" id="error_group.wait_result"><div class="sig">def <b>wait_result</b>() : throwable?</div><p>wait() that returns the first error instead of throwing it (null: all succeeded)</p></div>
+<div class="fn" id="error_group.with_context"><div class="sig">static def <b>with_context</b>(parent: context) : error_group</div><p>A group whose context is a child of <code>parent</code>: it ends when the parent does (the tasks are cancelled then), when a task fails, and when wait() returns.</p></div>
+</div>
+</section>
+<section class="type" id="event">
+<h2><span class="kind">class</span> event</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/event.sharp">source</a></p>
+<p>event - a one-shot signal many can wait for: it is not set, then somebody calls fire(), and from then on it is set for ever and every wait returns at once. Like Go&#x27;s <code>chan struct{}</code> that is closed to say &quot;done&quot;.</p>
+<p>USAGE ready := new event(); launch({ -&gt; load(); ready.fire(); }); ready.wait();                                   // any number of waiters, all wake if(!ready.wait_for(250)) { println(&quot;not yet&quot;); }</p>
+<div class="code"><pre class="sharp">// wait for it together with other things:
+new selector().on_event(ready, { -&gt; ... }).receive(jobs, { j: job? -&gt; ... }).run();</pre></div>
+<p><code>context.done()</code> is an event: it fires when the context ends.</p>
+<p>RULES fire() is idempotent and never suspends; the first call wakes everybody that waits (in the order they came) and everybody that selects on it. wait() and wait_for() work from coroutines (cancellable) and from plain threads. No busy waiting: waiters sleep on the runtime&#x27;s wait queues. An event cannot be reset: make a new one. (The window between &quot;reset&quot; and &quot;fire&quot; is where every reusable signal loses wake-ups.)</p>
+<p>Java equivalent: a CountDownLatch(1). Go: a closed chan struct{}. Suspends: wait(), wait_for(). Cancellation: both are cancellation points.</p>
+<p>LOCKING DISCIPLINE <code>lk</code> (a lock stripe) guards <code>fired</code>, <code>waiters</code> and <code>watchers</code>. Nothing else is taken under it except select_ticket.gate (see select_support.sharp); waking happens after the lock is released.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="event.event"><div class="sig"><b>event</b>()</div><p>an event that is not set</p></div>
+<div class="fn" id="event.event-2"><div class="sig"><b>event</b>(already_set: bool)</div><p>an event that is set already when <code>set</code> is true</p></div>
+<div class="fn" id="event.enter"><div class="sig">def <b>enter</b>(n: chan_node, queue: bool) : _int64</div><p>For <code>selector</code>: complete this case now when the event is set, or queue <code>n</code>. Returns 1 completed, 0 queued, 2 the select was won elsewhere, 3 not set (and <code>queue</code> was false).</p></div>
+<div class="fn" id="event.fire"><div class="sig">def <b>fire</b>()</div><p>Set the event and wake everybody who waits. Harmless when it is set already.</p></div>
+<div class="fn" id="event.is_set"><div class="sig">def <b>is_set</b>() : bool</div><p>true once fire() was called</p></div>
+<div class="fn" id="event.wait"><div class="sig">def <b>wait</b>()</div><p>Wait until the event is set. SUSPENDS. A cancellation point (cancellation_exception, the event is not affected).</p></div>
+<div class="fn" id="event.wait_for"><div class="sig">def <b>wait_for</b>(ms: decimal) : bool</div><p>Wait at most <code>ms</code> milliseconds (a negative number: for ever). @return true when the event is set, false when the time ran out SUSPENDS. A cancellation point.</p></div>
+</div>
+</section>
+<section class="type" id="event_case">
+<h2><span class="kind">class</span> event_case</h2>
+<p class="meta"><code>: select_case</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/selector.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="event_case.event_case"><div class="sig"><b>event_case</b>(source_event: event, handler: ()())</div></div>
+<div class="fn" id="event_case.delay_ms"><div class="sig">override def <b>delay_ms</b>() : decimal</div></div>
+<div class="fn" id="event_case.enter"><div class="sig">override def <b>enter</b>(state: select_run, index: _int64, queue: bool) : _int64</div></div>
+<div class="fn" id="event_case.fire"><div class="sig">override def <b>fire</b>(state: select_run, index: _int64)</div></div>
+<div class="fn" id="event_case.kind"><div class="sig">override def <b>kind</b>() : _int64</div></div>
+<div class="fn" id="event_case.source"><div class="sig">override def <b>source</b>() : object?</div></div>
+</div>
+</section>
+<section class="type" id="flight">
+<h2><span class="kind">class</span> flight</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/single_flight.sharp">source</a></p>
+<p>the callers waiting for one flight, and its outcome</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>waiters</code></td><td><code>wait_queue</code></td><td></td></tr><tr><td><code>result</code></td><td><code>object?</code></td><td></td></tr><tr><td><code>error</code></td><td><code>throwable?</code></td><td></td></tr><tr><td><code>restart</code></td><td><code>bool</code></td><td>the leader was cancelled: the followers start over</td></tr></table></div>
+</section>
+<section class="type" id="key_entry">
+<h2><span class="kind">class</span> key_entry</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/keyed_mutex.sharp">source</a></p>
+<p>the holder count and the waiters of one key; <code>users</code> = the holder plus the waiters</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>users</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>waiters</code></td><td><code>wait_queue</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="keyed_mutex">
+<h2><span class="kind">class</span> keyed_mutex</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/keyed_mutex.sharp">source</a></p>
+<p>keyed_mutex - one lock PER KEY, for as many keys as you like, without creating a lock object for each: &quot;only one fiber at a time may work on account 17, but accounts 17 and 18 may go on together&quot;.</p>
+<p>USAGE accounts := new keyed_mutex();</p>
+<div class="code"><pre class="sharp">accounts.with_key(&quot;account:17&quot;, { -&gt; balance.value = balance.value + 10; });</pre></div>
+<div class="code"><pre class="sharp">accounts.acquire(&quot;account:17&quot;);                   // by hand
+try { ... } finally { accounts.release(&quot;account:17&quot;); }</pre></div>
+<div class="code"><pre class="sharp">// two keys at once (transfer): ALWAYS in the same order, so two transfers
+// that cross each other cannot wait for each other:
+accounts.with_keys(new string[] { &quot;account:17&quot;, &quot;account:3&quot; }, { -&gt; move_money(); });</pre></div>
+<div class="code"><pre class="sharp">if(accounts.acquire_for(&quot;account:17&quot;, 200)) { ... accounts.release(&quot;account:17&quot;); }</pre></div>
+<p>RULES - Waiters of one key are served first come first served; the key is handed over directly (nobody can slip in between). - Memory: a key costs something only WHILE somebody holds or waits for it; when the last one releases, its entry is removed. - NOT reentrant per key: the fiber that holds &quot;k&quot; and asks for &quot;k&quot; again waits for itself (acquire_for / try_acquire answer false). Any fiber may release. - LOCK ORDERING: with_keys() sorts the keys (byte by byte) and removes duplicates before taking them; that is the whole deadlock-prevention story. If you take two keys by hand, take them in sorted order yourself. - The keys live in 16 shards, each with its own lock, so unrelated keys do not contend. - with_key / with_keys refuse to be used inside another with_key / with_keys on one fiber (THE NESTING RULE, std/io/coroutines/scope/scopes.sharp); use with_keys for several keys, or acquire() / release() by hand for the inner one.</p>
+<p>Works from coroutines (waits suspend and can be cancelled) and plain threads.</p>
+<p>Go: no equivalent in the standard library (people write map[string]*sync.Mutex with a lock around it, and leak). Java: Guava Striped / Caffeine; here the locks are exact, not striped, so unrelated keys never wait for each other.</p>
+<p>LOCKING DISCIPLINE: each shard&#x27;s <code>lk</code> (a lock stripe) guards its map, the entries and their queues. Nothing else is locked under it; waking happens after it is released.</p>
+<p>Suspends: acquire, acquire_for, with_key, with_keys. Cancellation points.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="keyed_mutex.keyed_mutex"><div class="sig"><b>keyed_mutex</b>()</div></div>
+<div class="fn" id="keyed_mutex.acquire"><div class="sig">def <b>acquire</b>(key: string)</div><p>Take the lock of <code>key</code>, waiting for it. SUSPENDS; a cancellation point (a cancelled wait does not hold the key).</p></div>
+<div class="fn" id="keyed_mutex.acquire_for"><div class="sig">def <b>acquire_for</b>(key: string, ms: decimal) : bool</div><p>acquire() that gives up after <code>ms</code> milliseconds (negative: never); true when the caller holds the key now</p></div>
+<div class="fn" id="keyed_mutex.is_locked"><div class="sig">def <b>is_locked</b>(key: string) : bool</div><p>true while somebody holds or waits for <code>key</code></p></div>
+<div class="fn" id="keyed_mutex.key_count"><div class="sig">def <b>key_count</b>() : _int64</div><p>number of keys that are held or waited for right now (a memory check: 0 when nothing is going on)</p></div>
+<div class="fn" id="keyed_mutex.release"><div class="sig">def <b>release</b>(key: string)</div><p>Give the lock of <code>key</code> back; the oldest waiter gets it. Never suspends. @throws illegal_state_exception when the key is not held</p></div>
+<div class="fn" id="keyed_mutex.try_acquire"><div class="sig">def <b>try_acquire</b>(key: string) : bool</div><p>Take the lock of <code>key</code> if it is free right now. Never suspends.</p></div>
+<div class="fn" id="keyed_mutex.with_key"><div class="sig">def <b>with_key</b>(key: string, block: ()())</div><p>acquire(key), run <code>block</code>, release(key) - also when the block throws. @throws illegal_state_exception inside another with_key / with_keys on the same fiber</p></div>
+<div class="fn" id="keyed_mutex.with_keys"><div class="sig">def <b>with_keys</b>(keys: string[], block: ()())</div><p>Take SEVERAL keys without the danger of a deadlock: the keys are sorted and duplicates dropped, then taken one after the other in that order; if the caller is cancelled half way, the keys already taken are released. Runs <code>block</code>, then releases all.</p></div>
+</div>
+</section>
+<section class="type" id="keyed_shard">
+<h2><span class="kind">class</span> keyed_shard</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/keyed_mutex.sharp">source</a></p>
+<p>one lock of the key table and the keys that hash to it</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>lk</code></td><td><code>object</code></td><td></td></tr><tr><td><code>entries</code></td><td><code>hash_map&lt;string, key_entry&gt;</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="map_shard">
+<h2><span class="kind">class</span> map_shard&lt;k, v&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/sharded_map.sharp">source</a></p>
+<p>one lock and the entries that hash to it</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>lk</code></td><td><code>object</code></td><td></td></tr><tr><td><code>items</code></td><td><code>hash_map&lt;k, v&gt;</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="node_queue">
+<h2><span class="kind">class</span> node_queue</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/select_support.sharp">source</a></p>
+<p>A first-come-first-served queue of chan_node, guarded by the lock it was made with. Every call needs that lock.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="node_queue.node_queue"><div class="sig"><b>node_queue</b>(guard: object)</div></div>
+<div class="fn" id="node_queue.add"><div class="sig">def <b>add</b>(n: chan_node)</div></div>
+<div class="fn" id="node_queue.is_empty"><div class="sig">def <b>is_empty</b>() : bool</div></div>
+<div class="fn" id="node_queue.peek"><div class="sig">def <b>peek</b>() : chan_node?</div><p>the oldest node, still in the queue</p></div>
+<div class="fn" id="node_queue.remove"><div class="sig">def <b>remove</b>(n: chan_node)</div><p>take <code>n</code> out when it is in THIS queue; otherwise nothing happens</p></div>
+<div class="fn" id="node_queue.size"><div class="sig">def <b>size</b>() : _int64</div></div>
+</div>
+</section>
+<section class="type" id="object_pool">
+<h2><span class="kind">class</span> object_pool&lt;t&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/object_pool.sharp">source</a></p>
+<p>object_pool&lt;t&gt; - keep objects that are costly to make (a connection, a big buffer, a parser) and hand them out again instead of making new ones.</p>
+<p>USAGE buffers := new object_pool&lt;byte_buffer&gt;({ -&gt; (byte_buffer) return new byte_buffer(65536); }, 16); b := buffers.take();                 // an idle one, or a new one from the maker try { use(b); } finally { buffers.give(b); } buffers.with_item({ b: byte_buffer -&gt; use(b); });     // the same, take and give around a block</p>
+<div class="code"><pre class="sharp">// a pool that limits how many exist - a connection pool:
+connections := object_pool&lt;connection&gt;.bounded({ -&gt; (connection) return open_connection(); }, 10);
+c := connections.take();             // WAITS when all ten are out
+c2 := connections.take_for(500);     // null after half a second of waiting
+connections.discard(c);              // a broken one: do not give it back, the pool makes room for a new one</pre></div>
+<p>TWO KINDS new object_pool&lt;t&gt;(maker, max_idle)   no limit on how many are out; at most <code>max_idle</code> kept ready - more that are given back are dropped (the pool&#x27;s size follows the demand, like Go&#x27;s sync.Pool but deterministic: nothing is dropped behind your back). object_pool&lt;t&gt;.bounded(maker, size)    at most <code>size</code> objects exist, ever; take() waits for one to come back (first come first served, the object is handed over directly).</p>
+<p>RULES - The maker runs with no lock held; it may be slow, it may throw (the taker gets the exception, the pool stays consistent, a bounded pool&#x27;s slot is free again). - Giving back an object that you did not take, or one twice, is a bug the pool cannot see; the bounded pool refuses a give() that would exceed its size (illegal_state_exception). - <code>reset</code> (optional, set_reset) runs on every object that is given back, before it is offered again - clear the buffer there. - take_for(ms) waits at most <code>ms</code>; on a plain pool it never waits. - Waits are cancellation points and suspend only the coroutine. - <code>t</code> is an object type.</p>
+<p>Java: Apache Commons Pool / HikariCP&#x27;s bag. Go: sync.Pool (unbounded, may be emptied by the GC) and the usual chan-as-pool idiom (the bounded kind).</p>
+<p>LOCKING DISCIPLINE: <code>lk</code> (a lock stripe) guards idle, alive and waiters; maker, reset and user blocks run outside it.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="object_pool.object_pool"><div class="sig"><b>object_pool</b>(maker: ()(t), max_idle: _int64)</div><p>@param maker  makes a new object @param max_idle how many unused objects are kept; 0 keeps none</p></div>
+<div class="fn" id="object_pool.alive_count"><div class="sig">def <b>alive_count</b>() : _int64</div><p>bounded pools: how many objects exist (idle or out)</p></div>
+<div class="fn" id="object_pool.bounded"><div class="sig">static def <b>bounded</b>(maker: ()(t), size: _int64) : object_pool&lt;t&gt;</div><p>a pool with at most <code>size</code> objects (take() waits when all are out)</p></div>
+<div class="fn" id="object_pool.created_count"><div class="sig">def <b>created_count</b>() : _int64</div><p>how many objects the maker has made in all</p></div>
+<div class="fn" id="object_pool.discard"><div class="sig">def <b>discard</b>(item: t)</div><p>an object that is broken or not wanted any more: it is not kept, a bounded pool makes room for a new one</p></div>
+<div class="fn" id="object_pool.give"><div class="sig">def <b>give</b>(item: t)</div><p>Hand an object back. The oldest waiter gets it, else it is kept idle, else (more than max_idle idle) it is dropped. @throws illegal_state_exception when a bounded pool already has all its objects idle</p></div>
+<div class="fn" id="object_pool.idle_count"><div class="sig">def <b>idle_count</b>() : _int64</div><p>number of unused objects kept ready</p></div>
+<div class="fn" id="object_pool.set_reset"><div class="sig">def <b>set_reset</b>(action: (t)()) : self</div><p><code>action</code> runs on every object that is given back, before it can be taken again</p></div>
+<div class="fn" id="object_pool.take"><div class="sig">def <b>take</b>() : t</div><p>An object: an idle one, a new one, or (bounded pool, all out) the next one that comes back. SUSPENDS only on a bounded pool that is exhausted; a cancellation point then.</p></div>
+<div class="fn" id="object_pool.take_for"><div class="sig">def <b>take_for</b>(ms: decimal) : t?</div><p>take() that waits at most <code>ms</code> milliseconds (negative: for ever). Null when the time ran out (only a bounded pool waits).</p></div>
+<div class="fn" id="object_pool.waiting_count"><div class="sig">def <b>waiting_count</b>() : _int64</div><p>number of fibers waiting for an object</p></div>
+<div class="fn" id="object_pool.with_item"><div class="sig">def <b>with_item</b>(block: (t)())</div><p>take(), run <code>block</code> with the object, give() it back - also when the block throws. @throws illegal_state_exception directly inside another with_item { } of the same fiber (THE NESTING RULE)</p></div>
+</div>
+</section>
+<section class="type" id="once">
+<h2><span class="kind">class</span> once</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/once.sharp">source</a></p>
+<p>Run a piece of code once (the top of this file says all of it).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="once.once"><div class="sig"><b>once</b>()</div><p>a once whose code counts as run even when it threw</p></div>
+<div class="fn" id="once.is_done"><div class="sig">def <b>is_done</b>() : bool</div><p>true once the code has run (and, for retrying(), has not thrown)</p></div>
+<div class="fn" id="once.retrying"><div class="sig">static def <b>retrying</b>() : once</div><p>a once that is not used up by code that threw: the next caller runs it again</p></div>
+<div class="fn" id="once.run"><div class="sig">def <b>run</b>(code: ()())</div><p>Run <code>code</code> unless it has run: the first caller runs it, concurrent callers wait for it to end. SUSPENDS while waiting; a cancellation point. @throws what the code threw (to the caller that ran it only) @throws illegal_state_exception directly inside another once.run { } of the same fiber</p></div>
+<div class="fn" id="once.run_for"><div class="sig">def <b>run_for</b>(ms: decimal, code: ()()) : bool</div><p>run() that waits at most <code>ms</code> milliseconds for a runner that is not finished. @return false when it timed out waiting (the code did not run for this caller)</p></div>
+</div>
+</section>
+<section class="type" id="once_gate">
+<h2><span class="kind">class</span> once_gate</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/once.sharp">source</a></p>
+<p>once - run a piece of code ONE time, however many fibers ask at once. once_value&lt;t&gt; - compute a value one time and hand it to everybody.</p>
+<p>USAGE setup := new once(); setup.run({ -&gt; open_database(); });       // the first caller runs it; the others WAIT until it is done, // and then return without running anything</p>
+<div class="code"><pre class="sharp">config := new once_value&lt;settings&gt;({ -&gt; (settings) return load_settings(); });
+s := config.value();                      // computed by the first caller, the same object for all</pre></div>
+<div class="code"><pre class="sharp">// a computation that may fail and should be tried again by the next caller:
+token := once_value&lt;string&gt;.retrying({ -&gt; (string) return fetch_token(); });</pre></div>
+<p>WHAT HAPPENS WHEN THE CODE THROWS once                the exception goes to the caller that ran the code; the once counts as DONE (Go&#x27;s sync.Once: &quot;run once, whatever happened&quot;). once.retrying() is the other choice: the once is NOT done, a waiting or later caller runs the code again. once_value&lt;t&gt;       the exception goes to the caller that ran the code AND is remembered: every later value() throws the same exception without running anything (a failed lazy value stays failed). once_value&lt;t&gt;.retrying(...) forgets it and lets the next caller try again.</p>
+<p>RULES - Exactly one caller runs the code at a time; a caller that waits does not run it. A fiber that waits is suspended, not spinning. - Everything the code wrote is visible to the callers that return after it. - run_for(ms, code) / value_for(ms) give up waiting for a slow initializer after <code>ms</code> milliseconds (false / null); the code keeps running for the caller that has it. - Waiting is a cancellation point. The caller that RUNS the code is not interrupted by anything but the code itself. - The code must not ask the SAME once again (it would wait for itself for ever); that includes calls further down. Using a once in the code of another once is fine, but not inside a once.run of the same fiber&#x27;s own stack twice (THE NESTING RULE, std/io/coroutines/scope/scopes.sharp): a second once.run directly inside a once.run on one fiber throws illegal_state_exception - use once_value, or run the inner part elsewhere.</p>
+<p>Go: sync.Once, sync.OnceValue(s). Java: the holder-class idiom, Supplier memoizing. Kotlin: <code>by lazy</code> (synchronized mode).</p>
+<p>LOCKING DISCIPLINE: once_gate.lk (a lock stripe) guards state and waiters; the code itself runs with NO lock held.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="once_gate.once_gate"><div class="sig"><b>once_gate</b>(retry: bool)</div></div>
+<div class="fn" id="once_gate.enter"><div class="sig">def <b>enter</b>(ms: decimal) : _int64</div><p>Ask to run the code. @return 1 the caller must run the code now and then call leave(); 0 it was done (by this or another caller); 2 waiting for the runner timed out SUSPENDS while another caller runs the code. A cancellation point.</p></div>
+<div class="fn" id="once_gate.is_done"><div class="sig">def <b>is_done</b>() : bool</div></div>
+<div class="fn" id="once_gate.leave"><div class="sig">def <b>leave</b>(ok: bool)</div><p>the runner is finished; <code>ok</code> false means the code threw</p></div>
+</div>
+</section>
+<section class="type" id="once_value">
+<h2><span class="kind">class</span> once_value&lt;t&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/once.sharp">source</a></p>
+<p>A value computed one time (the top of this file says all of it). <code>t</code> is an object type.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="once_value.once_value"><div class="sig"><b>once_value</b>(compute: ()(t))</div><p>the value is computed by <code>compute</code> on the first value(); a failure is remembered</p></div>
+<div class="fn" id="once_value.is_done"><div class="sig">def <b>is_done</b>() : bool</div><p>true once a value has been computed</p></div>
+<div class="fn" id="once_value.retrying"><div class="sig">static def <b>retrying</b>(compute: ()(t)) : once_value&lt;t&gt;</div><p>a once_value whose failure is forgotten: the next value() computes again</p></div>
+<div class="fn" id="once_value.value"><div class="sig">def <b>value</b>() : t</div><p>The value; computed by the first caller, while concurrent callers wait. SUSPENDS while waiting; a cancellation point. @throws what the computation threw (remembered, unless retrying)</p></div>
+<div class="fn" id="once_value.value_for"><div class="sig">def <b>value_for</b>(ms: decimal) : t?</div><p>value() that waits at most <code>ms</code> milliseconds for a computation that is not finished. Null when it timed out.</p></div>
+</div>
+</section>
+<section class="type" id="receive_case">
+<h2><span class="kind">class</span> receive_case&lt;t&gt;</h2>
+<p class="meta"><code>: select_case</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/selector.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="receive_case.receive_case"><div class="sig"><b>receive_case</b>(channel: select_channel&lt;t&gt;, handler: (t?)())</div></div>
+<div class="fn" id="receive_case.delay_ms"><div class="sig">override def <b>delay_ms</b>() : decimal</div></div>
+<div class="fn" id="receive_case.enter"><div class="sig">override def <b>enter</b>(state: select_run, index: _int64, queue: bool) : _int64</div></div>
+<div class="fn" id="receive_case.fire"><div class="sig">override def <b>fire</b>(state: select_run, index: _int64)</div></div>
+<div class="fn" id="receive_case.kind"><div class="sig">override def <b>kind</b>() : _int64</div></div>
+<div class="fn" id="receive_case.source"><div class="sig">override def <b>source</b>() : object?</div></div>
+</div>
+</section>
+<section class="type" id="rw_lock">
+<h2><span class="kind">class</span> rw_lock</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/rw_lock.sharp">source</a></p>
+<p>rw_lock - a read-write lock: any number of READERS at once, or ONE WRITER alone. For data that is read often and changed seldom.</p>
+<p>USAGE cache := new rw_lock();</p>
+<div class="code"><pre class="sharp">cache.with_read({ -&gt; hit = table.at(key); });          // many at the same time
+cache.with_write({ -&gt; table.put(key, value); });       // alone</pre></div>
+<div class="code"><pre class="sharp">cache.acquire_read();                                   // or by hand
+try { ... } finally { cache.release_read(); }</pre></div>
+<div class="code"><pre class="sharp">if(cache.try_acquire_write()) { ... cache.release_write(); }
+if(cache.acquire_write_for(250)) { ... cache.release_write(); }   // a lock that cannot hang</pre></div>
+<p>THE POLICY (decided, tested, not configurable) - WRITER-PREFERRING: as soon as a writer waits, new readers wait behind it. A steady stream of readers cannot starve a writer. - Writers are served first come first served. - When a writer finishes, the readers that queued up meanwhile all go in before the next writer (so a steady stream of writers cannot starve the readers either). Hand-over: the lock is given to the next owners before anybody is woken, nobody can slip in between. - downgrade(): the writer becomes a reader without ever letting go. - There is NO upgrade (read -&gt; write): two readers that both wanted it would wait for each other for ever. Release the read lock, take the write lock, and look again.</p>
+<p>NOT REENTRANT. A reader that takes the read lock again while a writer is waiting waits behind that writer, which waits for the first read lock: a deadlock in every read-write lock of every language. Here it is a deadlock only for the untimed calls; acquire_read_for(ms) answers false.</p>
+<p>It works from coroutines (waits are cancellation points and suspend only the coroutine) and from plain threads. Any fiber may release, the lock does not remember who holds it.</p>
+<p>Java equivalent: ReentrantReadWriteLock (fair mode, not reentrant). Go: sync.RWMutex (also writer-preferring). C++: std::shared_mutex.</p>
+<p>LOCKING DISCIPLINE <code>lk</code> (a lock stripe) guards readers, writing, and both wait queues, and is the guard of every waiter. Nothing else is locked under it, nothing throws and no user code runs inside; waiters are woken after the lock is released.</p>
+<p>Suspends: acquire_read, acquire_write, the _for forms, with_read, with_write.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="rw_lock.rw_lock"><div class="sig"><b>rw_lock</b>()</div></div>
+<div class="fn" id="rw_lock.acquire_read"><div class="sig">def <b>acquire_read</b>()</div><p>Take the lock as a reader. SUSPENDS while a writer is inside or waiting. A cancellation point (a cancelled wait does not hold the lock).</p></div>
+<div class="fn" id="rw_lock.acquire_read_for"><div class="sig">def <b>acquire_read_for</b>(ms: decimal) : bool</div><p>acquire_read() that gives up after <code>ms</code> milliseconds (negative: never). @return true when the caller holds a read lock now</p></div>
+<div class="fn" id="rw_lock.acquire_write"><div class="sig">def <b>acquire_write</b>()</div><p>Take the lock as the writer. SUSPENDS while readers or another writer are inside. A cancellation point.</p></div>
+<div class="fn" id="rw_lock.acquire_write_for"><div class="sig">def <b>acquire_write_for</b>(ms: decimal) : bool</div><p>acquire_write() that gives up after <code>ms</code> milliseconds (negative: never). @return true when the caller holds the write lock now</p></div>
+<div class="fn" id="rw_lock.downgrade"><div class="sig">def <b>downgrade</b>()</div><p>The writer becomes a reader without letting go of the lock for a moment; the readers that queued up come in with it. Never suspends. @throws illegal_state_exception when no writer holds the lock</p></div>
+<div class="fn" id="rw_lock.is_write_locked"><div class="sig">def <b>is_write_locked</b>() : bool</div><p>true while a writer is inside</p></div>
+<div class="fn" id="rw_lock.reader_count"><div class="sig">def <b>reader_count</b>() : _int64</div><p>number of readers inside right now</p></div>
+<div class="fn" id="rw_lock.release_read"><div class="sig">def <b>release_read</b>()</div><p>Give a read lock back. The last reader out hands the lock to the first waiting writer. @throws illegal_state_exception when no read lock is held</p></div>
+<div class="fn" id="rw_lock.release_write"><div class="sig">def <b>release_write</b>()</div><p>Give the write lock back: the readers that waited go in first, otherwise the next writer. @throws illegal_state_exception when no writer holds the lock</p></div>
+<div class="fn" id="rw_lock.try_acquire_read"><div class="sig">def <b>try_acquire_read</b>() : bool</div><p>Take a read lock if that is possible right now. Never suspends.</p></div>
+<div class="fn" id="rw_lock.try_acquire_write"><div class="sig">def <b>try_acquire_write</b>() : bool</div><p>Take the write lock if that is possible right now. Never suspends.</p></div>
+<div class="fn" id="rw_lock.waiting_count"><div class="sig">def <b>waiting_count</b>() : _int64</div><p>number of fibers waiting (readers and writers)</p></div>
+<div class="fn" id="rw_lock.with_read"><div class="sig">def <b>with_read</b>(block: ()())</div><p>acquire_read(), run <code>block</code>, release_read() - also when the block throws. The block runs in-line. SUSPENDS while waiting; a cancellation point. @throws illegal_state_exception directly inside another with_read { } of the same fiber (THE NESTING RULE, std/io/coroutines/scope/scopes.sharp); use acquire_read()</p></div>
+<div class="fn" id="rw_lock.with_write"><div class="sig">def <b>with_write</b>(block: ()())</div><p>acquire_write(), run <code>block</code>, release_write() - also when the block throws. Same rules as with_read.</p></div>
+</div>
+</section>
+<section class="type" id="select_case">
+<h2><span class="kind">interface</span> select_case</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/selector.sharp">source</a></p>
+<p>One case of a selector. Implemented by the case classes below; a program does not implement it.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="select_case.delay_ms"><div class="sig">def <b>delay_ms</b>() : decimal</div><p>for a timer: its milliseconds</p></div>
+<div class="fn" id="select_case.enter"><div class="sig">def <b>enter</b>(state: select_run, index: _int64, queue: bool) : _int64</div><p>a poll (queue false) or the real thing: complete now (1), queued (0), lost (2), not ready (3)</p></div>
+<div class="fn" id="select_case.fire"><div class="sig">def <b>fire</b>(state: select_run, index: _int64)</div><p>run the block after this case won</p></div>
+<div class="fn" id="select_case.kind"><div class="sig">def <b>kind</b>() : _int64</div><p>0 a source (channel, event), 1 a timer, 2 otherwise</p></div>
+<div class="fn" id="select_case.source"><div class="sig">def <b>source</b>() : object?</div><p>the channel or event, to refuse naming it twice</p></div>
+</div>
+</section>
+<section class="type" id="select_channel">
+<h2><span class="kind">class</span> select_channel&lt;t&gt;</h2>
+<p class="meta"><code>: send_channel&lt;t&gt;, receive_channel&lt;t&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/select_channel.sharp">source</a></p>
+<p>select_channel&lt;t&gt; - a channel that <code>selector</code> can wait on, together with other channels, events and timers.</p>
+<p>USAGE jobs := new select_channel&lt;job_request&gt;(8);       // room for 8 waiting elements jobs.send(request);                               // suspends while full r := jobs.receive();                              // suspends while empty</p>
+<div class="code"><pre class="sharp">// the select: whichever is ready first (a random one when several are)
+new selector()
+    .receive(jobs, { r: job_request? -&gt; serve(r!!); })
+    .on_event(stop, { -&gt; shutting_down = true; })
+    .after(1000, { -&gt; println(&quot;quiet for a second&quot;); })
+    .run();</pre></div>
+<p>It behaves like std.io.coroutines.channels.channel&lt;t&gt; (it implements the same two interfaces): every element is received exactly once, the elements of one sender arrive in order, waiting senders and receivers are served first come first served, close() lets the receivers drain what is left, cancel() throws it away. It works from coroutines (waits are cancellation points) and from plain threads.</p>
+<p>WHY A CHANNEL OF ITS OWN A select has to put itself into the wait queues of every channel it waits on and be woken by whichever answers first; the queue of the channel in std.io.coroutines can hold only plain waiters. This one holds both kinds (select_support.sharp). The two classes can be used side by side in a program; only this one can be an operand of a select. (When the standard channel learns the same trick this class can go.)</p>
+<p>CAPACITY 0                 rendezvous: send waits for a receive n &gt; 0             a buffer of n elements select_channel.UNLIMITED   never blocks a sender (no conflated mode.)</p>
+<p><code>t</code> must be an object type (select_channel&lt;int&gt;, not &lt;decimal&gt;).</p>
+<p>Go equivalent: chan T with <code>select</code>. Kotlin: Channel + select { onReceive }.</p>
+<p>LOCKING DISCIPLINE <code>lk</code> (a lock stripe) guards buffer, senders, receivers, closed. Under it only the claims of select_support.sharp are made (they take their own gate last); no user code runs and nothing throws inside; waiters are woken and exceptions thrown after the lock is released.</p>
+<p>Suspends: send (full), receive / receive_or_null / for_each / to_list (empty). All are cancellation points. try_send, try_receive, close, cancel and the queries never suspend.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>UNLIMITED</code></td><td><code>_int64</code></td><td>capacity for a channel that never blocks a sender</td></tr><tr><td><code>QUEUED</code></td><td><code>_int64</code></td><td>returned by enter_receive / enter_send: the case was queued, wait for it</td></tr><tr><td><code>READY</code></td><td><code>_int64</code></td><td>the case completed (the ticket is claimed for it)</td></tr><tr><td><code>LOST</code></td><td><code>_int64</code></td><td>the ticket was claimed by another case before this one could complete</td></tr><tr><td><code>NOT_READY</code></td><td><code>_int64</code></td><td>not ready and not queued (a poll)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="select_channel.select_channel"><div class="sig"><b>select_channel</b>()</div><p>a rendezvous channel</p></div>
+<div class="fn" id="select_channel.select_channel-2"><div class="sig"><b>select_channel</b>(capacity: _int64)</div><p>@param capacity 0 (rendezvous), a buffer size, or select_channel.UNLIMITED @throws illegal_argument_exception for any other negative number</p></div>
+<div class="fn" id="select_channel.cancel"><div class="sig">override def <b>cancel</b>()</div><p>The consumer gives up: closes the channel, throws away what is in it and makes waiting senders fail with closed_channel_exception. Never suspends.</p></div>
+<div class="fn" id="select_channel.close"><div class="sig">override def <b>close</b>()</div><p>No more elements will be sent. Waiting receivers wake (exception / null / the select case with a null element); what is in the channel can still be received. Closing twice is harmless. Never suspends.</p></div>
+<div class="fn" id="select_channel.enter_receive"><div class="sig">def <b>enter_receive</b>(n: chan_node, queue: bool) : _int64</div><p>A select asks to receive: complete the case now, or queue <code>n</code>. @param queue false for a poll (nothing is queued) @return READY (n.result is 1 and n.item the element, or 4 for &quot;closed and empty&quot;), QUEUED, LOST or NOT_READY</p></div>
+<div class="fn" id="select_channel.enter_send"><div class="sig">def <b>enter_send</b>(n: chan_node, queue: bool) : _int64</div><p>A select asks to send <code>n.item</code>: complete the case now, or queue <code>n</code>. READY with n.result 1 means it was sent, with 4 that the channel is closed.</p></div>
+<div class="fn" id="select_channel.for_each"><div class="sig">override def <b>for_each</b>(action: (t)())</div><p>Call <code>action(element)</code> for every element until the channel is closed and empty. The action runs in-line. SUSPENDS between elements; a cancellation point. Do not call for_each from inside the action of another for_each on the same fiber (THE NESTING RULE, std/io/coroutines/scope/scopes.sharp).</p></div>
+<div class="fn" id="select_channel.get_capacity"><div class="sig">def <b>get_capacity</b>() : _int64</div></div>
+<div class="fn" id="select_channel.is_cancelled"><div class="sig">def <b>is_cancelled</b>() : bool</div><p>true after cancel()</p></div>
+<div class="fn" id="select_channel.is_closed_for_receive"><div class="sig">override def <b>is_closed_for_receive</b>() : bool</div><p>true when the channel is closed and nothing is left to receive</p></div>
+<div class="fn" id="select_channel.is_closed_for_send"><div class="sig">override def <b>is_closed_for_send</b>() : bool</div><p>true after close() or cancel(): send() will throw</p></div>
+<div class="fn" id="select_channel.is_empty"><div class="sig">def <b>is_empty</b>() : bool</div></div>
+<div class="fn" id="select_channel.receive"><div class="sig">override def <b>receive</b>() : t</div><p>Take the next element. SUSPENDS while the channel is empty. A cancellation point. @throws closed_channel_exception when the channel is closed and empty</p></div>
+<div class="fn" id="select_channel.receive_for"><div class="sig">def <b>receive_for</b>(ms: decimal) : t?</div><p>receive() that waits at most <code>ms</code> milliseconds; null when the time ran out or the channel is closed and empty (is_closed_for_receive() tells which). SUSPENDS for at most <code>ms</code>. A cancellation point.</p></div>
+<div class="fn" id="select_channel.receive_or_null"><div class="sig">override def <b>receive_or_null</b>() : t?</div><p>receive() that returns null when the channel is closed and empty. SUSPENDS while empty and open. A cancellation point.</p></div>
+<div class="fn" id="select_channel.send"><div class="sig">override def <b>send</b>(value: t)</div><p>Hand <code>value</code> to a receiver, or put it into the buffer. SUSPENDS while the channel is full. A cancellation point; a cancelled wait takes the element back. @throws closed_channel_exception when the channel is closed @throws cancellation_exception when the calling coroutine is cancelled</p></div>
+<div class="fn" id="select_channel.send_for"><div class="sig">def <b>send_for</b>(value: t, ms: decimal) : bool</div><p>send() that waits at most <code>ms</code> milliseconds for room. @return true when the element was handed over or buffered SUSPENDS for at most <code>ms</code>. A cancellation point. @throws closed_channel_exception when the channel is closed</p></div>
+<div class="fn" id="select_channel.size"><div class="sig">def <b>size</b>() : _int64</div><p>number of elements waiting in the buffer right now</p></div>
+<div class="fn" id="select_channel.to_list"><div class="sig">def <b>to_list</b>() : list&lt;t&gt;</div><p>Receive everything until the channel is closed and return it as a list. SUSPENDS until closed.</p></div>
+<div class="fn" id="select_channel.try_receive"><div class="sig">override def <b>try_receive</b>() : t?</div><p>receive() that never waits: null when nothing is there right now. Never suspends.</p></div>
+<div class="fn" id="select_channel.try_send"><div class="sig">override def <b>try_send</b>(value: t) : bool</div><p>send() that never waits: false when the channel is full or closed. Never suspends.</p></div>
+</div>
+</section>
+<section class="type" id="select_run">
+<h2><span class="kind">class</span> select_run</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/selector.sharp">source</a></p>
+<p>the per-run state of a selector: the ticket and the node every case left in its source</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>ticket</code></td><td><code>select_ticket</code></td><td></td></tr><tr><td><code>nodes</code></td><td><code>object[]</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="select_run.select_run"><div class="sig"><b>select_run</b>(count: _int64)</div></div>
+</div>
+</section>
+<section class="type" id="select_ticket">
+<h2><span class="kind">class</span> select_ticket</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/select_support.sharp">source</a></p>
+<p>The shared verdict of one select() call (see the top of this file).</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>state</code></td><td><code>_int64</code></td><td>0 open, case + 1 a case won, -1 the select gave up.</td></tr><tr><td><code>sleeper</code></td><td><code>waiter?</code></td><td>the waiter the select sleeps on; set before the first node is queued</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="select_ticket.claim"><div class="sig">def <b>claim</b>(index: _int64) : bool</div><p>claim the ticket for case <code>index</code>; true when this call won it</p></div>
+<div class="fn" id="select_ticket.claim_both"><div class="sig">static def <b>claim_both</b>(first: select_ticket, first_index: _int64, second: select_ticket, second_index: _int64) : _int64</div><p>Claim two tickets in one step (a select arriving at a channel where a select waits). 1 both are claimed now; 0 <code>second</code> was not open (nothing changed); 2 <code>first</code> was not open (nothing changed).</p></div>
+<div class="fn" id="select_ticket.give_up"><div class="sig">def <b>give_up</b>()</div><p>the select gives up (time out, cancelled): wins only if nobody has won yet</p></div>
+<div class="fn" id="select_ticket.is_claimed"><div class="sig">def <b>is_claimed</b>() : bool</div><p>true as soon as somebody won the ticket or the select gave up</p></div>
+<div class="fn" id="select_ticket.verdict"><div class="sig">def <b>verdict</b>() : _int64</div><p>0 open, case + 1, or -1</p></div>
+<div class="fn" id="select_ticket.wake"><div class="sig">def <b>wake</b>()</div><p>wake the select that sleeps on this ticket. Call it after a claim, with no lock held.</p></div>
+</div>
+</section>
+<section class="type" id="selector">
+<h2><span class="kind">class</span> selector</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/selector.sharp">source</a></p>
+<p>selector - wait for the FIRST of several things and run the code of the one that happened: a receive, a send, an event, a context ending, a time out. Go&#x27;s <code>select { case v := &lt;-a: ... case b &lt;- x: ... case &lt;-ctx.Done(): ... case &lt;-time.After(d): ... default: ... }</code>.</p>
+<p>USAGE answer := new selector() .receive(results, { r: reply? -&gt;            // null when the channel is closed and empty show(r!!); }) .send(outbox, message, { -&gt; sent = true; })  // when there is room (or a receiver) .on_event(stop, { -&gt; stopping = true; }) .on_done(ctx, { -&gt; println(&quot;cancelled&quot;); }) .after(2000, { -&gt; println(&quot;nothing for two seconds&quot;); }) .run();                                      // the number of the case that ran</p>
+<div class="code"><pre class="sharp">// never wait: `otherwise` runs when nothing is ready at this moment
+new selector().receive(inbox, { m: mail? -&gt; read(m); }).otherwise({ -&gt; idle(); }).run();</pre></div>
+<p>A selector may be built once and run again and again (every run is independent); it must not be run from two fibers at the same time.</p>
+<p>THE RULES - Cases are numbered in the order they were added (0, 1, 2 ...). run() returns the number of the case whose block ran. - Exactly ONE case happens per run, and it HAPPENS completely: the element of a receive is taken, the element of a send is delivered, before the block runs. A case that did not win has no effect. - FAIRNESS: when several cases are ready at the same moment one of them is chosen at random (every one with the same chance), so a busy channel cannot starve the others. When nothing is ready, the first case that becomes ready wins; several selects that wait on the same channel are served first come first served. - <code>otherwise</code> (the default case) runs at once when nothing is ready; a selector with <code>otherwise</code> never suspends. - <code>after(ms, block)</code> is a time out case. With several, the shortest wins. A selector without any time out and without a ready source waits for ever (a cancellation point, like every wait). - run_for(ms) is run() with an overall time limit: -1 when it ran out (nothing ran). - A receive case gets null when the channel is closed and empty (an element is never null). A send case on a closed channel throws closed_channel_exception from run(). - The same channel (or event) may be named once per selector (a select that could send to itself would be a bug in the program; it is refused with illegal_argument_exception). - The blocks run in-line on the calling fiber, after the select has been cleaned up. A selector cannot be used inside one of its own blocks on the same fiber (illegal_state_exception, THE NESTING RULE of std/io/coroutines/scope/scopes.sharp); use another selector.</p>
+<p>WHAT CAN BE AN OPERAND: select_channel&lt;t&gt;, event, context.done(), timers and otherwise. Not std.io.coroutines.channels.channel (see select_channel for why). Cancellation: the wait is a cancellation point; when the coroutine is cancelled the select is cleaned up and cancellation_exception is thrown.</p>
+<p>Go: select. Kotlin: select { onReceive / onSend / onTimeout }. Java has no select (Thread + BlockingQueue.poll(timeout) polling instead).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="selector.selector"><div class="sig"><b>selector</b>()</div></div>
+<div class="fn" id="selector.after"><div class="sig">def <b>after</b>(ms: decimal, handler: ()()) : self</div><p>nothing else happened within <code>ms</code> milliseconds</p></div>
+<div class="fn" id="selector.on_done"><div class="sig">def <b>on_done</b>(ctx: context, handler: ()()) : self</div><p>the context is (or becomes) cancelled or its deadline passes; the same as on_event(ctx.done(), ...)</p></div>
+<div class="fn" id="selector.on_event"><div class="sig">def <b>on_event</b>(source: event, handler: ()()) : self</div><p>the event is (or becomes) set</p></div>
+<div class="fn" id="selector.otherwise"><div class="sig">def <b>otherwise</b>(handler: ()()) : self</div><p>nothing is ready right now: the selector never waits</p></div>
+<div class="fn" id="selector.receive"><div class="sig">def <b>receive</b>&lt;t&gt;(source: select_channel&lt;t&gt;, handler: (t?)()) : self</div><p>receive from <code>source</code>; the block gets the element, or null when the channel is closed and empty</p></div>
+<div class="fn" id="selector.run"><div class="sig">def <b>run</b>() : _int64</div><p>Wait for the first case, run its block, return its number. SUSPENDS (not with <code>otherwise</code>). A cancellation point. @throws illegal_state_exception for a selector without cases</p></div>
+<div class="fn" id="selector.run_for"><div class="sig">def <b>run_for</b>(limit: decimal) : _int64</div><p>run() that gives up after <code>ms</code> milliseconds (a negative number: never). @return the number of the case that ran, or -1 when the time ran out first</p></div>
+<div class="fn" id="selector.send"><div class="sig">def <b>send</b>&lt;t&gt;(target: select_channel&lt;t&gt;, value: t, handler: ()()) : self</div><p>send <code>value</code> to <code>target</code>; the block runs after the element was handed over or buffered</p></div>
+<div class="fn" id="selector.size"><div class="sig">def <b>size</b>() : _int64</div><p>number of cases added so far</p></div>
+</div>
+</section>
+<section class="type" id="send_case">
+<h2><span class="kind">class</span> send_case&lt;t&gt;</h2>
+<p class="meta"><code>: select_case</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/selector.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="send_case.send_case"><div class="sig"><b>send_case</b>(channel: select_channel&lt;t&gt;, value: t, handler: ()())</div></div>
+<div class="fn" id="send_case.delay_ms"><div class="sig">override def <b>delay_ms</b>() : decimal</div></div>
+<div class="fn" id="send_case.enter"><div class="sig">override def <b>enter</b>(state: select_run, index: _int64, queue: bool) : _int64</div></div>
+<div class="fn" id="send_case.fire"><div class="sig">override def <b>fire</b>(state: select_run, index: _int64)</div></div>
+<div class="fn" id="send_case.kind"><div class="sig">override def <b>kind</b>() : _int64</div></div>
+<div class="fn" id="send_case.source"><div class="sig">override def <b>source</b>() : object?</div></div>
+</div>
+</section>
+<section class="type" id="sharded_map">
+<h2><span class="kind">class</span> sharded_map&lt;k, v&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/sharded_map.sharp">source</a></p>
+<p>sharded_map&lt;k, v&gt; - a hash map that many threads and coroutines may read and change at the same time, without one big lock: the keys are spread over 16 (or more) independent shards, each with its own lock, so operations on different shards never wait for each other.</p>
+<p>USAGE sessions := new sharded_map&lt;string, session&gt;(); sessions.put(&quot;abc&quot;, s); found := sessions.at(&quot;abc&quot;);                         // null when absent sessions.put_if_absent(&quot;abc&quot;, other);                // false: it was there already, nothing changed sessions.remove(&quot;abc&quot;);</p>
+<div class="code"><pre class="sharp">// read-modify-write as ONE step:
+hits.compute(&quot;home&quot;, { old: int? -&gt; (int?) if(old == null) return 1; return old!!.value + 1; });
+s := sessions.get_or_create(&quot;abc&quot;, { -&gt; (session) return new session(); });   // the maker runs once per key</pre></div>
+<p>WHAT IS ATOMIC: every single call. Not two calls in a row (<code>if(!m.contains_key(k)) m.put(k, v)</code> is a race: use put_if_absent / get_or_create / compute). size() and the iteration functions look at the shards one after the other, so under concurrent changes they give a picture that no single moment had (every entry that existed during the whole call is in it).</p>
+<p>compute / get_or_create / update run YOUR block while the shard is locked, so: keep it short, no waiting (no delay, no channel, no other lock), and do not touch this map from inside it (that would silently lose the lock: a block that does so is a bug the map cannot detect). An exception thrown by the block is thrown on after the lock is released and the map is left as it was. A compute inside a compute on one fiber is refused (illegal_state_exception). for_each / entries copy the shard first and call you with NO lock held.</p>
+<p>Keys need hash_code() (numbers, texts and classes that override it). The values may be changed only through the map (an object you read out of it is as safe as its own class).</p>
+<p>Java: ConcurrentHashMap (compute, computeIfAbsent, putIfAbsent). Go: sync.Map (LoadOrStore, ...) - typed here. C++: no standard one (folly::ConcurrentHashMap).</p>
+<p>LOCKING DISCIPLINE: each shard&#x27;s <code>lk</code> (a lock stripe) guards its hash_map. Only the user blocks of compute() / get_or_create() run under it (see above); a lock stripe can be shared by two shards, never by nested calls.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="sharded_map.sharded_map"><div class="sig"><b>sharded_map</b>()</div><p>a map with 16 shards</p></div>
+<div class="fn" id="sharded_map.sharded_map-2"><div class="sig"><b>sharded_map</b>(shard_count: _int64)</div><p>@param shard_count how many independent shards (more means less contention, a little more memory); at least 1</p></div>
+<div class="fn" id="sharded_map.at"><div class="sig">def <b>at</b>(key: k) : v?</div><p>the value of <code>key</code>, or null</p></div>
+<div class="fn" id="sharded_map.clear"><div class="sig">def <b>clear</b>()</div><p>remove everything, shard by shard</p></div>
+<div class="fn" id="sharded_map.compute"><div class="sig">def <b>compute</b>(key: k, change: (v?)(v?)) : v?</div><p>Change the value of <code>key</code> in one step: <code>change</code> gets the old value (null when absent) and returns the new one; a null result removes the key. Gives the new value. See the top of the file for what <code>change</code> may do.</p></div>
+<div class="fn" id="sharded_map.contains_key"><div class="sig">def <b>contains_key</b>(key: k) : bool</div><p>true when <code>key</code> is in the map</p></div>
+<div class="fn" id="sharded_map.entries"><div class="sig">def <b>entries</b>() : list&lt;map_entry&lt;k, v&gt; &gt;</div><p>a copy of the entries, shard by shard (no lock is held while you use it)</p></div>
+<div class="fn" id="sharded_map.for_each"><div class="sig">def <b>for_each</b>(action: (k, v)())</div><p>call <code>action(key, value)</code> for every entry of a copy taken shard by shard; no lock is held while it runs</p></div>
+<div class="fn" id="sharded_map.get_or_create"><div class="sig">def <b>get_or_create</b>(key: k, make: ()(v)) : v</div><p>The value of <code>key</code>; when there is none, <code>make()</code> is run (under the shard&#x27;s lock: once per key however many callers race) and its result stored.</p></div>
+<div class="fn" id="sharded_map.is_empty"><div class="sig">def <b>is_empty</b>() : bool</div></div>
+<div class="fn" id="sharded_map.keys"><div class="sig">def <b>keys</b>() : list&lt;k&gt;</div><p>a copy of the keys</p></div>
+<div class="fn" id="sharded_map.put"><div class="sig">def <b>put</b>(key: k, value: v) : bool</div><p>store <code>value</code> for <code>key</code> (replacing); true when the key was new</p></div>
+<div class="fn" id="sharded_map.put_if_absent"><div class="sig">def <b>put_if_absent</b>(key: k, value: v) : bool</div><p>store <code>value</code> only when <code>key</code> is not in the map; true when it was stored</p></div>
+<div class="fn" id="sharded_map.remove"><div class="sig">def <b>remove</b>(key: k) : v?</div><p>take <code>key</code> out; the value it had, or null</p></div>
+<div class="fn" id="sharded_map.size"><div class="sig">def <b>size</b>() : _int64</div><p>number of entries (see the top of the file for what that means while others change the map)</p></div>
+</div>
+</section>
+<section class="type" id="single_flight">
+<h2><span class="kind">class</span> single_flight&lt;t&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/single_flight.sharp">source</a></p>
+<p>single_flight&lt;t&gt; - collapse identical calls that are in flight at the same time into ONE: the first caller of a key does the work, the others wait for that one and get the same answer. The cure for &quot;cache stampede&quot; - a hundred requests for the same missing page that would all hit the database.</p>
+<p>USAGE flights := new single_flight&lt;page&gt;();</p>
+<div class="code"><pre class="sharp">// in every request handler (a hundred of them at once):
+page := flights.call(&quot;page:&quot; + id, { -&gt; (page) return load_page_from_database(id); });
+// load_page_from_database ran once; all callers got that very object.</pre></div>
+<div class="code"><pre class="sharp">flights.forget(&quot;page:&quot; + id);            // the next call for this key starts a new flight even if one is running</pre></div>
+<p>RULES - &quot;In flight&quot; means: between the start of the work and its end. Calls that come after the work ended start a new flight (this is not a cache; put a cache in front, or inside the work). - Keys are texts; different keys never wait for each other. - If the work throws, EVERY caller of that flight gets the same exception object, except: when the work ended because ITS caller was cancelled (cancellation_exception), the others are not cancelled with it - they start the work again, one of them becoming the new leader. - The callers that wait share the result: if it is an object it is the same object for all (do not change it, or copy it). - A waiting caller is suspended (a cancellation point: it leaves alone, the flight goes on for the others); call_for(key, ms, work) gives up waiting after <code>ms</code> milliseconds with timeout_exception. The leader is never interrupted by the waiters. - The work runs on the fiber of the first caller, with NO lock held. It must not call call() with the same key (it would wait for itself for ever; use call_for if that can happen). Nested call() inside the work of a call() on one fiber is refused (THE NESTING RULE, std/io/coroutines/scope/scopes.sharp, illegal_state_exception): put the inner call in a coroutine of its own.</p>
+<p>Go: golang.org/x/sync/singleflight (Group.Do; Forget). Java: ConcurrentHashMap.computeIfAbsent with a future (Caffeine&#x27;s AsyncCache). Kotlin: a Deferred per key.</p>
+<p>LOCKING DISCIPLINE: <code>lk</code> (a lock stripe) guards <code>calls</code> and every flight&#x27;s state and queue. The work runs outside it; waiters are woken after it is released.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="single_flight.single_flight"><div class="sig"><b>single_flight</b>()</div></div>
+<div class="fn" id="single_flight.call"><div class="sig">def <b>call</b>(key: string, work: ()(t)) : t</div><p>The result of <code>work</code> for <code>key</code>, computed once for all callers in flight. SUSPENDS while waiting for a flight that another caller leads; a cancellation point. @throws what the work threw</p></div>
+<div class="fn" id="single_flight.call_for"><div class="sig">def <b>call_for</b>(key: string, ms: decimal, work: ()(t)) : t</div><p>call() whose WAIT for another caller&#x27;s flight is limited to <code>ms</code> milliseconds. (A caller that leads runs the work to its end, however long.) @throws timeout_exception when it waited for <code>ms</code> milliseconds in vain</p></div>
+<div class="fn" id="single_flight.forget"><div class="sig">def <b>forget</b>(key: string)</div><p>Let the next call for <code>key</code> start a new flight even though one is running (the running one still serves the callers that joined it).</p></div>
+<div class="fn" id="single_flight.in_flight"><div class="sig">def <b>in_flight</b>() : _int64</div><p>number of keys with a flight in progress</p></div>
+</div>
+</section>
+<section class="type" id="sync_support">
+<h2><span class="kind">class</span> sync_support</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/sync_support.sharp">source</a></p>
+<p>sync_support - the little helpers the classes of std.sync share. Not meant to be called from a program.</p>
+<p>WAKING MANY drain(queue, state)  under the lock: claim EVERY waiter of a wait_queue with <code>state</code> and chain them (through waiter.next, which is free once a waiter left its queue) unpark_chain(chain)  after the lock is released: wake them</p>
+<p>THE NESTING MARKS The block functions of this module (with_read, with_write, with_key, once.run, ...) run user code in-line. Like mutex.with_lock they refuse to be used inside THEMSELVES on one fiber: a runtime bug stops a fiber for good when it is switched out while one function is on its call stack twice (std/io/coroutines/scope/scopes.sharp, THE NESTING RULE). The bits 128 and up are ours; 1 to 64 belong to coroutines.</p>
+<p>Nothing here suspends.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>WITH_READ</code></td><td><code>_int64</code></td><td>nesting bits (see above)</td></tr><tr><td><code>WITH_WRITE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>ONCE_RUN</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>WITH_KEY</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>SELECT_RUN</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CONTEXT_RUN</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>POOL_USE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>FLIGHT_DO</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>MAP_COMPUTE</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="sync_support.drain"><div class="sig">static def <b>drain</b>(q: wait_queue, state: _int64) : waiter?</div><p>Claim every waiter of <code>q</code> with <code>state</code>; the chain of the claimed ones. Call under the lock of the queue.</p></div>
+<div class="fn" id="sync_support.now"><div class="sig">static def <b>now</b>() : decimal</div><p>the time in milliseconds, from the runtime&#x27;s steady clock</p></div>
+<div class="fn" id="sync_support.random_below"><div class="sig">static def <b>random_below</b>(bound: _int64) : _int64</div><p>a number in 0 &lt;= result &lt; bound, for shuffling and for picking a shard; any thread</p></div>
+<div class="fn" id="sync_support.unpark_chain"><div class="sig">static def <b>unpark_chain</b>(chain: waiter?)</div><p>wake a chain made by drain(). No lock held.</p></div>
+<div class="fn" id="sync_support.wait_on"><div class="sig">static def <b>wait_on</b>(w: waiter, q: wait_queue, guard: object, ms: decimal) : _int64</div><p>Wait on <code>w</code> (already queued, no lock held) and take it out of <code>q</code> when the wait did not end with a hand-over. Returns waiter.RESUMED / CANCELLED / TIMED_OUT / CLOSED.</p></div>
+</div>
+</section>
+<section class="type" id="task_body">
+<h2><span class="kind">class</span> task_body</h2>
+<p class="meta"><code>: coroutine_body</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/error_group.sharp">source</a></p>
+<p>the coroutine of one task: runs it, reports to the group</p>
+<h3>Functions</h3><div>
+<div class="fn" id="task_body.task_body"><div class="sig"><b>task_body</b>(group: error_group, plain: ()()?, with_ctx: (context)()?)</div></div>
+<div class="fn" id="task_body.run_body"><div class="sig">override def <b>run_body</b>()</div></div>
+</div>
+</section>
+<section class="type" id="timer_case">
+<h2><span class="kind">class</span> timer_case</h2>
+<p class="meta"><code>: select_case</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/selector.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="timer_case.timer_case"><div class="sig"><b>timer_case</b>(ms: decimal, handler: ()())</div></div>
+<div class="fn" id="timer_case.delay_ms"><div class="sig">override def <b>delay_ms</b>() : decimal</div></div>
+<div class="fn" id="timer_case.enter"><div class="sig">override def <b>enter</b>(state: select_run, index: _int64, queue: bool) : _int64</div></div>
+<div class="fn" id="timer_case.fire"><div class="sig">override def <b>fire</b>(state: select_run, index: _int64)</div></div>
+<div class="fn" id="timer_case.kind"><div class="sig">override def <b>kind</b>() : _int64</div></div>
+<div class="fn" id="timer_case.source"><div class="sig">override def <b>source</b>() : object?</div></div>
+</div>
+</section>
+<section class="type" id="wait_group">
+<h2><span class="kind">class</span> wait_group</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/wait_group.sharp">source</a></p>
+<p>wait_group - wait until a number of things are finished. count_down_latch - the one-shot version with a fixed count.</p>
+<p>USAGE group := new wait_group(); for(i : _int64 = 0; i &lt; 8; i++) { group.go({ -&gt; work(); });             // add(1), start a coroutine, done() when it ends - also when it throws } group.wait();                             // returns when all eight are over</p>
+<div class="code"><pre class="sharp">// by hand, when the work is not a coroutine:
+group.add(1);
+worker.start();                           // ... and the worker calls group.done() at its end</pre></div>
+<div class="code"><pre class="sharp">ready := new count_down_latch(3);         // three things must happen
+ready.count_down();                       // each of them says so (more than three is ignored)
+if(!ready.wait_for(500)) { println(&quot;not all of them in time&quot;); }</pre></div>
+<p>RULES - add(n) before the thing starts, not inside it (a wait() that runs before the add sees zero and returns). done() is add(-1). - The counter must not go below zero: done() too often is a bug and throws illegal_state_exception (the counter is left as it was). - wait() may be called by any number of fibers at once; all of them wake when the counter reaches zero. A wait_group may be reused after it reached zero. When add() starts a new round while an old wait() is still waking up that is fine: waiters that were woken return (they saw zero). - wait() and wait_for() work from coroutines (cancellation points) and from plain threads; waiters sleep on the runtime&#x27;s queues, no spinning. - count_down_latch is one-shot by intent: count_down() at zero does nothing. It is the right tool for &quot;n things must have happened&quot;.</p>
+<p>Go: sync.WaitGroup (and its Go(f) of Go 1.25). Java: CountDownLatch (the latch). C++: std::latch.</p>
+<p>LOCKING DISCIPLINE: <code>lk</code> (a lock stripe) guards count and waiters. Waiters are woken after it is released.</p>
+<p>Suspends: wait(), wait_for(). Never: add, done, go, count queries.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="wait_group.wait_group"><div class="sig"><b>wait_group</b>()</div></div>
+<div class="fn" id="wait_group.add"><div class="sig">def <b>add</b>(n: _int64)</div><p>Change the counter by <code>n</code> (negative: finished things). Reaching zero wakes every waiter. @throws illegal_state_exception when the counter would go below zero</p></div>
+<div class="fn" id="wait_group.done"><div class="sig">def <b>done</b>()</div><p>one thing is finished: add(-1)</p></div>
+<div class="fn" id="wait_group.get_count"><div class="sig">def <b>get_count</b>() : _int64</div><p>the counter now</p></div>
+<div class="fn" id="wait_group.go"><div class="sig">def <b>go</b>(block: ()()) : job</div><p>Run <code>block</code> in a coroutine that is counted: add(1) now, done() when the block ends, whether it returns or throws (the exception then ends the coroutine as it does for launch: it cancels the parent scope). Does not suspend; the block runs on another fiber.</p></div>
+<div class="fn" id="wait_group.release_one"><div class="sig">def <b>release_one</b>() : bool</div><p>done() that does nothing at zero instead of throwing. @return true when the counter was above zero (and went down)</p></div>
+<div class="fn" id="wait_group.wait"><div class="sig">def <b>wait</b>()</div><p>Wait until the counter is zero. SUSPENDS; a cancellation point.</p></div>
+<div class="fn" id="wait_group.wait_for"><div class="sig">def <b>wait_for</b>(ms: decimal) : bool</div><p>wait() with a time limit (a negative number: none). @return true when the counter is zero, false when the time ran out</p></div>
+</div>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

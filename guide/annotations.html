@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Annotations - Sharp guide</title>
+<meta name="description" content="The Sharp guide: Annotations.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html" aria-current="page">Guide</a>
+      <a href="../std/index.html">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib guide"><div class="wrap">
+    <aside>
+      <p class="eyebrow">Guide</p>
+      <ul class="mods">
+        <li><a href="index.html">Install</a></li>
+        <li><a href="your-first-program.html">Your first program</a></li>
+        <li><a href="a-program-with-a-class.html">A program with a class</a></li>
+        <li><a href="a-tour-of-the-language.html">A tour of the language</a></li>
+        <li><a href="dictionaries-with-and-apply.html">Dictionaries, with and apply</a></li>
+        <li><a href="null-fields-and-const.html">Null, fields and const</a></li>
+        <li><a href="your-first-test.html">Your first test</a></li>
+        <li><a href="mocks-and-stand-ins.html">Mocks and stand-ins</a></li>
+        <li><a href="coverage-and-the-profiler.html">Coverage and the profiler</a></li>
+        <li><a href="your-first-window.html">Your first window</a></li>
+        <li><a href="your-first-3d-scene.html">Your first 3D scene</a></li>
+        <li><a href="calling-a-c-library.html">Calling a C library</a></li>
+        <li class="on"><a href="annotations.html">Annotations</a></li>
+        <li><a href="where-to-go-next.html">Where to go next</a></li>
+        <li><a href="../projects.html">Projects</a></li>
+        <li><a href="../testing.html">Testing</a></li>
+        <li><a href="../gui.html">GUI development</a></li>
+        <li><a href="../gui-guide.html">The GUI guide</a></li>
+        <li><a href="../tools.html">Tools</a></li>
+        <li><a href="../debugger.html">Debugging with sdb</a></li>
+      </ul>
+    </aside>
+    <main>
+      <p class="crumbs">Guide / 13 of 14</p>
+      <h1>Annotations</h1>
+<p>An annotation is a name with a few values that you put in front of a class, a field or a function. It does nothing by itself: code reads it back and decides what it means - which fields to leave out of a file, what a field is called there, which functions answer a request.</p>
+<div class="code"><pre class="sharp">mod app;
+
+import ( std.io, std.reflect )
+
+annotation ignore on field
+annotation json(name: string = &quot;&quot;, optional: bool = false) on field
+
+class user {
+    @json(&quot;user_name&quot;)
+    name : string = &quot;ann&quot;;
+
+    @json(optional: true)
+    nickname : string = &quot;&quot;;
+
+    @ignore
+    session : string = &quot;s-1&quot;;
+
+    @deprecated(&quot;use the field `name`&quot;)
+    def display_name() : string { return name; }
+}
+
+def main() {
+    someone := new user();
+    shape := reflect.of&lt;user&gt;();
+
+    // read them back: what to call each field, and what to leave out
+    foreach(field in shape.fields()) {
+        if(field.has&lt;ignore&gt;()) { continue; }
+        key := field.name;
+        with(field.find&lt;json&gt;()) as how {
+            if(how.name != &quot;&quot;) { key = how.name; }
+            if(how.optional) { key = key + &quot; (optional)&quot;; }
+        }
+        println(key + &quot; = \&quot;&quot; + field.text(someone) + &quot;\&quot;&quot;);
+    }
+
+    // change them while the program runs
+    session := shape.field(&quot;session&quot;)!!;
+    session.remove&lt;ignore&gt;();
+    session.annotate(new json(&quot;sid&quot;, false));
+    println(&quot;session is now written as &quot; + session.find&lt;json&gt;()?.name);
+
+    println(someone.display_name());
+}</pre></div>
+<div class="code"><pre>warning[W1050]: `user.display_name` is deprecated: use the field `name`</pre></div>
+<div class="code"><pre>user_name = &quot;ann&quot;
+nickname (optional) = &quot;&quot;
+session is now written as sid
+ann</pre></div>
+<p>What that used:</p>
+<div class="scroll"><table class="cmds"><tr><th></th><th></th></tr><tr><td><code>annotation json(name: string = &quot;&quot;, optional: bool = false) on field</code></td><td>declares one, at the top of a file: its values with their defaults, and where it may go (<code>class</code>, <code>field</code>, <code>function</code>; without <code>on</code>: everywhere)</td></tr><tr><td><code>@json(&quot;user_name&quot;)</code></td><td>puts one on what follows. The values are constants: text, numbers, <code>true</code> / <code>false</code>, a value of an enum</td></tr><tr><td><code>@json(optional: true)</code></td><td>values by name instead of by position - the way to leave out one that has a default. All by name or all by position, not mixed</td></tr><tr><td><code>@module#name</code></td><td>when two modules have an annotation of the same name</td></tr><tr><td><code>field.has&lt;ignore&gt;()</code>, <code>field.find&lt;json&gt;()</code></td><td>is it there; the annotation itself, or null. Its values are fields: <code>how.name</code>. The same on a class (<code>reflect.of&lt;user&gt;()</code>) and a function</td></tr><tr><td><code>annotate(new json(&quot;sid&quot;, false))</code>, <code>remove&lt;ignore&gt;()</code></td><td>put one on, take one off, while the program runs. Here every value is written: defaults are for <code>@json</code></td></tr><tr><td><code>@deprecated(&quot;...&quot;)</code>, <code>@suppress(&quot;W1036&quot;)</code>, <code>@keep</code></td><td>the three the compiler itself acts on: a warning wherever it is used; no such warning inside; kept in the program although nothing uses it</td></tr></table></div>
+<p>Putting the same annotation on twice, or one where its <code>on</code> does not allow it, is a compile error with <code>@</code>, and an <code>illegal_state_exception</code> with <code>annotate</code>.</p>
+<p>One thing to know: a program holds only what it uses, and an annotation is not a use. A function that nothing calls - one that is only ever found by its <code>@route</code> - is left out, and the compiler says so. <code>@keep</code> in front of it keeps it.</p>
+      <div class="pager"><a href="calling-a-c-library.html">&larr; Calling a C library</a><a href="where-to-go-next.html">Where to go next &rarr;</a></div>
+    </main>
+</div></div>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

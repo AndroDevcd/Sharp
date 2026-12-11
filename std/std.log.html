@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.log - Sharp standard library</title>
+<meta name="description" content="The std.log module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li class="on"><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / std.log</p>
+<h1>std.log <small>module</small></h1>
+<p class="contents"><a href="#access_log">access_log</a> <a href="#async_handler">async_handler</a> <a href="#attr">attr</a> <a href="#console_handler">console_handler</a> <a href="#format_options">format_options</a> <a href="#json_handler">json_handler</a> <a href="#level_filter">level_filter</a> <a href="#log">log</a> <a href="#log_context">log_context</a> <a href="#log_format">log_format</a> <a href="#log_handler">log_handler</a> <a href="#log_level">log_level</a> <a href="#log_record">log_record</a> <a href="#log_scope">log_scope</a> <a href="#multi_handler">multi_handler</a> <a href="#redacting_handler">redacting_handler</a> <a href="#rotating_writer">rotating_writer</a> <a href="#sample_entry">sample_entry</a> <a href="#sampling_handler">sampling_handler</a> <a href="#seconds_text">seconds_text</a> <a href="#slog">slog</a> <a href="#system_logger_bridge">system_logger_bridge</a> <a href="#text_handler">text_handler</a></p>
+<section class="type" id="access_log">
+<h2><span class="kind">class</span> access_log</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/access_log.sharp">source</a></p>
+<p>ONE LOG LINE FOR EVERY REQUEST OF AN http_server, and a request id on every line the handler logs meanwhile.</p>
+<div class="code"><pre class="sharp">server := new http_server();
+access_log.install(server, log_to_file);                  // a slog
+server.GET(&quot;/users/{id}&quot;) {
+    log.info(&quot;looking up a user&quot;);                        // ... request_id=3fa9c1d2-00001f   (the default logger)
+    ...
+};</pre></div>
+<p>It uses the server&#x27;s own hooks (<code>before</code> and <code>after</code>): nothing in http_server is changed.</p>
+<p>BEFORE the handler: the request id is the header <code>X-Request-Id</code> of the request when there is one that is safe (1 to 128 characters of letters, digits and - _ . : + / =), else a new one (log_context.new_request_id). It is put in log_context (so every record logged on that thread, by any slog, carries <code>request_id</code>) and in the <code>X-Request-Id</code> header of the answer, so the caller can quote it.</p>
+<p>AFTER the handler: one record, &quot;request&quot;, with method, path, status, duration (nanoseconds in json, &quot;12ms&quot; in text), bytes (of the body) and remote (the address of the caller). Its level is info, warn for a 4xx status, error for 5xx - <code>levels(false)</code> makes it info for all. The request id is the one in the context. The query string is not logged (it may hold secrets).</p>
+<div class="code"><pre class="sharp">access_log.install(server, l).skip(&quot;/health&quot;).skip(&quot;/metrics&quot;);        // not logged: paths that begin so</pre></div>
+<p>LIMITS - what this cannot see because of how the hooks work. * Answers the server makes itself (a 503 for too many connections, a 400 for a bad request) never reach the hooks, so they have no access line. A handler that throws (http_error 404 or a 500 from an exception) does get one: the server runs the after hooks for the answer it makes after the throw. * The time is from the first before hook that runs to the first after hook: other hooks installed before this one are not counted. Install it first. * The id of a request is not shared with other servers: an id from <code>X-Request-Id</code> is trusted as it is (it is only checked for length and characters), which is how a chain of services follows one id - do not read meaning into it.</p>
+<p>Go / Java analogue: chi&#x27;s middleware.RequestID + Logger, or Spring&#x27;s CommonsRequestLoggingFilter.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="access_log.begin"><div class="sig">def <b>begin</b>(exchange: http_exchange)</div><p>(the before hook)</p></div>
+<div class="fn" id="access_log.end"><div class="sig">def <b>end</b>(exchange: http_exchange)</div><p>(the after hook)</p></div>
+<div class="fn" id="access_log.install"><div class="sig">static def <b>install</b>(server: http_server, target: slog) : access_log</div><p>log the requests of <code>server</code> to <code>target</code> (hooks are added to the server; call it before serving). Returns the settings.</p></div>
+<div class="fn" id="access_log.is_safe_id"><div class="sig">static def <b>is_safe_id</b>(id: string) : bool</div><p>true when <code>id</code> is an id that may be believed and written to a log: 1 to 128 of letters, digits and - _ . : + / =</p></div>
+<div class="fn" id="access_log.levels"><div class="sig">def <b>levels</b>(on: bool) : self</div><p>warn for 4xx and error for 5xx (true, the default) or info for every request</p></div>
+<div class="fn" id="access_log.request_id_header"><div class="sig">def <b>request_id_header</b>(name: string) : self</div><p>the name of the header that carries the id (&quot;X-Request-Id&quot; by default)</p></div>
+<div class="fn" id="access_log.skip"><div class="sig">def <b>skip</b>(prefix: string) : self</div><p>do not log requests whose path begins with <code>prefix</code> (they still get their request id)</p></div>
+<div class="fn" id="access_log.trust_request_id"><div class="sig">def <b>trust_request_id</b>(on: bool) : self</div><p>believe the id of the request when it has one (true, the default) or always make a new one</p></div>
+</div>
+</section>
+<section class="type" id="async_handler">
+<h2><span class="kind">class</span> async_handler</h2>
+<p class="meta"><code>: log_handler</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/async_handler.sharp">source</a></p>
+<p>A HANDLER THAT NEVER MAKES THE CALLER WAIT: records are put in a queue and a thread of its own writes them with the handler behind it, in the order they were queued.</p>
+<div class="code"><pre class="sharp">sink := new rotating_writer(&quot;app.log&quot;, 10000000, 5);
+fast := new async_handler(new json_handler(sink), 10000);        // a queue of 10000 records
+l := new slog(fast);
+...
+l.close();                                                        // writes what is left, then closes the file</pre></div>
+<p>WHEN THE QUEUE IS FULL (the reader of the log is slower than the program) the policy says what gives:</p>
+<div class="code"><pre class="sharp">async_handler.drop_newest   the new record is dropped (the default: the cheapest, and the oldest lines are
+                            the ones that say how it began)
+async_handler.drop_oldest   the oldest waiting record is dropped, the new one is queued (the log shows the most recent lines)
+async_handler.block         the caller waits until there is room (the only policy that loses nothing, and the only one
+                            that can slow the program down - and wait for ever when the handler behind never returns)</pre></div>
+<p>With a dropping policy handle() never waits for the disk. The records dropped are counted (<code>dropped()</code>), and the next time the worker writes it adds ONE record at level warn, &quot;log records dropped&quot;, with <code>count=N</code> (the number since the last such record), so the log itself says that it has a hole.</p>
+<p>ORDER. Records are written in the order they were queued; records of one thread keep their order, those of several threads are in the order they got into the queue.</p>
+<p>FLUSHING. <code>flush()</code> waits until every queued record is written and the handler behind is flushed. <code>close()</code> does that, ends the worker and closes the handler behind. The worker is a DAEMON thread: it does not keep the program alive, and a program that just ends loses what is still queued - call <code>close()</code> or <code>flush()</code> at the end, or <code>log.flush_on_exit()</code> (which does it for the default logger on every kind of ending). After close() a record is not queued; it is counted as dropped.</p>
+<p>THE WORKER WAITS BY SLEEPING one millisecond when the queue is empty, so a record waits at most about that long before it is written and an idle logger costs a thread that wakes a thousand times a second. A handler behind that throws does not stop the worker: the record is lost and counted in <code>failed()</code>.</p>
+<p>Java analogue: logback&#x27;s AsyncAppender (queueSize, discardingThreshold). Go: slog has none (people write one).</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>drop_newest</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>drop_oldest</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>block</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="async_handler.async_handler"><div class="sig"><b>async_handler</b>(inner: log_handler, capacity: _int64)</div><p>a queue of <code>capacity</code> records in front of <code>inner</code>; drop_newest when it is full</p></div>
+<div class="fn" id="async_handler.async_handler-2"><div class="sig"><b>async_handler</b>(inner: log_handler, capacity: _int64, policy: _int64)</div></div>
+<div class="fn" id="async_handler.close"><div class="sig">override def <b>close</b>()</div><p>write what is queued, stop the worker, close the handler behind. Closing twice is fine.</p></div>
+<div class="fn" id="async_handler.drain"><div class="sig">static def <b>drain</b>(args: object[]) : int</div><p>the thread: write batches until the handler is closed and the queue is empty</p></div>
+<div class="fn" id="async_handler.dropped"><div class="sig">def <b>dropped</b>() : _int64</div><p>how many records were dropped so far (queue full, or logged after close)</p></div>
+<div class="fn" id="async_handler.enabled"><div class="sig">override def <b>enabled</b>(level: _int64) : bool</div></div>
+<div class="fn" id="async_handler.failed"><div class="sig">def <b>failed</b>() : _int64</div><p>how many records the handler behind failed to write</p></div>
+<div class="fn" id="async_handler.flush"><div class="sig">override def <b>flush</b>()</div><p>wait until everything queued so far is written, then flush the handler behind</p></div>
+<div class="fn" id="async_handler.handle"><div class="sig">override def <b>handle</b>(record: log_record)</div></div>
+<div class="fn" id="async_handler.queued"><div class="sig">def <b>queued</b>() : _int64</div><p>how many records wait right now</p></div>
+</div>
+</section>
+<section class="type" id="attr">
+<h2><span class="kind">class</span> attr</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/attr.sharp">source</a></p>
+<p>ONE ATTRIBUTE of a log record: a key and a typed value. Built with the functions of this class, handed to a logger in an array (or a list), written by a handler in its own way.</p>
+<div class="code"><pre class="sharp">l.info(&quot;request done&quot;, new attr[] {
+    attr.text(&quot;path&quot;, &quot;/users/7&quot;),                // a text
+    attr.integer(&quot;status&quot;, 200),                  // a whole number
+    attr.number(&quot;ratio&quot;, 0.25),                   // any number
+    attr.flag(&quot;cached&quot;, true),                    // true / false
+    attr.millis(&quot;took&quot;, 12),                      // a duration: text &quot;12ms&quot;, json 12000000 (nanoseconds, like Go)
+    attr.moment(&quot;started&quot;, 1790000000000),        // a time (milliseconds since 1970): &quot;2026-09-21T12:53:20.000Z&quot;
+    attr.problem(&quot;error&quot;, caught),                // an exception: its message, and its stack trace as &quot;error_stack&quot;
+    attr.group(&quot;user&quot;, new attr[] { attr.text(&quot;name&quot;, &quot;ann&quot;), attr.integer(&quot;id&quot;, 7) }),   // nested: user.name=ann
+    attr.lazy(&quot;dump&quot;, { -&gt; attr.text(&quot;dump&quot;, big_report()) })                // worked out only if the line is written
+});</pre></div>
+<p>RULES. A key is any text (a handler quotes what needs it). A group with no attributes is left out. Attributes keep the order they were given, nothing is sorted or made unique: two attributes with one key are both written. A LAZY attribute is a function that is called once, by the logger, after it knows the level is enabled - a line that is dropped never calls it. Its own key is replaced by the key it was given. The function must not log.</p>
+<p>Go analogue: slog.Attr (String, Int, Bool, Duration, Time, Any, Group, LogValuer).</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind_text</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind_integer</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind_number</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind_flag</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind_duration</code></td><td><code>_int64</code></td><td>the value is a duration in nanoseconds (integer_value)</td></tr><tr><td><code>kind_time</code></td><td><code>_int64</code></td><td>the value is a time in milliseconds since 1970 (integer_value)</td></tr><tr><td><code>kind_error</code></td><td><code>_int64</code></td><td>text_value is the message of an exception, detail its stack trace (&quot;&quot; for none)</td></tr><tr><td><code>kind_group</code></td><td><code>_int64</code></td><td>children are the attributes of the group</td></tr><tr><td><code>kind_lazy</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>key</code></td><td><code>string</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>text_value</code></td><td><code>string</code></td><td></td></tr><tr><td><code>integer_value</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>number_value</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>detail</code></td><td><code>string</code></td><td></td></tr><tr><td><code>children</code></td><td><code>list&lt;attr&gt;?</code></td><td></td></tr><tr><td><code>source</code></td><td><code>()(attr)?</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="attr.attr"><div class="sig"><b>attr</b>(key: string, kind: _int64)</div></div>
+<div class="fn" id="attr.elapsed"><div class="sig">static def <b>elapsed</b>(key: string, value: duration) : attr</div><p>a duration of <code>value</code></p></div>
+<div class="fn" id="attr.flag"><div class="sig">static def <b>flag</b>(key: string, value: bool) : attr</div><p>true or false</p></div>
+<div class="fn" id="attr.group"><div class="sig">static def <b>group</b>(key: string, items: list&lt;attr&gt;) : attr</div><p>nested attributes: written as <code>key</code>.name=... in text and as an object in json. Empty groups are left out.</p></div>
+<div class="fn" id="attr.group-2"><div class="sig">static def <b>group</b>(key: string, items: attr[]) : attr</div></div>
+<div class="fn" id="attr.integer"><div class="sig">static def <b>integer</b>(key: string, value: _int64) : attr</div><p>a whole number</p></div>
+<div class="fn" id="attr.is_empty_group"><div class="sig">def <b>is_empty_group</b>() : bool</div><p>true for a group that has nothing to write (no attributes, or only empty groups)</p></div>
+<div class="fn" id="attr.lazy"><div class="sig">static def <b>lazy</b>(key: string, make: ()(attr)) : attr</div><p>An attribute worked out when it is needed: <code>make</code> is called once, only when the line is written, and the attribute it returns is written under <code>key</code> whatever key it has itself.</p></div>
+<div class="fn" id="attr.millis"><div class="sig">static def <b>millis</b>(key: string, value: _int64) : attr</div><p>a duration of <code>value</code> milliseconds</p></div>
+<div class="fn" id="attr.moment"><div class="sig">static def <b>moment</b>(key: string, value: _int64) : attr</div><p>a time: <code>value</code> milliseconds since 1970-01-01T00:00:00Z</p></div>
+<div class="fn" id="attr.nanos"><div class="sig">static def <b>nanos</b>(key: string, value: _int64) : attr</div><p>a duration of <code>value</code> nanoseconds</p></div>
+<div class="fn" id="attr.number"><div class="sig">static def <b>number</b>(key: string, value: decimal) : attr</div><p>any number (not a whole one only)</p></div>
+<div class="fn" id="attr.problem"><div class="sig">static def <b>problem</b>(key: string, value: throwable) : attr</div><p>an exception: its message, and (for a handler that is asked to) its stack trace as <code>key</code>_stack</p></div>
+<div class="fn" id="attr.renamed"><div class="sig">def <b>renamed</b>(new_key: string) : attr</div><p>the same value under another key</p></div>
+<div class="fn" id="attr.resolve_all"><div class="sig">static def <b>resolve_all</b>(items: list&lt;attr&gt;) : list&lt;attr&gt;</div><p>a copy of the attributes of <code>items</code> with every lazy value worked out, groups too</p></div>
+<div class="fn" id="attr.resolved"><div class="sig">def <b>resolved</b>() : attr</div><p>this attribute with a lazy value worked out (a lazy value that gives a lazy value is worked out again, up to 8 times)</p></div>
+<div class="fn" id="attr.text"><div class="sig">static def <b>text</b>(key: string, value: string) : attr</div><p>a text</p></div>
+</div>
+</section>
+<section class="type" id="console_handler">
+<h2><span class="kind">class</span> console_handler</h2>
+<p class="meta"><code>: log_handler</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_handlers.sharp">source</a></p>
+<p>LINES FOR PEOPLE on the console: <code>09:30:00.123 INFO  request done  path=/users/7 took=12ms</code>, the time dim, the level in a colour (debug blue, info green, warn yellow, error red), the message bold from warn up.</p>
+<div class="code"><pre class="sharp">new slog(new console_handler())                           // the console, colours on
+new slog(new console_handler().colors(false))             // no escape codes (a pipe, a file)</pre></div>
+<p>Colours are the escape codes of std.io.console <code>ansi</code>, so <code>ansi.set_enabled(false)</code> removes them everywhere; colors(false) here removes them from this handler only, and the default is <code>ansi.is_enabled()</code> when the handler is made. The time is the time of day (UTC), not the date. The text of values follows the logfmt rules of log_format.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="console_handler.console_handler"><div class="sig"><b>console_handler</b>()</div><p>the console, standard output</p></div>
+<div class="fn" id="console_handler.console_handler-2"><div class="sig"><b>console_handler</b>(sink: text_writer)</div><p>any text_writer instead of the console (a string_writer in a test)</p></div>
+<div class="fn" id="console_handler.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="console_handler.colors"><div class="sig">def <b>colors</b>(on: bool) : self</div><p>codes for colours (true) or none at all (false)</p></div>
+<div class="fn" id="console_handler.enabled"><div class="sig">override def <b>enabled</b>(level: _int64) : bool</div></div>
+<div class="fn" id="console_handler.flush"><div class="sig">override def <b>flush</b>()</div></div>
+<div class="fn" id="console_handler.handle"><div class="sig">override def <b>handle</b>(record: log_record)</div></div>
+<div class="fn" id="console_handler.options"><div class="sig">def <b>options</b>() : format_options</div></div>
+<div class="fn" id="console_handler.set_level"><div class="sig">def <b>set_level</b>(level: _int64) : self</div></div>
+</div>
+</section>
+<section class="type" id="format_options">
+<h2><span class="kind">class</span> format_options</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_format.sharp">source</a></p>
+<p>WHAT THE TEXT AND JSON HANDLERS LEAVE OUT OR CALL DIFFERENTLY: the choices of how a record becomes a line. Every setter returns the options, so they chain:</p>
+<div class="code"><pre class="sharp">h := new json_handler(sink);
+h.options().show_time(false).message_key(&quot;message&quot;).max_value_size(2000);</pre></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>with_time</code></td><td><code>bool</code></td><td>(public for the handlers)</td></tr><tr><td><code>time_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>level_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>message_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>source_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>with_stack</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>most_value</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="format_options.level_key"><div class="sig">def <b>level_key</b>(name: string) : self</div></div>
+<div class="fn" id="format_options.max_value_size"><div class="sig">def <b>max_value_size</b>(bytes: _int64) : self</div><p>Cut every text value (and the message) longer than <code>bytes</code> bytes, at a character boundary, and end it with &quot;...&quot; (0: never cut, the default).</p></div>
+<div class="fn" id="format_options.message_key"><div class="sig">def <b>message_key</b>(name: string) : self</div></div>
+<div class="fn" id="format_options.show_time"><div class="sig">def <b>show_time</b>(on: bool) : self</div><p>write the time of the record (true, the default) or leave it out - for output that must be the same on every run</p></div>
+<div class="fn" id="format_options.source_key"><div class="sig">def <b>source_key</b>(name: string) : self</div></div>
+<div class="fn" id="format_options.stack_traces"><div class="sig">def <b>stack_traces</b>(on: bool) : self</div><p>write the stack trace of an exception attribute as <code>key</code>_stack (true, the default) or only its message</p></div>
+<div class="fn" id="format_options.time_key"><div class="sig">def <b>time_key</b>(name: string) : self</div><p>the keys of the fixed parts of a line (time, level, msg, source by default)</p></div>
+</div>
+</section>
+<section class="type" id="json_handler">
+<h2><span class="kind">class</span> json_handler</h2>
+<p class="meta"><code>: log_handler</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_handlers.sharp">source</a></p>
+<p>JSON LINES - <code>{&quot;time&quot;:&quot;...&quot;,&quot;level&quot;:&quot;INFO&quot;,&quot;msg&quot;:&quot;request done&quot;,&quot;path&quot;:&quot;/users/7&quot;,&quot;took&quot;:12000000}</code> - one object on one line for each record, to a text_writer. Escaping, key order and the types are described in log_format. <code>close()</code> closes the writer too.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="json_handler.json_handler"><div class="sig"><b>json_handler</b>(sink: text_writer)</div></div>
+<div class="fn" id="json_handler.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="json_handler.enabled"><div class="sig">override def <b>enabled</b>(level: _int64) : bool</div></div>
+<div class="fn" id="json_handler.flush"><div class="sig">override def <b>flush</b>()</div></div>
+<div class="fn" id="json_handler.handle"><div class="sig">override def <b>handle</b>(record: log_record)</div></div>
+<div class="fn" id="json_handler.options"><div class="sig">def <b>options</b>() : format_options</div><p>how lines look (time, keys, stack traces, the size of values)</p></div>
+<div class="fn" id="json_handler.set_level"><div class="sig">def <b>set_level</b>(level: _int64) : self</div><p>write records of <code>level</code> and above (log_level.info, the default)</p></div>
+</div>
+</section>
+<section class="type" id="level_filter">
+<h2><span class="kind">class</span> level_filter</h2>
+<p class="meta"><code>: log_handler</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_wrappers.sharp">source</a></p>
+<p>A LEVEL IN FRONT OF ANY HANDLER: records below <code>least</code> never reach it, and it is not even asked.</p>
+<div class="code"><pre class="sharp">quiet := new level_filter(new json_handler(file_writer), log_level.warn);
+quiet.set_level(log_level.debug);            // can be changed while the program runs</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="level_filter.level_filter"><div class="sig"><b>level_filter</b>(inner: log_handler, least: _int64)</div></div>
+<div class="fn" id="level_filter.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="level_filter.enabled"><div class="sig">override def <b>enabled</b>(level: _int64) : bool</div></div>
+<div class="fn" id="level_filter.flush"><div class="sig">override def <b>flush</b>()</div></div>
+<div class="fn" id="level_filter.get_level"><div class="sig">def <b>get_level</b>() : _int64</div></div>
+<div class="fn" id="level_filter.handle"><div class="sig">override def <b>handle</b>(record: log_record)</div></div>
+<div class="fn" id="level_filter.set_level"><div class="sig">def <b>set_level</b>(level: _int64) : self</div></div>
+</div>
+</section>
+<section class="type" id="log">
+<h2><span class="kind">class</span> log</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log.sharp">source</a></p>
+<p>THE DEFAULT LOGGER and the functions that write to it, so that a program can log in one line:</p>
+<div class="code"><pre class="sharp">log.info(&quot;starting&quot;, attr.integer(&quot;port&quot;, 8080));
+log.warn(&quot;disk almost full&quot;, new attr[] { attr.text(&quot;disk&quot;, &quot;/&quot;), attr.integer(&quot;percent&quot;, 91) });
+log.error(&quot;could not save&quot;, caught);</pre></div>
+<p>Until the program says otherwise the default logger writes coloured lines for people to the console, at level info. <code>log.set_default</code> puts a logger of your own in its place - once, at the start of the program:</p>
+<div class="code"><pre class="sharp">log.set_default(new slog(new async_handler(new json_handler(new rotating_writer(&quot;app.log&quot;).by_size(5000000, 3)), 5000)));
+log.flush_on_exit();</pre></div>
+<p><code>log.with(...)</code> and <code>log.group(...)</code> give a logger that carries attributes (it keeps the logger that was the default when it was made). The helpers are plain static functions: they take no lock of their own and cost what the logger costs.</p>
+<p>Go analogue: the functions of the package log/slog (slog.Info, slog.SetDefault).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="log.debug"><div class="sig">static def <b>debug</b>(message: string)</div></div>
+<div class="fn" id="log.debug-2"><div class="sig">static def <b>debug</b>(message: string, items: attr[])</div></div>
+<div class="fn" id="log.debug-3"><div class="sig">static def <b>debug</b>(message: string, one: attr)</div></div>
+<div class="fn" id="log.default_logger"><div class="sig">static def <b>default_logger</b>() : slog</div><p>the default logger (a console logger when none was set)</p></div>
+<div class="fn" id="log.enabled"><div class="sig">static def <b>enabled</b>(level: _int64) : bool</div><p>true when the default logger would write a record of <code>level</code></p></div>
+<div class="fn" id="log.error"><div class="sig">static def <b>error</b>(message: string)</div></div>
+<div class="fn" id="log.error-2"><div class="sig">static def <b>error</b>(message: string, items: attr[])</div></div>
+<div class="fn" id="log.error-3"><div class="sig">static def <b>error</b>(message: string, one: attr)</div></div>
+<div class="fn" id="log.error-4"><div class="sig">static def <b>error</b>(message: string, problem: throwable)</div><p>an error with its exception (<code>error</code> and <code>error_stack</code> attributes)</p></div>
+<div class="fn" id="log.flush"><div class="sig">static def <b>flush</b>()</div><p>hand on what the default logger&#x27;s handler holds back (an async queue, a file buffer)</p></div>
+<div class="fn" id="log.flush_on_exit"><div class="sig">static def <b>flush_on_exit</b>()</div><p>Flush the default logger when the program ends, however it ends (main returns, exit(), an uncaught exception, Ctrl+C). This uses program.on_exit - which has ONE hook: calling it takes the place of a hook set before, and a later program.on_exit takes the place of this one (put <code>log.flush()</code> in yours then). The default logger is read when the program ends, so a set_default after this call is flushed too. It does not close the handler.</p></div>
+<div class="fn" id="log.group"><div class="sig">static def <b>group</b>(name: string) : slog</div><p>the default logger with its attributes nested under <code>name</code></p></div>
+<div class="fn" id="log.info"><div class="sig">static def <b>info</b>(message: string)</div></div>
+<div class="fn" id="log.info-2"><div class="sig">static def <b>info</b>(message: string, items: attr[])</div></div>
+<div class="fn" id="log.info-3"><div class="sig">static def <b>info</b>(message: string, one: attr)</div></div>
+<div class="fn" id="log.json"><div class="sig">static def <b>json</b>(sink: text_writer, level: _int64) : slog</div><p>a logger of json lines to <code>sink</code> at level <code>level</code></p></div>
+<div class="fn" id="log.set_default"><div class="sig">static def <b>set_default</b>(replacement: slog)</div><p>make <code>replacement</code> the default logger</p></div>
+<div class="fn" id="log.text"><div class="sig">static def <b>text</b>(sink: text_writer, level: _int64) : slog</div><p>a logger of logfmt lines to <code>sink</code> at level <code>level</code></p></div>
+<div class="fn" id="log.trace"><div class="sig">static def <b>trace</b>(message: string)</div></div>
+<div class="fn" id="log.trace-2"><div class="sig">static def <b>trace</b>(message: string, items: attr[])</div></div>
+<div class="fn" id="log.trace-3"><div class="sig">static def <b>trace</b>(message: string, one: attr)</div></div>
+<div class="fn" id="log.warn"><div class="sig">static def <b>warn</b>(message: string)</div></div>
+<div class="fn" id="log.warn-2"><div class="sig">static def <b>warn</b>(message: string, items: attr[])</div></div>
+<div class="fn" id="log.warn-3"><div class="sig">static def <b>warn</b>(message: string, one: attr)</div></div>
+<div class="fn" id="log.with"><div class="sig">static def <b>with</b>(items: attr[]) : slog</div><p>the default logger with <code>items</code> added to every record</p></div>
+<div class="fn" id="log.write"><div class="sig">static def <b>write</b>(level: _int64, message: string)</div><p>any level</p></div>
+<div class="fn" id="log.write-2"><div class="sig">static def <b>write</b>(level: _int64, message: string, items: attr[])</div></div>
+</div>
+</section>
+<section class="type" id="log_context">
+<h2><span class="kind">class</span> log_context</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_context.sharp">source</a></p>
+<p>WHAT BELONGS TO THE REQUEST BEING SERVED, without passing it through every function: a request id, and any attributes, kept per thread (per coroutine fiber, where the code runs on one - they are <code>localized</code> variables). A logger adds them to every record it writes on that thread, first in the line:</p>
+<div class="code"><pre class="sharp">log_context.with_request_id(&quot;a1b2c3&quot;) {
+    log.info(&quot;charging card&quot;);              // time=... level=INFO msg=&quot;charging card&quot; request_id=a1b2c3
+    save();                                 // whatever it logs says request_id=a1b2c3 as well
+};</pre></div>
+<div class="code"><pre class="sharp">log_context.with_attrs(new attr[] { attr.text(&quot;tenant&quot;, &quot;acme&quot;) }) { ... };      // blocks nest; the inner adds to the outer</pre></div>
+<p>The http_server hooks of <code>access_log</code> do this for each request (read X-Request-Id, or make one).</p>
+<p>RULES. The values are restored when the block ends, also when it throws. A <code>slog</code> made with <code>with_context(false)</code> ignores them. They belong to the thread: a thread you start does NOT inherit them (hand the id on and set it there), and work that moves to another thread (a coroutine resumed elsewhere) takes them only where the VM keeps fiber-local variables. The attributes are NOT written to a record that was queued by an async_handler on another thread later: the logger takes them when the record is made, on the thread that logged.</p>
+<p>Go analogue: the values of a context.Context that a slog handler reads. Java: SLF4J&#x27;s MDC.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="log_context.attrs"><div class="sig">static def <b>attrs</b>() : list&lt;attr&gt;?</div><p>the attributes the context adds to a record: the request id first (as <code>request_id</code>), then the others; null when there are none</p></div>
+<div class="fn" id="log_context.new_request_id"><div class="sig">static def <b>new_request_id</b>() : string</div><p>A new request id: 8 hex digits that are random for each process, &quot;-&quot;, and a counter in hex (&quot;3fa9c1d2-00001f&quot;). Unique in the process, cheap (no random call per id), and unguessable only in its prefix: do not use it as a secret.</p></div>
+<div class="fn" id="log_context.request_id"><div class="sig">static def <b>request_id</b>() : string?</div><p>the request id of this thread, or null</p></div>
+<div class="fn" id="log_context.set_attrs"><div class="sig">static def <b>set_attrs</b>(items: list&lt;attr&gt;?)</div><p>replace the context attributes of this thread (null: none) - what a hook does when it cannot wrap a block</p></div>
+<div class="fn" id="log_context.set_request_id"><div class="sig">static def <b>set_request_id</b>(id: string?)</div><p>set (or, with null, clear) the request id of this thread until it is set again. Prefer with_request_id, which puts it back.</p></div>
+<div class="fn" id="log_context.with_attrs"><div class="sig">static def <b>with_attrs</b>(items: attr[], work: ()())</div><p>run <code>work</code> with <code>items</code> added to the context attributes of this thread; the old ones are back afterwards</p></div>
+<div class="fn" id="log_context.with_request_id"><div class="sig">static def <b>with_request_id</b>(id: string, work: ()())</div><p>run <code>work</code> with <code>id</code> as the request id of this thread; the old one is back afterwards</p></div>
+</div>
+</section>
+<section class="type" id="log_format">
+<h2><span class="kind">class</span> log_format</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_format.sharp">source</a></p>
+<p>THE WRITING OF LINES that the handlers share: escaping, times, durations, and the two line formats.</p>
+<p>TEXT (logfmt): <code>time=2026-12-10T09:30:00.123Z level=INFO msg=&quot;request done&quot; path=/users/7 user.name=ann took=12ms</code> A value is written as it is unless it is empty or has a space, an equals sign, a quote, a backslash, a control character or bytes that are not UTF-8: then it is in double quotes with \&quot; \\ \n \r \t \b \f and \u00XX for the other control characters (a byte that is not UTF-8 is written as �). Keys are quoted the same way. One record is ONE line: a newline inside a value is the two characters \n. JSON: <code>{&quot;time&quot;:&quot;2026-12-10T09:30:00.123Z&quot;,&quot;level&quot;:&quot;INFO&quot;,&quot;msg&quot;:&quot;request done&quot;,&quot;path&quot;:&quot;/users/7&quot;,&quot;user&quot;:{&quot;name&quot;:&quot;ann&quot;},&quot;took&quot;:12000000}</code> The same escapes, one object a line, the keys in the order time, level, msg, source, then the attributes in the order given. NaN and the infinities (not numbers in json) are written as the texts &quot;NaN&quot;, &quot;+Inf&quot;, &quot;-Inf&quot;. Characters above 127 are written as they are (UTF-8) when they are valid and as � when not.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="log_format.cut_point"><div class="sig">static def <b>cut_point</b>(data: _int8[], most: _int64) : _int64</div><p>where to cut <code>data</code> to at most <code>most</code> bytes without cutting a UTF-8 character in two</p></div>
+<div class="fn" id="log_format.duration_text"><div class="sig">static def <b>duration_text</b>(nanos: _int64) : string</div><p>a duration of <code>nanos</code> nanoseconds as Go writes it: &quot;0s&quot;, &quot;950ns&quot;, &quot;1.5ms&quot;, &quot;12us&quot;, &quot;2.5s&quot;, &quot;1m30s&quot;, &quot;2h0m0s&quot;, &quot;-3ms&quot;</p></div>
+<div class="fn" id="log_format.json_line"><div class="sig">static def <b>json_line</b>(record: log_record, options: format_options) : string</div><p>a record as one json object on one line, without the line end</p></div>
+<div class="fn" id="log_format.needs_quotes"><div class="sig">static def <b>needs_quotes</b>(value: string) : bool</div><p>true when <code>value</code> has to be quoted in a text line</p></div>
+<div class="fn" id="log_format.number_text"><div class="sig">static def <b>number_text</b>(value: decimal, json: bool) : string</div><p>a number as json: &quot;NaN&quot;, &quot;+Inf&quot;, &quot;-Inf&quot; are texts, the rest are numbers</p></div>
+<div class="fn" id="log_format.quote"><div class="sig">static def <b>quote</b>(buf: char_buffer, value: string, most: _int64)</div><p><code>value</code> as a json string with its quotes (also how a text line quotes), cut to <code>most</code> bytes (0: whole) with &quot;...&quot;</p></div>
+<div class="fn" id="log_format.rfc3339"><div class="sig">static def <b>rfc3339</b>(mills: _int64) : string</div><p>a time (milliseconds since 1970) as &quot;2026-12-10T09:30:00.123Z&quot;</p></div>
+<div class="fn" id="log_format.text_attrs"><div class="sig">static def <b>text_attrs</b>(buf: char_buffer, prefix: string, items: list&lt;attr&gt;, options: format_options)</div><p><code> key=value</code> for each attribute, groups with <code>prefix</code> and a point in front of the keys</p></div>
+<div class="fn" id="log_format.text_line"><div class="sig">static def <b>text_line</b>(record: log_record, options: format_options) : string</div><p>a record as one logfmt line, without the line end</p></div>
+<div class="fn" id="log_format.text_value"><div class="sig">static def <b>text_value</b>(buf: char_buffer, value: string, most: _int64)</div><p><code>value</code> for a text line: as it is, or quoted when it needs that</p></div>
+<div class="fn" id="log_format.utf8_length"><div class="sig">static def <b>utf8_length</b>(data: _int8[], at: _int64, end: _int64) : _int64</div><p>the length of the valid UTF-8 character that begins at <code>at</code> (1 .. 4), or 0 when the bytes there are not UTF-8</p></div>
+</div>
+</section>
+<section class="type" id="log_handler">
+<h2><span class="kind">interface</span> log_handler</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_handlers.sharp">source</a></p>
+<p>WHERE A LOG RECORD GOES: the part of std.log that writes. A logger (<code>slog</code>) makes a record for every line that its handler says is enabled, and hands it over; the handler writes it, drops it, passes it on, or queues it.</p>
+<div class="code"><pre class="sharp">sink := new string_writer();                   // any std.io text_writer: a file, the console, a rotating file ...
+h := new json_handler(sink);
+h.set_level(log_level.debug);</pre></div>
+<p>The handlers of std.log: text_handler (logfmt), json_handler, console_handler (colours, for people), multi_handler (several at once), and the wrappers in log_wrappers.sharp (level_filter, redacting_handler, sampling_handler) and async_handler.sharp. A handler of your own is a class with these four functions.</p>
+<p>RULES FOR A HANDLER enabled(level)   cheap - it is asked before anything is built for a line that would be dropped handle(record)   may be called from many threads at once; a line must reach its target whole flush()          hand everything on that is held back close()          flush, then finish with what the handler owns; handle() afterwards is not required to work</p>
+<p>Go analogue: slog.Handler (without WithAttrs / WithGroup, which the logger does itself).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="log_handler.close"><div class="sig">def <b>close</b>()</div><p>flush and finish</p></div>
+<div class="fn" id="log_handler.enabled"><div class="sig">def <b>enabled</b>(level: _int64) : bool</div><p>true when a record of <code>level</code> would be written (a logger asks before it builds the record)</p></div>
+<div class="fn" id="log_handler.flush"><div class="sig">def <b>flush</b>()</div><p>hand on everything that is held back</p></div>
+<div class="fn" id="log_handler.handle"><div class="sig">def <b>handle</b>(record: log_record)</div><p>write (or queue, or drop) the record</p></div>
+</div>
+</section>
+<section class="type" id="log_level">
+<h2><span class="kind">class</span> log_level</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_level.sharp">source</a></p>
+<p>THE LEVELS of std.log: plain numbers, so that a program can have levels of its own between the usual ones.</p>
+<div class="code"><pre class="sharp">log_level.trace   -8       the most detail
+log_level.debug   -4       details for finding problems
+log_level.info     0       normal events worth noting
+log_level.warn     4       something is odd but the program goes on
+log_level.error    8       something failed</pre></div>
+<div class="code"><pre class="sharp">audit : _int64 = log_level.info + 2;            // &quot;INFO+2&quot;: a level between info and warn
+l.log(audit, &quot;user deleted&quot;, new attr[] { attr.text(&quot;user&quot;, &quot;ann&quot;) });</pre></div>
+<p>A handler writes the records at its level and above (info by default). The name of a level is the name of the usual level at or below it plus the distance (&quot;INFO+2&quot;, &quot;WARN+1&quot;; anything under debug counts from TRACE: &quot;TRACE+3&quot;) - and <code>log_level.of(&quot;info+2&quot;)</code> reads it back. (The numbers are Go&#x27;s log/slog numbers, with trace added.)</p>
+<p>This is not std.system&#x27;s <code>logger</code> (levels 0 .. 5, a pattern for the line): the two can live side by side.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>trace</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>debug</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>info</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>warn</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>error</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>off</code></td><td><code>_int64</code></td><td>a level for a handler that lets nothing through</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="log_level.name"><div class="sig">static def <b>name</b>(level: _int64) : string</div><p>the name of a level: &quot;INFO&quot;, &quot;WARN&quot;, &quot;ERROR&quot;, &quot;INFO+2&quot;, &quot;TRACE+1&quot; ...</p></div>
+<div class="fn" id="log_level.of"><div class="sig">static def <b>of</b>(word: string) : _int64</div><p>The level with the given name, in any case: &quot;debug&quot;, &quot;WARN&quot;, &quot;warning&quot;, &quot;error&quot;, &quot;off&quot;, with an optional distance (&quot;info+2&quot;, &quot;warn-1&quot;), or a plain whole number (&quot;12&quot;). Throws illegal_argument_exception for anything else - for reading a level from a configuration file.</p></div>
+</div>
+</section>
+<section class="type" id="log_record">
+<h2><span class="kind">class</span> log_record</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_record.sharp">source</a></p>
+<p>ONE LOG RECORD: what a logger hands a handler - the time (milliseconds since 1970), the level, the message, the attributes (lazy values already worked out; the attributes of <code>with()</code> and <code>group()</code> of the logger already in their groups) and, when the logger was asked for it, where it was logged from.</p>
+<p>Handlers only read a record. A record is made for each line that passes the level of the handler; do not keep the list of attributes and change it.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>time_ms</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>level</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>message</code></td><td><code>string</code></td><td></td></tr><tr><td><code>attrs</code></td><td><code>list&lt;attr&gt;</code></td><td></td></tr><tr><td><code>source</code></td><td><code>string</code></td><td>&quot;path:line&quot; of the call, or &quot;&quot; when the logger does not look it up</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="log_record.log_record"><div class="sig"><b>log_record</b>(time_ms: _int64, level: _int64, message: string, attrs: list&lt;attr&gt;)</div></div>
+<div class="fn" id="log_record.with_attrs"><div class="sig">def <b>with_attrs</b>(other: list&lt;attr&gt;) : log_record</div><p>the same record with other attributes</p></div>
+</div>
+</section>
+<section class="type" id="log_scope">
+<h2><span class="kind">class</span> log_scope</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/slog.sharp">source</a></p>
+<p>one layer of what a logger carries: the attributes of with() under a group&#x27;s name (&quot;&quot; for the top level)</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>attrs</code></td><td><code>list&lt;attr&gt;</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="log_scope.log_scope"><div class="sig"><b>log_scope</b>(name: string, attrs: list&lt;attr&gt;)</div></div>
+</div>
+</section>
+<section class="type" id="multi_handler">
+<h2><span class="kind">class</span> multi_handler</h2>
+<p class="meta"><code>: log_handler</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_handlers.sharp">source</a></p>
+<p>SEVERAL HANDLERS AS ONE: every record goes to each handler that is enabled for its level (a json file for the machines and a console for people, each with a level of its own).</p>
+<div class="code"><pre class="sharp">all := new multi_handler().add(new console_handler()).add(new json_handler(new file_writer(new file(&quot;app.log&quot;), true)));</pre></div>
+<p>A handler that throws does not keep the others from getting the record; the first exception is thrown after all have been tried.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="multi_handler.multi_handler"><div class="sig"><b>multi_handler</b>()</div></div>
+<div class="fn" id="multi_handler.add"><div class="sig">def <b>add</b>(target: log_handler) : self</div><p>one more handler</p></div>
+<div class="fn" id="multi_handler.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="multi_handler.count"><div class="sig">def <b>count</b>() : _int64</div></div>
+<div class="fn" id="multi_handler.enabled"><div class="sig">override def <b>enabled</b>(level: _int64) : bool</div></div>
+<div class="fn" id="multi_handler.flush"><div class="sig">override def <b>flush</b>()</div></div>
+<div class="fn" id="multi_handler.handle"><div class="sig">override def <b>handle</b>(record: log_record)</div></div>
+</div>
+</section>
+<section class="type" id="redacting_handler">
+<h2><span class="kind">class</span> redacting_handler</h2>
+<p class="meta"><code>: log_handler</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_wrappers.sharp">source</a></p>
+<p>SECRETS THAT DO NOT REACH THE LOG: the value of an attribute whose KEY looks like a secret is replaced by &quot;[REDACTED]&quot; before the record goes on to the handler behind this one.</p>
+<div class="code"><pre class="sharp">safe := new redacting_handler(new json_handler(sink));
+l.info(&quot;login&quot;, new attr[] { attr.text(&quot;user&quot;, &quot;ann&quot;), attr.text(&quot;password&quot;, &quot;hunter2&quot;) });
+//   {&quot;level&quot;:&quot;INFO&quot;,&quot;msg&quot;:&quot;login&quot;,&quot;user&quot;:&quot;ann&quot;,&quot;password&quot;:&quot;[REDACTED]&quot;}</pre></div>
+<p>WHAT IS A SECRET. A key is compared lower case with <code>-</code> read as <code>_</code>: it matches when it CONTAINS one of the words - by default password, passwd, secret, token, authorization, api_key, apikey, cookie, credential, private_key - so &quot;Authorization&quot;, &quot;x-api-key&quot;, &quot;db_password&quot; and &quot;refresh_token&quot; match. <code>redact(&quot;pin&quot;)</code> adds a word, <code>redact_exact(&quot;session&quot;)</code> adds a key that has to be the whole key, <code>keep(&quot;tokens_used&quot;)</code> names a key that is never redacted (checked first). A GROUP whose key matches is redacted as a whole (&quot;credentials&quot;: &quot;[REDACTED]&quot;); other groups are searched.</p>
+<p>WHAT IT DOES NOT DO. It looks at keys only. A secret in the MESSAGE or in the value of an innocent key (&quot;url&quot;: &quot;https://u:p@host/&quot;) is written as it is - keep secrets out of messages. The attribute types do not matter: a number under &quot;pin_token&quot; is replaced as well. Records without a match are passed on as they are (nothing is copied).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="redacting_handler.redacting_handler"><div class="sig"><b>redacting_handler</b>(inner: log_handler)</div></div>
+<div class="fn" id="redacting_handler.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="redacting_handler.enabled"><div class="sig">override def <b>enabled</b>(level: _int64) : bool</div></div>
+<div class="fn" id="redacting_handler.flush"><div class="sig">override def <b>flush</b>()</div></div>
+<div class="fn" id="redacting_handler.handle"><div class="sig">override def <b>handle</b>(record: log_record)</div></div>
+<div class="fn" id="redacting_handler.is_secret"><div class="sig">def <b>is_secret</b>(key: string) : bool</div><p>true when a value under <code>key</code> is hidden</p></div>
+<div class="fn" id="redacting_handler.keep"><div class="sig">def <b>keep</b>(key: string) : self</div><p>a key that is never redacted, even when it contains a word of the list</p></div>
+<div class="fn" id="redacting_handler.redact"><div class="sig">def <b>redact</b>(word: string) : self</div><p>one more word that makes a key a secret when the key contains it (any case)</p></div>
+<div class="fn" id="redacting_handler.redact_exact"><div class="sig">def <b>redact_exact</b>(key: string) : self</div><p>one more key that is a secret (the whole key, any case)</p></div>
+<div class="fn" id="redacting_handler.replacement"><div class="sig">def <b>replacement</b>(text: string) : self</div><p>what stands in place of a secret (&quot;[REDACTED]&quot; by default)</p></div>
+</div>
+</section>
+<section class="type" id="rotating_writer">
+<h2><span class="kind">class</span> rotating_writer</h2>
+<p class="meta"><code>: text_writer</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/rotating_writer.sharp">source</a></p>
+<p>A LOG FILE THAT DOES NOT GROW WITHOUT END: a text_writer that appends lines to a file and starts a new file by SIZE, by DAY, or both. It is what to give a text_handler or json_handler as its sink.</p>
+<div class="code"><pre class="sharp">sink := new rotating_writer(&quot;logs/app.log&quot;).by_size(10000000, 5).daily(14);
+l := new slog(new json_handler(sink));</pre></div>
+<p>BY SIZE - <code>by_size(most_bytes, keep)</code>: before a line that would take the file past <code>most_bytes</code>, the file is renamed <code>app.log.1</code>, the old <code>.1</code> becomes <code>.2</code>, and so on, the one after <code>keep</code> is deleted (keep 0: the full file is simply deleted) and a new app.log is started. One line is never split between two files, and a line longer than the limit gets a file to itself.</p>
+<p>BY DAY (UTC) - <code>daily(keep_days)</code>: when a line is the first of a new day, the file is renamed to <code>app.log.2026-12-10</code> (the day of its lines; a <code>-1</code>, <code>-2</code> is added when that name is taken), and a new app.log is started. Of those dated files the <code>keep_days</code> newest stay (0: all stay). A file that was there when the program began counts as the day it was last changed. Size and day can be used together; the numbered files (by size) and the dated files (by day) are pruned separately.</p>
+<p>Lines are appended (nothing already in the file is rewritten) and by default flushed one by one, so a crash loses nothing: <code>flush_each_line(false)</code> leaves it to <code>flush()</code> and the buffer of the C library, which is faster. The file is opened by the first line, so the settings can be made first. A writer is safe for many threads: a line is written whole. The time is the time of the machine unless <code>clock(source)</code> gives another (milliseconds since 1970).</p>
+<p>Limits. Only the process that owns the file rotates it; two processes writing one file would rotate over each other. Renaming an open file fails on some systems, so the file is closed first and a rename that did not work is passed over (the log goes on in a new file either way).</p>
+<p>Java analogue: logback&#x27;s RollingFileAppender (SizeAndTimeBasedRollingPolicy), Python&#x27;s RotatingFileHandler.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="rotating_writer.rotating_writer"><div class="sig"><b>rotating_writer</b>(path: string)</div><p>a rotating file at <code>path</code> (folders must exist); no rotation until by_size or daily is called</p></div>
+<div class="fn" id="rotating_writer.by_size"><div class="sig">def <b>by_size</b>(most_bytes: _int64, keep: _int64) : self</div><p>start a new file when a line would take this one past <code>most_bytes</code>; keep <code>keep</code> full files</p></div>
+<div class="fn" id="rotating_writer.clock"><div class="sig">def <b>clock</b>(now: ()(_int64)) : self</div><p>take the time from <code>now</code> (milliseconds since 1970) - for tests</p></div>
+<div class="fn" id="rotating_writer.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="rotating_writer.daily"><div class="sig">def <b>daily</b>(keep_days: _int64) : self</div><p>start a new file every day (UTC); keep the <code>keep_days</code> newest dated files (0: all)</p></div>
+<div class="fn" id="rotating_writer.date_name"><div class="sig">static def <b>date_name</b>(day_number: _int64) : string</div><p>the name of a day: &quot;2026-12-10&quot;</p></div>
+<div class="fn" id="rotating_writer.file_path"><div class="sig">def <b>file_path</b>() : string</div><p>the path given to the constructor</p></div>
+<div class="fn" id="rotating_writer.flush"><div class="sig">override def <b>flush</b>()</div></div>
+<div class="fn" id="rotating_writer.flush_each_line"><div class="sig">def <b>flush_each_line</b>(on: bool) : self</div><p>flush after every line (true, the default) or only on flush() and close()</p></div>
+<div class="fn" id="rotating_writer.write"><div class="sig">override def <b>write</b>(text: string)</div></div>
+<div class="fn" id="rotating_writer.write_char"><div class="sig">override def <b>write_char</b>(ch: _int64)</div></div>
+<div class="fn" id="rotating_writer.write_line"><div class="sig">override def <b>write_line</b>(text: string)</div></div>
+</div>
+</section>
+<section class="type" id="sample_entry">
+<h2><span class="kind">class</span> sample_entry</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_wrappers.sharp">source</a></p>
+<p>the count of one repeated message inside sampling_handler</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>window_start</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>seen</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>held_back</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="sampling_handler">
+<h2><span class="kind">class</span> sampling_handler</h2>
+<p class="meta"><code>: log_handler</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_wrappers.sharp">source</a></p>
+<p>REPEATED LINES THINNED OUT, so that one failure in a loop does not write a million lines: for each message (the level and the text, not the attributes) the first <code>first</code> records of every window of <code>window_ms</code> milliseconds go on, the others are dropped - and the first record of the next window carries <code>suppressed=N</code>, how many were dropped.</p>
+<div class="code"><pre class="sharp">calm := new sampling_handler(new json_handler(sink), 5, 1000);       // 5 of a kind each second
+calm.pass_from(log_level.error);                                      // (the default) errors are never thinned</pre></div>
+<p>Time is the time of the record. Records from <code>pass_from</code> upwards are always passed on. At most <code>most_kinds</code> kinds (1000 by default) are remembered; when there are more the memory is cleared, which lets the next records through again (and loses the counts) - a message that has a different text every time (an id in the message) is not thinned, keep ids in attributes. <code>dropped()</code> counts all the records held back.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="sampling_handler.sampling_handler"><div class="sig"><b>sampling_handler</b>(inner: log_handler, first: _int64, window_ms: _int64)</div></div>
+<div class="fn" id="sampling_handler.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="sampling_handler.dropped"><div class="sig">def <b>dropped</b>() : _int64</div><p>how many records were held back so far</p></div>
+<div class="fn" id="sampling_handler.enabled"><div class="sig">override def <b>enabled</b>(level: _int64) : bool</div></div>
+<div class="fn" id="sampling_handler.flush"><div class="sig">override def <b>flush</b>()</div></div>
+<div class="fn" id="sampling_handler.handle"><div class="sig">override def <b>handle</b>(record: log_record)</div></div>
+<div class="fn" id="sampling_handler.pass_from"><div class="sig">def <b>pass_from</b>(level: _int64) : self</div><p>records of <code>level</code> and above are never thinned (log_level.error, the default)</p></div>
+<div class="fn" id="sampling_handler.remember"><div class="sig">def <b>remember</b>(most: _int64) : self</div><p>how many kinds of message are remembered at most</p></div>
+</div>
+</section>
+<section class="type" id="seconds_text">
+<h2><span class="kind">class</span> seconds_text</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_format.sharp">source</a></p>
+<p>&quot;2026-09-21T14:13:20&quot; for a second (since 1970): kept by log_format so that it is worked out once a second</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>second</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>head</code></td><td><code>string</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="seconds_text.seconds_text"><div class="sig"><b>seconds_text</b>(second: _int64, head: string)</div></div>
+</div>
+</section>
+<section class="type" id="slog">
+<h2><span class="kind">class</span> slog</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/slog.sharp">source</a></p>
+<p>A STRUCTURED LOGGER: a message and typed attributes, written by a handler as a logfmt line, a json object, or coloured text for the console. std.log is Go&#x27;s log/slog for Sharp; std.system&#x27;s <code>logger</code> (a message and a pattern) is left as it was, and <code>system_logger_bridge</code> sends its lines here.</p>
+<div class="code"><pre class="sharp">l := new slog(new text_handler(new console_writer()));
+l.info(&quot;request done&quot;, new attr[] { attr.text(&quot;path&quot;, &quot;/users/7&quot;), attr.integer(&quot;status&quot;, 200), attr.millis(&quot;took&quot;, 12) });
+//  time=2026-12-10T09:30:00.123Z level=INFO msg=&quot;request done&quot; path=/users/7 status=200 took=12ms</pre></div>
+<div class="code"><pre class="sharp">each := l.with(new attr[] { attr.text(&quot;service&quot;, &quot;billing&quot;) });       // a logger that adds attributes to every line
+each.group(&quot;db&quot;).error(&quot;query failed&quot;, caught);                      // ... or nests them: db.error=... db.error_stack=...</pre></div>
+<p>THE LEVELS are numbers (log_level: trace -8, debug -4, info 0, warn 4, error 8 - and any number between). debug(), info(), warn(), error() and trace() write at those; log(level, ...) at any. Whether a line is written is the handler&#x27;s decision (its <code>set_level</code>, a level_filter), and it is asked FIRST: a line below the level costs one call - no record, no time, no list. What the call site builds is the caller&#x27;s: <code>l.debug(&quot;big &quot; + dump())</code> works out dump() even when debug is off. Ask <code>l.enabled(log_level.debug)</code> first, or give the value as <code>attr.lazy(...)</code>, which is only called for a line that is written.</p>
+<div class="code"><pre class="sharp">l.debug(&quot;state&quot;, new attr[] { attr.lazy(&quot;state&quot;, { -&gt; attr.text(&quot;state&quot;, expensive_dump()) }) });     // not called when debug is off</pre></div>
+<p>WITH AND GROUP. with(attrs) returns a NEW logger that adds <code>attrs</code> to every line it writes; group(&quot;db&quot;) returns a new logger whose attributes - those of with() after it and those given in each call - are nested under &quot;db&quot;. The logger you called them on is not changed, loggers are cheap, and they share the handler. A group that ends up with no attributes is not written.</p>
+<p>WHEN THE CALL IS MADE. The record is made on the calling thread (the time, lazy attributes, the context of log_context) and handed to the handler, which is where a queue (async_handler) or a file is. <code>with_source(true)</code> adds <code>source=path/to/file.sharp:LINE</code> of the call, which asks the VM for a stack trace on every line written and so costs a good deal more (about as much as throwing an exception) - for debugging, not for the hot path. <code>with_context(false)</code> leaves out the request id and attributes of log_context.</p>
+<p>EXCEPTIONS. error(&quot;message&quot;, problem) adds the attribute <code>error=&lt;its message&gt;</code> and, to the handlers that write stack traces (the default), <code>error_stack=&lt;its stack trace&gt;</code>.</p>
+<p>THREADS. A logger holds no state that changes while logging; many threads may log at once. Lines stay whole: the handlers lock their writer while one line is written. Configure a logger (<code>set_clock</code>, <code>with_source</code>) before sharing it.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="slog.slog"><div class="sig"><b>slog</b>(handler: log_handler)</div><p>a logger that gives its records to <code>handler</code></p></div>
+<div class="fn" id="slog.close"><div class="sig">def <b>close</b>()</div><p>flush and close the handler (and so its file) - for the logger you made, at the end</p></div>
+<div class="fn" id="slog.debug"><div class="sig">def <b>debug</b>(message: string)</div></div>
+<div class="fn" id="slog.debug-2"><div class="sig">def <b>debug</b>(message: string, items: attr[])</div></div>
+<div class="fn" id="slog.debug-3"><div class="sig">def <b>debug</b>(message: string, one: attr)</div></div>
+<div class="fn" id="slog.enabled"><div class="sig">def <b>enabled</b>(level: _int64) : bool</div><p>true when a record of <code>level</code> would be written: ask before working out something costly for the message</p></div>
+<div class="fn" id="slog.error"><div class="sig">def <b>error</b>(message: string)</div></div>
+<div class="fn" id="slog.error-2"><div class="sig">def <b>error</b>(message: string, items: attr[])</div></div>
+<div class="fn" id="slog.error-3"><div class="sig">def <b>error</b>(message: string, one: attr)</div></div>
+<div class="fn" id="slog.error-4"><div class="sig">def <b>error</b>(message: string, problem: throwable)</div><p>an error with its exception: the attribute <code>error</code> (and <code>error_stack</code>)</p></div>
+<div class="fn" id="slog.error-5"><div class="sig">def <b>error</b>(message: string, problem: throwable, items: attr[])</div></div>
+<div class="fn" id="slog.flush"><div class="sig">def <b>flush</b>()</div><p>hand on everything the handler holds back (a queue, a buffer)</p></div>
+<div class="fn" id="slog.group"><div class="sig">def <b>group</b>(name: string) : slog</div><p>a logger whose attributes from here on (with() after this, and those of each call) are nested under <code>name</code></p></div>
+<div class="fn" id="slog.handler"><div class="sig">def <b>handler</b>() : log_handler</div><p>the handler this logger writes to</p></div>
+<div class="fn" id="slog.info"><div class="sig">def <b>info</b>(message: string)</div></div>
+<div class="fn" id="slog.info-2"><div class="sig">def <b>info</b>(message: string, items: attr[])</div></div>
+<div class="fn" id="slog.info-3"><div class="sig">def <b>info</b>(message: string, one: attr)</div></div>
+<div class="fn" id="slog.log"><div class="sig">def <b>log</b>(level: _int64, message: string)</div><p>write <code>message</code> at <code>level</code> (any number; see log_level)</p></div>
+<div class="fn" id="slog.log-2"><div class="sig">def <b>log</b>(level: _int64, message: string, items: attr[])</div></div>
+<div class="fn" id="slog.log-3"><div class="sig">def <b>log</b>(level: _int64, message: string, one: attr)</div></div>
+<div class="fn" id="slog.log-4"><div class="sig">def <b>log</b>(level: _int64, message: string, items: list&lt;attr&gt;)</div></div>
+<div class="fn" id="slog.log_problem"><div class="sig">def <b>log_problem</b>(level: _int64, message: string, problem: throwable)</div><p>an exception at any level</p></div>
+<div class="fn" id="slog.set_clock"><div class="sig">def <b>set_clock</b>(now: ()(_int64)) : self</div><p>take the time of records from <code>now</code> (milliseconds since 1970) instead of the clock - the same output on every run in a test</p></div>
+<div class="fn" id="slog.source_of_call"><div class="sig">static def <b>source_of_call</b>() : string</div><p>where the program called the logger: &quot;path:line&quot; of the innermost frame that is not in std.log; &quot;&quot; when the VM does not say</p></div>
+<div class="fn" id="slog.trace"><div class="sig">def <b>trace</b>(message: string)</div></div>
+<div class="fn" id="slog.trace-2"><div class="sig">def <b>trace</b>(message: string, items: attr[])</div></div>
+<div class="fn" id="slog.trace-3"><div class="sig">def <b>trace</b>(message: string, one: attr)</div></div>
+<div class="fn" id="slog.warn"><div class="sig">def <b>warn</b>(message: string)</div></div>
+<div class="fn" id="slog.warn-2"><div class="sig">def <b>warn</b>(message: string, items: attr[])</div></div>
+<div class="fn" id="slog.warn-3"><div class="sig">def <b>warn</b>(message: string, one: attr)</div></div>
+<div class="fn" id="slog.with"><div class="sig">def <b>with</b>(items: attr[]) : slog</div><p>a logger that adds <code>items</code> to every record</p></div>
+<div class="fn" id="slog.with-2"><div class="sig">def <b>with</b>(one: attr) : slog</div></div>
+<div class="fn" id="slog.with-3"><div class="sig">def <b>with</b>(items: list&lt;attr&gt;) : slog</div></div>
+<div class="fn" id="slog.with_context"><div class="sig">def <b>with_context</b>(on: bool) : self</div><p>add the request id and attributes of log_context (true, the default) or leave them out</p></div>
+<div class="fn" id="slog.with_source"><div class="sig">def <b>with_source</b>(on: bool) : self</div><p>add the file and line of the call to every record (see the cost above)</p></div>
+</div>
+</section>
+<section class="type" id="system_logger_bridge">
+<h2><span class="kind">class</span> system_logger_bridge</h2>
+<p class="meta"><code>: text_writer</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/system_logger_bridge.sharp">source</a></p>
+<p>THE OLD LOGGER INTO THE NEW: sends the lines of a std.system <code>logger</code> to a std.log <code>slog</code>, so that a library that logs with <code>logger</code> ends up in the same json file as everything else.</p>
+<div class="code"><pre class="sharp">old := new logger(&quot;billing&quot;);                      // std.system: levels trace .. error, &quot;{time} {level} [{name}] {message}&quot;
+system_logger_bridge.attach(old, structured);      // `structured` is a slog
+old.warn(&quot;disk almost full&quot;);                      // -&gt; level=WARN msg=&quot;disk almost full&quot; logger=billing</pre></div>
+<p>WHAT HAPPENS. <code>attach</code> adds the bridge to the old logger as a writer and changes the old logger&#x27;s FORMAT to &quot;{level}&lt;tab&gt;{name}&lt;tab&gt;{message}&quot; without a time stamp (the structured logger takes its own time), so whatever the old logger was set to write before is lost and its other targets (console, files) now get that format too - attach to a logger that has only the bridge, or accept that. The old level still decides what the old logger passes on; the level of the slog&#x27;s handler decides again. Levels map trace -&gt; log_level.trace, debug, info, warn, error to their namesakes; the name of the old logger becomes the attribute <code>logger</code>.</p>
+<p>A message with a line end in it arrives as one record (the old logger writes the message as one line).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="system_logger_bridge.attach"><div class="sig">static def <b>attach</b>(old: logger, structured: slog)</div><p>make <code>old</code> write into <code>structured</code> (see above for what changes in <code>old</code>)</p></div>
+<div class="fn" id="system_logger_bridge.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="system_logger_bridge.flush"><div class="sig">override def <b>flush</b>()</div></div>
+<div class="fn" id="system_logger_bridge.level_of_word"><div class="sig">static def <b>level_of_word</b>(word: string) : _int64</div><p>the level of the old logger&#x27;s name for it (&quot;WARN&quot; -&gt; log_level.warn); info for a word that is not one</p></div>
+<div class="fn" id="system_logger_bridge.write"><div class="sig">override def <b>write</b>(text: string)</div></div>
+<div class="fn" id="system_logger_bridge.write_char"><div class="sig">override def <b>write_char</b>(ch: _int64)</div></div>
+<div class="fn" id="system_logger_bridge.write_line"><div class="sig">override def <b>write_line</b>(text: string)</div></div>
+</div>
+</section>
+<section class="type" id="text_handler">
+<h2><span class="kind">class</span> text_handler</h2>
+<p class="meta"><code>: log_handler</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_handlers.sharp">source</a></p>
+<p>LOGFMT LINES - <code>time=2026-12-10T09:30:00.123Z level=INFO msg=&quot;request done&quot; path=/users/7 took=12ms</code> - written to a text_writer, one line for each record. The escaping rules are in log_format. Writers are locked while a line is written, so several threads (and several handlers on one writer) never mix two lines.</p>
+<div class="code"><pre class="sharp">log.set_default(new slog(new text_handler(new console_writer())));</pre></div>
+<p><code>close()</code> closes the writer too.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="text_handler.text_handler"><div class="sig"><b>text_handler</b>(sink: text_writer)</div></div>
+<div class="fn" id="text_handler.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="text_handler.enabled"><div class="sig">override def <b>enabled</b>(level: _int64) : bool</div></div>
+<div class="fn" id="text_handler.flush"><div class="sig">override def <b>flush</b>()</div></div>
+<div class="fn" id="text_handler.handle"><div class="sig">override def <b>handle</b>(record: log_record)</div></div>
+<div class="fn" id="text_handler.options"><div class="sig">def <b>options</b>() : format_options</div><p>how lines look (time, keys, stack traces, the size of values)</p></div>
+<div class="fn" id="text_handler.set_level"><div class="sig">def <b>set_level</b>(level: _int64) : self</div><p>write records of <code>level</code> and above (log_level.info, the default)</p></div>
+</div>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

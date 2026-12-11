@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.metrics - Sharp standard library</title>
+<meta name="description" content="The std.metrics module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li class="on"><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / std.metrics</p>
+<h1>std.metrics <small>module</small></h1>
+<p class="contents"><a href="#counter">counter</a> <a href="#counter_vec">counter_vec</a> <a href="#custom_family">custom_family</a> <a href="#exposition">exposition</a> <a href="#gauge">gauge</a> <a href="#gauge_vec">gauge_vec</a> <a href="#histogram">histogram</a> <a href="#histogram_vec">histogram_vec</a> <a href="#http_metrics">http_metrics</a> <a href="#instrumented_server">instrumented_server</a> <a href="#metric_family">metric_family</a> <a href="#metric_rules">metric_rules</a> <a href="#metric_sample">metric_sample</a> <a href="#metrics">metrics</a> <a href="#metrics_exception">metrics_exception</a> <a href="#metrics_http">metrics_http</a> <a href="#process_metrics">process_metrics</a> <a href="#quantile_digest">quantile_digest</a> <a href="#registry">registry</a> <a href="#request_timing">request_timing</a> <a href="#series_entry">series_entry</a> <a href="#series_set">series_set</a> <a href="#summary">summary</a> <a href="#summary_vec">summary_vec</a></p>
+<section class="type" id="counter">
+<h2><span class="kind">class</span> counter</h2>
+<p class="meta"><code>: metric_family</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/counter.sharp">source</a></p>
+<p>A COUNTER: a number that only goes up - requests served, bytes sent, errors seen. A scraper turns it into a rate.</p>
+<div class="code"><pre class="sharp">served := metrics.counter(&quot;http_requests_total&quot;, &quot;Requests served.&quot;);
+served.increment();
+served.add(3);
+println(&quot;&quot; + served.value());</pre></div>
+<p>Many threads and fibers may count at once: no lock is taken (the whole part is an atomic_int, a fraction - <code>add(0.5)</code> - goes to an atomic_decimal), so a total is exact: two threads that count 100000 each leave 200000. A counter cannot be set or lowered: <code>add</code> of a negative number throws metrics_exception, and so does a name that is not a metric name. (A gauge is the metric that moves both ways.) By convention a counter&#x27;s name ends in <code>_total</code>.</p>
+<div class="code"><pre class="sharp">Go comparison: prometheus.Counter; Java: Micrometer Counter.</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="counter.counter"><div class="sig"><b>counter</b>()</div><p>a counter that is not in any registry (registry.counter makes the usual one)</p></div>
+<div class="fn" id="counter.counter-2"><div class="sig"><b>counter</b>(name: string, help: string)</div></div>
+<div class="fn" id="counter.add"><div class="sig">def <b>add</b>(amount: decimal)</div><p><code>amount</code> more; throws metrics_exception for an amount below 0 or one that is not a number</p></div>
+<div class="fn" id="counter.collect"><div class="sig">override def <b>collect</b>(into: list&lt;metric_sample&gt;)</div></div>
+<div class="fn" id="counter.help"><div class="sig">override def <b>help</b>() : string</div></div>
+<div class="fn" id="counter.increment"><div class="sig">def <b>increment</b>()</div><p>one more</p></div>
+<div class="fn" id="counter.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
+<div class="fn" id="counter.labels"><div class="sig">override def <b>labels</b>() : list&lt;string&gt;</div></div>
+<div class="fn" id="counter.name"><div class="sig">override def <b>name</b>() : string</div></div>
+<div class="fn" id="counter.value"><div class="sig">def <b>value</b>() : decimal</div><p>the count so far</p></div>
+</div>
+</section>
+<section class="type" id="counter_vec">
+<h2><span class="kind">class</span> counter_vec</h2>
+<p class="meta"><code>: metric_family</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/metric_vec.sharp">source</a></p>
+<p>A COUNTER WITH LABELS: one counter for each combination of label values.</p>
+<div class="code"><pre class="sharp">by_code := metrics.counter_vec(&quot;http_responses_total&quot;, &quot;Answers given.&quot;, new string[] { &quot;method&quot;, &quot;code&quot; });
+by_code.with(&quot;GET&quot;, &quot;200&quot;).increment();
+by_code.with(&quot;POST&quot;, &quot;500&quot;).add(2);</pre></div>
+<p>Keep to labels with FEW values (a method, a status class, a route PATTERN) - never an id, a user or a raw URL. The number of series is capped, see series_set; the cap is <code>max_series</code>.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="counter_vec.counter_vec"><div class="sig"><b>counter_vec</b>(name: string, help: string, label_names: string[])</div></div>
+<div class="fn" id="counter_vec.collect"><div class="sig">override def <b>collect</b>(into: list&lt;metric_sample&gt;)</div></div>
+<div class="fn" id="counter_vec.help"><div class="sig">override def <b>help</b>() : string</div></div>
+<div class="fn" id="counter_vec.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
+<div class="fn" id="counter_vec.labels"><div class="sig">override def <b>labels</b>() : list&lt;string&gt;</div></div>
+<div class="fn" id="counter_vec.name"><div class="sig">override def <b>name</b>() : string</div></div>
+<div class="fn" id="counter_vec.series"><div class="sig">def <b>series</b>() : series_set&lt;counter&gt;</div><p>the cap and what is done beyond it: see series_set</p></div>
+<div class="fn" id="counter_vec.with"><div class="sig">def <b>with</b>(values: list&lt;string&gt;) : counter</div></div>
+<div class="fn" id="counter_vec.with-2"><div class="sig">def <b>with</b>(a: string) : counter</div></div>
+<div class="fn" id="counter_vec.with-3"><div class="sig">def <b>with</b>(a: string, b: string) : counter</div></div>
+<div class="fn" id="counter_vec.with-4"><div class="sig">def <b>with</b>(a: string, b: string, c: string) : counter</div></div>
+<div class="fn" id="counter_vec.with-5"><div class="sig">def <b>with</b>(a: string, b: string, c: string, d: string) : counter</div></div>
+</div>
+</section>
+<section class="type" id="custom_family">
+<h2><span class="kind">class</span> custom_family</h2>
+<p class="meta"><code>: metric_family</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/registry.sharp">source</a></p>
+<p>A CUSTOM FAMILY: readings worked out when they are asked for (a scrape) - the size of a cache, the connections a pool holds, a number from the operating system. <code>producer</code> adds the metric_samples; it runs on every scrape, on the thread that scrapes, so it must be quick and may be called from several threads at once.</p>
+<div class="code"><pre class="sharp">registry.shared().gauge_func(&quot;cache_entries&quot;, &quot;Entries in the cache.&quot;, { -&gt; cache.size() });</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="custom_family.custom_family"><div class="sig"><b>custom_family</b>(name: string, help: string, kind: string, label_names: list&lt;string&gt;, producer: (list&lt;metric_sample&gt;)())</div></div>
+<div class="fn" id="custom_family.collect"><div class="sig">override def <b>collect</b>(into: list&lt;metric_sample&gt;)</div></div>
+<div class="fn" id="custom_family.help"><div class="sig">override def <b>help</b>() : string</div></div>
+<div class="fn" id="custom_family.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
+<div class="fn" id="custom_family.labels"><div class="sig">override def <b>labels</b>() : list&lt;string&gt;</div></div>
+<div class="fn" id="custom_family.name"><div class="sig">override def <b>name</b>() : string</div></div>
+</div>
+</section>
+<section class="type" id="exposition">
+<h2><span class="kind">class</span> exposition</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/exposition.sharp">source</a></p>
+<p>THE TEXT A SCRAPER READS: a registry written as Prometheus text exposition format 0.0.4, or as OpenMetrics text 1.0.</p>
+<div class="code"><pre class="sharp">println(exposition.prometheus(registry.shared()));</pre></div>
+<div class="code"><pre class="sharp"># HELP http_requests_total Requests served.
+# TYPE http_requests_total counter
+http_requests_total{method=&quot;GET&quot;,code=&quot;200&quot;} 1027
+# HELP request_seconds Time to answer.
+# TYPE request_seconds histogram
+request_seconds_bucket{le=&quot;0.005&quot;} 3
+request_seconds_bucket{le=&quot;+Inf&quot;} 3
+request_seconds_sum 0.01
+request_seconds_count 3</pre></div>
+<p>PROMETHEUS 0.0.4 (content type <code>text/plain; version=0.0.4; charset=utf-8</code>) HELP lines escape <code>\</code> as <code>\\</code> and a line feed as <code>\n</code> - nothing else (a quote in help is a quote). Label values escape <code>\</code> as <code>\\</code>, <code>&quot;</code> as <code>\&quot;</code> and a line feed as <code>\n</code>. Numbers: the shortest text that reads back, and <code>NaN</code>, <code>+Inf</code>, <code>-Inf</code>. Names and labels are as registered, in the order the metric gave them; families are sorted by name and the series of a family by their label values. A family with no series (a labelled metric nothing was counted for) is not written.</p>
+<p>OPENMETRICS 1.0 (content type <code>application/openmetrics-text; version=1.0.0; charset=utf-8</code>) The same lines with these differences: a counter is announced by its name WITHOUT <code>_total</code> and its samples are <code>&lt;name&gt;_total</code>; <code>untyped</code> is <code>unknown</code>; HELP also escapes <code>&quot;</code> as <code>\&quot;</code>; the text ends with <code># EOF</code> and a line feed. There are no timestamps, units, exemplars or <code>_created</code> lines.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="exposition.openmetrics"><div class="sig">static def <b>openmetrics</b>(source: registry) : string</div><p>every family of <code>source</code> as OpenMetrics text</p></div>
+<div class="fn" id="exposition.openmetrics_type"><div class="sig">static def <b>openmetrics_type</b>() : string</div><p><code>Content-Type</code> of openmetrics()</p></div>
+<div class="fn" id="exposition.prometheus"><div class="sig">static def <b>prometheus</b>(source: registry) : string</div><p>every family of <code>source</code> as Prometheus text format 0.0.4</p></div>
+<div class="fn" id="exposition.prometheus-2"><div class="sig">static def <b>prometheus</b>(family: metric_family) : string</div><p>one family only, as Prometheus text</p></div>
+<div class="fn" id="exposition.prometheus_type"><div class="sig">static def <b>prometheus_type</b>() : string</div><p><code>Content-Type</code> of prometheus()</p></div>
+</div>
+</section>
+<section class="type" id="gauge">
+<h2><span class="kind">class</span> gauge</h2>
+<p class="meta"><code>: metric_family</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/counter.sharp">source</a></p>
+<p>A GAUGE: a number that goes up and down - requests in flight, the size of a queue, the temperature.</p>
+<div class="code"><pre class="sharp">queue := metrics.gauge(&quot;jobs_waiting&quot;, &quot;Jobs in the queue.&quot;);
+queue.put(12);
+queue.increment();
+queue.subtract(2);</pre></div>
+<div class="code"><pre class="sharp">busy := metrics.gauge(&quot;requests_in_flight&quot;, &quot;Requests being answered.&quot;);
+busy.track {                                   // +1 while the block runs, -1 after - also when it throws
+    answer(call);
+};</pre></div>
+<p>No lock is taken: the value is an atomic_decimal, so <code>add</code> from many threads is exact (up to the 2^53 a decimal holds whole numbers to). <code>put</code> and <code>add</code> of two threads at once are as ordered as the processor orders them.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="gauge.gauge"><div class="sig"><b>gauge</b>()</div></div>
+<div class="fn" id="gauge.gauge-2"><div class="sig"><b>gauge</b>(name: string, help: string)</div></div>
+<div class="fn" id="gauge.add"><div class="sig">def <b>add</b>(amount: decimal)</div></div>
+<div class="fn" id="gauge.collect"><div class="sig">override def <b>collect</b>(into: list&lt;metric_sample&gt;)</div></div>
+<div class="fn" id="gauge.decrement"><div class="sig">def <b>decrement</b>()</div></div>
+<div class="fn" id="gauge.help"><div class="sig">override def <b>help</b>() : string</div></div>
+<div class="fn" id="gauge.increment"><div class="sig">def <b>increment</b>()</div></div>
+<div class="fn" id="gauge.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
+<div class="fn" id="gauge.labels"><div class="sig">override def <b>labels</b>() : list&lt;string&gt;</div></div>
+<div class="fn" id="gauge.name"><div class="sig">override def <b>name</b>() : string</div></div>
+<div class="fn" id="gauge.put"><div class="sig">def <b>put</b>(value: decimal)</div></div>
+<div class="fn" id="gauge.set_to_current_time"><div class="sig">def <b>set_to_current_time</b>()</div><p>the seconds since 1970 now</p></div>
+<div class="fn" id="gauge.subtract"><div class="sig">def <b>subtract</b>(amount: decimal)</div></div>
+<div class="fn" id="gauge.track"><div class="sig">def <b>track</b>(work: ()())</div><p>+1 for as long as <code>work</code> runs (-1 after it, also when it throws)</p></div>
+<div class="fn" id="gauge.value"><div class="sig">def <b>value</b>() : decimal</div><p>the value now</p></div>
+</div>
+</section>
+<section class="type" id="gauge_vec">
+<h2><span class="kind">class</span> gauge_vec</h2>
+<p class="meta"><code>: metric_family</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/metric_vec.sharp">source</a></p>
+<p>A GAUGE WITH LABELS: one gauge for each combination of label values (see counter_vec)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="gauge_vec.gauge_vec"><div class="sig"><b>gauge_vec</b>(name: string, help: string, label_names: string[])</div></div>
+<div class="fn" id="gauge_vec.collect"><div class="sig">override def <b>collect</b>(into: list&lt;metric_sample&gt;)</div></div>
+<div class="fn" id="gauge_vec.help"><div class="sig">override def <b>help</b>() : string</div></div>
+<div class="fn" id="gauge_vec.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
+<div class="fn" id="gauge_vec.labels"><div class="sig">override def <b>labels</b>() : list&lt;string&gt;</div></div>
+<div class="fn" id="gauge_vec.name"><div class="sig">override def <b>name</b>() : string</div></div>
+<div class="fn" id="gauge_vec.series"><div class="sig">def <b>series</b>() : series_set&lt;gauge&gt;</div></div>
+<div class="fn" id="gauge_vec.with"><div class="sig">def <b>with</b>(values: list&lt;string&gt;) : gauge</div></div>
+<div class="fn" id="gauge_vec.with-2"><div class="sig">def <b>with</b>(a: string) : gauge</div></div>
+<div class="fn" id="gauge_vec.with-3"><div class="sig">def <b>with</b>(a: string, b: string) : gauge</div></div>
+<div class="fn" id="gauge_vec.with-4"><div class="sig">def <b>with</b>(a: string, b: string, c: string) : gauge</div></div>
+<div class="fn" id="gauge_vec.with-5"><div class="sig">def <b>with</b>(a: string, b: string, c: string, d: string) : gauge</div></div>
+</div>
+</section>
+<section class="type" id="histogram">
+<h2><span class="kind">class</span> histogram</h2>
+<p class="meta"><code>: metric_family</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/histogram.sharp">source</a></p>
+<p>A HISTOGRAM: how observations spread over ranges - how long requests took, how large the answers were. A scraper can work out quantiles of it (histogram_quantile) AND add the histograms of many servers together, which a summary cannot.</p>
+<div class="code"><pre class="sharp">took := metrics.histogram(&quot;request_seconds&quot;, &quot;Time to answer a request.&quot;);          // the latency buckets
+took.observe(0.042);
+took.time { handle(call); };                                    // the seconds a block took, observed</pre></div>
+<div class="code"><pre class="sharp">sizes := metrics.histogram(&quot;answer_bytes&quot;, &quot;Size of answers.&quot;, histogram.exponential(100, 10, 6));
+// buckets: 100, 1000, 10000, 100000, 1000000, 10000000 (and +Inf, always)</pre></div>
+<p>BUCKETS are upper bounds (&quot;less than or equal&quot;), strictly rising, finite; <code>+Inf</code> is added and is not given. <code>histogram.latency()</code> is the default (0.005 ... 10 seconds, the ones Prometheus&#x27; own clients use), <code>histogram.linear(start, width, count)</code> and <code>histogram.exponential(start, factor, count)</code> make others.</p>
+<p>ON THE EXPOSITION a histogram is <code>name_bucket{le=&quot;...&quot;}</code> (each one CUMULATIVE: the observations up to that bound), <code>name_sum</code> and <code>name_count</code> (equal to the <code>+Inf</code> bucket). Inside, each observation changes ONE non-cumulative cell, the sum and nothing else, with atomics: no lock, exact totals. A scrape that runs while observations arrive may see an observation in the cells and not yet in the sum; the buckets and the count always agree with each other, because the count is worked out from the cells.</p>
+<p>NaN is not an observation: it is left out (it would make the sum NaN for good). Infinity counts in the <code>+Inf</code> bucket and makes the sum infinite, as it does elsewhere.</p>
+<div class="code"><pre class="sharp">Go comparison: prometheus.Histogram; Java: Micrometer&#x27;s DistributionSummary / Timer with histogram buckets.</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="histogram.histogram"><div class="sig"><b>histogram</b>()</div><p>a histogram with the latency buckets, in no registry</p></div>
+<div class="fn" id="histogram.histogram-2"><div class="sig"><b>histogram</b>(buckets: decimal[])</div><p>a histogram with these buckets, in no registry (what a histogram_vec makes for each series)</p></div>
+<div class="fn" id="histogram.histogram-3"><div class="sig"><b>histogram</b>(name: string, help: string, buckets: decimal[])</div></div>
+<div class="fn" id="histogram.buckets"><div class="sig">def <b>buckets</b>() : decimal[]</div><p>the upper bounds of the buckets (without +Inf)</p></div>
+<div class="fn" id="histogram.collect"><div class="sig">override def <b>collect</b>(into: list&lt;metric_sample&gt;)</div></div>
+<div class="fn" id="histogram.collect_labelled"><div class="sig">def <b>collect_labelled</b>(into: list&lt;metric_sample&gt;, names: list&lt;string&gt;, values: list&lt;string&gt;)</div><p>(for histogram_vec) the readings of this histogram, each carrying the labels given</p></div>
+<div class="fn" id="histogram.count"><div class="sig">def <b>count</b>() : _int64</div><p>how many observations there have been</p></div>
+<div class="fn" id="histogram.exponential"><div class="sig">static def <b>exponential</b>(start: decimal, factor: decimal, count: _int64) : decimal[]</div><p><code>count</code> buckets: start, start * factor, start * factor * factor ...</p></div>
+<div class="fn" id="histogram.help"><div class="sig">override def <b>help</b>() : string</div></div>
+<div class="fn" id="histogram.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
+<div class="fn" id="histogram.labels"><div class="sig">override def <b>labels</b>() : list&lt;string&gt;</div></div>
+<div class="fn" id="histogram.latency"><div class="sig">static def <b>latency</b>() : decimal[]</div><p>the usual latency buckets, in seconds: 0.005 0.01 0.025 0.05 0.1 0.25 0.5 1 2.5 5 10</p></div>
+<div class="fn" id="histogram.linear"><div class="sig">static def <b>linear</b>(start: decimal, width: decimal, count: _int64) : decimal[]</div><p><code>count</code> buckets: start, start + width, start + 2 * width ...</p></div>
+<div class="fn" id="histogram.name"><div class="sig">override def <b>name</b>() : string</div></div>
+<div class="fn" id="histogram.observe"><div class="sig">def <b>observe</b>(value: decimal)</div><p>one observation (NaN is left out)</p></div>
+<div class="fn" id="histogram.sum"><div class="sig">def <b>sum</b>() : decimal</div><p>the sum of the observations</p></div>
+<div class="fn" id="histogram.time"><div class="sig">def <b>time</b>(work: ()())</div><p>run <code>work</code> and observe how many seconds it took (also when it throws)</p></div>
+</div>
+</section>
+<section class="type" id="histogram_vec">
+<h2><span class="kind">class</span> histogram_vec</h2>
+<p class="meta"><code>: metric_family</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/metric_vec.sharp">source</a></p>
+<p>A HISTOGRAM WITH LABELS: one histogram (the same buckets) for each combination of label values (see counter_vec)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="histogram_vec.histogram_vec"><div class="sig"><b>histogram_vec</b>(name: string, help: string, label_names: string[], buckets: decimal[])</div></div>
+<div class="fn" id="histogram_vec.collect"><div class="sig">override def <b>collect</b>(into: list&lt;metric_sample&gt;)</div></div>
+<div class="fn" id="histogram_vec.help"><div class="sig">override def <b>help</b>() : string</div></div>
+<div class="fn" id="histogram_vec.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
+<div class="fn" id="histogram_vec.labels"><div class="sig">override def <b>labels</b>() : list&lt;string&gt;</div></div>
+<div class="fn" id="histogram_vec.name"><div class="sig">override def <b>name</b>() : string</div></div>
+<div class="fn" id="histogram_vec.series"><div class="sig">def <b>series</b>() : series_set&lt;histogram&gt;</div></div>
+<div class="fn" id="histogram_vec.with"><div class="sig">def <b>with</b>(values: list&lt;string&gt;) : histogram</div></div>
+<div class="fn" id="histogram_vec.with-2"><div class="sig">def <b>with</b>(a: string) : histogram</div></div>
+<div class="fn" id="histogram_vec.with-3"><div class="sig">def <b>with</b>(a: string, b: string) : histogram</div></div>
+<div class="fn" id="histogram_vec.with-4"><div class="sig">def <b>with</b>(a: string, b: string, c: string) : histogram</div></div>
+<div class="fn" id="histogram_vec.with-5"><div class="sig">def <b>with</b>(a: string, b: string, c: string, d: string) : histogram</div></div>
+</div>
+</section>
+<section class="type" id="http_metrics">
+<h2><span class="kind">class</span> http_metrics</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/http_metrics.sharp">source</a></p>
+<p>the numbers of an http server (see metrics_http)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="http_metrics.http_metrics"><div class="sig"><b>http_metrics</b>(target: registry)</div><p>the four metrics, registered in <code>target</code>; throws metrics_exception when <code>target</code> has them already</p></div>
+<div class="fn" id="http_metrics.attach"><div class="sig">def <b>attach</b>(server: http_server, routes: string[])</div><p>Count what <code>server</code> answers with its before and after hooks (see the top of this file for what they cannot do). <code>routes</code> are the patterns the server has, as registered (&quot;/users/{id}&quot;); a path that fits none is counted as &quot;unmatched&quot;. Call it before <code>start</code>.</p></div>
+<div class="fn" id="http_metrics.durations"><div class="sig">def <b>durations</b>() : histogram_vec</div></div>
+<div class="fn" id="http_metrics.in_flight"><div class="sig">def <b>in_flight</b>() : gauge</div></div>
+<div class="fn" id="http_metrics.instrument"><div class="sig">def <b>instrument</b>(server: http_server) : instrumented_server</div><p><code>server</code>&#x27;s routes, counted (see the top of this file)</p></div>
+<div class="fn" id="http_metrics.request_counts"><div class="sig">def <b>request_counts</b>() : counter_vec</div><p>the series of requests, for a test or a dashboard of your own</p></div>
+<div class="fn" id="http_metrics.response_sizes"><div class="sig">def <b>response_sizes</b>() : histogram_vec</div></div>
+<div class="fn" id="http_metrics.route_of"><div class="sig">def <b>route_of</b>(path: string) : string</div><p>the pattern of <code>listed</code> that the path fits (&quot;unmatched&quot; when none does)</p></div>
+<div class="fn" id="http_metrics.wrap"><div class="sig">def <b>wrap</b>(method: string, pattern: string, handler: (http_exchange)()) : (http_exchange)()</div><p>one handler, counted under <code>method</code> and <code>pattern</code>: the function to give to server.add(method, pattern, ...)</p></div>
+</div>
+</section>
+<section class="type" id="instrumented_server">
+<h2><span class="kind">class</span> instrumented_server</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/http_metrics.sharp">source</a></p>
+<p>A server&#x27;s routes, counted: what http_metrics.instrument(server) gives. The same words as http_server&#x27;s for routes; what they register is the handler wrapped by http_metrics.wrap with the route&#x27;s pattern.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="instrumented_server.instrumented_server"><div class="sig"><b>instrumented_server</b>(target: http_server, numbers: http_metrics)</div></div>
+<div class="fn" id="instrumented_server.DELETE"><div class="sig">def <b>DELETE</b>(route: string, handler: (http_exchange)())</div></div>
+<div class="fn" id="instrumented_server.GET"><div class="sig">def <b>GET</b>(route: string, handler: (http_exchange)())</div></div>
+<div class="fn" id="instrumented_server.PATCH"><div class="sig">def <b>PATCH</b>(route: string, handler: (http_exchange)())</div></div>
+<div class="fn" id="instrumented_server.POST"><div class="sig">def <b>POST</b>(route: string, handler: (http_exchange)())</div></div>
+<div class="fn" id="instrumented_server.PUT"><div class="sig">def <b>PUT</b>(route: string, handler: (http_exchange)())</div></div>
+<div class="fn" id="instrumented_server.add"><div class="sig">def <b>add</b>(method: string, route: string, handler: (http_exchange)())</div><p>a route for any method</p></div>
+<div class="fn" id="instrumented_server.server"><div class="sig">def <b>server</b>() : http_server</div><p>the server itself, for what is not counted (files, websockets, <code>start</code>)</p></div>
+</div>
+</section>
+<section class="type" id="metric_family">
+<h2><span class="kind">interface</span> metric_family</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/metric_core.sharp">source</a></p>
+<p>A FAMILY: what a registry holds and what an exposition writes - the metric (or all the series of a labelled one) with its name, its help and its kind. Everything of std.metrics that can be registered is one: counter, gauge, histogram, summary, their <code>_vec</code> forms with labels, and custom families (registry.custom).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="metric_family.collect"><div class="sig">def <b>collect</b>(into: list&lt;metric_sample&gt;)</div><p>every series&#x27; readings, in a stable order, added to <code>into</code></p></div>
+<div class="fn" id="metric_family.help"><div class="sig">def <b>help</b>() : string</div><p>what the metric measures, in a sentence</p></div>
+<div class="fn" id="metric_family.kind"><div class="sig">def <b>kind</b>() : string</div><p>&quot;counter&quot;, &quot;gauge&quot;, &quot;histogram&quot;, &quot;summary&quot; or &quot;untyped&quot;</p></div>
+<div class="fn" id="metric_family.labels"><div class="sig">def <b>labels</b>() : list&lt;string&gt;</div><p>the names of the labels of the series (empty for a metric without labels)</p></div>
+<div class="fn" id="metric_family.name"><div class="sig">def <b>name</b>() : string</div><p>the name the family was registered under</p></div>
+</div>
+</section>
+<section class="type" id="metric_rules">
+<h2><span class="kind">class</span> metric_rules</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/metric_core.sharp">source</a></p>
+<p>the rules of names, and the text of numbers</p>
+<h3>Functions</h3><div>
+<div class="fn" id="metric_rules.check_label_names"><div class="sig">static def <b>check_label_names</b>(names: list&lt;string&gt;, reserved: string)</div><p>throws metrics_exception unless the labels are fine: valid, not twice, none of <code>reserved</code></p></div>
+<div class="fn" id="metric_rules.check_metric_name"><div class="sig">static def <b>check_metric_name</b>(name: string)</div><p>throws metrics_exception unless <code>name</code> is a metric name</p></div>
+<div class="fn" id="metric_rules.escape"><div class="sig">static def <b>escape</b>(text: string, quotes: bool) : string</div><p>the bytes with <code>\</code>, newline (and, when <code>quotes</code>, <code>&quot;</code>) written as <code>\\</code>, <code>\n</code> (and <code>\&quot;</code>): the escapes of HELP and of label values</p></div>
+<div class="fn" id="metric_rules.is_label_name"><div class="sig">static def <b>is_label_name</b>(name: string) : bool</div><p>is <code>name</code> a label name (letters, digits, &#x27;_&#x27;, not beginning with a digit or with &quot;__&quot;)?</p></div>
+<div class="fn" id="metric_rules.is_metric_name"><div class="sig">static def <b>is_metric_name</b>(name: string) : bool</div><p>is <code>name</code> a metric name (letters, digits, &#x27;_&#x27; and &#x27;:&#x27;, not beginning with a digit)?</p></div>
+<div class="fn" id="metric_rules.names_of"><div class="sig">static def <b>names_of</b>(items: string[]) : list&lt;string&gt;</div><p>the names of an array as a list</p></div>
+<div class="fn" id="metric_rules.number"><div class="sig">static def <b>number</b>(value: decimal) : string</div><p>A number as the exposition writes it: &quot;NaN&quot;, &quot;+Inf&quot;, &quot;-Inf&quot;, else the shortest text that reads back as the number (&quot;3&quot;, &quot;0.005&quot;, &quot;1e+21&quot;).</p></div>
+</div>
+</section>
+<section class="type" id="metric_sample">
+<h2><span class="kind">class</span> metric_sample</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/metric_core.sharp">source</a></p>
+<p>ONE READING of a metric, as the exposition writes it:</p>
+<div class="code"><pre class="sharp">http_request_duration_seconds_bucket{route=&quot;/users/{id}&quot;,le=&quot;0.5&quot;} 12
+^ the family&#x27;s name + `suffix`        ^ label_names / label_values          ^ value</pre></div>
+<p><code>suffix</code> is &quot;&quot; for a counter and a gauge, &quot;_bucket&quot;, &quot;_sum&quot; and &quot;_count&quot; for a histogram, &quot;&quot; (with the label <code>quantile</code>), &quot;_sum&quot; and &quot;_count&quot; for a summary.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>suffix</code></td><td><code>string</code></td><td></td></tr><tr><td><code>label_names</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr><tr><td><code>label_values</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr><tr><td><code>value</code></td><td><code>decimal</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="metric_sample.metric_sample"><div class="sig"><b>metric_sample</b>(suffix: string, value: decimal)</div></div>
+<div class="fn" id="metric_sample.label"><div class="sig">def <b>label</b>(name: string, text: string) : metric_sample</div><p>one more label; returns the sample</p></div>
+</div>
+</section>
+<section class="type" id="metrics">
+<h2><span class="kind">class</span> metrics</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/registry.sharp">source</a></p>
+<p>THE METRICS OF THE PROGRAM, short: the functions of the shared registry (<code>registry.shared()</code>).</p>
+<div class="code"><pre class="sharp">served := metrics.counter(&quot;http_requests_total&quot;, &quot;Requests served.&quot;);</pre></div>
+<p>Every function here is the one of the same name on registry.shared(), so a library can register its metrics without being handed a registry, and a program scrapes them all from one place.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="metrics.counter"><div class="sig">static def <b>counter</b>(name: string, help: string) : counter</div></div>
+<div class="fn" id="metrics.counter_vec"><div class="sig">static def <b>counter_vec</b>(name: string, help: string, label_names: string[]) : counter_vec</div></div>
+<div class="fn" id="metrics.gauge"><div class="sig">static def <b>gauge</b>(name: string, help: string) : gauge</div></div>
+<div class="fn" id="metrics.gauge_vec"><div class="sig">static def <b>gauge_vec</b>(name: string, help: string, label_names: string[]) : gauge_vec</div></div>
+<div class="fn" id="metrics.histogram"><div class="sig">static def <b>histogram</b>(name: string, help: string) : histogram</div></div>
+<div class="fn" id="metrics.histogram-2"><div class="sig">static def <b>histogram</b>(name: string, help: string, buckets: decimal[]) : histogram</div></div>
+<div class="fn" id="metrics.histogram_vec"><div class="sig">static def <b>histogram_vec</b>(name: string, help: string, label_names: string[]) : histogram_vec</div></div>
+<div class="fn" id="metrics.histogram_vec-2"><div class="sig">static def <b>histogram_vec</b>(name: string, help: string, label_names: string[], buckets: decimal[]) : histogram_vec</div></div>
+<div class="fn" id="metrics.summary"><div class="sig">static def <b>summary</b>(name: string, help: string) : summary</div></div>
+<div class="fn" id="metrics.summary-2"><div class="sig">static def <b>summary</b>(name: string, help: string, quantiles: decimal[]) : summary</div></div>
+<div class="fn" id="metrics.summary_vec"><div class="sig">static def <b>summary_vec</b>(name: string, help: string, label_names: string[], quantiles: decimal[]) : summary_vec</div></div>
+</div>
+</section>
+<section class="type" id="metrics_exception">
+<h2><span class="kind">class</span> metrics_exception</h2>
+<p class="meta"><code>base illegal_argument_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/metric_core.sharp">source</a></p>
+<p>WHAT std.metrics SHARES: the exception, the one reading of a metric (a sample), the contract of a family and the rules of names - the same rules Prometheus has.</p>
+<div class="code"><pre class="sharp">metric names    letters, digits, &#x27;_&#x27; and &#x27;:&#x27; - not beginning with a digit      http_requests_total
+label names     letters, digits and &#x27;_&#x27; - not beginning with a digit, and not with &quot;__&quot; (those are Prometheus&#x27;s own)</pre></div>
+<p>(<code>le</code> is the label a histogram&#x27;s buckets are told apart by and <code>quantile</code> the one of a summary: a metric of that kind cannot have a label of that name.)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="metrics_exception.metrics_exception"><div class="sig">public <b>metrics_exception</b>(message: string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="metrics_http">
+<h2><span class="kind">class</span> metrics_http</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/http_metrics.sharp">source</a></p>
+<p>THE /metrics PAGE and THE NUMBERS OF AN HTTP SERVER, for http_server - added to it, nothing of it changed.</p>
+<div class="code"><pre class="sharp">server := new http_server();
+process_metrics.install(registry.shared());               // optional: the process and the runtime
+metrics_http.mount(server);                               // GET /metrics, the text a Prometheus reads</pre></div>
+<div class="code"><pre class="sharp">seen := new http_metrics(registry.shared());              // requests, in flight, duration, size of answers
+shop := seen.instrument(server);                          // the same routes as the server&#x27;s, counted
+shop.GET(&quot;/users/{id}&quot;) { it.json(users.find(it.number(&quot;id&quot;))); };
+shop.POST(&quot;/users&quot;) { ... };</pre></div>
+<p><code>/metrics</code> answers OpenMetrics when the request&#x27;s <code>Accept</code> asks for <code>application/openmetrics-text</code>, Prometheus text format 0.0.4 otherwise (exposition.sharp). Anything but GET and HEAD is 405.</p>
+<p>WHAT IS COUNTED (names as the Prometheus client libraries use them):</p>
+<div class="code"><pre class="sharp">http_requests_total{method,route,status}                counter      answers given
+http_requests_in_flight                                 gauge        requests being answered right now
+http_request_duration_seconds{method,route,status}      histogram    seconds from the request&#x27;s start to its answer
+http_response_size_bytes{method,route}                  histogram    bytes of the answer&#x27;s body (10 ... 10 million)</pre></div>
+<p>THE ROUTE LABEL IS THE PATTERN - &quot;/users/{id}&quot;, as it was registered - never the path asked for (&quot;/users/7&quot;): so the number of series follows the routes you wrote, not what a stranger types into the address bar. (With <code>attach</code>, a path no listed pattern fits is &quot;unmatched&quot;; with <code>instrument</code> a path no route fits never reaches a handler and is not counted at all.) The series are capped besides: series_set. Method is the HTTP method as sent, upper case.</p>
+<p>TWO WAYS IN - <code>instrument(server)</code> gives a server whose GET / POST / PUT / PATCH / DELETE / add register wrapped handlers: the wrapper knows the pattern, counts the request in flight, times the handler, and records what it answered - also when it THROWS (an http_error is the status it carries, anything else 500). This is exact, and it is the way to use. - <code>attach(server, patterns)</code> uses the server&#x27;s before and after hooks, for routes already written. A hook cannot know the route, so it is matched against the <code>patterns</code> you list; and the server does NOT run the after hooks of a request whose handler threw (that includes the 404 and 405 the server gives itself, and every http_error): such a request is recorded when the NEXT request on the same worker begins - as 404 when no pattern fits it, else as 500, whatever status it really had - and stays &quot;in flight&quot; until then. Use <code>instrument</code> where the status of errors must be right.</p>
+<p>Counting costs an atomic add or two and a lookup in a table that is read without a lock; see series_set.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="metrics_http.handler"><div class="sig">static def <b>handler</b>(source: registry) : (http_exchange)()</div><p>the handler itself, for a route you register another way</p></div>
+<div class="fn" id="metrics_http.mount"><div class="sig">static def <b>mount</b>(server: http_server)</div><p>the usual place: GET /metrics, of the shared registry</p></div>
+<div class="fn" id="metrics_http.mount-2"><div class="sig">static def <b>mount</b>(server: http_server, path: string, source: registry)</div><p>GET <code>path</code> answers the readings of <code>source</code></p></div>
+</div>
+</section>
+<section class="type" id="process_metrics">
+<h2><span class="kind">class</span> process_metrics</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/process_metrics.sharp">source</a></p>
+<p>THE PROCESS AND THE RUNTIME as metrics: what a dashboard of any server wants beside its own numbers - how long it has run, how much CPU and memory it used, what the garbage collector did.</p>
+<div class="code"><pre class="sharp">process_metrics.install(registry.shared());          // once; every scrape then asks the runtime</pre></div>
+<div class="code"><pre class="sharp">process_start_time_seconds                  seconds since 1970 when std.metrics was first used (the program&#x27;s start, unless this runs late)
+process_uptime_seconds                      seconds since then
+process_cpu_seconds_total                   CPU time of the process (user + system)           Windows (GetProcessTimes), Linux (/proc/self/stat)
+process_resident_memory_bytes               memory the system gave the process                 Linux
+process_threads                             operating system threads                           Linux
+process_open_fds                            open files and sockets                              Linux
+sharp_memory_in_use_bytes                   bytes the program&#x27;s objects take (the VM&#x27;s memory_in_use)
+sharp_memory_limit_bytes                    the most they may take (`sharp -mem`)
+sharp_memory_pressure_ratio                 in use / limit: 0 empty, 1 out of memory
+sharp_gc_collections_total{kind}            collections since the start: &quot;young&quot; and &quot;full&quot;
+sharp_gc_pause_seconds_total                time the program was stopped by collections, all together
+sharp_gc_pause_seconds_max                  the longest single pause
+sharp_gc_pause_seconds_last                 the last pause
+sharp_gc_allocated_since_collection_bytes   new objects since the last collection
+sharp_gc_manual                             1 while the collector is in manual mode
+sharp_hardware_threads                      processors the machine has</pre></div>
+<p>WHAT IS NOT THERE, and why: the VM keeps no list of its fibers and threads that a program can ask for (so there is no fiber count - the Linux thread count is the system&#x27;s), and the telemetry of runtime/telemetry is a build option of the VM that writes a file when the program ends. On a system a figure is &quot;Linux&quot; or &quot;Windows&quot; only, the metric is left out, not written as 0 - a missing series is honest, a 0 is a lie. Reading /proc is done on every scrape (a few small files).</p>
+<div class="code"><pre class="sharp">Go comparison: collectors.NewProcessCollector and NewGoCollector.</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="process_metrics.cpu_seconds"><div class="sig">static def <b>cpu_seconds</b>() : decimal</div><p>CPU seconds of the process (user + system); -1 where the system gives no answer</p></div>
+<div class="fn" id="process_metrics.install"><div class="sig">static def <b>install</b>(target: registry)</div><p>put the metrics above into <code>target</code> (a second call, for the same registry, does nothing)</p></div>
+<div class="fn" id="process_metrics.open_files"><div class="sig">static def <b>open_files</b>() : decimal</div><p>how many files and sockets the process has open (Linux); -1 elsewhere</p></div>
+</div>
+</section>
+<section class="type" id="quantile_digest">
+<h2><span class="kind">class</span> quantile_digest</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/quantile_digest.sharp">source</a></p>
+<p>A QUANTILE ESTIMATOR in bounded memory: a merging t-digest. It keeps at most about <code>compression</code> weighted points (centroids) however many values were added - the middle of the distribution is merged hard, the tails (the 0.99 and 0.999 people ask for) stay fine - so the error of a quantile is small where it matters.</p>
+<div class="code"><pre class="sharp">digest := new quantile_digest(100);
+for each value:  digest.add(value);
+digest.quantile(0.5)            // the median
+digest.quantile(0.99)</pre></div>
+<p>The smallest and the largest value are kept exactly (quantile 0 and 1), the extremes of the distribution stay as single values for long, and the answer between is interpolated between neighbouring points: an estimate, good to well under a percent of the range for <code>compression</code> 100. Memory: arrays of <code>2 * compression + 8</code> numbers and a buffer of <code>4 * compression</code> values, for ever. Not thread safe: the summary that owns one locks.</p>
+<div class="code"><pre class="sharp">Reference: Dunning and Ertl, &quot;Computing Extremely Accurate Quantiles Using t-Digests&quot; (the merging digest).
+Prometheus&#x27; own summaries use a CKMS sketch; this one answers the same questions.</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="quantile_digest.quantile_digest"><div class="sig"><b>quantile_digest</b>(compression: decimal)</div><p>a digest of <code>compression</code> (the error and the memory: 100 is the usual; 20 to 1000 are allowed)</p></div>
+<div class="fn" id="quantile_digest.add"><div class="sig">def <b>add</b>(value: decimal)</div><p>one more value (NaN is left out)</p></div>
+<div class="fn" id="quantile_digest.clear"><div class="sig">def <b>clear</b>()</div><p>forget everything</p></div>
+<div class="fn" id="quantile_digest.count"><div class="sig">def <b>count</b>() : decimal</div><p>how many values were added (not the number of points kept)</p></div>
+<div class="fn" id="quantile_digest.flush"><div class="sig">def <b>flush</b>()</div><p>the buffered values and the points are merged into at most about compression / 2 points (the k-scale of the merging digest)</p></div>
+<div class="fn" id="quantile_digest.is_empty"><div class="sig">def <b>is_empty</b>() : bool</div></div>
+<div class="fn" id="quantile_digest.merge"><div class="sig">def <b>merge</b>(other: quantile_digest)</div><p>every point of <code>other</code> is added here (how the windows of a summary are put together)</p></div>
+<div class="fn" id="quantile_digest.points"><div class="sig">def <b>points</b>() : _int64</div><p>how many points are kept right now - never more than about twice the compression</p></div>
+<div class="fn" id="quantile_digest.quantile"><div class="sig">def <b>quantile</b>(q: decimal) : decimal</div><p>The value that <code>q</code> (0 to 1) of what was added lies at or below: 0.5 the median, 0.99 the 99th percentile. NaN when nothing was added. Throws metrics_exception for a q outside 0 to 1.</p></div>
+</div>
+</section>
+<section class="type" id="registry">
+<h2><span class="kind">class</span> registry</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/registry.sharp">source</a></p>
+<p>A REGISTRY: the metrics of a program (or of one part of it), by name. Metrics are made THROUGH the registry, which keeps them for the exposition:</p>
+<div class="code"><pre class="sharp">reg := registry.shared();                               // the one registry of the program; `new registry()` makes a private one
+served := reg.counter(&quot;http_requests_total&quot;, &quot;Requests served.&quot;);
+depth := reg.gauge(&quot;queue_depth&quot;, &quot;Jobs waiting.&quot;);
+took := reg.histogram(&quot;request_seconds&quot;, &quot;Time to answer.&quot;);
+by_route := reg.counter_vec(&quot;answers_total&quot;, &quot;Answers given.&quot;, new string[] { &quot;route&quot;, &quot;code&quot; });</pre></div>
+<div class="code"><pre class="sharp">println(reg.prometheus());                              // the text a Prometheus scrapes (exposition.sharp)</pre></div>
+<p>A NAME can be used once: a second <code>counter(&quot;x&quot;, ...)</code> for a name already in the registry throws metrics_exception - and so does a name that clashes with another&#x27;s parts (<code>x_count</code> beside a histogram <code>x</code>). Asking the registry for a metric that exists is <code>find</code>. A registry is thread safe: metrics can be made and read from any thread (a scrape does not stop the counting; see histogram for what a scrape sees of an observation in progress).</p>
+<div class="code"><pre class="sharp">Go comparison: prometheus.Registry (and promauto); Java: Micrometer&#x27;s MeterRegistry.</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="registry.registry"><div class="sig"><b>registry</b>()</div><p>an empty registry</p></div>
+<div class="fn" id="registry.counter"><div class="sig">def <b>counter</b>(name: string, help: string) : counter</div></div>
+<div class="fn" id="registry.counter_func"><div class="sig">def <b>counter_func</b>(name: string, help: string, read: ()(decimal))</div><p>a counter that is <code>read</code> when scraped (the number must only go up)</p></div>
+<div class="fn" id="registry.counter_vec"><div class="sig">def <b>counter_vec</b>(name: string, help: string, label_names: string[]) : counter_vec</div></div>
+<div class="fn" id="registry.custom"><div class="sig">def <b>custom</b>(name: string, help: string, kind: string, producer: (list&lt;metric_sample&gt;)()) : metric_family</div><p>a family whose samples <code>producer</code> adds when scraped (custom_family)</p></div>
+<div class="fn" id="registry.custom-2"><div class="sig">def <b>custom</b>(name: string, help: string, kind: string, label_names: list&lt;string&gt;, producer: (list&lt;metric_sample&gt;)()) : metric_family</div><p>a family with labels: <code>producer</code> adds samples that carry the labels <code>label_names</code> (metric_sample.label)</p></div>
+<div class="fn" id="registry.expose_self_metrics"><div class="sig">def <b>expose_self_metrics</b>()</div><p>Show what the registry does about itself: <code>metrics_series_dropped_total{metric=&quot;...&quot;}</code>, how often a labelled metric sent a reading to its &quot;overflow&quot; series because it had reached its cap (series_set). Call it once.</p></div>
+<div class="fn" id="registry.families"><div class="sig">def <b>families</b>() : list&lt;metric_family&gt;</div><p>every family, sorted by name</p></div>
+<div class="fn" id="registry.find"><div class="sig">def <b>find</b>(name: string) : metric_family?</div><p>the metric registered as <code>name</code>, or null</p></div>
+<div class="fn" id="registry.gauge"><div class="sig">def <b>gauge</b>(name: string, help: string) : gauge</div></div>
+<div class="fn" id="registry.gauge_func"><div class="sig">def <b>gauge_func</b>(name: string, help: string, read: ()(decimal))</div><p>a gauge that is <code>read</code> when scraped</p></div>
+<div class="fn" id="registry.gauge_vec"><div class="sig">def <b>gauge_vec</b>(name: string, help: string, label_names: string[]) : gauge_vec</div></div>
+<div class="fn" id="registry.histogram"><div class="sig">def <b>histogram</b>(name: string, help: string) : histogram</div><p>a histogram with the latency buckets (histogram.latency())</p></div>
+<div class="fn" id="registry.histogram-2"><div class="sig">def <b>histogram</b>(name: string, help: string, buckets: decimal[]) : histogram</div></div>
+<div class="fn" id="registry.histogram_vec"><div class="sig">def <b>histogram_vec</b>(name: string, help: string, label_names: string[]) : histogram_vec</div></div>
+<div class="fn" id="registry.histogram_vec-2"><div class="sig">def <b>histogram_vec</b>(name: string, help: string, label_names: string[], buckets: decimal[]) : histogram_vec</div></div>
+<div class="fn" id="registry.openmetrics"><div class="sig">def <b>openmetrics</b>() : string</div><p>the text of OpenMetrics 1.0 (exposition.sharp)</p></div>
+<div class="fn" id="registry.prometheus"><div class="sig">def <b>prometheus</b>() : string</div><p>the text of Prometheus exposition format 0.0.4 (exposition.sharp)</p></div>
+<div class="fn" id="registry.register"><div class="sig">def <b>register</b>(family: metric_family) : metric_family</div><p>put <code>family</code> in the registry (what the functions below do for a metric they make); throws metrics_exception when its name is taken</p></div>
+<div class="fn" id="registry.shared"><div class="sig">static def <b>shared</b>() : registry</div><p>the registry of the whole program (every function that says &quot;registry.shared()&quot; gets the same one)</p></div>
+<div class="fn" id="registry.summary"><div class="sig">def <b>summary</b>(name: string, help: string) : summary</div><p>a summary of the quantiles 0.5, 0.9 and 0.99</p></div>
+<div class="fn" id="registry.summary-2"><div class="sig">def <b>summary</b>(name: string, help: string, quantiles: decimal[]) : summary</div></div>
+<div class="fn" id="registry.summary_vec"><div class="sig">def <b>summary_vec</b>(name: string, help: string, label_names: string[], quantiles: decimal[]) : summary_vec</div></div>
+<div class="fn" id="registry.unregister"><div class="sig">def <b>unregister</b>(name: string) : bool</div><p>take the metric <code>name</code> out of the registry; false when there is none by that name</p></div>
+</div>
+</section>
+<section class="type" id="request_timing">
+<h2><span class="kind">class</span> request_timing</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/http_metrics.sharp">source</a></p>
+<p>when a request began and the route it is counted under: what the hooks of <code>attach</code> keep between before and after</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>owner</code></td><td><code>http_metrics?</code></td><td></td></tr><tr><td><code>began</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>method</code></td><td><code>string</code></td><td></td></tr><tr><td><code>route</code></td><td><code>string</code></td><td></td></tr><tr><td><code>finished</code></td><td><code>bool</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="series_entry">
+<h2><span class="kind">class</span> series_entry&lt;t base object&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/metric_vec.sharp">source</a></p>
+<p>one series of a labelled metric: the values of its labels and the metric that counts for them</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>key</code></td><td><code>string</code></td><td></td></tr><tr><td><code>label_values</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr><tr><td><code>item</code></td><td><code>t</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="series_entry.series_entry"><div class="sig"><b>series_entry</b>(key: string, label_values: list&lt;string&gt;, item: t)</div></div>
+</div>
+</section>
+<section class="type" id="series_set">
+<h2><span class="kind">class</span> series_set&lt;t base object&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/metric_vec.sharp">source</a></p>
+<p>THE SERIES OF A LABELLED METRIC, with a hard cap on how many there can be. Every different list of label values is a series that lives (in memory, in every scrape, in the scraper&#x27;s database) until the program ends, so a label that takes a user&#x27;s name, a raw URL or an id is how a metric eats a server. The cap is the protection:</p>
+<div class="code"><pre class="sharp">at most `max_series` series (2000 unless said). The one after that is NOT made: its readings go to
+ONE shared series whose label values are all &quot;overflow&quot;, and `dropped()` counts how often that happened
+(registry.expose_self_metrics() shows it as metrics_series_dropped_total). With `throw_on_overflow(true)` the call throws
+metrics_exception instead - for the test that must notice.</pre></div>
+<p>Looking a series up takes NO lock when it is there (a published, never-changed snapshot of the table is read through an atomic reference); making a series takes one. A snapshot is published again when the table has grown by an eighth, so making N series costs O(N) in all, not O(N squared); a series made since is found under the lock until the next publication. Hot paths keep the series in a variable (<code>ok := by_code.with(&quot;200&quot;)</code>) and skip even that.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="series_set.series_set"><div class="sig"><b>series_set</b>(names: list&lt;string&gt;, make: ()(t))</div></div>
+<div class="fn" id="series_set.dropped"><div class="sig">def <b>dropped</b>() : _int64</div><p>how many readings went to the &quot;overflow&quot; series because the cap was reached</p></div>
+<div class="fn" id="series_set.entries"><div class="sig">def <b>entries</b>() : list&lt;series_entry&lt;t&gt; &gt;</div><p>every series, sorted by its label values (stable: a scrape reads the same order each time)</p></div>
+<div class="fn" id="series_set.label_names"><div class="sig">def <b>label_names</b>() : list&lt;string&gt;</div></div>
+<div class="fn" id="series_set.max_series"><div class="sig">def <b>max_series</b>() : _int64</div></div>
+<div class="fn" id="series_set.set_max_series"><div class="sig">def <b>set_max_series</b>(most: _int64)</div><p>how many series there can be (see above); a number below 1 throws</p></div>
+<div class="fn" id="series_set.set_throw_on_overflow"><div class="sig">def <b>set_throw_on_overflow</b>(on: bool)</div></div>
+<div class="fn" id="series_set.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many series there are (the &quot;overflow&quot; one included)</p></div>
+<div class="fn" id="series_set.with"><div class="sig">def <b>with</b>(values: list&lt;string&gt;) : t</div><p>the series of these label values (as many as the metric has labels), made when it is new</p></div>
+<div class="fn" id="series_set.with-2"><div class="sig">def <b>with</b>(a: string) : t</div><p>the series of one label value: found without making a list or taking a lock when it exists</p></div>
+<div class="fn" id="series_set.with-3"><div class="sig">def <b>with</b>(a: string, b: string) : t</div></div>
+<div class="fn" id="series_set.with-4"><div class="sig">def <b>with</b>(a: string, b: string, c: string) : t</div></div>
+<div class="fn" id="series_set.with-5"><div class="sig">def <b>with</b>(a: string, b: string, c: string, d: string) : t</div></div>
+</div>
+</section>
+<section class="type" id="summary">
+<h2><span class="kind">class</span> summary</h2>
+<p class="meta"><code>: metric_family</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/summary.sharp">source</a></p>
+<p>A SUMMARY: quantiles worked out inside the program - the median and the 99th percentile of how long requests took, over the last ten minutes. Use a histogram when the numbers of several servers must be added together; a summary&#x27;s quantiles cannot be added, but they need no bucket bounds chosen beforehand.</p>
+<div class="code"><pre class="sharp">took := metrics.summary(&quot;request_seconds&quot;, &quot;Time to answer.&quot;, new decimal[] { 0.5, 0.9, 0.99 });
+took.observe(0.042);
+took.quantile(0.99);                     // 0.99 of the observations were at or below this (NaN: none yet)</pre></div>
+<p>ON THE EXPOSITION: <code>name{quantile=&quot;0.5&quot;}</code> ..., <code>name_sum</code> and <code>name_count</code>. The sum and the count are over EVERYTHING observed since the start, exact (atomics); the quantiles are over a sliding window: <code>window_ms</code> (10 minutes unless said) cut into <code>age_buckets</code> (5) parts, each with a quantile_digest of its own, so a value stops counting when its part is dropped - the window is between 8 and 10 minutes long, with the usual numbers. Memory is bounded: about <code>2 * compression</code> numbers per part (quantile_digest), never more however many values come in.</p>
+<p>Observing takes one lock (the digest is not atomic), held for a few array writes; a counter or a histogram take none. <code>set_clock</code> says what time it is (milliseconds) for a test that must not wait ten minutes.</p>
+<div class="code"><pre class="sharp">Go comparison: prometheus.Summary (its objectives, MaxAge, AgeBuckets); Java: Micrometer&#x27;s Timer with percentiles.</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="summary.summary"><div class="sig"><b>summary</b>()</div><p>a summary of the usual quantiles 0.5 0.9 0.99, in no registry</p></div>
+<div class="fn" id="summary.summary-2"><div class="sig"><b>summary</b>(quantiles: decimal[])</div></div>
+<div class="fn" id="summary.summary-3"><div class="sig"><b>summary</b>(name: string, help: string, quantiles: decimal[])</div></div>
+<div class="fn" id="summary.summary-4"><div class="sig"><b>summary</b>(name: string, help: string, quantiles: decimal[], window_ms: _int64, age_buckets: _int64, compression: decimal)</div><p>a summary with the whole window (<code>window_ms</code>, in <code>age_buckets</code> parts) and the digest&#x27;s <code>compression</code> said</p></div>
+<div class="fn" id="summary.collect"><div class="sig">override def <b>collect</b>(into: list&lt;metric_sample&gt;)</div></div>
+<div class="fn" id="summary.collect_labelled"><div class="sig">def <b>collect_labelled</b>(into: list&lt;metric_sample&gt;, names: list&lt;string&gt;, values: list&lt;string&gt;)</div><p>(for summary_vec) the readings, each carrying the labels given</p></div>
+<div class="fn" id="summary.count"><div class="sig">def <b>count</b>() : _int64</div></div>
+<div class="fn" id="summary.help"><div class="sig">override def <b>help</b>() : string</div></div>
+<div class="fn" id="summary.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
+<div class="fn" id="summary.labels"><div class="sig">override def <b>labels</b>() : list&lt;string&gt;</div></div>
+<div class="fn" id="summary.name"><div class="sig">override def <b>name</b>() : string</div></div>
+<div class="fn" id="summary.observe"><div class="sig">def <b>observe</b>(value: decimal)</div><p>one observation (NaN is left out)</p></div>
+<div class="fn" id="summary.quantile"><div class="sig">def <b>quantile</b>(q: decimal) : decimal</div><p>the estimate of quantile <code>q</code> (0 to 1) over the window; NaN when the window holds nothing</p></div>
+<div class="fn" id="summary.quantiles"><div class="sig">def <b>quantiles</b>() : decimal[]</div><p>the quantiles the exposition shows</p></div>
+<div class="fn" id="summary.set_clock"><div class="sig">def <b>set_clock</b>(milliseconds: ()(_int64))</div><p>the time in milliseconds (the system clock without saying): for tests</p></div>
+<div class="fn" id="summary.sum"><div class="sig">def <b>sum</b>() : decimal</div></div>
+<div class="fn" id="summary.time"><div class="sig">def <b>time</b>(work: ()())</div><p>run <code>work</code> and observe how many seconds it took (also when it throws)</p></div>
+</div>
+</section>
+<section class="type" id="summary_vec">
+<h2><span class="kind">class</span> summary_vec</h2>
+<p class="meta"><code>: metric_family</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/metric_vec.sharp">source</a></p>
+<p>A SUMMARY WITH LABELS: one summary (the same quantiles) for each combination of label values (see counter_vec)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="summary_vec.summary_vec"><div class="sig"><b>summary_vec</b>(name: string, help: string, label_names: string[], quantiles: decimal[])</div></div>
+<div class="fn" id="summary_vec.collect"><div class="sig">override def <b>collect</b>(into: list&lt;metric_sample&gt;)</div></div>
+<div class="fn" id="summary_vec.help"><div class="sig">override def <b>help</b>() : string</div></div>
+<div class="fn" id="summary_vec.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
+<div class="fn" id="summary_vec.labels"><div class="sig">override def <b>labels</b>() : list&lt;string&gt;</div></div>
+<div class="fn" id="summary_vec.name"><div class="sig">override def <b>name</b>() : string</div></div>
+<div class="fn" id="summary_vec.series"><div class="sig">def <b>series</b>() : series_set&lt;summary&gt;</div></div>
+<div class="fn" id="summary_vec.with"><div class="sig">def <b>with</b>(values: list&lt;string&gt;) : summary</div></div>
+<div class="fn" id="summary_vec.with-2"><div class="sig">def <b>with</b>(a: string) : summary</div></div>
+<div class="fn" id="summary_vec.with-3"><div class="sig">def <b>with</b>(a: string, b: string) : summary</div></div>
+<div class="fn" id="summary_vec.with-4"><div class="sig">def <b>with</b>(a: string, b: string, c: string) : summary</div></div>
+<div class="fn" id="summary_vec.with-5"><div class="sig">def <b>with</b>(a: string, b: string, c: string, d: string) : summary</div></div>
+</div>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

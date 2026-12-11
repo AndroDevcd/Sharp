@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=dc975607">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
-    <span class="version">0.6.10</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -40,22 +40,39 @@
       <ul class="mods">
         <li><a href="std.html">std</a></li>
         <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
         <li><a href="std.collections.html">std.collections</a></li>
         <li><a href="std.compress.html">std.compress</a></li>
         <li><a href="std.crypto.html">std.crypto</a></li>
         <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
         <li><a href="std.di.html">std.di</a></li>
-        <li><a href="std.export.html">std.export</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
         <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
         <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
         <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
         <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
         <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
         <li><a href="std.system.html">std.system</a></li>
         <li><a href="std.testing.html">std.testing</a></li>
         <li><a href="std.text.html">std.text</a></li>
         <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
         <li class="on"><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
       </ul>
     </aside>
     <main>
@@ -497,7 +514,7 @@ same := uuid.parse(text);
               ^    ^
               |    variant: the top two bits of byte 8 are 1 0, so V is 8, 9, a or b
               version: the top four bits of byte 6 are 0100</pre></div>
-<p>random() takes its bits from the runtime&#x27;s random generator (std#rand, seeded from the clock unless set_seed() was called); random(generator) takes them from a std#seeded_random and is fully reproducible. Neither source is cryptographically secure: the ids are fine as database keys and correlation ids but must not be used as secrets (session tokens, password reset links).</p>
+<p>random() takes its bits from the operating system&#x27;s generator (std.crypto#secure_random), so nobody can guess the next id from the ones seen; random(generator) takes them from a std#seeded_random and is fully reproducible - that one is NOT secure, and its ids must not be used as secrets (session tokens, password reset links).</p>
 <p>A uuid is a VALUE and cannot be changed after it is made.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="uuid.compare_to"><div class="sig">def <b>compare_to</b>(other: uuid): decimal</div><p>Three-way comparison, byte by byte from the most significant: -1, 0 or 1. This is the same order as comparing the text forms.</p></div>
@@ -513,7 +530,7 @@ same := uuid.parse(text);
 <div class="fn" id="uuid.parse"><div class="sig">static def <b>parse</b>(text: string): uuid</div><p>Read a uuid from its text form: 36 characters, hexadecimal digits in groups of 8-4-4-4-12 separated by &quot;-&quot;. Capital and small letters are both accepted. Any version is accepted, not only version 4.</p>
 <p>Throws parse_exception for anything else.</p></div>
 <div class="fn" id="uuid.parse_or_null"><div class="sig">static def <b>parse_or_null</b>(text: string): uuid?</div><p>like parse(), but returns null instead of throwing when the text is not a uuid</p></div>
-<div class="fn" id="uuid.random"><div class="sig">static def <b>random</b>(): uuid</div><p>a new random version 4 uuid from the runtime&#x27;s random generator</p></div>
+<div class="fn" id="uuid.random"><div class="sig">static def <b>random</b>(): uuid</div><p>a new random version 4 uuid from the operating system&#x27;s random generator</p></div>
 <div class="fn" id="uuid.random-2"><div class="sig">static def <b>random</b>(generator: seeded_random): uuid</div><p>A new random version 4 uuid whose bits come from <code>generator</code>: the same seed gives the same sequence of uuids.</p></div>
 <div class="fn" id="uuid.to_bytes"><div class="sig">def <b>to_bytes</b>(): _int64[]</div><p>a copy of the 16 bytes, most significant first</p></div>
 <div class="fn" id="uuid.to_string"><div class="sig">override def <b>to_string</b>(): string?</div><p>the text form in small letters: &quot;123e4567-e89b-42d3-a456-426614174000&quot;</p></div>
@@ -565,6 +582,6 @@ version.parse(&quot;1.2.3&quot;).next_minor().to_string()                 // &qu
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=dc975607"></script>
+<script src="../site.js?v=5ebc6d7b"></script>
 </body>
 </html>

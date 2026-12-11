@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.trace - Sharp standard library</title>
+<meta name="description" content="The std.trace module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li class="on"><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / std.trace</p>
+<h1>std.trace <small>module</small></h1>
+<p class="contents"><a href="#always_sampler">always_sampler</a> <a href="#batch_processor">batch_processor</a> <a href="#console_exporter">console_exporter</a> <a href="#json_lines_exporter">json_lines_exporter</a> <a href="#memory_exporter">memory_exporter</a> <a href="#never_sampler">never_sampler</a> <a href="#otlp_http_exporter">otlp_http_exporter</a> <a href="#parent_sampler">parent_sampler</a> <a href="#ratio_sampler">ratio_sampler</a> <a href="#sampler">sampler</a> <a href="#simple_processor">simple_processor</a> <a href="#span">span</a> <a href="#span_attribute">span_attribute</a> <a href="#span_event">span_event</a> <a href="#span_exporter">span_exporter</a> <a href="#span_json">span_json</a> <a href="#span_link">span_link</a> <a href="#span_processor">span_processor</a> <a href="#trace_context">trace_context</a> <a href="#trace_http">trace_http</a> <a href="#trace_ids">trace_ids</a> <a href="#trace_state">trace_state</a> <a href="#traced_server">traced_server</a> <a href="#tracer">tracer</a></p>
+<section class="type" id="always_sampler">
+<h2><span class="kind">class</span> always_sampler</h2>
+<p class="meta"><code>: sampler</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/sampler.sharp">source</a></p>
+<p>every trace</p>
+<h3>Functions</h3><div>
+<div class="fn" id="always_sampler.should_sample"><div class="sig">override def <b>should_sample</b>(parent: trace_context?, trace_id: string, name: string) : bool</div></div>
+</div>
+</section>
+<section class="type" id="batch_processor">
+<h2><span class="kind">class</span> batch_processor</h2>
+<p class="meta"><code>: span_processor</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/exporters.sharp">source</a></p>
+<p>SPANS IN BATCHES, off the thread that made them. <code>on_end</code> only puts the span in a queue (a lock held for one list add) and returns: a slow or dead collector costs the program NOTHING but memory for the queue, and the queue is BOUNDED: when it holds <code>queue_size</code> spans the next one is DROPPED (and counted in <code>dropped()</code>), never waited for. A thread of the processor&#x27;s own takes up to <code>batch_size</code> spans whenever the queue holds that many or <code>interval_ms</code> has passed, and gives them to the exporter - one batch at a time, so the exporter is never called from two threads.</p>
+<div class="code"><pre class="sharp">new batch_processor(exporter)                                 // queue 2048, batches of 512, every 5 seconds
+new batch_processor(exporter, 10000, 1000, 2000)              // queue_size, batch_size, interval_ms</pre></div>
+<p><code>flush()</code> exports everything queued, on the calling thread, before it returns; <code>shutdown()</code> flushes and stops the thread (call it when the program ends: spans of the last seconds are otherwise lost). A batch the exporter throws for is counted in <code>failed_batches()</code> and dropped: nothing is retried.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="batch_processor.batch_processor"><div class="sig"><b>batch_processor</b>(target: span_exporter)</div></div>
+<div class="fn" id="batch_processor.batch_processor-2"><div class="sig"><b>batch_processor</b>(target: span_exporter, queue_size: _int64, batch_size: _int64, interval_ms: _int64)</div></div>
+<div class="fn" id="batch_processor.dropped"><div class="sig">def <b>dropped</b>() : _int64</div><p>spans dropped because the queue was full</p></div>
+<div class="fn" id="batch_processor.exported"><div class="sig">def <b>exported</b>() : _int64</div><p>spans the exporter took without an exception</p></div>
+<div class="fn" id="batch_processor.failed_batches"><div class="sig">def <b>failed_batches</b>() : _int64</div><p>batches the exporter threw for (their spans are gone)</p></div>
+<div class="fn" id="batch_processor.flush"><div class="sig">override def <b>flush</b>()</div></div>
+<div class="fn" id="batch_processor.loop"><div class="sig">def <b>loop</b>()</div><p>the worker: wait until a batch is full or the interval is over, export, again</p></div>
+<div class="fn" id="batch_processor.main"><div class="sig">static def <b>main</b>(args: object[]) : int</div></div>
+<div class="fn" id="batch_processor.on_end"><div class="sig">override def <b>on_end</b>(finished: span)</div></div>
+<div class="fn" id="batch_processor.queued"><div class="sig">def <b>queued</b>() : _int64</div><p>spans waiting to be exported</p></div>
+<div class="fn" id="batch_processor.shutdown"><div class="sig">override def <b>shutdown</b>()</div></div>
+</div>
+</section>
+<section class="type" id="console_exporter">
+<h2><span class="kind">class</span> console_exporter</h2>
+<p class="meta"><code>: span_exporter</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/exporters.sharp">source</a></p>
+<p>ONE LINE PER SPAN, to the console:</p>
+<div class="code"><pre class="sharp">0af7651916cd43dd8448eb211c80319c b7ad6b7169203331 (parent 00f067aa0ba902b7) GET /users/{id} [server] 12.5 ms ok http.status_code=200</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="console_exporter.export"><div class="sig">override def <b>export</b>(batch: list&lt;span&gt;)</div></div>
+<div class="fn" id="console_exporter.line_of"><div class="sig">static def <b>line_of</b>(one: span) : string</div><p>the line of a span (what export prints)</p></div>
+<div class="fn" id="console_exporter.shutdown"><div class="sig">override def <b>shutdown</b>()</div></div>
+</div>
+</section>
+<section class="type" id="json_lines_exporter">
+<h2><span class="kind">class</span> json_lines_exporter</h2>
+<p class="meta"><code>: span_exporter</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/exporters.sharp">source</a></p>
+<p>JSON LINES: each span as one json object on one line (span_json.of), appended to a file - <code>jq</code>, a log shipper (Vector, Fluent Bit, Filebeat) and grep all read it. The file grows without end: rotate it with the tools that rotate logs (the exporter opens the file for each batch, so a rotated file is replaced by a new one without a restart).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="json_lines_exporter.json_lines_exporter"><div class="sig"><b>json_lines_exporter</b>(path: string)</div></div>
+<div class="fn" id="json_lines_exporter.export"><div class="sig">override def <b>export</b>(batch: list&lt;span&gt;)</div></div>
+<div class="fn" id="json_lines_exporter.shutdown"><div class="sig">override def <b>shutdown</b>()</div></div>
+</div>
+</section>
+<section class="type" id="memory_exporter">
+<h2><span class="kind">class</span> memory_exporter</h2>
+<p class="meta"><code>: span_exporter</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/exporters.sharp">source</a></p>
+<p>THE SPANS KEPT IN MEMORY, as objects: for a test of code that makes spans (and a way to look at what a program traced)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="memory_exporter.clear"><div class="sig">def <b>clear</b>()</div></div>
+<div class="fn" id="memory_exporter.export"><div class="sig">override def <b>export</b>(batch: list&lt;span&gt;)</div></div>
+<div class="fn" id="memory_exporter.find"><div class="sig">def <b>find</b>(name: string) : span?</div><p>the exported span with this name; null when there is none (the first, when several)</p></div>
+<div class="fn" id="memory_exporter.shutdown"><div class="sig">override def <b>shutdown</b>()</div></div>
+<div class="fn" id="memory_exporter.size"><div class="sig">def <b>size</b>() : _int64</div></div>
+<div class="fn" id="memory_exporter.spans"><div class="sig">def <b>spans</b>() : list&lt;span&gt;</div><p>a copy of the spans exported so far, in the order they ended</p></div>
+</div>
+</section>
+<section class="type" id="never_sampler">
+<h2><span class="kind">class</span> never_sampler</h2>
+<p class="meta"><code>: sampler</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/sampler.sharp">source</a></p>
+<p>no trace (spans still exist and carry ids, so a service further on can decide for itself)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="never_sampler.should_sample"><div class="sig">override def <b>should_sample</b>(parent: trace_context?, trace_id: string, name: string) : bool</div></div>
+</div>
+</section>
+<section class="type" id="otlp_http_exporter">
+<h2><span class="kind">class</span> otlp_http_exporter</h2>
+<p class="meta"><code>: span_exporter</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/exporters.sharp">source</a></p>
+<p>OTLP OVER HTTP, with json (the OpenTelemetry protocol: a collector, Jaeger, Tempo, Honeycomb, Grafana Cloud and the others take it at <code>/v1/traces</code>; port 4318 by default):</p>
+<div class="code"><pre class="sharp">exporter := new otlp_http_exporter(&quot;http://localhost:4318/v1/traces&quot;, &quot;shop&quot;);
+exporter.header(&quot;Authorization&quot;, &quot;Bearer &quot; + token).timeout(3000);
+tracer.shared().add_exporter(exporter);</pre></div>
+<p>Each batch is one POST. A status other than 2xx, and a collector that cannot be reached, throw an exception: the processor counts the batch as failed and drops it (nothing is queued for a retry - a collector that is down must not make the program&#x27;s memory grow). The resource is <code>service.name</code> (the second argument) and what <code>resource_attribute</code> adds. Nothing here is encrypted or signed but what https and your headers do.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="otlp_http_exporter.otlp_http_exporter"><div class="sig"><b>otlp_http_exporter</b>(endpoint: string, service_name: string)</div></div>
+<div class="fn" id="otlp_http_exporter.body_for"><div class="sig">def <b>body_for</b>(batch: list&lt;span&gt;) : json_value</div><p>the whole request body for <code>batch</code>: resourceSpans &gt; scopeSpans &gt; spans</p></div>
+<div class="fn" id="otlp_http_exporter.export"><div class="sig">override def <b>export</b>(batch: list&lt;span&gt;)</div></div>
+<div class="fn" id="otlp_http_exporter.header"><div class="sig">def <b>header</b>(name: string, value: string) : otlp_http_exporter</div><p>a header on every request (an API key)</p></div>
+<div class="fn" id="otlp_http_exporter.resource_attribute"><div class="sig">def <b>resource_attribute</b>(key: string, value: string) : otlp_http_exporter</div><p>a fact about the program that goes with every span: <code>deployment.environment</code>, <code>service.version</code> ...</p></div>
+<div class="fn" id="otlp_http_exporter.shutdown"><div class="sig">override def <b>shutdown</b>()</div></div>
+<div class="fn" id="otlp_http_exporter.span_of"><div class="sig">static def <b>span_of</b>(one: span) : json_value</div><p>one span in the OTLP json encoding (ids as hex, times as strings of nanoseconds, enums as numbers)</p></div>
+<div class="fn" id="otlp_http_exporter.timeout"><div class="sig">def <b>timeout</b>(milliseconds: _int64) : otlp_http_exporter</div><p>milliseconds to wait for the collector (5000 without saying)</p></div>
+</div>
+</section>
+<section class="type" id="parent_sampler">
+<h2><span class="kind">class</span> parent_sampler</h2>
+<p class="meta"><code>: sampler</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/sampler.sharp">source</a></p>
+<p>the caller&#x27;s decision when there is a parent (its sampled flag), <code>root</code>&#x27;s when the span starts a trace</p>
+<h3>Functions</h3><div>
+<div class="fn" id="parent_sampler.parent_sampler"><div class="sig"><b>parent_sampler</b>(root: sampler)</div></div>
+<div class="fn" id="parent_sampler.should_sample"><div class="sig">override def <b>should_sample</b>(parent: trace_context?, trace_id: string, name: string) : bool</div></div>
+</div>
+</section>
+<section class="type" id="ratio_sampler">
+<h2><span class="kind">class</span> ratio_sampler</h2>
+<p class="meta"><code>: sampler</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/sampler.sharp">source</a></p>
+<p>A FRACTION of the traces, chosen by the trace id: the 13 last hex digits of the id (52 bits) are compared to the fraction. The same trace id gives the same answer in every service, so even samplers that do not read the parent&#x27;s flag agree. <code>ratio</code> is 0 to 1 (0 never, 1 always).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ratio_sampler.ratio_sampler"><div class="sig"><b>ratio_sampler</b>(ratio: decimal)</div></div>
+<div class="fn" id="ratio_sampler.fraction"><div class="sig">def <b>fraction</b>() : decimal</div></div>
+<div class="fn" id="ratio_sampler.should_sample"><div class="sig">override def <b>should_sample</b>(parent: trace_context?, trace_id: string, name: string) : bool</div></div>
+</div>
+</section>
+<section class="type" id="sampler">
+<h2><span class="kind">interface</span> sampler</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/sampler.sharp">source</a></p>
+<p>A SAMPLER decides which traces are recorded. Tracing every request of a busy server costs more than it is worth; the decision is made ONCE, for the first span of a trace (the root), and every service that follows it carries the decision in the <code>sampled</code> flag of the traceparent - so a trace is recorded whole or not at all.</p>
+<div class="code"><pre class="sharp">tracer.shared().use_sampler(new always_sampler());                          // every trace (tests, development)
+tracer.shared().use_sampler(new never_sampler());                           // none (the context still travels)
+tracer.shared().use_sampler(new ratio_sampler(0.1));                        // about one trace in ten, the SAME ones in every service
+tracer.shared().use_sampler(new parent_sampler(new ratio_sampler(0.1)));    // follow the caller&#x27;s decision; decide by ratio when there is none</pre></div>
+<p>parent_sampler is what a service in the middle of a system wants (and the default of a tracer): a trace that arrived sampled stays sampled, one that arrived unsampled stays out, and only a trace that starts here is decided by the root sampler (always, unless said).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="sampler.should_sample"><div class="sig">def <b>should_sample</b>(parent: trace_context?, trace_id: string, name: string) : bool</div><p>record the span? <code>parent</code> is the context of its parent (null: it starts a trace), <code>trace_id</code> the trace&#x27;s id, <code>name</code> the span&#x27;s name</p></div>
+</div>
+</section>
+<section class="type" id="simple_processor">
+<h2><span class="kind">class</span> simple_processor</h2>
+<p class="meta"><code>: span_processor</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/exporters.sharp">source</a></p>
+<p>every span goes to the exporter AT ONCE, on the thread that ended it. Simple and exact; the program waits for the exporter.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="simple_processor.simple_processor"><div class="sig"><b>simple_processor</b>(target: span_exporter)</div></div>
+<div class="fn" id="simple_processor.failed"><div class="sig">def <b>failed</b>() : _int64</div><p>how many spans the exporter threw for</p></div>
+<div class="fn" id="simple_processor.flush"><div class="sig">override def <b>flush</b>()</div></div>
+<div class="fn" id="simple_processor.on_end"><div class="sig">override def <b>on_end</b>(finished: span)</div></div>
+<div class="fn" id="simple_processor.shutdown"><div class="sig">override def <b>shutdown</b>()</div></div>
+</div>
+</section>
+<section class="type" id="span">
+<h2><span class="kind">class</span> span</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/span.sharp">source</a></p>
+<p>A SPAN: one piece of work in a trace - a request handled, a query run, a call to another service - with when it began and ended, what it was, how it went and what is worth knowing about it. Spans of one trace form a tree through <code>parent_id</code>.</p>
+<div class="code"><pre class="sharp">span := tracer.shared().start(&quot;load user&quot;);
+span.attribute(&quot;user.id&quot;, 7).attribute(&quot;db.system&quot;, &quot;sqlite&quot;);
+span.event(&quot;cache miss&quot;);
+span.end();                                                     // the span is finished and handed to the exporters</pre></div>
+<div class="code"><pre class="sharp">tracer.shared().in_span(&quot;handle order&quot;) {                       // the usual way: the span is current inside the block,
+    it.attribute(&quot;order.id&quot;, id);                               // children made there are its children, and it ends by itself
+    charge(card);                                               // (an exception ends it with status error and goes on)
+};</pre></div>
+<p>THE FIELDS are the OpenTelemetry span: trace id and span id (hex), the parent&#x27;s span id (&quot;&quot; for a root), a name, a <code>kind</code> (&quot;internal&quot;, &quot;server&quot;, &quot;client&quot;, &quot;producer&quot;, &quot;consumer&quot;), start and end in nanoseconds since 1970, a status (&quot;unset&quot;, &quot;ok&quot;, &quot;error&quot; + a message), attributes, events and links. LIMITS keep a runaway span small: 128 attributes, 128 events, 32 links, an attribute text of 4096 bytes (the rest is cut); what was left out is counted in <code>dropped_attributes</code>, <code>dropped_events</code> and <code>dropped_links</code>.</p>
+<p>A span that the sampler did not choose (<code>is_recording()</code> false) is still made, and still has an id, so that the context (with the sampled flag off) goes on to the calls it makes; but it keeps nothing and <code>end()</code> exports nothing. Attributes cost nothing on it. <code>end()</code> twice is harmless (the first counts). Methods return the span, so they chain.</p>
+<div class="code"><pre class="sharp">Java/Kotlin comparison: OpenTelemetry&#x27;s Span and tracer.spanBuilder(...).startSpan(); Go: trace.Span.</pre></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>MOST_ATTRIBUTES</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>MOST_EVENTS</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>MOST_LINKS</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>LONGEST_TEXT</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>string</code></td><td></td></tr><tr><td><code>trace_id</code></td><td><code>string</code></td><td></td></tr><tr><td><code>span_id</code></td><td><code>string</code></td><td></td></tr><tr><td><code>parent_id</code></td><td><code>string</code></td><td>the span id of the parent; &quot;&quot; for the root of a trace</td></tr><tr><td><code>parent_is_remote</code></td><td><code>bool</code></td><td>true when the parent came from another service</td></tr><tr><td><code>start_nanos</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>end_nanos</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>status</code></td><td><code>string</code></td><td>&quot;unset&quot;, &quot;ok&quot; or &quot;error&quot;</td></tr><tr><td><code>status_message</code></td><td><code>string</code></td><td></td></tr><tr><td><code>attributes</code></td><td><code>list&lt;span_attribute&gt;</code></td><td></td></tr><tr><td><code>events</code></td><td><code>list&lt;span_event&gt;</code></td><td></td></tr><tr><td><code>links</code></td><td><code>list&lt;span_link&gt;</code></td><td></td></tr><tr><td><code>dropped_attributes</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>dropped_events</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>dropped_links</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="span.span"><div class="sig"><b>span</b>(owner: tracer?, name: string, context: trace_context, recording: bool, start_nanos: _int64)</div><p>(for tracer.start)</p></div>
+<div class="fn" id="span.attribute"><div class="sig">def <b>attribute</b>(key: string, value: string) : span</div><p>an attribute (the same name again replaces its value)</p></div>
+<div class="fn" id="span.attribute-2"><div class="sig">def <b>attribute</b>(key: string, value: decimal) : span</div></div>
+<div class="fn" id="span.attribute-3"><div class="sig">def <b>attribute</b>(key: string, value: bool) : span</div></div>
+<div class="fn" id="span.context"><div class="sig">def <b>context</b>() : trace_context</div><p>the context to send on: this span&#x27;s ids, its sampled flag and the tracestate</p></div>
+<div class="fn" id="span.duration_nanos"><div class="sig">def <b>duration_nanos</b>() : _int64</div><p>nanoseconds from start to end (to now while it runs)</p></div>
+<div class="fn" id="span.end"><div class="sig">def <b>end</b>()</div><p>the span is over: the end time is now; the exporters get it. (Ending a second time does nothing.)</p></div>
+<div class="fn" id="span.end_at"><div class="sig">def <b>end_at</b>(at: _int64)</div><p>the span is over at <code>at</code> (nanoseconds since 1970)</p></div>
+<div class="fn" id="span.error"><div class="sig">def <b>error</b>(message: string) : span</div><p>the work failed, and why</p></div>
+<div class="fn" id="span.event"><div class="sig">def <b>event</b>(name: string) : span_event</div><p>something that happened now</p></div>
+<div class="fn" id="span.is_ended"><div class="sig">def <b>is_ended</b>() : bool</div></div>
+<div class="fn" id="span.is_recording"><div class="sig">def <b>is_recording</b>() : bool</div></div>
+<div class="fn" id="span.is_sampled"><div class="sig">def <b>is_sampled</b>() : bool</div></div>
+<div class="fn" id="span.link"><div class="sig">def <b>link</b>(context: trace_context) : span_link</div><p>a link to another span (up to 32)</p></div>
+<div class="fn" id="span.ok"><div class="sig">def <b>ok</b>() : span</div><p>the work went well (a status of &quot;ok&quot; is final: error() cannot take it back)</p></div>
+<div class="fn" id="span.record_exception"><div class="sig">def <b>record_exception</b>(problem: throwable) : span</div><p>an exception happened: an event &quot;exception&quot; with its type&#x27;s text and message, and the status error</p></div>
+<div class="fn" id="span.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
+<div class="fn" id="span.traceparent"><div class="sig">def <b>traceparent</b>() : string</div><p>the <code>traceparent</code> header for a call made from this span</p></div>
+</div>
+</section>
+<section class="type" id="span_attribute">
+<h2><span class="kind">class</span> span_attribute</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/span.sharp">source</a></p>
+<p>one attribute of a span or an event: a name and a text, a number or a yes/no</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind</code></td><td><code>string</code></td><td>&quot;string&quot;, &quot;int&quot;, &quot;double&quot; or &quot;bool&quot;</td></tr><tr><td><code>key</code></td><td><code>string</code></td><td></td></tr><tr><td><code>text</code></td><td><code>string</code></td><td></td></tr><tr><td><code>number</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>flag</code></td><td><code>bool</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="span_attribute.span_attribute"><div class="sig"><b>span_attribute</b>(key: string, text: string)</div></div>
+<div class="fn" id="span_attribute.span_attribute-2"><div class="sig"><b>span_attribute</b>(key: string, number: decimal)</div></div>
+<div class="fn" id="span_attribute.span_attribute-3"><div class="sig"><b>span_attribute</b>(key: string, flag: bool)</div></div>
+<div class="fn" id="span_attribute.value_text"><div class="sig">def <b>value_text</b>() : string</div><p>the value as text</p></div>
+</div>
+</section>
+<section class="type" id="span_event">
+<h2><span class="kind">class</span> span_event</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/span.sharp">source</a></p>
+<p>something that happened during a span, with the time it did (nanoseconds since 1970)</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>at_nanos</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>attributes</code></td><td><code>list&lt;span_attribute&gt;</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="span_event.span_event"><div class="sig"><b>span_event</b>(name: string, at_nanos: _int64)</div></div>
+<div class="fn" id="span_event.attribute"><div class="sig">def <b>attribute</b>(key: string, value: string) : span_event</div></div>
+<div class="fn" id="span_event.attribute-2"><div class="sig">def <b>attribute</b>(key: string, value: decimal) : span_event</div></div>
+</div>
+</section>
+<section class="type" id="span_exporter">
+<h2><span class="kind">interface</span> span_exporter</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/exporters.sharp">source</a></p>
+<p>WHERE FINISHED SPANS GO. An exporter takes a batch of spans and does something with them: prints them, writes them to a file, sends them to a collector. It is called from ONE thread at a time (the processor sees to that), so it need not be thread safe, and it may throw: the processor counts a failed batch and goes on - tracing must never break the program it observes.</p>
+<div class="code"><pre class="sharp">tracer.shared().add_exporter(new console_exporter());                              // one line per span, to the console
+tracer.shared().add_exporter(new json_lines_exporter(&quot;/var/log/app/spans.jsonl&quot;));  // one json object per line
+tracer.shared().add_exporter(new otlp_http_exporter(&quot;http://collector:4318/v1/traces&quot;, &quot;shop&quot;));
+memory := new memory_exporter(); tracer.shared().add_exporter(memory);             // for tests: the spans, as objects</pre></div>
+<p><code>add_exporter</code> puts a batch_processor in front (spans are exported in batches by a thread of its own, the program never waits for the network); <code>add_processor(new simple_processor(exporter))</code> exports each span at once, on the thread that ended it (tests, and the console while developing).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="span_exporter.export"><div class="sig">def <b>export</b>(batch: list&lt;span&gt;)</div><p>do something with these spans (they are ended and will not change)</p></div>
+<div class="fn" id="span_exporter.shutdown"><div class="sig">def <b>shutdown</b>()</div><p>the program is ending: let go of what is held (a file, a connection)</p></div>
+</div>
+</section>
+<section class="type" id="span_json">
+<h2><span class="kind">class</span> span_json</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/exporters.sharp">source</a></p>
+<p>the spans of a trace as one json object each - the shared form of the json lines exporter and the console</p>
+<h3>Functions</h3><div>
+<div class="fn" id="span_json.of"><div class="sig">static def <b>of</b>(one: span) : json_value</div><p>a span as a json object:</p>
+<div class="code"><pre class="sharp">{&quot;trace_id&quot;:&quot;0af7...&quot;,&quot;span_id&quot;:&quot;b7ad...&quot;,&quot;parent_id&quot;:&quot;...&quot;,&quot;name&quot;:&quot;GET /users/{id}&quot;,&quot;kind&quot;:&quot;server&quot;,&quot;start_unix_nano&quot;:&quot;1790000000000000000&quot;,
+ &quot;end_unix_nano&quot;:&quot;...&quot;,&quot;duration_ms&quot;:12.5,&quot;status&quot;:&quot;ok&quot;,&quot;attributes&quot;:{&quot;http.route&quot;:&quot;/users/{id}&quot;},&quot;events&quot;:[{&quot;name&quot;:&quot;...&quot;,&quot;time_unix_nano&quot;:&quot;...&quot;,&quot;attributes&quot;:{}}],
+ &quot;links&quot;:[{&quot;trace_id&quot;:&quot;...&quot;,&quot;span_id&quot;:&quot;...&quot;}]}</pre></div>
+<p>(the nanoseconds are strings: a json number loses digits above 2^53, and a timestamp has 19)</p></div>
+</div>
+</section>
+<section class="type" id="span_link">
+<h2><span class="kind">class</span> span_link</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/span.sharp">source</a></p>
+<p>a pointer from a span to another span, of the same trace or not (a batch job that handles many messages links to the span of each)</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>context</code></td><td><code>trace_context</code></td><td></td></tr><tr><td><code>attributes</code></td><td><code>list&lt;span_attribute&gt;</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="span_link.span_link"><div class="sig"><b>span_link</b>(context: trace_context)</div></div>
+<div class="fn" id="span_link.attribute"><div class="sig">def <b>attribute</b>(key: string, value: string) : span_link</div></div>
+</div>
+</section>
+<section class="type" id="span_processor">
+<h2><span class="kind">interface</span> span_processor</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/exporters.sharp">source</a></p>
+<p>a processor sees each span as it ENDS, and hands it to an exporter now (simple_processor) or later (batch_processor)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="span_processor.flush"><div class="sig">def <b>flush</b>()</div><p>everything that was handed over so far has gone to the exporter when this returns</p></div>
+<div class="fn" id="span_processor.on_end"><div class="sig">def <b>on_end</b>(finished: span)</div></div>
+<div class="fn" id="span_processor.shutdown"><div class="sig">def <b>shutdown</b>()</div></div>
+</div>
+</section>
+<section class="type" id="trace_context">
+<h2><span class="kind">class</span> trace_context</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/trace_context.sharp">source</a></p>
+<p>W3C TRACE CONTEXT (https://www.w3.org/TR/trace-context/): the <code>traceparent</code> and <code>tracestate</code> headers by which one service tells the next which trace a call belongs to.</p>
+<div class="code"><pre class="sharp">traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01
+             ^^ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ^^^^^^^^^^^^^^^^ ^^
+             |  trace id (32 hex)                  span id (16 hex)  flags: 01 = sampled
+             version</pre></div>
+<div class="code"><pre class="sharp">context := trace_context.parse(request.header(&quot;traceparent&quot;));         // null when it is not a valid one
+child := context.child();                                              // same trace, a new span id
+outgoing.header(&quot;traceparent&quot;, child.to_header());</pre></div>
+<p>THE RULES parse() follows, which are the specification&#x27;s (every one is a test): - four fields separated by &#x27;-&#x27;: version (2), trace id (32), parent id (16), flags (2), all LOWERCASE hex - an upper case letter is invalid; - version <code>ff</code> is invalid; version <code>00</code> is exactly 55 characters - anything after the flags is invalid; - a higher version (<code>01</code>..<code>fe</code>) is read by the version-00 rules for the first four fields and may go on after them, but only with a &#x27;-&#x27; (&quot;00-...-01-extra&quot; parses for version 01, not for version 00, and &quot;...01extra&quot; parses for neither); - a trace id of 32 zeros, or a parent id of 16 zeros, is invalid; - no spaces, no empty fields, no other characters. (The HTTP layer has already trimmed the header&#x27;s own white space.) A header that is not valid is IGNORED, which means a new trace is started (the specification says so - never an error to the caller). <code>problem(text)</code> says WHY a header is invalid, for logs and tests.</p>
+<p>The flags this library knows: 0x01 sampled (the caller may record this trace), and 0x02 &quot;random trace id&quot; (Trace Context level 2), which is carried through unchanged. Other flag bits are kept and sent on as they came.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>SAMPLED</code></td><td><code>_int64</code></td><td>0x01: the caller decided to record this trace</td></tr><tr><td><code>RANDOM_TRACE_ID</code></td><td><code>_int64</code></td><td>0x02: the trace id was generated at random (level 2)</td></tr><tr><td><code>version</code></td><td><code>string</code></td><td></td></tr><tr><td><code>trace_id</code></td><td><code>string</code></td><td></td></tr><tr><td><code>span_id</code></td><td><code>string</code></td><td></td></tr><tr><td><code>flags</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>state</code></td><td><code>trace_state</code></td><td>the <code>tracestate</code> header that came with it (&quot;&quot; when none, or when it was invalid)</td></tr><tr><td><code>remote</code></td><td><code>bool</code></td><td>true when this context came off the wire from another service (a <code>remote</code> parent)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="trace_context.trace_context"><div class="sig"><b>trace_context</b>(trace_id: string, span_id: string, flags: _int64)</div></div>
+<div class="fn" id="trace_context.child"><div class="sig">def <b>child</b>() : trace_context</div><p>a context in the same trace for a new span: the id is a new one, the flags and the state are this one&#x27;s</p></div>
+<div class="fn" id="trace_context.create"><div class="sig">static def <b>create</b>(sampled: bool) : trace_context</div><p>a context for a trace that starts here: new ids</p></div>
+<div class="fn" id="trace_context.from_headers"><div class="sig">static def <b>from_headers</b>(traceparent: string?, tracestate: string?) : trace_context?</div><p>the context of a request or a response: its <code>traceparent</code>, and its <code>tracestate</code> when that is valid too (an invalid one is dropped)</p></div>
+<div class="fn" id="trace_context.is_sampled"><div class="sig">def <b>is_sampled</b>() : bool</div></div>
+<div class="fn" id="trace_context.is_valid"><div class="sig">static def <b>is_valid</b>(header: string?) : bool</div><p>is <code>header</code> a valid traceparent?</p></div>
+<div class="fn" id="trace_context.parse"><div class="sig">static def <b>parse</b>(header: string?) : trace_context?</div><p>the context a <code>traceparent</code> header carries, marked remote; null when it is not valid (see the rules above)</p></div>
+<div class="fn" id="trace_context.problem"><div class="sig">static def <b>problem</b>(header: string?) : string?</div><p>why <code>header</code> is not a valid traceparent; null when it is one</p></div>
+<div class="fn" id="trace_context.to_header"><div class="sig">def <b>to_header</b>() : string</div><p><code>version-trace_id-span_id-flags</code>, the way it is written in the header (always version 00)</p></div>
+</div>
+</section>
+<section class="type" id="trace_http">
+<h2><span class="kind">class</span> trace_http</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/trace_http.sharp">source</a></p>
+<p>TRACING FOR HTTP, added to the server and the client - nothing of either is changed.</p>
+<p>THE SERVER: <code>trace_http.instrument(tracer, server)</code> gives routes like the server&#x27;s own that run each request in a span:</p>
+<div class="code"><pre class="sharp">shop := trace_http.instrument(tracer.shared(), server);
+shop.GET(&quot;/users/{id}&quot;) { it.json(users.find(it.number(&quot;id&quot;))); };</pre></div>
+<p>The span is named <code>GET /users/{id}</code> (the PATTERN, as registered, not the path - the same rule as the metrics&#x27; route label), is of kind &quot;server&quot;, continues the trace of the request&#x27;s <code>traceparent</code> header (when it is a valid one; otherwise a new trace starts: a bad header is never an error), is current while the handler runs - so the spans the handler makes, and the calls it makes through <code>trace_http.send</code>, are its children - and ends with the answer. Attributes (the OpenTelemetry semantic conventions): <code>http.request.method</code>, <code>url.path</code>, <code>http.route</code>, <code>client.address</code>, <code>http.response.status_code</code>. A status of 500 and above, or a handler that throws something other than an http_error below 500, is status error; an http_error of 4xx is the caller&#x27;s fault, not the server&#x27;s, so the span stays unset.</p>
+<p>THE CLIENT: <code>trace_http.send(tracer, request)</code> is <code>http.send(request)</code> in a span of kind &quot;client&quot; named like the call (<code>GET</code>), a child of the current span, with <code>traceparent</code> (and <code>tracestate</code>) added to the request&#x27;s headers so the server called continues the trace:</p>
+<div class="code"><pre class="sharp">answer := trace_http.send(tracer.shared(), new http_request(&quot;GET&quot;, &quot;http://inventory/items/7&quot;));</pre></div>
+<p>(For an http_service or a call made another way: <code>trace_http.write_headers(headers, span)</code> writes the two headers, <code>trace_http.read_headers(headers)</code> reads them.) Attributes: <code>http.request.method</code>, <code>url.full</code> (without the query: it may hold secrets), <code>http.response.status_code</code>; an answer of 500 and above, and a call that throws (no connection, timeout), is status error.</p>
+<div class="code"><pre class="sharp">Go comparison: otelhttp.NewHandler / NewTransport; Java: the OpenTelemetry servlet and OkHttp instrumentation.</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="trace_http.instrument"><div class="sig">static def <b>instrument</b>(with_tracer: tracer, server: http_server) : traced_server</div><p>the routes of <code>server</code>, each request in a span (see above)</p></div>
+<div class="fn" id="trace_http.read_headers"><div class="sig">static def <b>read_headers</b>(headers: http_headers) : trace_context?</div><p>the context the headers carry (<code>traceparent</code>, <code>tracestate</code>); null when there is none or it is not valid</p></div>
+<div class="fn" id="trace_http.send"><div class="sig">static def <b>send</b>(with_tracer: tracer, asked: http_request) : http_response</div><p><code>request</code> sent as a &quot;client&quot; span of <code>with_tracer</code>, with the trace&#x27;s headers on it</p></div>
+<div class="fn" id="trace_http.write_headers"><div class="sig">static def <b>write_headers</b>(headers: http_headers, from: span)</div><p>write <code>traceparent</code> (and <code>tracestate</code> when there is one) for a call made from <code>from</code></p></div>
+</div>
+</section>
+<section class="type" id="trace_ids">
+<h2><span class="kind">class</span> trace_ids</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/trace_context.sharp">source</a></p>
+<p>NEW IDS: a trace id (16 bytes as 32 lower case hex digits) and a span id (8 bytes as 16), never all zeros. They come from the program&#x27;s random numbers (std <code>rand_range</code>: random, not secret - a trace id must be unlikely to repeat, it is not a password. A test that seeds the generator or uses test_random() gets the ids it decided on).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="trace_ids.span_id"><div class="sig">static def <b>span_id</b>() : string</div><p>a new span id</p></div>
+<div class="fn" id="trace_ids.trace_id"><div class="sig">static def <b>trace_id</b>() : string</div><p>a new trace id</p></div>
+</div>
+</section>
+<section class="type" id="trace_state">
+<h2><span class="kind">class</span> trace_state</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/trace_context.sharp">source</a></p>
+<p>THE <code>tracestate</code> HEADER: vendor-specific key=value pairs that travel with the trace, most recent first.</p>
+<div class="code"><pre class="sharp">tracestate: congo=t61rcWkgMzE,rojo=00f067aa0ba902b7</pre></div>
+<div class="code"><pre class="sharp">state := trace_state.parse(header);          // null when invalid: the whole header is dropped (the specification says so)
+state.value(&quot;rojo&quot;)                          // &quot;00f067aa0ba902b7&quot;
+next := state.with(&quot;vendor&quot;, &quot;new&quot;);         // a copy with the entry first (it replaces one of the same key); at most 32 entries stay</pre></div>
+<p>THE RULES (every one is a test): at most 32 members, separated by commas with optional spaces and tabs around them; a key is <code>[a-z][a-z0-9_\-*\/]{0,255}</code>, or the multi-tenant <code>tenant@system</code> with a tenant of 1 to 241 characters beginning with a letter or digit and a system of 1 to 14 beginning with a letter; a value is 0 to 256 printable ASCII characters (0x20 to 0x7e) without &#x27;,&#x27; and &#x27;=&#x27; and not ending in a space; no key twice. An empty member (&quot;,,&quot;) is allowed and ignored.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>MOST</code></td><td><code>_int64</code></td><td>the most entries a tracestate has</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="trace_state.is_valid_key"><div class="sig">static def <b>is_valid_key</b>(key: string) : bool</div><p>is <code>key</code> a valid tracestate key?</p></div>
+<div class="fn" id="trace_state.is_valid_value"><div class="sig">static def <b>is_valid_value</b>(value: string) : bool</div><p>is <code>value</code> a valid tracestate value?</p></div>
+<div class="fn" id="trace_state.key_at"><div class="sig">def <b>key_at</b>(index: _int64) : string</div></div>
+<div class="fn" id="trace_state.parse"><div class="sig">static def <b>parse</b>(header: string?) : trace_state?</div><p>the tracestate of a header; null when it is not valid (see the rules above). An empty header is a valid, empty state.</p></div>
+<div class="fn" id="trace_state.size"><div class="sig">def <b>size</b>() : _int64</div></div>
+<div class="fn" id="trace_state.to_header"><div class="sig">def <b>to_header</b>() : string</div><p><code>key=value,key=value</code>: the header&#x27;s text (&quot;&quot; for an empty state)</p></div>
+<div class="fn" id="trace_state.value"><div class="sig">def <b>value</b>(key: string) : string?</div><p>the value of <code>key</code>; null when there is no such entry</p></div>
+<div class="fn" id="trace_state.value_at"><div class="sig">def <b>value_at</b>(index: _int64) : string</div></div>
+<div class="fn" id="trace_state.with"><div class="sig">def <b>with</b>(key: string, value: string) : trace_state</div><p>a copy with <code>key</code> first, with <code>value</code> (an entry of that key is replaced, the oldest entries fall off beyond 32); throws illegal_argument_exception for an invalid key or value</p></div>
+<div class="fn" id="trace_state.without"><div class="sig">def <b>without</b>(key: string) : trace_state</div><p>a copy without <code>key</code></p></div>
+</div>
+</section>
+<section class="type" id="traced_server">
+<h2><span class="kind">class</span> traced_server</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/trace_http.sharp">source</a></p>
+<p>a server&#x27;s routes in spans: what trace_http.instrument gives</p>
+<h3>Functions</h3><div>
+<div class="fn" id="traced_server.traced_server"><div class="sig"><b>traced_server</b>(with_tracer: tracer, target: http_server)</div></div>
+<div class="fn" id="traced_server.DELETE"><div class="sig">def <b>DELETE</b>(route: string, handler: (http_exchange)())</div></div>
+<div class="fn" id="traced_server.GET"><div class="sig">def <b>GET</b>(route: string, handler: (http_exchange)())</div></div>
+<div class="fn" id="traced_server.PATCH"><div class="sig">def <b>PATCH</b>(route: string, handler: (http_exchange)())</div></div>
+<div class="fn" id="traced_server.POST"><div class="sig">def <b>POST</b>(route: string, handler: (http_exchange)())</div></div>
+<div class="fn" id="traced_server.PUT"><div class="sig">def <b>PUT</b>(route: string, handler: (http_exchange)())</div></div>
+<div class="fn" id="traced_server.add"><div class="sig">def <b>add</b>(method: string, route: string, handler: (http_exchange)())</div><p>a route for any method: <code>handler</code> runs in a span named <code>METHOD route</code></p></div>
+<div class="fn" id="traced_server.server"><div class="sig">def <b>server</b>() : http_server</div><p>the server itself, for what is not traced</p></div>
+<div class="fn" id="traced_server.wrap"><div class="sig">def <b>wrap</b>(method: string, route: string, handler: (http_exchange)()) : (http_exchange)()</div><p><code>handler</code> as a handler that runs in a span named <code>METHOD route</code> - for a route you register yourself, or to put under another wrapper (the metrics&#x27;: <code>server.add(&quot;GET&quot;, route, seen.wrap(&quot;GET&quot;, route, traced.wrap(&quot;GET&quot;, route, handler)))</code>)</p></div>
+</div>
+</section>
+<section class="type" id="tracer">
+<h2><span class="kind">class</span> tracer</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/tracer.sharp">source</a></p>
+<p>A TRACER makes spans and hands the finished ones to exporters. A trace follows one request through every part of a program and every service it calls: this is how to see where its time went and where it failed.</p>
+<div class="code"><pre class="sharp">t := tracer.shared();                                       // one for the program (or `new tracer(&quot;shop&quot;)` for a private one)
+t.add_exporter(new otlp_http_exporter(&quot;http://collector:4318/v1/traces&quot;, &quot;shop&quot;));
+t.use_sampler(new parent_sampler(new ratio_sampler(0.05)));</pre></div>
+<div class="code"><pre class="sharp">t.in_span(&quot;checkout&quot;) {                                     // a span, current inside the block, ended after it
+    it.attribute(&quot;cart.items&quot;, 3);
+    t.in_span(&quot;charge card&quot;) { gateway.charge(card); };     // a child of &quot;checkout&quot;: the span current is the parent
+};</pre></div>
+<div class="code"><pre class="sharp">span := t.start(&quot;checkout&quot;);                                // or by hand: you end it
+...                                                         // (a span started by hand is NOT current; `t.run_in(span) { ... }` makes it so)
+span.end();</pre></div>
+<div class="code"><pre class="sharp">t.shutdown();                                               // the program is ending: export what is queued</pre></div>
+<p>THE CURRENT SPAN is kept per fiber, in a <code>localized</code> variable (the language&#x27;s thread-local: every fiber has a copy of its own, and every thread and every coroutine runs on a fiber, so it is also the &quot;context&quot; of a coroutine): <code>t.current()</code> is the span the code running now belongs to, null outside any. It is shared by every tracer of the program: the span current is the span current, whoever made it. A span made without saying a parent is a child of the current one, or the root of a new trace. A NEW fiber or thread starts with no current span: <code>t.carry(work)</code> returns a function that runs <code>work</code> as a child of the span current when <code>carry</code> was called, which is what to give to <code>thread</code>, <code>launch</code> or anything that continues the work elsewhere:</p>
+<div class="code"><pre class="sharp">continued := t.carry({ -&gt; send_email(order); });
+launch { continued(); };                                    // its spans are in the trace of the one that launched it</pre></div>
+<p>WITHOUT AN EXPORTER spans are made, kept for a moment and forgotten: the cost is about a dozen small objects for each, and a sampler that says no (never_sampler) brings it down to the ids. A program that never traces pays nothing - nothing here runs until <code>start</code>.</p>
+<p>Limits, honestly: ids are random, not secret; span times are the system clock (the runtime has no monotonic clock: a clock that steps shows up as a span with a wrong length); there is no metrics-to-trace link (exemplars) and no baggage propagation.</p>
+<div class="code"><pre class="sharp">Java/Kotlin comparison: OpenTelemetry&#x27;s Tracer + SdkTracerProvider; Go: otel.Tracer(&quot;...&quot;).Start(ctx, name).</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="tracer.tracer"><div class="sig"><b>tracer</b>(service_name: string)</div><p>a tracer; <code>service_name</code> names the program in what exporters write (the exporters have their own too)</p></div>
+<div class="fn" id="tracer.add_exporter"><div class="sig">def <b>add_exporter</b>(exporter: span_exporter) : batch_processor</div><p>finished spans go to <code>exporter</code> in batches (a batch_processor with the usual numbers); returns the processor, to flush it or read its counts</p></div>
+<div class="fn" id="tracer.add_processor"><div class="sig">def <b>add_processor</b>(processor: span_processor)</div><p>finished spans go to this processor</p></div>
+<div class="fn" id="tracer.carry"><div class="sig">def <b>carry</b>(work: ()()) : ()()</div><p>a function that runs <code>work</code> with the span that is current NOW as current (to run on another fiber or thread; see the top of this file)</p></div>
+<div class="fn" id="tracer.current"><div class="sig">def <b>current</b>() : span?</div><p>the span the code running now belongs to; null when there is none</p></div>
+<div class="fn" id="tracer.ended"><div class="sig">def <b>ended</b>(finished: span)</div><p>(for span.end) a recording span has ended</p></div>
+<div class="fn" id="tracer.flush"><div class="sig">def <b>flush</b>()</div><p>export what is queued, now, and wait for it</p></div>
+<div class="fn" id="tracer.in_span"><div class="sig">def <b>in_span</b>(name: string, work: (span)())</div><p>THE USUAL WAY: a span for the block (a child of the current one), current inside it, ended after it. <code>it</code> is the span. When the block throws, the exception is recorded on the span (status error), the span ends, and the exception goes on.</p></div>
+<div class="fn" id="tracer.in_span-2"><div class="sig">def <b>in_span</b>(name: string, kind: string, work: (span)())</div></div>
+<div class="fn" id="tracer.in_span_from"><div class="sig">def <b>in_span_from</b>(name: string, kind: string, parent: trace_context?, work: (span)())</div><p>like in_span, for a span of a known parent (a request that came with a traceparent)</p></div>
+<div class="fn" id="tracer.run_in"><div class="sig">def <b>run_in</b>(one: span, work: ()())</div><p>the current span is <code>one</code> while <code>work</code> runs; what was current before is back after it - also when <code>work</code> throws</p></div>
+<div class="fn" id="tracer.service_name"><div class="sig">def <b>service_name</b>() : string</div></div>
+<div class="fn" id="tracer.shared"><div class="sig">static def <b>shared</b>() : tracer</div><p>the tracer of the whole program</p></div>
+<div class="fn" id="tracer.shutdown"><div class="sig">def <b>shutdown</b>()</div><p>flush, and stop the processors&#x27; threads: call it when the program ends</p></div>
+<div class="fn" id="tracer.start"><div class="sig">def <b>start</b>(name: string) : span</div><p>a span, a child of the current span (or the root of a new trace), kind &quot;internal&quot;</p></div>
+<div class="fn" id="tracer.start-2"><div class="sig">def <b>start</b>(name: string, kind: string) : span</div><p>... with the kind &quot;server&quot;, &quot;client&quot;, &quot;producer&quot;, &quot;consumer&quot; or &quot;internal&quot;</p></div>
+<div class="fn" id="tracer.start_from"><div class="sig">def <b>start_from</b>(name: string, kind: string, parent: trace_context?) : span</div><p>a span whose parent is <code>parent</code> - the context a traceparent header carried, or a span&#x27;s context (null: the root of a new trace)</p></div>
+<div class="fn" id="tracer.use_sampler"><div class="sig">def <b>use_sampler</b>(choice: sampler) : tracer</div><p>decide with <code>choice</code> which traces are recorded (see sampler); a parent_sampler(always_sampler()) without saying</p></div>
+</div>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

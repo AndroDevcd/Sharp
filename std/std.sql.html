@@ -1,0 +1,1061 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.sql - Sharp standard library</title>
+<meta name="description" content="The std.sql module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li class="on"><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / std.sql</p>
+<h1>std.sql <small>module</small></h1>
+<p class="contents"><a href="#databases">databases</a> <a href="#db_bytes">db_bytes</a> <a href="#db_column">db_column</a> <a href="#db_connection">db_connection</a> <a href="#db_connection_lost">db_connection_lost</a> <a href="#db_cursor">db_cursor</a> <a href="#db_driver">db_driver</a> <a href="#db_error">db_error</a> <a href="#db_isolation">db_isolation</a> <a href="#db_lease">db_lease</a> <a href="#db_outcome">db_outcome</a> <a href="#db_pool">db_pool</a> <a href="#db_pool_error">db_pool_error</a> <a href="#db_pool_settings">db_pool_settings</a> <a href="#db_pool_stats">db_pool_stats</a> <a href="#db_pooled">db_pooled</a> <a href="#db_prepared">db_prepared</a> <a href="#db_protocol_error">db_protocol_error</a> <a href="#db_query">db_query</a> <a href="#db_row">db_row</a> <a href="#db_rows">db_rows</a> <a href="#db_runner">db_runner</a> <a href="#db_settings">db_settings</a> <a href="#db_stream">db_stream</a> <a href="#db_timeout">db_timeout</a> <a href="#db_transaction">db_transaction</a> <a href="#db_value">db_value</a> <a href="#my_column">my_column</a> <a href="#my_reader">my_reader</a> <a href="#mysql_connection">mysql_connection</a> <a href="#mysql_cursor">mysql_cursor</a> <a href="#mysql_driver">mysql_driver</a> <a href="#mysql_prepared">mysql_prepared</a> <a href="#mysql_protocol">mysql_protocol</a> <a href="#mysql_statement">mysql_statement</a> <a href="#pg_connection">pg_connection</a> <a href="#pg_cursor">pg_cursor</a> <a href="#pg_driver">pg_driver</a> <a href="#pg_error_fields">pg_error_fields</a> <a href="#pg_field">pg_field</a> <a href="#pg_message">pg_message</a> <a href="#pg_notification">pg_notification</a> <a href="#pg_prepared">pg_prepared</a> <a href="#pg_protocol">pg_protocol</a> <a href="#pg_reader">pg_reader</a> <a href="#pg_scram">pg_scram</a> <a href="#pg_statement">pg_statement</a> <a href="#pg_types">pg_types</a> <a href="#sqlite_connection">sqlite_connection</a> <a href="#sqlite_cursor">sqlite_cursor</a> <a href="#sqlite_driver">sqlite_driver</a> <a href="#sqlite_more">sqlite_more</a> <a href="#sqlite_prepared">sqlite_prepared</a></p>
+<section class="type" id="databases">
+<h2><span class="kind">class</span> databases</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_driver.sharp">source</a></p>
+<p>THE DRIVERS BY NAME, and the way in: <code>databases.open(url)</code> (what Go&#x27;s sql.Open is)</p>
+<div class="code"><pre class="sharp">pool := databases.open(&quot;postgres://app@localhost/shop&quot;);                         // a db_pool with its defaults
+pool := databases.open(&quot;sqlite:///tmp/a.db&quot;, new db_pool_settings().max_open(4)); // with settings
+databases.register(new my_driver());</pre></div>
+<p>open() makes the pool and checks nothing: the first connection is made by the first statement (use pool.ping() to see at once whether the server is there).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="databases.connect"><div class="sig">static def <b>connect</b>(url: string) : db_connection</div><p>one connection, outside any pool (the caller closes it)</p></div>
+<div class="fn" id="databases.driver"><div class="sig">static def <b>driver</b>(name: string) : db_driver</div><p>the driver of that name (postgres, postgresql, mysql, mariadb, sqlite and what was registered); throws db_error when unknown</p></div>
+<div class="fn" id="databases.open"><div class="sig">static def <b>open</b>(url: string) : db_pool</div></div>
+<div class="fn" id="databases.open-2"><div class="sig">static def <b>open</b>(url: string, pool: db_pool_settings) : db_pool</div></div>
+<div class="fn" id="databases.open-3"><div class="sig">static def <b>open</b>(settings: db_settings) : db_pool</div></div>
+<div class="fn" id="databases.open-4"><div class="sig">static def <b>open</b>(settings: db_settings, pool: db_pool_settings) : db_pool</div></div>
+<div class="fn" id="databases.register"><div class="sig">static def <b>register</b>(driver: db_driver)</div><p>make a driver known by its name (and replace one of the same name)</p></div>
+</div>
+</section>
+<section class="type" id="db_bytes">
+<h2><span class="kind">class</span> db_bytes</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_stream.sharp">source</a></p>
+<p>the numbers of a protocol, read from an array of bytes</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_bytes.be16"><div class="sig">static def <b>be16</b>(data: _int8[], at: _int64) : _int64</div><p>the 16 bit number at <code>at</code>, most significant byte first, as an unsigned number</p></div>
+<div class="fn" id="db_bytes.be32"><div class="sig">static def <b>be32</b>(data: _int8[], at: _int64) : _int64</div><p>the 32 bit number at <code>at</code>, most significant byte first, as an unsigned number</p></div>
+<div class="fn" id="db_bytes.be32_signed"><div class="sig">static def <b>be32_signed</b>(data: _int8[], at: _int64) : _int64</div><p>the 32 bit number at <code>at</code> (most significant first) as a signed number</p></div>
+<div class="fn" id="db_bytes.le16"><div class="sig">static def <b>le16</b>(data: _int8[], at: _int64) : _int64</div></div>
+<div class="fn" id="db_bytes.le24"><div class="sig">static def <b>le24</b>(data: _int8[], at: _int64) : _int64</div></div>
+<div class="fn" id="db_bytes.le32"><div class="sig">static def <b>le32</b>(data: _int8[], at: _int64) : _int64</div></div>
+<div class="fn" id="db_bytes.text_of"><div class="sig">static def <b>text_of</b>(data: _int8[], from: _int64, to: _int64) : string</div><p>a text from <code>from</code> up to (not including) <code>to</code></p></div>
+</div>
+</section>
+<section class="type" id="db_column">
+<h2><span class="kind">class</span> db_column</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_value.sharp">source</a></p>
+<p>one column of a result: its name, what the server calls its type, and the kind its values come out as</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>type_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="db_column.of"><div class="sig">static def <b>of</b>(name: string, type_name: string, kind: _int64) : db_column</div></div>
+</div>
+</section>
+<section class="type" id="db_connection">
+<h2><span class="kind">interface</span> db_connection</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_driver.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="db_connection.begin"><div class="sig">def <b>begin</b>(level: _int64, read_only: bool)</div><p>start a transaction (<code>level</code>: a db_isolation constant, DEFAULT for the server&#x27;s)</p></div>
+<div class="fn" id="db_connection.cancel"><div class="sig">def <b>cancel</b>() : bool</div><p>ask the server to stop what this connection is doing (callable from another thread); false when the driver cannot</p></div>
+<div class="fn" id="db_connection.close"><div class="sig">def <b>close</b>()</div></div>
+<div class="fn" id="db_connection.commit"><div class="sig">def <b>commit</b>()</div></div>
+<div class="fn" id="db_connection.execute"><div class="sig">def <b>execute</b>(text: string, args: db_value[]) : db_outcome</div><p>run a statement that is not read for its rows (the rows of one are read away)</p></div>
+<div class="fn" id="db_connection.is_open"><div class="sig">def <b>is_open</b>() : bool</div></div>
+<div class="fn" id="db_connection.ping"><div class="sig">def <b>ping</b>() : bool</div><p>is the server there? false (never an exception) when it is not; a false ping closes the connection</p></div>
+<div class="fn" id="db_connection.prepare"><div class="sig">def <b>prepare</b>(text: string) : db_prepared</div><p>parse a statement once</p></div>
+<div class="fn" id="db_connection.query"><div class="sig">def <b>query</b>(text: string, args: db_value[]) : db_cursor</div><p>run a statement for its rows; the connection is busy until the cursor is read to its end or closed</p></div>
+<div class="fn" id="db_connection.rollback"><div class="sig">def <b>rollback</b>()</div></div>
+<div class="fn" id="db_connection.server_version"><div class="sig">def <b>server_version</b>() : string</div><p>the server&#x27;s version text (&quot;16.1&quot;, &quot;8.0.36&quot;, &quot;3.45.1&quot;)</p></div>
+<div class="fn" id="db_connection.set_timeout"><div class="sig">def <b>set_timeout</b>(milliseconds: _int64)</div><p>give up a statement after this long (0: wait as long as it takes); the connection is then closed (db_timeout)</p></div>
+</div>
+</section>
+<section class="type" id="db_connection_lost">
+<h2><span class="kind">class</span> db_connection_lost</h2>
+<p class="meta"><code>base db_error</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_errors.sharp">source</a></p>
+<p>the connection is gone: do not use it again (see db_error)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_connection_lost.db_connection_lost"><div class="sig">public <b>db_connection_lost</b>(message : string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="db_cursor">
+<h2><span class="kind">interface</span> db_cursor</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_value.sharp">source</a></p>
+<p>THE SPI A DRIVER WRITES: what a result gives, row by row. fetch() returns the next row&#x27;s values, or null at the end; close() lets the connection go on (a driver reads the rest of the result away first). Closing twice is harmless.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_cursor.close"><div class="sig">def <b>close</b>()</div></div>
+<div class="fn" id="db_cursor.columns"><div class="sig">def <b>columns</b>() : db_column[]</div></div>
+<div class="fn" id="db_cursor.fetch"><div class="sig">def <b>fetch</b>() : db_value[]?</div></div>
+<div class="fn" id="db_cursor.outcome"><div class="sig">def <b>outcome</b>() : db_outcome</div><p>the outcome of the statement, valid once the cursor was read to its end (rows_affected of a select: the rows read)</p></div>
+</div>
+</section>
+<section class="type" id="db_driver">
+<h2><span class="kind">interface</span> db_driver</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_driver.sharp">source</a></p>
+<p>THE DRIVER SPI: what a database driver implements to be used through std.sql (what Go&#x27;s database/sql/driver and JDBC&#x27;s Driver / Connection / PreparedStatement are)</p>
+<div class="code"><pre class="sharp">db_driver       opens a connection from db_settings
+db_connection   one connection: execute / query / prepare, begin / commit / rollback, ping, close
+db_prepared     a statement parsed once, run many times with other values
+db_cursor       (db_value.sharp) the rows of one result, one at a time</pre></div>
+<p>The three that ship: &quot;sqlite&quot; (sqlite_driver.sharp, over std.data&#x27;s sqlite), &quot;postgres&quot; (pg_driver.sharp, wire protocol v3), &quot;mysql&quot; (mysql_driver.sharp, MySQL and MariaDB). A driver of your own:</p>
+<div class="code"><pre class="sharp">databases.register(new my_driver());                    // by name
+pool := databases.open(&quot;my://host/db&quot;);</pre></div>
+<p>WHAT A DRIVER PROMISES - statement text uses <code>?</code> for each value (the portable placeholder): a driver whose server wants another (<code>$1</code> of PostgreSQL) rewrites it, leaving quotes, comments and <code>??</code> (a literal <code>?</code>) alone - execute() and query() are given the values as db_value; null values are db_value.nothing() - a failure the server reports is a db_error with the server&#x27;s SQLSTATE and message; a failure of the wire, a timeout or a malformed answer is a db_connection_lost (db_timeout, db_protocol_error), after which is_open() answers false and the connection is not used again - a connection is used by one thread at a time (the pool and the lease see to that), and while a cursor is open nothing else is run on the connection (the lease refuses it) - close() is safe twice and never throws</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_driver.name"><div class="sig">def <b>name</b>() : string</div><p>the name of the driver in a URL: &quot;postgres&quot;</p></div>
+<div class="fn" id="db_driver.open"><div class="sig">def <b>open</b>(settings: db_settings) : db_connection</div><p>open a connection; throws db_error</p></div>
+</div>
+</section>
+<section class="type" id="db_error">
+<h2><span class="kind">class</span> db_error</h2>
+<p class="meta"><code>base io_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_errors.sharp">source</a></p>
+<p>WHAT GOES WRONG WITH A DATABASE: db_error, with what the server said</p>
+<div class="code"><pre class="sharp">try {
+    db.sql(&quot;insert into users (email) values (?)&quot;).with(email).run();
+} catch(problem: db_error) {
+    if(problem.is_unique_violation()) { return &quot;that address is taken&quot;; }
+    if(problem.is_serialization_failure() || problem.is_deadlock()) { return retry(); }
+    log(problem.sqlstate + &quot;: &quot; + problem.server_message);
+    throw problem;
+}</pre></div>
+<p>Every failure of std.sql is a db_error (an io_exception), so one catch covers all of it. The message says what went wrong and the text of the statement; the fields say it for a program:</p>
+<div class="code"><pre class="sharp">sqlstate        the five characters of the SQL standard (&quot;23505&quot; unique violation, &quot;42P01&quot; no such table,
+                &quot;40001&quot; serialization failure, &quot;08006&quot; connection failure). PostgreSQL and MySQL send it
+                with every error; for SQLite it is worked out from the message (the common ones only,
+                &quot;HY000&quot; for the rest). &quot;&quot; when the failure did not come from a server&#x27;s answer.
+code            the number of the vendor: MySQL&#x27;s error number (1062 duplicate key). 0 for PostgreSQL
+                and SQLite.
+severity        PostgreSQL: ERROR, FATAL, PANIC; &quot;&quot; for the others
+server_message  the server&#x27;s own words, without the statement
+detail, hint    PostgreSQL&#x27;s DETAIL and HINT fields (&quot;Key (email)=(a@b.c) already exists.&quot;)
+statement       the text of the statement that failed (&quot;&quot; when it is not known)</pre></div>
+<p>SUBCLASSES say what to do about it:</p>
+<div class="code"><pre class="sharp">db_connection_lost   the connection is gone or no longer usable (the server closed it, a read timed out
+                     in the middle of an answer): the pool throws it away; a transaction on it is lost
+db_timeout           a query took longer than its timeout (a db_connection_lost too: the answer that was
+                     coming can no longer be told apart from the next one, so the connection is closed)
+db_protocol_error    the server sent something that is not the protocol (a bad length, an unknown message)
+db_pool_error        no connection could be had: the pool is closed, or the wait for one ran out</pre></div>
+<div class="code"><pre class="sharp">Java comparison: SQLException with getSQLState() / getErrorCode(); Go: the driver&#x27;s error type (pq.Error).</pre></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>sqlstate</code></td><td><code>string</code></td><td></td></tr><tr><td><code>code</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>severity</code></td><td><code>string</code></td><td></td></tr><tr><td><code>server_message</code></td><td><code>string</code></td><td></td></tr><tr><td><code>detail</code></td><td><code>string</code></td><td></td></tr><tr><td><code>hint</code></td><td><code>string</code></td><td></td></tr><tr><td><code>statement</code></td><td><code>string</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="db_error.db_error"><div class="sig">public <b>db_error</b>(message : string?) -&gt; base(message)</div></div>
+<div class="fn" id="db_error.in_statement"><div class="sig">def <b>in_statement</b>(text: string) : db_error</div><p>the same error told which statement it came from</p></div>
+<div class="fn" id="db_error.is_connection_failure"><div class="sig">def <b>is_connection_failure</b>() : bool</div><p>class 08: the connection failed or was refused</p></div>
+<div class="fn" id="db_error.is_constraint_violation"><div class="sig">def <b>is_constraint_violation</b>() : bool</div><p>class 23 of the standard: unique, not null, foreign key, check</p></div>
+<div class="fn" id="db_error.is_deadlock"><div class="sig">def <b>is_deadlock</b>() : bool</div><p>the server chose this transaction to end a deadlock (PostgreSQL 40P01, MySQL 1213): run it again</p></div>
+<div class="fn" id="db_error.is_foreign_key_violation"><div class="sig">def <b>is_foreign_key_violation</b>() : bool</div></div>
+<div class="fn" id="db_error.is_not_null_violation"><div class="sig">def <b>is_not_null_violation</b>() : bool</div></div>
+<div class="fn" id="db_error.is_retryable"><div class="sig">def <b>is_retryable</b>() : bool</div><p>a failure a second try can cure: a serialization failure, a deadlock, a lock timeout (PostgreSQL 55P03, MySQL 1205)</p></div>
+<div class="fn" id="db_error.is_serialization_failure"><div class="sig">def <b>is_serialization_failure</b>() : bool</div><p>the transaction could not be serialized with the others (40001): run it again</p></div>
+<div class="fn" id="db_error.is_syntax_error"><div class="sig">def <b>is_syntax_error</b>() : bool</div><p>a mistake in the SQL (class 42: syntax, no such table, no such column)</p></div>
+<div class="fn" id="db_error.is_unique_violation"><div class="sig">def <b>is_unique_violation</b>() : bool</div><p>a unique key or primary key already holds that value (PostgreSQL 23505, MySQL 1062)</p></div>
+<div class="fn" id="db_error.of"><div class="sig">static def <b>of</b>(sqlstate: string, code: _int64, severity: string, server_message: string) : db_error</div><p>an error with its fields; the message is &quot;&lt;server message&gt; (SQLSTATE &lt;state&gt;)&quot;</p></div>
+</div>
+</section>
+<section class="type" id="db_isolation">
+<h2><span class="kind">class</span> db_isolation</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_driver.sharp">source</a></p>
+<p>the isolation levels of a transaction (db_isolation.DEFAULT: whatever the server is set to)</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>DEFAULT</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>READ_UNCOMMITTED</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>READ_COMMITTED</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>REPEATABLE_READ</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>SERIALIZABLE</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="db_isolation.sql_text"><div class="sig">static def <b>sql_text</b>(level: _int64) : string</div><p>&quot;READ COMMITTED&quot;; &quot;&quot; for the default</p></div>
+</div>
+</section>
+<section class="type" id="db_lease">
+<h2><span class="kind">class</span> db_lease</h2>
+<p class="meta"><code>: db_runner</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_query.sharp">source</a></p>
+<p>A CONNECTION HELD: what pool.with_connection { c -&gt; } gives. Statements run on this one connection, one at a time; a transaction can be begun on it. It goes back to the pool when the block ends (never keep it past that).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_lease.db_lease"><div class="sig"><b>db_lease</b>(entry: db_pooled, default_timeout_ms: _int64)</div></div>
+<div class="fn" id="db_lease.begin_transaction"><div class="sig">def <b>begin_transaction</b>(level: _int64, read_only: bool) : db_transaction</div><p>Begin a transaction on this connection and hand it over; the caller ends it with commit() or rollback() (<code>transaction { }</code> does that for a block). Only one at a time: savepoints nest inside it.</p></div>
+<div class="fn" id="db_lease.begin_transaction-2"><div class="sig">def <b>begin_transaction</b>() : db_transaction</div></div>
+<div class="fn" id="db_lease.cancel"><div class="sig">def <b>cancel</b>() : bool</div><p>ask the server to stop the statement this connection is running (from another thread); false when it cannot</p></div>
+<div class="fn" id="db_lease.connection"><div class="sig">def <b>connection</b>() : db_connection</div><p>the driver&#x27;s connection (for what std.sql does not wrap); do not close it</p></div>
+<div class="fn" id="db_lease.discard_on_release"><div class="sig">def <b>discard_on_release</b>()</div><p>have it closed instead of reused when it goes back to the pool</p></div>
+<div class="fn" id="db_lease.entry_of"><div class="sig">def <b>entry_of</b>() : db_pooled</div></div>
+<div class="fn" id="db_lease.finish_transaction"><div class="sig">def <b>finish_transaction</b>(commit: bool)</div><p>(for db_transaction) end the transaction on the connection</p></div>
+<div class="fn" id="db_lease.in_transaction_now"><div class="sig">def <b>in_transaction_now</b>() : bool</div></div>
+<div class="fn" id="db_lease.is_busy"><div class="sig">def <b>is_busy</b>() : bool</div><p>is a statement&#x27;s result still being read?</p></div>
+<div class="fn" id="db_lease.is_spoiled"><div class="sig">def <b>is_spoiled</b>() : bool</div><p>does the connection need to be thrown away when it goes back (it broke, or was asked to be)</p></div>
+<div class="fn" id="db_lease.next_savepoint"><div class="sig">def <b>next_savepoint</b>() : string</div></div>
+<div class="fn" id="db_lease.ping"><div class="sig">def <b>ping</b>() : bool</div></div>
+<div class="fn" id="db_lease.run"><div class="sig">def <b>run</b>(text: string) : _int64</div><p>run SQL that takes no values (several statements are fine where the server allows them); the rows changed</p></div>
+<div class="fn" id="db_lease.run_execute"><div class="sig">override def <b>run_execute</b>(text: string, args: db_value[], timeout_ms: _int64) : db_outcome</div></div>
+<div class="fn" id="db_lease.run_query"><div class="sig">override def <b>run_query</b>(text: string, args: db_value[], timeout_ms: _int64) : db_rows</div></div>
+<div class="fn" id="db_lease.run_query_then"><div class="sig">def <b>run_query_then</b>(text: string, args: db_value[], timeout_ms: _int64, then: ()()?) : db_rows</div><p>(for the pool) run for rows and call <code>then</code> when the result is over</p></div>
+<div class="fn" id="db_lease.run_transaction_control"><div class="sig">def <b>run_transaction_control</b>(text: string)</div><p>(for db_transaction) run a statement of the transaction without the busy check being skipped</p></div>
+<div class="fn" id="db_lease.savepoint_closed"><div class="sig">def <b>savepoint_closed</b>()</div></div>
+<div class="fn" id="db_lease.sql"><div class="sig">def <b>sql</b>(text: string) : db_query</div></div>
+<div class="fn" id="db_lease.take_release"><div class="sig">def <b>take_release</b>() : bool</div><p>(for the pool) true the first time it is asked, false after: a lease goes back once</p></div>
+<div class="fn" id="db_lease.transaction"><div class="sig">def <b>transaction</b>(work: (db_transaction)())</div><p>the block runs inside a transaction: committed when it ends, rolled back - and its exception thrown on - when it throws</p></div>
+<div class="fn" id="db_lease.transaction-2"><div class="sig">def <b>transaction</b>(level: _int64, read_only: bool, work: (db_transaction)())</div></div>
+<div class="fn" id="db_lease.transaction_over"><div class="sig">def <b>transaction_over</b>()</div><p>(for db_transaction) the transaction ended, either way</p></div>
+</div>
+</section>
+<section class="type" id="db_outcome">
+<h2><span class="kind">class</span> db_outcome</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_value.sharp">source</a></p>
+<p>what a statement that gives no rows did</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>rows_affected</code></td><td><code>_int64</code></td><td>rows inserted, updated or deleted (0 for a statement that does not change rows)</td></tr><tr><td><code>last_id</code></td><td><code>_int64</code></td><td>the id a row was given (MySQL AUTO_INCREMENT, SQLite rowid); -1 when the system does not say (PostgreSQL: <code>returning id</code>)</td></tr><tr><td><code>command</code></td><td><code>string</code></td><td>PostgreSQL&#x27;s command tag (&quot;INSERT 0 1&quot;, &quot;UPDATE 3&quot;); &quot;&quot; for the others</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="db_outcome.of"><div class="sig">static def <b>of</b>(rows_affected: _int64, last_id: _int64) : db_outcome</div></div>
+</div>
+</section>
+<section class="type" id="db_pool">
+<h2><span class="kind">class</span> db_pool</h2>
+<p class="meta"><code>: db_runner</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_pool.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="db_pool.db_pool"><div class="sig"><b>db_pool</b>(driver: db_driver, settings: db_settings, options: db_pool_settings)</div></div>
+<div class="fn" id="db_pool.acquire"><div class="sig">def <b>acquire</b>() : db_lease</div><p>A connection for the caller&#x27;s own use: give it back with release(). Most code uses with_connection { } or sql() instead, which give it back by themselves.</p></div>
+<div class="fn" id="db_pool.close"><div class="sig">def <b>close</b>()</div><p>close the pool: the idle connections now, the others when they come back</p></div>
+<div class="fn" id="db_pool.driver_name"><div class="sig">def <b>driver_name</b>() : string</div></div>
+<div class="fn" id="db_pool.is_closed"><div class="sig">def <b>is_closed</b>() : bool</div></div>
+<div class="fn" id="db_pool.ping"><div class="sig">def <b>ping</b>() : bool</div><p>is the server there? (a connection is taken, pinged and given back; false when it cannot be had)</p></div>
+<div class="fn" id="db_pool.prune"><div class="sig">def <b>prune</b>() : _int64</div><p>close the idle connections that have expired (idle too long, too old); how many were closed</p></div>
+<div class="fn" id="db_pool.release"><div class="sig">def <b>release</b>(lease: db_lease)</div><p>give a connection back (twice does nothing)</p></div>
+<div class="fn" id="db_pool.run"><div class="sig">def <b>run</b>(text: string) : _int64</div></div>
+<div class="fn" id="db_pool.run_execute"><div class="sig">override def <b>run_execute</b>(text: string, args: db_value[], timeout_ms: _int64) : db_outcome</div></div>
+<div class="fn" id="db_pool.run_query"><div class="sig">override def <b>run_query</b>(text: string, args: db_value[], timeout_ms: _int64) : db_rows</div></div>
+<div class="fn" id="db_pool.settings_of"><div class="sig">def <b>settings_of</b>() : db_settings</div></div>
+<div class="fn" id="db_pool.sql"><div class="sig">def <b>sql</b>(text: string) : db_query</div></div>
+<div class="fn" id="db_pool.stats"><div class="sig">def <b>stats</b>() : db_pool_stats</div><p>the pool&#x27;s numbers now</p></div>
+<div class="fn" id="db_pool.transaction"><div class="sig">def <b>transaction</b>(work: (db_transaction)())</div></div>
+<div class="fn" id="db_pool.transaction-2"><div class="sig">def <b>transaction</b>(level: _int64, read_only: bool, work: (db_transaction)())</div></div>
+<div class="fn" id="db_pool.transaction_retrying"><div class="sig">def <b>transaction_retrying</b>(attempts: _int64, level: _int64, work: (db_transaction)())</div><p>The transaction, again from the start when it fails with something a second try can cure (a serialization failure, a deadlock, a lock timeout: db_error.is_retryable()), up to <code>attempts</code> times in all, with a pause that grows between them. The block must be safe to run again: it sees a fresh transaction each time, but whatever it did outside the database (a mail sent) is not undone.</p></div>
+<div class="fn" id="db_pool.with_connection"><div class="sig">def <b>with_connection</b>(work: (db_lease)())</div><p>the block gets one connection to itself; it goes back when the block ends or throws</p></div>
+</div>
+</section>
+<section class="type" id="db_pool_error">
+<h2><span class="kind">class</span> db_pool_error</h2>
+<p class="meta"><code>base db_error</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_errors.sharp">source</a></p>
+<p>no connection could be had from the pool (see db_error)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_pool_error.db_pool_error"><div class="sig">public <b>db_pool_error</b>(message : string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="db_pool_settings">
+<h2><span class="kind">class</span> db_pool_settings</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_pool.sharp">source</a></p>
+<p>A CONNECTION POOL: many threads share a few connections (Go&#x27;s sql.DB, HikariCP)</p>
+<div class="code"><pre class="sharp">pool := databases.open(&quot;postgres://app:pw@db/shop&quot;, new db_pool_settings()
+    .max_open(10)                       // never more than 10 connections to the server
+    .max_idle(4)                        // keep at most 4 unused ones
+    .idle_timeout(300000)               // close one that sat unused for 5 minutes
+    .max_lifetime(1800000)              // and every one after 30 minutes, however busy
+    .health_check_after(30000)          // ping a connection that sat unused 30 s before handing it out
+    .acquire_timeout(5000));            // wait at most 5 s for a free connection</pre></div>
+<div class="code"><pre class="sharp">pool.sql(&quot;select ...&quot;).list();          // takes a connection, runs, gives it back
+pool.with_connection { c -&gt; ... };      // keeps one for the block
+pool.transaction { tx -&gt; ... };         // one connection, one transaction
+stats := pool.stats();                  // how many are open / in use / waiting, how long waiting took
+pool.close();</pre></div>
+<p>HOW IT BEHAVES - Connections are made when needed, up to max_open. When all are in use the caller WAITS, in order of arrival (the first to ask is the first served; a waiter that gives up is skipped) for at most acquire_timeout milliseconds (default 30000; 0: as long as it takes), then gets a db_pool_error. - A connection that fails (db_connection_lost, a closed socket), or whose caller left a transaction open, or a result half read, is closed and not reused; the pool opens another when next needed. - Idle time, lifetime and the health check are looked at when a connection is taken or given back (there is no thread of the pool&#x27;s own): prune() closes the ones that have expired, call it from a timer if the pool sits idle. - A connection handed out after a ping failed is a new one, not an error for the caller. - close() closes the idle connections at once and the others as they come back; waiters get a db_pool_error.</p>
+<p>LIMITS. Waiting is by polling (every millisecond), not a condition variable: with many hundreds of waiting threads that is a little CPU; the order is exact. The pool does not retry a statement that failed (a transaction can be retried with transaction_retrying; a plain statement may not be safe to repeat). It does not reconnect a lease whose connection died in the middle of with_connection: that block&#x27;s next statement throws db_connection_lost.</p>
+<div class="code"><pre class="sharp">Java comparison: HikariCP; Go: sql.DB with SetMaxOpenConns / SetMaxIdleConns / SetConnMaxLifetime.</pre></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>maximum_open</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>maximum_idle</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>idle_timeout_ms</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>lifetime_ms</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>health_ms</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>acquire_ms</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>hook</code></td><td><code>(db_connection)()?</code></td><td></td></tr><tr><td><code>clock</code></td><td><code>()(_int64)?</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="db_pool_settings.acquire_timeout"><div class="sig">def <b>acquire_timeout</b>(milliseconds: _int64) : self</div><p>wait at most this long for a connection (0: forever)</p></div>
+<div class="fn" id="db_pool_settings.health_check_after"><div class="sig">def <b>health_check_after</b>(milliseconds: _int64) : self</div><p>ping a connection unused for this long before it is handed out (0: never)</p></div>
+<div class="fn" id="db_pool_settings.idle_timeout"><div class="sig">def <b>idle_timeout</b>(milliseconds: _int64) : self</div><p>close a connection unused for this long (milliseconds, 0: never)</p></div>
+<div class="fn" id="db_pool_settings.max_idle"><div class="sig">def <b>max_idle</b>(count: _int64) : self</div></div>
+<div class="fn" id="db_pool_settings.max_lifetime"><div class="sig">def <b>max_lifetime</b>(milliseconds: _int64) : self</div><p>close a connection this old when it is given back or taken (0: never)</p></div>
+<div class="fn" id="db_pool_settings.max_open"><div class="sig">def <b>max_open</b>(count: _int64) : self</div></div>
+<div class="fn" id="db_pool_settings.on_connect"><div class="sig">def <b>on_connect</b>(work: (db_connection)()) : self</div><p>run this on every new connection (set session parameters)</p></div>
+<div class="fn" id="db_pool_settings.set_clock"><div class="sig">def <b>set_clock</b>(milliseconds: ()(_int64)) : self</div><p>the clock of the pool in milliseconds (for tests, which then do not have to wait)</p></div>
+</div>
+</section>
+<section class="type" id="db_pool_stats">
+<h2><span class="kind">class</span> db_pool_stats</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_pool.sharp">source</a></p>
+<p>a picture of the pool&#x27;s numbers (pool.stats())</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>max_open</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>open</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>in_use</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>idle</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>waiting</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>acquired</code></td><td><code>_int64</code></td><td>connections handed out since the start</td></tr><tr><td><code>waited</code></td><td><code>_int64</code></td><td>how many of them had to wait, and for how long in all (milliseconds)</td></tr><tr><td><code>wait_total_ms</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>wait_longest_ms</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>timeouts</code></td><td><code>_int64</code></td><td>how many waits ended in a db_pool_error</td></tr><tr><td><code>opened</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>closed_idle</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>closed_lifetime</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>closed_over_idle_limit</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>closed_broken</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>failed_health_checks</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>failed_opens</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="db_pool_stats.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
+</div>
+</section>
+<section class="type" id="db_pooled">
+<h2><span class="kind">class</span> db_pooled</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_pool.sharp">source</a></p>
+<p>a connection of the pool with its age</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>connection</code></td><td><code>db_connection</code></td><td></td></tr><tr><td><code>created_ms</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>last_used_ms</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>uses</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="db_pooled.db_pooled"><div class="sig"><b>db_pooled</b>(connection: db_connection, now: ()(_int64))</div></div>
+<div class="fn" id="db_pooled.used"><div class="sig">def <b>used</b>()</div></div>
+</div>
+</section>
+<section class="type" id="db_prepared">
+<h2><span class="kind">interface</span> db_prepared</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_driver.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="db_prepared.close"><div class="sig">def <b>close</b>()</div></div>
+<div class="fn" id="db_prepared.execute"><div class="sig">def <b>execute</b>(args: db_value[]) : db_outcome</div></div>
+<div class="fn" id="db_prepared.parameter_count"><div class="sig">def <b>parameter_count</b>() : _int64</div><p>how many values the statement takes (-1 when the driver does not know)</p></div>
+<div class="fn" id="db_prepared.query"><div class="sig">def <b>query</b>(args: db_value[]) : db_cursor</div></div>
+</div>
+</section>
+<section class="type" id="db_protocol_error">
+<h2><span class="kind">class</span> db_protocol_error</h2>
+<p class="meta"><code>base db_connection_lost</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_errors.sharp">source</a></p>
+<p>the server&#x27;s bytes are not the protocol (see db_error)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_protocol_error.db_protocol_error"><div class="sig">public <b>db_protocol_error</b>(message : string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="db_query">
+<h2><span class="kind">class</span> db_query</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_query.sharp">source</a></p>
+<p>one statement with its values: made by sql(text) on a pool, a lease or a transaction</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_query.db_query"><div class="sig"><b>db_query</b>(runner: db_runner, text: string)</div></div>
+<div class="fn" id="db_query.all"><div class="sig">def <b>all</b>&lt;t&gt;() : list&lt;t&gt;</div></div>
+<div class="fn" id="db_query.each"><div class="sig">def <b>each</b>(work: (db_row)())</div></div>
+<div class="fn" id="db_query.execute"><div class="sig">def <b>execute</b>() : db_outcome</div></div>
+<div class="fn" id="db_query.exists"><div class="sig">def <b>exists</b>() : bool</div></div>
+<div class="fn" id="db_query.first"><div class="sig">def <b>first</b>&lt;t&gt;() : t?</div></div>
+<div class="fn" id="db_query.first_row"><div class="sig">def <b>first_row</b>() : db_row?</div></div>
+<div class="fn" id="db_query.list"><div class="sig">def <b>list</b>() : list&lt;db_row&gt;</div></div>
+<div class="fn" id="db_query.number"><div class="sig">def <b>number</b>() : decimal</div></div>
+<div class="fn" id="db_query.rows"><div class="sig">def <b>rows</b>() : db_rows</div></div>
+<div class="fn" id="db_query.run"><div class="sig">def <b>run</b>() : _int64</div></div>
+<div class="fn" id="db_query.text"><div class="sig">def <b>text</b>() : string</div></div>
+<div class="fn" id="db_query.timeout"><div class="sig">def <b>timeout</b>(milliseconds: _int64) : db_query</div><p>this statement may take this long (milliseconds)</p></div>
+<div class="fn" id="db_query.whole"><div class="sig">def <b>whole</b>() : _int64</div></div>
+<div class="fn" id="db_query.with"><div class="sig">def <b>with</b>(value: string) : db_query</div></div>
+<div class="fn" id="db_query.with-2"><div class="sig">def <b>with</b>(value: decimal) : db_query</div></div>
+<div class="fn" id="db_query.with-3"><div class="sig">def <b>with</b>(value: _int64) : db_query</div><p>a whole number as it is, to the last digit</p></div>
+<div class="fn" id="db_query.with-4"><div class="sig">def <b>with</b>(value: bool) : db_query</div></div>
+<div class="fn" id="db_query.with-5"><div class="sig">def <b>with</b>(value: date) : db_query</div></div>
+<div class="fn" id="db_query.with-6"><div class="sig">def <b>with</b>(value: date_time) : db_query</div></div>
+<div class="fn" id="db_query.with-7"><div class="sig">def <b>with</b>(value: offset_date_time) : db_query</div></div>
+<div class="fn" id="db_query.with_array"><div class="sig">def <b>with_array</b>(items: list&lt;db_value&gt;) : db_query</div><p>an array (PostgreSQL: <code>where id = any(?)</code>); it is sent as text in the <code>{a,b}</code> form and the server decides its type</p></div>
+<div class="fn" id="db_query.with_bytes"><div class="sig">def <b>with_bytes</b>(value: _int8[]?) : db_query</div></div>
+<div class="fn" id="db_query.with_json"><div class="sig">def <b>with_json</b>(text: string) : db_query</div><p>a json text for a json / jsonb column</p></div>
+<div class="fn" id="db_query.with_maybe"><div class="sig">def <b>with_maybe</b>(value: string?) : db_query</div><p>a text that may be null: null goes in as NULL</p></div>
+<div class="fn" id="db_query.with_null"><div class="sig">def <b>with_null</b>() : db_query</div></div>
+<div class="fn" id="db_query.with_value"><div class="sig">def <b>with_value</b>(value: db_value) : db_query</div></div>
+</div>
+</section>
+<section class="type" id="db_row">
+<h2><span class="kind">class</span> db_row</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_value.sharp">source</a></p>
+<p>ONE ROW of a result: values by column name (case does not matter) or by position (0 = the first)</p>
+<div class="code"><pre class="sharp">row.text(&quot;name&quot;)   row.whole(&quot;id&quot;)   row.number(&quot;price&quot;)   row.flag(&quot;admin&quot;)   row.bytes(&quot;photo&quot;)
+row.date_value(&quot;born&quot;)   row.date_time_value(&quot;created&quot;)   row.offset_date_time_value(&quot;seen&quot;)   row.json_text(&quot;settings&quot;)
+row.is_null(&quot;email&quot;)   row.maybe_text(&quot;email&quot;)   row.text_or(&quot;email&quot;, &quot;-&quot;)   row.whole_or(&quot;age&quot;, 0)
+row.text_at(0)   row.whole_at(1)   row.value_at(2)   row.size()   row.name_at(0)</pre></div>
+<p>See db_value for how a value is read as what is asked for. A column that is not in the result is a db_error.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_row.db_row"><div class="sig"><b>db_row</b>(names: string[], cells: db_value[])</div></div>
+<div class="fn" id="db_row.bytes"><div class="sig">def <b>bytes</b>(name: string) : _int8[]</div></div>
+<div class="fn" id="db_row.bytes_at"><div class="sig">def <b>bytes_at</b>(index: _int64) : _int8[]</div></div>
+<div class="fn" id="db_row.date_time_value"><div class="sig">def <b>date_time_value</b>(name: string) : date_time</div></div>
+<div class="fn" id="db_row.date_value"><div class="sig">def <b>date_value</b>(name: string) : date</div></div>
+<div class="fn" id="db_row.flag"><div class="sig">def <b>flag</b>(name: string) : bool</div></div>
+<div class="fn" id="db_row.flag_at"><div class="sig">def <b>flag_at</b>(index: _int64) : bool</div></div>
+<div class="fn" id="db_row.flag_or"><div class="sig">def <b>flag_or</b>(name: string, otherwise: bool) : bool</div></div>
+<div class="fn" id="db_row.has"><div class="sig">def <b>has</b>(name: string) : bool</div></div>
+<div class="fn" id="db_row.is_null"><div class="sig">def <b>is_null</b>(name: string) : bool</div></div>
+<div class="fn" id="db_row.is_null_at"><div class="sig">def <b>is_null_at</b>(index: _int64) : bool</div></div>
+<div class="fn" id="db_row.items"><div class="sig">def <b>items</b>(name: string) : list&lt;db_value&gt;</div></div>
+<div class="fn" id="db_row.json_text"><div class="sig">def <b>json_text</b>(name: string) : string</div><p>the text of a json or jsonb column (parse it with json.parse)</p></div>
+<div class="fn" id="db_row.maybe_flag"><div class="sig">def <b>maybe_flag</b>(name: string) : bool?</div></div>
+<div class="fn" id="db_row.maybe_number"><div class="sig">def <b>maybe_number</b>(name: string) : decimal?</div></div>
+<div class="fn" id="db_row.maybe_text"><div class="sig">def <b>maybe_text</b>(name: string) : string?</div></div>
+<div class="fn" id="db_row.maybe_whole"><div class="sig">def <b>maybe_whole</b>(name: string) : _int64?</div></div>
+<div class="fn" id="db_row.name_at"><div class="sig">def <b>name_at</b>(index: _int64) : string</div></div>
+<div class="fn" id="db_row.number"><div class="sig">def <b>number</b>(name: string) : decimal</div></div>
+<div class="fn" id="db_row.number_at"><div class="sig">def <b>number_at</b>(index: _int64) : decimal</div></div>
+<div class="fn" id="db_row.number_or"><div class="sig">def <b>number_or</b>(name: string, otherwise: decimal) : decimal</div></div>
+<div class="fn" id="db_row.offset_date_time_value"><div class="sig">def <b>offset_date_time_value</b>(name: string) : offset_date_time</div></div>
+<div class="fn" id="db_row.position"><div class="sig">def <b>position</b>(name: string) : _int64</div><p>where the column is, or -1</p></div>
+<div class="fn" id="db_row.size"><div class="sig">def <b>size</b>() : _int64</div></div>
+<div class="fn" id="db_row.text"><div class="sig">def <b>text</b>(name: string) : string</div></div>
+<div class="fn" id="db_row.text_at"><div class="sig">def <b>text_at</b>(index: _int64) : string</div></div>
+<div class="fn" id="db_row.text_or"><div class="sig">def <b>text_or</b>(name: string, otherwise: string) : string</div></div>
+<div class="fn" id="db_row.to_json"><div class="sig">def <b>to_json</b>() : json_value</div><p>the row as a json object: a member per column</p></div>
+<div class="fn" id="db_row.to_object"><div class="sig">def <b>to_object</b>&lt;t&gt;() : t</div><p>the row as an object of the class t: a column fills the field of its name (<code>created_at</code> fills created_at or createdAt)</p></div>
+<div class="fn" id="db_row.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
+<div class="fn" id="db_row.value"><div class="sig">def <b>value</b>(name: string) : db_value</div><p>the value as the driver made it</p></div>
+<div class="fn" id="db_row.value_at"><div class="sig">def <b>value_at</b>(index: _int64) : db_value</div></div>
+<div class="fn" id="db_row.whole"><div class="sig">def <b>whole</b>(name: string) : _int64</div></div>
+<div class="fn" id="db_row.whole_at"><div class="sig">def <b>whole_at</b>(index: _int64) : _int64</div></div>
+<div class="fn" id="db_row.whole_or"><div class="sig">def <b>whole_or</b>(name: string, otherwise: _int64) : _int64</div></div>
+</div>
+</section>
+<section class="type" id="db_rows">
+<h2><span class="kind">class</span> db_rows</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_value.sharp">source</a></p>
+<p>A RESULT BEING READ, row by row. The rows of a network database are not held: they are read off the connection as next() asks, and the connection is busy until the result has been read to its end or close() is called (a pool connection goes back to the pool then). <code>list()</code> and <code>all&lt;t&gt;()</code> read everything and close.</p>
+<div class="code"><pre class="sharp">rows := db.sql(&quot;select * from big_table&quot;).rows();
+try { while(rows.next()) { use(rows.row()); } } finally { rows.close(); }</pre></div>
+<p>(<code>each { }</code> and <code>list()</code> close for you.)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_rows.db_rows"><div class="sig"><b>db_rows</b>(source: db_cursor, after: ()()?)</div></div>
+<div class="fn" id="db_rows.all"><div class="sig">def <b>all</b>&lt;t&gt;() : list&lt;t&gt;</div><p>every row as an object of the class t</p></div>
+<div class="fn" id="db_rows.close"><div class="sig">def <b>close</b>()</div><p>give the rest up: the connection is free for the next statement. Closing twice does nothing.</p></div>
+<div class="fn" id="db_rows.column_count"><div class="sig">def <b>column_count</b>() : _int64</div></div>
+<div class="fn" id="db_rows.column_name"><div class="sig">def <b>column_name</b>(index: _int64) : string</div></div>
+<div class="fn" id="db_rows.columns"><div class="sig">def <b>columns</b>() : db_column[]</div><p>the columns of the result</p></div>
+<div class="fn" id="db_rows.each"><div class="sig">def <b>each</b>(work: (db_row)())</div><p>the block once per row; the result is closed after the last (or when the block throws)</p></div>
+<div class="fn" id="db_rows.first"><div class="sig">def <b>first</b>&lt;t&gt;() : t?</div><p>the first row as an object of t; null when there is none</p></div>
+<div class="fn" id="db_rows.first_row"><div class="sig">def <b>first_row</b>() : db_row?</div><p>the first row (null when there is none); the result is closed</p></div>
+<div class="fn" id="db_rows.list"><div class="sig">def <b>list</b>() : list&lt;db_row&gt;</div><p>every row, in a list; the result is closed</p></div>
+<div class="fn" id="db_rows.next"><div class="sig">def <b>next</b>() : bool</div><p>move to the next row; false when there is none (the result is then closed)</p></div>
+<div class="fn" id="db_rows.outcome"><div class="sig">def <b>outcome</b>() : db_outcome</div><p>the outcome of the statement (complete once the result was read to its end)</p></div>
+<div class="fn" id="db_rows.row"><div class="sig">def <b>row</b>() : db_row</div><p>the row next() moved to</p></div>
+<div class="fn" id="db_rows.rows_read"><div class="sig">def <b>rows_read</b>() : _int64</div><p>how many rows next() has given so far</p></div>
+</div>
+</section>
+<section class="type" id="db_runner">
+<h2><span class="kind">interface</span> db_runner</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_query.sharp">source</a></p>
+<p>RUNNING STATEMENTS: db_query (the builder), db_lease (one connection held for a while), db_transaction</p>
+<div class="code"><pre class="sharp">pool := databases.open(&quot;postgres://app@localhost/shop&quot;);</pre></div>
+<div class="code"><pre class="sharp">pool.sql(&quot;insert into items (name, price) values (?, ?)&quot;).with(&quot;lamp&quot;).with(19.5).run();
+adults := pool.sql(&quot;select * from people where age &gt;= ?&quot;).with(18).all&lt;person&gt;();      // list&lt;person&gt;
+count := pool.sql(&quot;select count(*) from people&quot;).whole();</pre></div>
+<div class="code"><pre class="sharp">pool.transaction { tx -&gt;                        // all of it, or - when the block throws - none of it
+    tx.sql(&quot;update accounts set balance = balance - ? where id = ?&quot;).with(50).with(1).run();
+    tx.sql(&quot;update accounts set balance = balance + ? where id = ?&quot;).with(50).with(2).run();
+};</pre></div>
+<div class="code"><pre class="sharp">pool.with_connection { c -&gt;                     // several statements on ONE connection (session settings, temp tables)
+    c.sql(&quot;set search_path to tenant_7&quot;).run();
+    rows := c.sql(&quot;select * from invoices&quot;).list();
+};</pre></div>
+<p>Statement text uses <code>?</code> for every value, whatever the server (PostgreSQL&#x27;s <code>$1</code> is made from them). Values go in with with(...): a text, a number, true / false, bytes (with_bytes), null (with_null), a date, an array (with_array). Never paste a value into the text.</p>
+<p>THE WAYS TO RUN A STATEMENT (db_query) run()           how many rows it changed (insert, update, delete, DDL) execute()       the db_outcome: rows changed, the id it made (MySQL, SQLite), the command tag (PostgreSQL) rows()          the result as a db_rows to read row by row (the connection is held until it is read to its end or closed: read it, or close it) list()          every row, as a list of db_row first_row()     the first row, or null; all&lt;t&gt;() / first&lt;t&gt;() as objects of a class of yours each { }        the block once per row (<code>it</code> is the row); the rows are not all held at once whole() / number() / text() / exists()    the first column of the first row (0, &quot;&quot; and false when there is none or it is NULL) timeout(ms)     give this statement that long (default: the settings&#x27; query timeout)</p>
+<p>ONE CONNECTION, ONE THING AT A TIME. A db_lease (what with_connection gives, and a transaction&#x27;s connection) refuses a statement while a result of it is still being read: a db_error that says so, not a corrupted conversation. Statements through the pool itself take a connection each and give it back.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_runner.run_execute"><div class="sig">def <b>run_execute</b>(text: string, args: db_value[], timeout_ms: _int64) : db_outcome</div><p>run a statement for its outcome. <code>timeout_ms</code> 0: the default.</p></div>
+<div class="fn" id="db_runner.run_query"><div class="sig">def <b>run_query</b>(text: string, args: db_value[], timeout_ms: _int64) : db_rows</div><p>run a statement for its rows</p></div>
+</div>
+</section>
+<section class="type" id="db_settings">
+<h2><span class="kind">class</span> db_settings</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_driver.sharp">source</a></p>
+<p>WHERE AND HOW TO CONNECT. Made by hand, or from a URL:</p>
+<div class="code"><pre class="sharp">db_settings.parse(&quot;postgres://app:s3cret@db.internal:5432/shop?sslmode=require&amp;application_name=web&quot;)
+db_settings.parse(&quot;mysql://root@localhost/test?tls=skip-verify&quot;)
+db_settings.parse(&quot;sqlite:///var/data/app.db&quot;)        // sqlite::memory: and sqlite:relative.db too</pre></div>
+<div class="code"><pre class="sharp">settings := new db_settings().for_driver(&quot;postgres&quot;).at(&quot;localhost&quot;, 5432).as_user(&quot;app&quot;, &quot;s3cret&quot;).on_database(&quot;shop&quot;);</pre></div>
+<p>A URL is <code>driver://user:password@host:port/database?key=value&amp;...</code>; user, password and database may be written percent-encoded (<code>p%40ss</code> is <code>p@ss</code>), an IPv6 host in brackets. The port defaults to the driver&#x27;s (5432, 3306). Keys of the query: <code>sslmode</code> (PostgreSQL&#x27;s words) or <code>tls</code> (MySQL&#x27;s) - disable, prefer (the default), require, verify (verify-ca and verify-full are verify); <code>connect_timeout</code> (seconds), <code>application_name</code>, <code>statement_timeout</code> (milliseconds); every other key is kept in <code>options</code> for the driver (PostgreSQL sends them as run-time parameters).</p>
+<p>TLS: &quot;disable&quot; never; &quot;prefer&quot; asks and falls back to plain text when the server declines (a server that answers and then fails the handshake is an error, not a fallback); &quot;require&quot; and &quot;verify&quot; ask and fail when the server declines. In BOTH of those the certificate and the host name are checked: std.net&#x27;s tls_socket cannot skip the check for one connection (libpq&#x27;s <code>require</code> does not check; this one does). For a server with a certificate of your own making, call tls_socket.trust_everyone(true) first - it is process-wide, for test servers only. Note that &quot;prefer&quot; is what a URL without a mode gets, and that it can be downgraded to plain text by whoever sits between the client and the server: use &quot;require&quot; or &quot;verify&quot; wherever the network is not your own.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>TLS_DISABLE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>TLS_PREFER</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>TLS_REQUIRE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>TLS_VERIFY</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>driver</code></td><td><code>string</code></td><td></td></tr><tr><td><code>host</code></td><td><code>string</code></td><td></td></tr><tr><td><code>port</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>user</code></td><td><code>string</code></td><td></td></tr><tr><td><code>password</code></td><td><code>string</code></td><td></td></tr><tr><td><code>database</code></td><td><code>string</code></td><td></td></tr><tr><td><code>tls</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>connect_timeout_ms</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>query_timeout_ms</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>application_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>options</code></td><td><code></code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="db_settings.as_user"><div class="sig">def <b>as_user</b>(user: string, password: string) : self</div></div>
+<div class="fn" id="db_settings.at"><div class="sig">def <b>at</b>(host: string, port: _int64) : self</div></div>
+<div class="fn" id="db_settings.for_driver"><div class="sig">def <b>for_driver</b>(name: string) : self</div></div>
+<div class="fn" id="db_settings.on_database"><div class="sig">def <b>on_database</b>(database: string) : self</div></div>
+<div class="fn" id="db_settings.option_or"><div class="sig">def <b>option_or</b>(name: string, otherwise: string) : string</div><p>the text of an option, or <code>otherwise</code></p></div>
+<div class="fn" id="db_settings.parse"><div class="sig">static def <b>parse</b>(url: string) : db_settings</div><p>the settings of a URL. Throws illegal_argument_exception for one that is not (no <code>://</code>, a port that is not a number, an unknown sslmode).</p></div>
+<div class="fn" id="db_settings.port_or"><div class="sig">def <b>port_or</b>(default_port: _int64) : _int64</div><p>the port to connect to: the one given, or the driver&#x27;s own</p></div>
+<div class="fn" id="db_settings.with_application_name"><div class="sig">def <b>with_application_name</b>(name: string) : self</div></div>
+<div class="fn" id="db_settings.with_connect_timeout"><div class="sig">def <b>with_connect_timeout</b>(milliseconds: _int64) : self</div></div>
+<div class="fn" id="db_settings.with_option"><div class="sig">def <b>with_option</b>(name: string, value: string) : self</div></div>
+<div class="fn" id="db_settings.with_query_timeout"><div class="sig">def <b>with_query_timeout</b>(milliseconds: _int64) : self</div></div>
+<div class="fn" id="db_settings.with_tls"><div class="sig">def <b>with_tls</b>(mode: _int64) : self</div></div>
+</div>
+</section>
+<section class="type" id="db_stream">
+<h2><span class="kind">class</span> db_stream</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_stream.sharp">source</a></p>
+<p>BYTES OFF A CONNECTION, with what the wire protocols need: exactly n bytes, a byte at a time, and a timeout that can run out without losing what was read (the PostgreSQL and MySQL drivers read their messages through it)</p>
+<div class="code"><pre class="sharp">stream := new db_stream(tcp_socket.connect(&quot;db&quot;, 5432));
+stream.set_timeout(5000);
+header := stream.take(5);               // waits until 5 bytes are there; throws db_timeout / db_connection_lost</pre></div>
+<p>A read that runs out of time throws db_timeout; one where the other side closed or the connection broke, db_connection_lost (that is what &quot;server closing mid-result&quot; is to the drivers). Both are db_errors, after which the stream is closed: bytes of a half-read message cannot be told from the next, so a connection is not used again after one. <code>soft</code> reads (wait_for) are the exception: they give false when nothing came in time and keep what they have.</p>
+<p>The wire may be a tcp_socket, a tls_socket or any <code>connection</code> (the tests&#x27; canned bytes); set_timeout works on the first two.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_stream.db_stream"><div class="sig"><b>db_stream</b>(wire: connection)</div></div>
+<div class="fn" id="db_stream.bytes_read"><div class="sig">def <b>bytes_read</b>() : _int64</div></div>
+<div class="fn" id="db_stream.bytes_written"><div class="sig">def <b>bytes_written</b>() : _int64</div></div>
+<div class="fn" id="db_stream.close"><div class="sig">def <b>close</b>()</div></div>
+<div class="fn" id="db_stream.held"><div class="sig">def <b>held</b>() : _int64</div><p>how many bytes are held that were read but not taken</p></div>
+<div class="fn" id="db_stream.is_broken"><div class="sig">def <b>is_broken</b>() : bool</div></div>
+<div class="fn" id="db_stream.peek_byte"><div class="sig">def <b>peek_byte</b>() : _int64</div><p>the next byte without taking it (waits for it)</p></div>
+<div class="fn" id="db_stream.set_timeout"><div class="sig">def <b>set_timeout</b>(milliseconds: _int64)</div><p>give up a read or write after this long (0: never); no effect on a wire that is not a tcp_socket or tls_socket</p></div>
+<div class="fn" id="db_stream.skip"><div class="sig">def <b>skip</b>(count: _int64)</div><p>throw away <code>count</code> bytes</p></div>
+<div class="fn" id="db_stream.take"><div class="sig">def <b>take</b>(count: _int64) : _int8[]</div><p>take exactly <code>count</code> bytes (an empty array for 0)</p></div>
+<div class="fn" id="db_stream.take_byte"><div class="sig">def <b>take_byte</b>() : _int64</div><p>one byte, 0 to 255</p></div>
+<div class="fn" id="db_stream.use_wire"><div class="sig">def <b>use_wire</b>(other: connection)</div><p>put another wire (the TLS one) under the stream; bytes already read stay</p></div>
+<div class="fn" id="db_stream.wait_for"><div class="sig">def <b>wait_for</b>(count: _int64) : bool</div><p>wait until <code>count</code> bytes are held, for as long as the timeout allows: false when it ran out (nothing is lost)</p></div>
+<div class="fn" id="db_stream.wire_of"><div class="sig">def <b>wire_of</b>() : connection</div><p>the connection under it (to start TLS on it)</p></div>
+<div class="fn" id="db_stream.write"><div class="sig">def <b>write</b>(data: _int8[], count: _int64)</div><p>send the first <code>count</code> bytes of <code>data</code></p></div>
+<div class="fn" id="db_stream.write_all"><div class="sig">def <b>write_all</b>(data: byte_buffer)</div></div>
+</div>
+</section>
+<section class="type" id="db_timeout">
+<h2><span class="kind">class</span> db_timeout</h2>
+<p class="meta"><code>base db_connection_lost</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_errors.sharp">source</a></p>
+<p>a query ran past its timeout (see db_error)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_timeout.db_timeout"><div class="sig">public <b>db_timeout</b>(message : string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="db_transaction">
+<h2><span class="kind">class</span> db_transaction</h2>
+<p class="meta"><code>: db_runner</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_query.sharp">source</a></p>
+<p>A TRANSACTION: statements that happen together or not at all.</p>
+<div class="code"><pre class="sharp">pool.transaction { tx -&gt;
+    tx.sql(&quot;insert into orders (customer) values (?)&quot;).with(7).run();
+    tx.savepoint { tx.sql(&quot;insert into audit (what) values (&#x27;maybe&#x27;)&quot;).run(); };    // this part alone can fail
+};</pre></div>
+<p>commit() / rollback() end it by hand (after begin_transaction); doing neither inside <code>transaction { }</code> commits when the block ends. Using a transaction that is over is a db_error. Isolation: db_isolation.SERIALIZABLE etc. as the first argument of transaction(level, read_only, work). A transaction that fails with db_error.is_retryable() (serialization failure, deadlock) can be run again: pool.transaction_retrying(3, work) does.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_transaction.db_transaction"><div class="sig"><b>db_transaction</b>(lease: db_lease)</div></div>
+<div class="fn" id="db_transaction.abandon"><div class="sig">def <b>abandon</b>()</div><p>(for the lease) roll back after a failure; never throws, and a connection that cannot is spoiled</p></div>
+<div class="fn" id="db_transaction.commit"><div class="sig">def <b>commit</b>()</div><p>make the changes permanent</p></div>
+<div class="fn" id="db_transaction.is_finished"><div class="sig">def <b>is_finished</b>() : bool</div></div>
+<div class="fn" id="db_transaction.rollback"><div class="sig">def <b>rollback</b>()</div><p>take the changes back</p></div>
+<div class="fn" id="db_transaction.run"><div class="sig">def <b>run</b>(text: string) : _int64</div></div>
+<div class="fn" id="db_transaction.run_execute"><div class="sig">override def <b>run_execute</b>(text: string, args: db_value[], timeout_ms: _int64) : db_outcome</div></div>
+<div class="fn" id="db_transaction.run_query"><div class="sig">override def <b>run_query</b>(text: string, args: db_value[], timeout_ms: _int64) : db_rows</div></div>
+<div class="fn" id="db_transaction.savepoint"><div class="sig">def <b>savepoint</b>(work: ()())</div><p>A part of the transaction that can be taken back by itself: when the block throws, what it did is undone (the transaction goes on) and the exception is thrown on - catch it outside to carry on.</p></div>
+<div class="fn" id="db_transaction.sql"><div class="sig">def <b>sql</b>(text: string) : db_query</div></div>
+</div>
+</section>
+<section class="type" id="db_value">
+<h2><span class="kind">class</span> db_value</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_value.sharp">source</a></p>
+<p>VALUES, ROWS AND RESULTS of std.sql</p>
+<p>db_value      one value going into a statement or coming out of a row: null, a flag, a whole number, a real number, an exact decimal (kept as its text), a text, bytes, a date or time (as ISO text), a uuid, a json text, or an array of values db_column     the name and type of one column of a result db_row        one row: values by column name or position, as what is asked for db_rows       a result being read row by row (streaming), closed when read to its end or by close() db_outcome    what a statement that gives no rows did: rows changed, the id it made</p>
+<div class="code"><pre class="sharp">rows := db.sql(&quot;select id, name, born from people where age &gt; ?&quot;).with(30).rows();
+while(rows.next()) {
+    id := rows.row().whole(&quot;id&quot;);                   // exact to the last digit
+    name := rows.row().text(&quot;name&quot;);
+    born := rows.row().maybe_text(&quot;born&quot;);          // string?: null when the column is NULL
+}                                                    // (read to the end: the connection is free again)</pre></div>
+<p>TYPED ACCESS AND NULL. text(), whole(), number(), flag(), bytes() ... THROW a db_error when the column is NULL or cannot be read as that (a text that is not a number, 2.5 as a whole number): a surprise in the data is not turned into a 0. For columns that may be NULL: is_null(name), maybe_text(name), text_or(name, otherwise) and the like. Conversions that do hold: a whole number as text, a text as a number when it is one, a real number as a whole number when it has no fraction, a flag as 0 and 1, bytes as text (their UTF-8).</p>
+<p>WHAT A COLUMN COMES OUT AS (kind): PostgreSQL bool -&gt; BOOL; int2 / int4 / int8 -&gt; WHOLE; float4 / float8 -&gt; REAL; numeric -&gt; EXACT (text of the digits, so no cent is lost: number() reads it as a decimal, which has about 15 digits); text, varchar, char, name -&gt; TEXT; bytea -&gt; BYTES; date -&gt; DATE; time -&gt; TIME; timestamp -&gt; TIMESTAMP; timestamptz -&gt; TIMESTAMP_ZONE; uuid -&gt; UUID; json, jsonb -&gt; JSON; arrays -&gt; ARRAY. MySQL and SQLite likewise (MySQL tinyint(1) is WHOLE, not BOOL: the server does not say it is a flag). Dates and times are ISO text (&quot;2024-01-31&quot;, &quot;10:30:00&quot;, &quot;2024-01-31T10:30:00&quot;, &quot;2024-01-31T10:30:00+00:00&quot;): date_value(), date_time_value(), offset_date_time_value() read them as std.time values.</p>
+<p>WHOLE NUMBERS are exact: a bigint comes out as the _int64 it is, not as a decimal that keeps 15 digits.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>NOTHING</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>BOOL</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>WHOLE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>REAL</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>EXACT</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>TEXT</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>BYTES</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>DATE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>TIME</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>TIMESTAMP</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>TIMESTAMP_ZONE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>UUID</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>JSON</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>ARRAY</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>INTERVAL</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>whole</code></td><td><code>_int64</code></td><td>WHOLE, and BOOL (0 or 1)</td></tr><tr><td><code>real</code></td><td><code>decimal</code></td><td>REAL, and WHOLE as a decimal</td></tr><tr><td><code>text</code></td><td><code>string?</code></td><td>EXACT, TEXT, DATE, TIME, TIMESTAMP, TIMESTAMP_ZONE, UUID, JSON, INTERVAL</td></tr><tr><td><code>bytes</code></td><td><code>_int8[]?</code></td><td>BYTES</td></tr><tr><td><code>items</code></td><td><code>list&lt;db_value&gt;?</code></td><td>ARRAY</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="db_value.array_literal"><div class="sig">def <b>array_literal</b>() : string</div><p><code>{1,2,3}</code> - the PostgreSQL way of writing an array, with quotes where an item needs them</p></div>
+<div class="fn" id="db_value.as_bytes"><div class="sig">def <b>as_bytes</b>() : _int8[]</div><p>the bytes of bytes, or of a text</p></div>
+<div class="fn" id="db_value.as_flag"><div class="sig">def <b>as_flag</b>() : bool</div><p>a flag: a bool, a number (0 is false), or a text &quot;t&quot; / &quot;true&quot; / &quot;1&quot; / &quot;y&quot; / &quot;yes&quot; / &quot;on&quot; and the opposites</p></div>
+<div class="fn" id="db_value.as_items"><div class="sig">def <b>as_items</b>() : list&lt;db_value&gt;</div><p>the items of an array value</p></div>
+<div class="fn" id="db_value.as_number"><div class="sig">def <b>as_number</b>() : decimal</div><p>as a decimal (a number with about 15 digits: an exact column of more digits is read from text())</p></div>
+<div class="fn" id="db_value.as_text"><div class="sig">def <b>as_text</b>() : string</div><p>as text; a number is written out, bytes are read as UTF-8, an array as <code>{a,b}</code>. NULL throws db_error.</p></div>
+<div class="fn" id="db_value.as_whole"><div class="sig">def <b>as_whole</b>() : _int64</div><p>an exact whole number: a whole number, a real number without a fraction, a text that is one, a flag</p></div>
+<div class="fn" id="db_value.is_null"><div class="sig">def <b>is_null</b>() : bool</div></div>
+<div class="fn" id="db_value.is_textual"><div class="sig">def <b>is_textual</b>() : bool</div><p>is the value held as text (the text kinds)?</p></div>
+<div class="fn" id="db_value.kind_name"><div class="sig">def <b>kind_name</b>() : string</div><p>the name of the kind, for messages</p></div>
+<div class="fn" id="db_value.name_of_kind"><div class="sig">static def <b>name_of_kind</b>(kind: _int64) : string</div></div>
+<div class="fn" id="db_value.nothing"><div class="sig">static def <b>nothing</b>() : db_value</div></div>
+<div class="fn" id="db_value.of_array"><div class="sig">static def <b>of_array</b>(items: list&lt;db_value&gt;) : db_value</div></div>
+<div class="fn" id="db_value.of_bool"><div class="sig">static def <b>of_bool</b>(value: bool) : db_value</div></div>
+<div class="fn" id="db_value.of_bytes"><div class="sig">static def <b>of_bytes</b>(value: _int8[]?) : db_value</div></div>
+<div class="fn" id="db_value.of_date"><div class="sig">static def <b>of_date</b>(value: date) : db_value</div></div>
+<div class="fn" id="db_value.of_date_time"><div class="sig">static def <b>of_date_time</b>(value: date_time) : db_value</div></div>
+<div class="fn" id="db_value.of_kind"><div class="sig">static def <b>of_kind</b>(kind: _int64, text: string) : db_value</div><p>a value of a text kind (EXACT, DATE, TIME, TIMESTAMP, TIMESTAMP_ZONE, UUID, JSON, INTERVAL, TEXT)</p></div>
+<div class="fn" id="db_value.of_number"><div class="sig">static def <b>of_number</b>(value: decimal) : db_value</div><p>a number of the language: a whole one goes as a whole number, one with a fraction as a real number</p></div>
+<div class="fn" id="db_value.of_offset_date_time"><div class="sig">static def <b>of_offset_date_time</b>(value: offset_date_time) : db_value</div></div>
+<div class="fn" id="db_value.of_real"><div class="sig">static def <b>of_real</b>(value: decimal) : db_value</div></div>
+<div class="fn" id="db_value.of_text"><div class="sig">static def <b>of_text</b>(value: string) : db_value</div></div>
+<div class="fn" id="db_value.of_whole"><div class="sig">static def <b>of_whole</b>(value: _int64) : db_value</div></div>
+<div class="fn" id="db_value.parse_whole"><div class="sig">static def <b>parse_whole</b>(text: string) : _int64?</div><p>a whole number from digits: null when the text is not one or does not fit (exact for the whole _int64 range)</p></div>
+<div class="fn" id="db_value.same_as"><div class="sig">def <b>same_as</b>(other: db_value) : bool</div><p>the same kind and the same content (a whole number is not equal to a real number: they are different kinds)</p></div>
+<div class="fn" id="db_value.shown"><div class="sig">def <b>shown</b>() : string</div><p>as a test&#x27;s query log shows it</p></div>
+<div class="fn" id="db_value.to_json"><div class="sig">def <b>to_json</b>() : json_value</div><p>as a json value (a flag as a flag, numbers as numbers, bytes as base64, arrays as arrays, everything else as text)</p></div>
+</div>
+</section>
+<section class="type" id="my_column">
+<h2><span class="kind">class</span> my_column</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/mysql_protocol.sharp">source</a></p>
+<p>one column of a result, from its definition packet</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>table</code></td><td><code>string</code></td><td></td></tr><tr><td><code>charset</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>length</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>flags</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>decimals</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="my_column.is_binary"><div class="sig">def <b>is_binary</b>() : bool</div></div>
+<div class="fn" id="my_column.is_unsigned"><div class="sig">def <b>is_unsigned</b>() : bool</div></div>
+</div>
+</section>
+<section class="type" id="my_reader">
+<h2><span class="kind">class</span> my_reader</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/mysql_protocol.sharp">source</a></p>
+<p>THE PARTS OF THE MYSQL / MARIADB CLIENT PROTOCOL that are plain functions: packet framing, length-encoded numbers and texts, the password scrambles, the column types and how a value of each comes out in the text format (COM_QUERY) and in the binary format (prepared statements). mysql_connection (mysql_connection.sharp) is the conversation.</p>
+<p>A packet is a 3 byte length (little endian), a 1 byte sequence number and the payload; a payload of 0xFFFFFF bytes or more is split and ends with a shorter (maybe empty) packet. The sequence number starts at 0 with every command and counts up with every packet of both sides; a packet out of order means the stream is not what we think it is.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="my_reader.my_reader"><div class="sig"><b>my_reader</b>(body: _int8[])</div></div>
+<div class="fn" id="my_reader.bytes"><div class="sig">def <b>bytes</b>(count: _int64) : _int8[]</div></div>
+<div class="fn" id="my_reader.cstring"><div class="sig">def <b>cstring</b>() : string</div><p>a text ending in a zero byte (the zero is taken)</p></div>
+<div class="fn" id="my_reader.data"><div class="sig">def <b>data</b>() : _int8[]</div></div>
+<div class="fn" id="my_reader.int16"><div class="sig">def <b>int16</b>() : _int64</div></div>
+<div class="fn" id="my_reader.int24"><div class="sig">def <b>int24</b>() : _int64</div></div>
+<div class="fn" id="my_reader.int32"><div class="sig">def <b>int32</b>() : _int64</div></div>
+<div class="fn" id="my_reader.int64"><div class="sig">def <b>int64</b>() : _int64</div><p>a 64 bit number (the top bit makes it negative: callers that know it is unsigned use unsigned_text)</p></div>
+<div class="fn" id="my_reader.int8"><div class="sig">def <b>int8</b>() : _int64</div></div>
+<div class="fn" id="my_reader.lenenc"><div class="sig">def <b>lenenc</b>() : _int64</div><p>a length-encoded integer: -1 for the NULL marker 0xFB</p></div>
+<div class="fn" id="my_reader.lenenc_bytes"><div class="sig">def <b>lenenc_bytes</b>() : _int8[]?</div><p>a length-encoded run of bytes (null for NULL); the length is checked against what is left before anything is allocated</p></div>
+<div class="fn" id="my_reader.lenenc_text"><div class="sig">def <b>lenenc_text</b>() : string?</div><p>a length-encoded text (null for the NULL marker)</p></div>
+<div class="fn" id="my_reader.peek"><div class="sig">def <b>peek</b>() : _int64</div></div>
+<div class="fn" id="my_reader.position"><div class="sig">def <b>position</b>() : _int64</div></div>
+<div class="fn" id="my_reader.remaining"><div class="sig">def <b>remaining</b>() : _int64</div></div>
+<div class="fn" id="my_reader.rest"><div class="sig">def <b>rest</b>() : _int8[]</div></div>
+<div class="fn" id="my_reader.skip"><div class="sig">def <b>skip</b>(count: _int64)</div></div>
+<div class="fn" id="my_reader.text"><div class="sig">def <b>text</b>(count: _int64) : string</div><p>a text of <code>count</code> bytes</p></div>
+</div>
+</section>
+<section class="type" id="mysql_connection">
+<h2><span class="kind">class</span> mysql_connection</h2>
+<p class="meta"><code>: db_connection</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/mysql_connection.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="mysql_connection.mysql_connection"><div class="sig"><b>mysql_connection</b>(stream: db_stream, settings: db_settings)</div></div>
+<div class="fn" id="mysql_connection.begin"><div class="sig">override def <b>begin</b>(level: _int64, read_only: bool)</div></div>
+<div class="fn" id="mysql_connection.cancel"><div class="sig">override def <b>cancel</b>() : bool</div><p>KILL QUERY on a second connection, with the same login</p></div>
+<div class="fn" id="mysql_connection.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="mysql_connection.commit"><div class="sig">override def <b>commit</b>()</div></div>
+<div class="fn" id="mysql_connection.connect"><div class="sig">static def <b>connect</b>(settings: db_settings) : mysql_connection</div><p>connect to the server of the settings and log in; throws db_error (db_connection_lost when it cannot be reached)</p></div>
+<div class="fn" id="mysql_connection.connection_id"><div class="sig">def <b>connection_id</b>() : _int64</div></div>
+<div class="fn" id="mysql_connection.execute"><div class="sig">override def <b>execute</b>(text: string, args: db_value[]) : db_outcome</div></div>
+<div class="fn" id="mysql_connection.in_transaction"><div class="sig">def <b>in_transaction</b>() : bool</div></div>
+<div class="fn" id="mysql_connection.is_open"><div class="sig">override def <b>is_open</b>() : bool</div></div>
+<div class="fn" id="mysql_connection.is_tls"><div class="sig">def <b>is_tls</b>() : bool</div></div>
+<div class="fn" id="mysql_connection.max_message_bytes"><div class="sig">def <b>max_message_bytes</b>() : _int64</div></div>
+<div class="fn" id="mysql_connection.note_status"><div class="sig">def <b>note_status</b>(flags: _int64)</div><p>(for the cursor) the server&#x27;s status flags from an OK or EOF packet</p></div>
+<div class="fn" id="mysql_connection.over"><div class="sig">static def <b>over</b>(wire: connection, settings: db_settings) : mysql_connection</div><p>log in over a connection that exists (no TLS is started on it): for tests, and for a tunnel (ssh, stunnel) the caller trusts</p></div>
+<div class="fn" id="mysql_connection.over-2"><div class="sig">static def <b>over</b>(wire: connection, settings: db_settings, encrypted: bool) : mysql_connection</div><p>Log in over a connection that exists. <code>encrypted</code>: the caller says the wire is encrypted already (a tunnel), so the login methods that send the password in the clear (caching_sha2_password&#x27;s full path, mysql_clear_password) are allowed.</p></div>
+<div class="fn" id="mysql_connection.ping"><div class="sig">override def <b>ping</b>() : bool</div></div>
+<div class="fn" id="mysql_connection.prepare"><div class="sig">override def <b>prepare</b>(text: string) : db_prepared</div></div>
+<div class="fn" id="mysql_connection.protocol_error"><div class="sig">def <b>protocol_error</b>(text: string) : db_protocol_error</div></div>
+<div class="fn" id="mysql_connection.query"><div class="sig">override def <b>query</b>(text: string, args: db_value[]) : db_cursor</div></div>
+<div class="fn" id="mysql_connection.read_packet"><div class="sig">def <b>read_packet</b>() : _int8[]</div><p>the next packet, with the continuation packets of a long one joined; the sequence number is checked</p></div>
+<div class="fn" id="mysql_connection.ready"><div class="sig">def <b>ready</b>()</div><p>(for the cursor) the exchange is over</p></div>
+<div class="fn" id="mysql_connection.release_prepared"><div class="sig">def <b>release_prepared</b>(statement: mysql_statement)</div></div>
+<div class="fn" id="mysql_connection.rollback"><div class="sig">override def <b>rollback</b>()</div></div>
+<div class="fn" id="mysql_connection.run_prepared_statement"><div class="sig">def <b>run_prepared_statement</b>(statement: mysql_statement, args: db_value[], text: string) : mysql_cursor</div><p>(for mysql_prepared)</p></div>
+<div class="fn" id="mysql_connection.server_version"><div class="sig">override def <b>server_version</b>() : string</div></div>
+<div class="fn" id="mysql_connection.set_timeout"><div class="sig">override def <b>set_timeout</b>(milliseconds: _int64)</div></div>
+<div class="fn" id="mysql_connection.write_packet"><div class="sig">def <b>write_packet</b>(payload: _int8[])</div><p>send a payload as one packet or several (a payload of exactly 0xFFFFFF bytes is followed by an empty packet)</p></div>
+</div>
+</section>
+<section class="type" id="mysql_cursor">
+<h2><span class="kind">class</span> mysql_cursor</h2>
+<p class="meta"><code>: db_cursor</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/mysql_connection.sharp">source</a></p>
+<p>the rows of one statement, read off the connection as fetch() asks</p>
+<h3>Functions</h3><div>
+<div class="fn" id="mysql_cursor.mysql_cursor"><div class="sig"><b>mysql_cursor</b>(owner: mysql_connection, binary: bool, columns: my_column[], text: string)</div></div>
+<div class="fn" id="mysql_cursor.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="mysql_cursor.columns"><div class="sig">override def <b>columns</b>() : db_column[]</div></div>
+<div class="fn" id="mysql_cursor.fetch"><div class="sig">override def <b>fetch</b>() : db_value[]?</div></div>
+<div class="fn" id="mysql_cursor.outcome"><div class="sig">override def <b>outcome</b>() : db_outcome</div></div>
+<div class="fn" id="mysql_cursor.start"><div class="sig">def <b>start</b>()</div><p>read the first packet: an error, an OK (no rows), or the definitions of the columns</p></div>
+</div>
+</section>
+<section class="type" id="mysql_driver">
+<h2><span class="kind">class</span> mysql_driver</h2>
+<p class="meta"><code>: db_driver</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/mysql_connection.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="mysql_driver.name"><div class="sig">override def <b>name</b>() : string</div></div>
+<div class="fn" id="mysql_driver.open"><div class="sig">override def <b>open</b>(settings: db_settings) : db_connection</div></div>
+</div>
+</section>
+<section class="type" id="mysql_prepared">
+<h2><span class="kind">class</span> mysql_prepared</h2>
+<p class="meta"><code>: db_prepared</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/mysql_connection.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="mysql_prepared.mysql_prepared"><div class="sig"><b>mysql_prepared</b>(owner: mysql_connection, statement: mysql_statement, text: string)</div></div>
+<div class="fn" id="mysql_prepared.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="mysql_prepared.execute"><div class="sig">override def <b>execute</b>(args: db_value[]) : db_outcome</div></div>
+<div class="fn" id="mysql_prepared.parameter_count"><div class="sig">override def <b>parameter_count</b>() : _int64</div></div>
+<div class="fn" id="mysql_prepared.query"><div class="sig">override def <b>query</b>(args: db_value[]) : db_cursor</div></div>
+</div>
+</section>
+<section class="type" id="mysql_protocol">
+<h2><span class="kind">class</span> mysql_protocol</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/mysql_protocol.sharp">source</a></p>
+
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>CLIENT_LONG_PASSWORD</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CLIENT_LONG_FLAG</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CLIENT_CONNECT_WITH_DB</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CLIENT_SSL</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CLIENT_PROTOCOL_41</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CLIENT_TRANSACTIONS</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CLIENT_SECURE_CONNECTION</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CLIENT_MULTI_STATEMENTS</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CLIENT_MULTI_RESULTS</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CLIENT_PS_MULTI_RESULTS</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CLIENT_PLUGIN_AUTH</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CLIENT_PLUGIN_AUTH_LENENC_CLIENT_DATA</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CLIENT_DEPRECATE_EOF</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>MORE_RESULTS</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>UTF8MB4_GENERAL_CI</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_DECIMAL</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_TINY</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_SHORT</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_LONG</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_FLOAT</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_DOUBLE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_NULL</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_TIMESTAMP</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_LONGLONG</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_INT24</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_DATE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_TIME</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_DATETIME</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_YEAR</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_NEWDATE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_VARCHAR</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_BIT</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_JSON</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_NEWDECIMAL</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_ENUM</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_SET</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_TINY_BLOB</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_MEDIUM_BLOB</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_LONG_BLOB</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_BLOB</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_VAR_STRING</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_STRING</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>T_GEOMETRY</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="mysql_protocol.column_of"><div class="sig">static def <b>column_of</b>(packet: _int8[]) : my_column</div><p>the column definition packet of the 4.1 protocol</p></div>
+<div class="fn" id="mysql_protocol.decode_binary"><div class="sig">static def <b>decode_binary</b>(column: my_column, reader: my_reader) : db_value</div><p>a value of the binary format (a prepared statement&#x27;s row), read from <code>reader</code></p></div>
+<div class="fn" id="mysql_protocol.decode_text"><div class="sig">static def <b>decode_text</b>(column: my_column, data: _int8[], at: _int64, length: _int64) : db_value</div><p>a value of the text format: <code>data</code> from <code>at</code>, <code>length</code> bytes</p></div>
+<div class="fn" id="mysql_protocol.error_of"><div class="sig">static def <b>error_of</b>(packet: _int8[]) : db_error</div><p>the error an ERR packet carries</p></div>
+<div class="fn" id="mysql_protocol.is_blob_type"><div class="sig">static def <b>is_blob_type</b>(type: _int64) : bool</div></div>
+<div class="fn" id="mysql_protocol.is_eof"><div class="sig">static def <b>is_eof</b>(packet: _int8[]) : bool</div><p>is this packet the EOF of a result (0xFE and shorter than 9 bytes)?</p></div>
+<div class="fn" id="mysql_protocol.is_integer_type"><div class="sig">static def <b>is_integer_type</b>(type: _int64) : bool</div></div>
+<div class="fn" id="mysql_protocol.kind_of"><div class="sig">static def <b>kind_of</b>(column: my_column) : _int64</div><p>the kind of db_value a column comes out as</p></div>
+<div class="fn" id="mysql_protocol.name_of"><div class="sig">static def <b>name_of</b>(type: _int64) : string</div></div>
+<div class="fn" id="mysql_protocol.native_token"><div class="sig">static def <b>native_token</b>(password: string, scramble: _int8[]) : _int8[]</div><p>mysql_native_password: SHA1(password) XOR SHA1(scramble + SHA1(SHA1(password))); nothing for an empty password</p></div>
+<div class="fn" id="mysql_protocol.put_cstring"><div class="sig">static def <b>put_cstring</b>(out: byte_buffer, text: string)</div></div>
+<div class="fn" id="mysql_protocol.put_le"><div class="sig">static def <b>put_le</b>(out: byte_buffer, value: _int64, count: _int64)</div><p><code>count</code> bytes of a number, least significant first</p></div>
+<div class="fn" id="mysql_protocol.put_lenenc"><div class="sig">static def <b>put_lenenc</b>(out: byte_buffer, value: _int64)</div></div>
+<div class="fn" id="mysql_protocol.put_lenenc_bytes"><div class="sig">static def <b>put_lenenc_bytes</b>(out: byte_buffer, data: _int8[]?)</div></div>
+<div class="fn" id="mysql_protocol.sha2_token"><div class="sig">static def <b>sha2_token</b>(password: string, scramble: _int8[]) : _int8[]</div><p>caching_sha2_password&#x27;s fast path: SHA256(password) XOR SHA256(SHA256(SHA256(password)) + scramble)</p></div>
+<div class="fn" id="mysql_protocol.unsigned_text"><div class="sig">static def <b>unsigned_text</b>(value: _int64) : string</div><p>the text of a 64 bit number read as unsigned</p></div>
+</div>
+</section>
+<section class="type" id="mysql_statement">
+<h2><span class="kind">class</span> mysql_statement</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/mysql_connection.sharp">source</a></p>
+<p>A MYSQL / MARIADB CONNECTION (client protocol, written in Sharp over std.net&#x27;s tcp and tls)</p>
+<div class="code"><pre class="sharp">pool := databases.open(&quot;mysql://app:secret@db.internal/shop?tls=require&quot;);
+pool.sql(&quot;insert into items (name, price) values (?, ?)&quot;).with(&quot;lamp&quot;).with(19.5).execute().last_id;   // AUTO_INCREMENT</pre></div>
+<p>WHAT IT SPEAKS - Handshake version 10, TLS (the SSL request; <code>tls</code> / <code>sslmode</code> of db_settings), the logins mysql_native_password and caching_sha2_password (the fast path with the scramble, and over TLS the full path with the password in the clear INSIDE the encrypted connection), an authentication switch to either, mysql_clear_password and sha256_password over TLS only (a password is never sent in the clear on a plain connection). - Statements without values go as COM_QUERY, the text protocol (results as text, converted by column type). Statements with values are PREPARED on the server (COM_STMT_PREPARE), run with COM_STMT_EXECUTE with the values in the BINARY protocol (and the rows come back in the binary protocol), and kept by their text: an LRU cache of 64 statements (option <code>statement_cache</code>; 0: none), closed on the server when they leave it. - Rows are read from the connection as the cursor asks; the connection is busy until the result is read to its end or closed. Several statements in one text (<code>multi_statements=true</code> in the URL) give several results: query() reads the first, the others are read away. - Errors carry the SQLSTATE and the MySQL error number (<code>code</code>): 1062 duplicate key, 1213 deadlock, 1205 lock wait. - Transactions: START TRANSACTION [READ ONLY] after SET TRANSACTION ISOLATION LEVEL, COMMIT, ROLLBACK. - ping (COM_PING), cancel (KILL QUERY on a second connection), timeouts (as pg_connection: cancel, then close).</p>
+<p>WHAT IS NOT HERE: the RSA key exchange of caching_sha2_password / sha256_password on a connection without TLS (Sharp has no RSA: over plain TCP a server that does not have the password cached refuses us with a message that says so, so use TLS), ed25519 and other plugins, LOCAL INFILE (never sent: a server that asks gets an empty answer and an error), the compressed protocol, session tracking, COM_STMT_SEND_LONG_DATA (a value must fit in one packet, i.e. the server&#x27;s max_allowed_packet), unix sockets, a connect timeout. Checked against the documented packets and fake servers only - see doc/SQL.md for what a test against a real MySQL and MariaDB should cover.</p>
+<p>VALUES: tinyint(1) is a WHOLE number (MySQL has no bool); DATETIME and TIMESTAMP are TIMESTAMP kind without a zone (the session&#x27;s time zone, UTC unless set); a BIGINT UNSIGNED above 2^63 is EXACT (its digits); TINYINT UNSIGNED etc. fit WHOLE; BINARY / BLOB (character set 63) are BYTES; BIT(n) up to 64 is a WHOLE number; YEAR is WHOLE.</p>
+<div class="code"><pre class="sharp">Java comparison: Connector/J; Go: go-sql-driver/mysql; Python: PyMySQL.</pre></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>id</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>text</code></td><td><code>string</code></td><td></td></tr><tr><td><code>parameters</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>columns</code></td><td><code>my_column[]</code></td><td></td></tr><tr><td><code>pinned</code></td><td><code>bool</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="pg_connection">
+<h2><span class="kind">class</span> pg_connection</h2>
+<p class="meta"><code>: db_connection</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/pg_connection.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="pg_connection.pg_connection"><div class="sig"><b>pg_connection</b>(stream: db_stream, settings: db_settings)</div></div>
+<div class="fn" id="pg_connection.backend_process_id"><div class="sig">def <b>backend_process_id</b>() : _int64</div></div>
+<div class="fn" id="pg_connection.begin"><div class="sig">override def <b>begin</b>(level: _int64, read_only: bool)</div></div>
+<div class="fn" id="pg_connection.cancel"><div class="sig">override def <b>cancel</b>() : bool</div><p>ask the server to stop what it is doing for this connection (a CancelRequest on a connection of its own)</p></div>
+<div class="fn" id="pg_connection.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="pg_connection.commit"><div class="sig">override def <b>commit</b>()</div></div>
+<div class="fn" id="pg_connection.connect"><div class="sig">static def <b>connect</b>(settings: db_settings) : pg_connection</div><p>connect to the server of the settings and log in; throws db_error (db_connection_lost when it cannot be reached)</p></div>
+<div class="fn" id="pg_connection.copy_in"><div class="sig">def <b>copy_in</b>(statement: string, data: _int8[]) : _int64</div><p>COPY ... FROM STDIN: send <code>data</code> (text or CSV or binary format, as the COPY statement says); the rows copied.</p>
+<div class="code"><pre class="sharp">conn.copy_in(&quot;copy items (name, price) from stdin&quot;, &quot;lamp\t19.5\nchair\t40\n&quot;.data);</pre></div></div>
+<div class="fn" id="pg_connection.copy_out"><div class="sig">def <b>copy_out</b>(statement: string) : _int8[]</div><p>COPY ... TO STDOUT: the bytes the server sends, all in memory (for a table too large for that, read it in parts with a query)</p></div>
+<div class="fn" id="pg_connection.execute"><div class="sig">override def <b>execute</b>(text: string, args: db_value[]) : db_outcome</div></div>
+<div class="fn" id="pg_connection.fail_from"><div class="sig">def <b>fail_from</b>(m: pg_message) : db_error</div><p>the error of an ErrorResponse; a FATAL one means the server is closing the connection</p></div>
+<div class="fn" id="pg_connection.fields_of"><div class="sig">def <b>fields_of</b>(m: pg_message) : pg_field[]</div><p>the columns of a RowDescription</p></div>
+<div class="fn" id="pg_connection.in_transaction"><div class="sig">def <b>in_transaction</b>() : bool</div><p>are we in a transaction (true also for one that failed)</p></div>
+<div class="fn" id="pg_connection.is_open"><div class="sig">override def <b>is_open</b>() : bool</div></div>
+<div class="fn" id="pg_connection.listen"><div class="sig">def <b>listen</b>(channel: string)</div></div>
+<div class="fn" id="pg_connection.max_message_bytes"><div class="sig">def <b>max_message_bytes</b>() : _int64</div></div>
+<div class="fn" id="pg_connection.next_message"><div class="sig">def <b>next_message</b>() : pg_message</div><p>the next message the conversation is about: notices, parameter changes and notifications are taken care of here</p></div>
+<div class="fn" id="pg_connection.notices"><div class="sig">def <b>notices</b>() : list&lt;string&gt;</div><p>the notices (RAISE NOTICE, warnings) the server sent, the last 100</p></div>
+<div class="fn" id="pg_connection.notify"><div class="sig">def <b>notify</b>(channel: string, payload: string)</div><p>NOTIFY on a channel (the payload goes as a value, not pasted into the text)</p></div>
+<div class="fn" id="pg_connection.over"><div class="sig">static def <b>over</b>(wire: connection, settings: db_settings) : pg_connection</div><p>log in over a connection that exists (no TLS is asked for): for tests and for tunnels</p></div>
+<div class="fn" id="pg_connection.parameter"><div class="sig">def <b>parameter</b>(name: string) : string</div><p>the server&#x27;s run-time parameter (server_version, TimeZone, server_encoding ...) as the server last said, or &quot;&quot;</p></div>
+<div class="fn" id="pg_connection.ping"><div class="sig">override def <b>ping</b>() : bool</div></div>
+<div class="fn" id="pg_connection.prepare"><div class="sig">override def <b>prepare</b>(text: string) : db_prepared</div></div>
+<div class="fn" id="pg_connection.protocol_error"><div class="sig">def <b>protocol_error</b>(text: string) : db_protocol_error</div></div>
+<div class="fn" id="pg_connection.query"><div class="sig">override def <b>query</b>(text: string, args: db_value[]) : db_cursor</div></div>
+<div class="fn" id="pg_connection.quote_identifier"><div class="sig">static def <b>quote_identifier</b>(name: string) : string</div><p><code>&quot;my table&quot;</code> as an identifier</p></div>
+<div class="fn" id="pg_connection.ready"><div class="sig">def <b>ready</b>(state: _int64)</div><p>(for the cursor) the conversation reached ReadyForQuery</p></div>
+<div class="fn" id="pg_connection.release_prepared"><div class="sig">def <b>release_prepared</b>(statement: pg_statement)</div><p>(for pg_prepared) the statement is not needed on the server any more</p></div>
+<div class="fn" id="pg_connection.rollback"><div class="sig">override def <b>rollback</b>()</div></div>
+<div class="fn" id="pg_connection.run_prepared"><div class="sig">def <b>run_prepared</b>(statement: pg_statement, args: db_value[], text: string) : pg_cursor</div><p>(for pg_prepared)</p></div>
+<div class="fn" id="pg_connection.server_version"><div class="sig">override def <b>server_version</b>() : string</div></div>
+<div class="fn" id="pg_connection.set_timeout"><div class="sig">override def <b>set_timeout</b>(milliseconds: _int64)</div></div>
+<div class="fn" id="pg_connection.take_notifications"><div class="sig">def <b>take_notifications</b>() : list&lt;pg_notification&gt;</div><p>the notifications that arrived since the last call (they arrive with any answer of the server)</p></div>
+<div class="fn" id="pg_connection.transaction_failed"><div class="sig">def <b>transaction_failed</b>() : bool</div></div>
+<div class="fn" id="pg_connection.unlisten"><div class="sig">def <b>unlisten</b>(channel: string)</div></div>
+<div class="fn" id="pg_connection.wait_for_notification"><div class="sig">def <b>wait_for_notification</b>(milliseconds: _int64) : pg_notification?</div><p>Wait for a notification for at most <code>milliseconds</code> (0: only look at what has come); null when none came. The connection must be idle (no result open).</p></div>
+</div>
+</section>
+<section class="type" id="pg_cursor">
+<h2><span class="kind">class</span> pg_cursor</h2>
+<p class="meta"><code>: db_cursor</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/pg_connection.sharp">source</a></p>
+<p>the rows of one statement, read off the connection as fetch() asks</p>
+<h3>Functions</h3><div>
+<div class="fn" id="pg_cursor.pg_cursor"><div class="sig"><b>pg_cursor</b>(owner: pg_connection, fields: pg_field[], text: string)</div></div>
+<div class="fn" id="pg_cursor.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="pg_cursor.columns"><div class="sig">override def <b>columns</b>() : db_column[]</div></div>
+<div class="fn" id="pg_cursor.command_tag"><div class="sig">def <b>command_tag</b>() : string</div></div>
+<div class="fn" id="pg_cursor.fetch"><div class="sig">override def <b>fetch</b>() : db_value[]?</div></div>
+<div class="fn" id="pg_cursor.outcome"><div class="sig">override def <b>outcome</b>() : db_outcome</div></div>
+<div class="fn" id="pg_cursor.prime"><div class="sig">def <b>prime</b>()</div><p>read up to where the result&#x27;s columns (or its end) are known</p></div>
+</div>
+</section>
+<section class="type" id="pg_driver">
+<h2><span class="kind">class</span> pg_driver</h2>
+<p class="meta"><code>: db_driver</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/pg_connection.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="pg_driver.name"><div class="sig">override def <b>name</b>() : string</div></div>
+<div class="fn" id="pg_driver.open"><div class="sig">override def <b>open</b>(settings: db_settings) : db_connection</div></div>
+</div>
+</section>
+<section class="type" id="pg_error_fields">
+<h2><span class="kind">class</span> pg_error_fields</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/pg_protocol.sharp">source</a></p>
+<p>the fields of an ErrorResponse or NoticeResponse</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>severity</code></td><td><code>string</code></td><td></td></tr><tr><td><code>sqlstate</code></td><td><code>string</code></td><td></td></tr><tr><td><code>message</code></td><td><code>string</code></td><td></td></tr><tr><td><code>detail</code></td><td><code>string</code></td><td></td></tr><tr><td><code>hint</code></td><td><code>string</code></td><td></td></tr><tr><td><code>where_text</code></td><td><code>string</code></td><td></td></tr><tr><td><code>position_text</code></td><td><code>string</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="pg_error_fields.is_fatal"><div class="sig">def <b>is_fatal</b>() : bool</div></div>
+<div class="fn" id="pg_error_fields.read"><div class="sig">static def <b>read</b>(body: _int8[]) : pg_error_fields</div><p>read <code>S</code>everity, <code>V</code> (the unlocalised one wins), <code>C</code>ode, <code>M</code>essage, <code>D</code>etail, <code>H</code>int, <code>P</code>osition, <code>W</code>here</p></div>
+<div class="fn" id="pg_error_fields.to_error"><div class="sig">def <b>to_error</b>() : db_error</div></div>
+</div>
+</section>
+<section class="type" id="pg_field">
+<h2><span class="kind">class</span> pg_field</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/pg_connection.sharp">source</a></p>
+<p>A POSTGRESQL CONNECTION (wire protocol 3, written in Sharp over std.net&#x27;s tcp and tls)</p>
+<div class="code"><pre class="sharp">pool := databases.open(&quot;postgres://app:secret@db.internal/shop?sslmode=require&quot;);
+pool.sql(&quot;select id, name from users where id = any(?)&quot;).with_array(ids).list();</pre></div>
+<div class="code"><pre class="sharp">conn := pool.acquire().connection() as pg_connection;     // PostgreSQL&#x27;s own extras:
+conn.listen(&quot;orders&quot;);  n := conn.wait_for_notification(5000);       // LISTEN / NOTIFY
+conn.copy_in(&quot;copy items (name, price) from stdin&quot;, &quot;lamp\t19.5\n&quot;.data);</pre></div>
+<p>WHAT IT SPEAKS - Startup, TLS (SSLRequest; sslmode disable / prefer / require / verify in db_settings), the logins cleartext, md5 and SCRAM-SHA-256 (SCRAM-SHA-256-PLUS and GSS / SSPI / Kerberos are not). - The simple query protocol for statements without values (several statements may be in one text; results are in the text format) and the extended protocol (Parse / Bind / Execute / Sync) for statements with values: parameters travel as text (bytea as raw bytes), results in the BINARY format for every type pg_types reads in it and in text for the rest. A statement is parsed once and kept by name (an LRU cache of 64, option <code>statement_cache</code>; 0 turns it off): the second run of the same text is one round trip. - Rows are read from the connection as the cursor asks (streaming); notices (RAISE NOTICE, warnings) are kept - last 100 - in notices(); NOTIFY messages in notifications. - Errors carry the SQLSTATE, severity, detail and hint of the ErrorResponse; the connection goes on after an error (inside a transaction it must be rolled back: PostgreSQL answers every statement with 25P02 until then).</p>
+<p>TIMEOUTS AND CANCELLATION. set_timeout(ms) is the longest the server may be silent. When it runs out, the connection sends a CancelRequest (a second, plain connection, with the process id and key given at login) so the server stops working, and is closed: db_timeout. cancel() does the same on demand from another thread.</p>
+<p>WHAT IS NOT HERE: SASLprep of non-ASCII passwords, channel binding, replication, the large object protocol, the function call message, protocol 3.2 (the key of a cancel request is read up to 256 bytes, the 8 of 3.0 are sent), a connect timeout (the connection attempt waits for what the system allows), a unix socket, several hosts. Binary parameters for types other than bytea (the server parses the text). Checked against the documented messages and fake servers only - see doc/SQL.md for what a test against a real PostgreSQL should cover.</p>
+<div class="code"><pre class="sharp">Java comparison: pgjdbc; Go: lib/pq and pgx; Python: psycopg.</pre></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>table_oid</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>column_number</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_oid</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>size</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>modifier</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>format</code></td><td><code>_int64</code></td><td>0: text, 1: binary - how the values of this column come</td></tr></table></div>
+</section>
+<section class="type" id="pg_message">
+<h2><span class="kind">class</span> pg_message</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/pg_protocol.sharp">source</a></p>
+<p>one message from the server</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>body</code></td><td><code>_int8[]</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="pg_message.type_text"><div class="sig">def <b>type_text</b>() : string</div></div>
+</div>
+</section>
+<section class="type" id="pg_notification">
+<h2><span class="kind">class</span> pg_notification</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/pg_connection.sharp">source</a></p>
+
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>pid</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>channel</code></td><td><code>string</code></td><td></td></tr><tr><td><code>payload</code></td><td><code>string</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="pg_prepared">
+<h2><span class="kind">class</span> pg_prepared</h2>
+<p class="meta"><code>: db_prepared</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/pg_connection.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="pg_prepared.pg_prepared"><div class="sig"><b>pg_prepared</b>(owner: pg_connection, statement: pg_statement, text: string)</div></div>
+<div class="fn" id="pg_prepared.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="pg_prepared.execute"><div class="sig">override def <b>execute</b>(args: db_value[]) : db_outcome</div></div>
+<div class="fn" id="pg_prepared.parameter_count"><div class="sig">override def <b>parameter_count</b>() : _int64</div></div>
+<div class="fn" id="pg_prepared.query"><div class="sig">override def <b>query</b>(args: db_value[]) : db_cursor</div></div>
+</div>
+</section>
+<section class="type" id="pg_protocol">
+<h2><span class="kind">class</span> pg_protocol</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/pg_protocol.sharp">source</a></p>
+
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>PROTOCOL_3</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>SSL_REQUEST</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CANCEL_REQUEST</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="pg_protocol.begin_message"><div class="sig">static def <b>begin_message</b>(out: byte_buffer, kind: _int64) : _int64</div><p><code>put_int32</code> of a message&#x27;s length once its body is complete: the message begun at <code>start</code></p></div>
+<div class="fn" id="pg_protocol.cancel_request"><div class="sig">static def <b>cancel_request</b>(pid: _int64, secret: _int64) : byte_buffer</div><p>the CancelRequest: 16 bytes, with the process id and the secret key the server gave at login</p></div>
+<div class="fn" id="pg_protocol.end_message"><div class="sig">static def <b>end_message</b>(out: byte_buffer, start: _int64)</div></div>
+<div class="fn" id="pg_protocol.md5_password"><div class="sig">static def <b>md5_password</b>(user: string, password: string, salt: _int8[]) : string</div><p>the password message for <code>md5</code> login: &quot;md5&quot; + hex(md5(hex(md5(password + user)) + salt))</p></div>
+<div class="fn" id="pg_protocol.numbered"><div class="sig">static def <b>numbered</b>(text: string) : string</div><p>the text with every <code>?</code> made <code>$1</code>, <code>$2</code> ...: not inside &#x27;strings&#x27; (E&#x27;..&#x27; with backslashes), &quot;identifiers&quot;, -- comments, nested block comments or $tag$ dollar quotes; <code>??</code> becomes a <code>?</code> (the JSON operators). Text that already holds <code>$1</code> is left alone (the caller counts them).</p></div>
+<div class="fn" id="pg_protocol.put_cstring"><div class="sig">static def <b>put_cstring</b>(out: byte_buffer, text: string)</div><p>a text with a zero byte after it; a zero inside the text is refused (it would end it early)</p></div>
+<div class="fn" id="pg_protocol.rows_of_tag"><div class="sig">static def <b>rows_of_tag</b>(tag: string) : _int64</div><p>how many rows a command tag says (&quot;INSERT 0 5&quot; -&gt; 5, &quot;UPDATE 3&quot; -&gt; 3, &quot;CREATE TABLE&quot; -&gt; 0)</p></div>
+<div class="fn" id="pg_protocol.ssl_request"><div class="sig">static def <b>ssl_request</b>() : byte_buffer</div><p>the SSLRequest: 8 bytes</p></div>
+<div class="fn" id="pg_protocol.startup_message"><div class="sig">static def <b>startup_message</b>(settings: db_settings) : byte_buffer</div><p>the startup message: protocol 3.0, the user, the database and the run-time parameters</p></div>
+</div>
+</section>
+<section class="type" id="pg_reader">
+<h2><span class="kind">class</span> pg_reader</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/pg_protocol.sharp">source</a></p>
+<p>THE PARTS OF POSTGRESQL&#x27;S WIRE PROTOCOL (version 3) that are plain functions: reading a message&#x27;s fields, writing a message, the login answers, error fields, command tags, and the rewrite of <code>?</code> into <code>$1</code>.</p>
+<p>A message is one type byte, a 4 byte length (counting itself, not the type), and the body; all numbers are big endian. pg_connection (pg_connection.sharp) is the conversation made of them.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="pg_reader.pg_reader"><div class="sig"><b>pg_reader</b>(body: _int8[])</div></div>
+<div class="fn" id="pg_reader.bytes"><div class="sig">def <b>bytes</b>(count: _int64) : _int8[]</div></div>
+<div class="fn" id="pg_reader.cstring"><div class="sig">def <b>cstring</b>() : string</div><p>a text ending in a zero byte (the zero is taken)</p></div>
+<div class="fn" id="pg_reader.data"><div class="sig">def <b>data</b>() : _int8[]</div></div>
+<div class="fn" id="pg_reader.int16"><div class="sig">def <b>int16</b>() : _int64</div></div>
+<div class="fn" id="pg_reader.int16_signed"><div class="sig">def <b>int16_signed</b>() : _int64</div><p>a 16 bit number as a signed one</p></div>
+<div class="fn" id="pg_reader.int32"><div class="sig">def <b>int32</b>() : _int64</div><p>a 32 bit number, signed</p></div>
+<div class="fn" id="pg_reader.int8"><div class="sig">def <b>int8</b>() : _int64</div></div>
+<div class="fn" id="pg_reader.position"><div class="sig">def <b>position</b>() : _int64</div></div>
+<div class="fn" id="pg_reader.remaining"><div class="sig">def <b>remaining</b>() : _int64</div></div>
+<div class="fn" id="pg_reader.rest"><div class="sig">def <b>rest</b>() : _int8[]</div></div>
+<div class="fn" id="pg_reader.skip"><div class="sig">def <b>skip</b>(count: _int64)</div><p>the position and length of the next <code>count</code> bytes are the caller&#x27;s to use; skip them</p></div>
+<div class="fn" id="pg_reader.uint32"><div class="sig">def <b>uint32</b>() : _int64</div></div>
+</div>
+</section>
+<section class="type" id="pg_scram">
+<h2><span class="kind">class</span> pg_scram</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/pg_scram.sharp">source</a></p>
+<p>SCRAM-SHA-256 (RFC 5802 and 7677), the password login PostgreSQL 14+ uses by default: the password never crosses the wire, and the client checks the server knows it too.</p>
+<div class="code"><pre class="sharp">scram := new pg_scram(&quot;app&quot;, &quot;secret&quot;);                         // or pg_scram.with_nonce(...) for a test
+first := scram.first_message();                                 // &quot;n,,n=app,r=&lt;nonce&gt;&quot;  -&gt; to the server
+final := scram.final_message(server_first);                     // &quot;c=biws,r=...,p=&lt;proof&gt;&quot; -&gt; to the server
+scram.verify_server(server_final);                              // &quot;v=&lt;signature&gt;&quot;: throws db_error when it is not the server&#x27;s</pre></div>
+<p>PostgreSQL ignores the user name inside the SCRAM messages (it takes it from the startup message); the driver sends it empty, as libpq does. The test vector of RFC 7677 is in the tests (user &quot;user&quot;, password &quot;pencil&quot;).</p>
+<p>LIMITS: the password is used as its UTF-8 bytes; SASLprep (the normalisation of non-ASCII passwords) is not done, so a password with letters beyond ASCII that the server stored normalised can fail. The channel binding variant (SCRAM-SHA-256-PLUS) is not offered. Iteration counts above 1,000,000 are refused (a hostile server could otherwise make the client compute for minutes).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="pg_scram.pg_scram"><div class="sig"><b>pg_scram</b>(user: string, password: string)</div></div>
+<div class="fn" id="pg_scram.expected_signature"><div class="sig">def <b>expected_signature</b>() : string</div><p>(for tests) the signature the server must send</p></div>
+<div class="fn" id="pg_scram.final_message"><div class="sig">def <b>final_message</b>(server_first: string) : string</div><p>the second message of the client, from the server&#x27;s first (&quot;r=...,s=...,i=...&quot;)</p></div>
+<div class="fn" id="pg_scram.first_message"><div class="sig">def <b>first_message</b>() : string</div></div>
+<div class="fn" id="pg_scram.verify_server"><div class="sig">def <b>verify_server</b>(server_final: string)</div><p>check the server&#x27;s last message (&quot;v=&lt;signature&gt;&quot;): throws db_error when it did not prove it knows the password</p></div>
+<div class="fn" id="pg_scram.with_nonce"><div class="sig">static def <b>with_nonce</b>(user: string, password: string, nonce: string) : pg_scram</div><p>a conversation with a nonce chosen by the caller (for the known-answer tests)</p></div>
+</div>
+</section>
+<section class="type" id="pg_statement">
+<h2><span class="kind">class</span> pg_statement</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/pg_connection.sharp">source</a></p>
+<p>a statement the server has parsed: its name there, the types of its parameters and the columns it gives</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>text</code></td><td><code>string</code></td><td></td></tr><tr><td><code>parameters</code></td><td><code>_int64[]</code></td><td></td></tr><tr><td><code>fields</code></td><td><code>pg_field[]</code></td><td></td></tr><tr><td><code>pinned</code></td><td><code>bool</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="pg_types">
+<h2><span class="kind">class</span> pg_types</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/pg_types.sharp">source</a></p>
+<p>POSTGRESQL&#x27;S TYPES as std.sql&#x27;s values: what a column of each type (by its OID) comes out as, in the text format and in the binary format of the wire protocol, and how a value goes in.</p>
+<div class="code"><pre class="sharp">pg_types.decode_text(23, bytes, at, length)      // int4 as text &quot;42&quot;  -&gt; WHOLE 42
+pg_types.decode_binary(23, bytes, at, length)    // int4 as 4 bytes    -&gt; WHOLE 42</pre></div>
+<p>Supported in both formats: bool, bytea, &quot;char&quot;, name, int8, int2, int4, text, oid, json, float4, float8, bpchar, varchar, date, time, timestamp, timestamptz, timetz, numeric (as EXACT text), uuid, jsonb, and arrays of all of them (any number of dimensions, NULL items; nested ARRAY values). interval, money, xml, inet, cidr, macaddr, bit, range and every type of an extension are read in the text format and come out as TEXT (interval as INTERVAL): the driver asks the server for text for those columns (binary_ok says which).</p>
+<p>Floating point: float4 comes out as the number with its seven significant digits (0.1, not 0.10000000149011612); NaN and the infinities come out as the TEXT &quot;NaN&quot;, &quot;Infinity&quot;, &quot;-Infinity&quot; (a decimal cannot be told to be one). Dates, times and timestamps are ISO text (&quot;2024-01-31&quot;, &quot;10:30:00.5&quot;, &quot;2024-01-31T10:30:00&quot;, &quot;2024-01-31T10:30:00+00:00&quot;); the binary timestamptz is always UTC (&quot;+00:00&quot;), the text one is in the session&#x27;s time zone (UTC unless set otherwise). &quot;infinity&quot; and &quot;-infinity&quot; dates stay text. Years before 1 and after 9999 are not read in the binary format (the std.time date does not have them): use text for such columns.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>BOOL</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>BYTEA</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CHAR</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>NAME</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>INT8</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>INT2</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>INT4</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>TEXT</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>OID</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>JSON</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>FLOAT4</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>FLOAT8</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>BPCHAR</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>VARCHAR</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>DATE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>TIME</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>TIMESTAMP</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>TIMESTAMPTZ</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>INTERVAL</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>TIMETZ</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>NUMERIC</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>UUID</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>JSONB</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="pg_types.be64"><div class="sig">static def <b>be64</b>(data: _int8[], at: _int64) : _int64</div></div>
+<div class="fn" id="pg_types.binary_ok"><div class="sig">static def <b>binary_ok</b>(oid: _int64) : bool</div><p>can the binary format be asked for (and read) for columns of this type?</p></div>
+<div class="fn" id="pg_types.bytea_of_text"><div class="sig">static def <b>bytea_of_text</b>(text: string) : _int8[]</div></div>
+<div class="fn" id="pg_types.date_text"><div class="sig">static def <b>date_text</b>(days: _int64) : string</div><p>a date as the days since 2000-01-01</p></div>
+<div class="fn" id="pg_types.decode_binary"><div class="sig">static def <b>decode_binary</b>(oid: _int64, data: _int8[], at: _int64, length: _int64) : db_value</div><p>a value from the binary format; <code>length</code> bytes of <code>data</code> from <code>at</code></p></div>
+<div class="fn" id="pg_types.decode_text"><div class="sig">static def <b>decode_text</b>(oid: _int64, data: _int8[], at: _int64, length: _int64) : db_value</div><p>a value from the text format; <code>length</code> bytes of <code>data</code> from <code>at</code></p></div>
+<div class="fn" id="pg_types.element_of"><div class="sig">static def <b>element_of</b>(oid: _int64) : _int64</div><p>the element type of an array type, or 0 when the OID is not an array we know</p></div>
+<div class="fn" id="pg_types.encode_text"><div class="sig">static def <b>encode_text</b>(value: db_value) : string</div><p>a value as the text the server reads for a parameter</p></div>
+<div class="fn" id="pg_types.iso_of"><div class="sig">static def <b>iso_of</b>(text: string, with_zone: bool) : string</div><p>&quot;2024-01-31 10:30:00.5+02&quot; as &quot;2024-01-31T10:30:00.5+02:00&quot; (what std.time reads)</p></div>
+<div class="fn" id="pg_types.kind_of"><div class="sig">static def <b>kind_of</b>(oid: _int64) : _int64</div><p>the kind of db_value a column of this type comes out as</p></div>
+<div class="fn" id="pg_types.name_of"><div class="sig">static def <b>name_of</b>(oid: _int64) : string</div><p>the type&#x27;s name for db_column.type_name</p></div>
+<div class="fn" id="pg_types.numeric_text"><div class="sig">static def <b>numeric_text</b>(data: _int8[], at: _int64, length: _int64) : string</div><p>a numeric from the binary format as the digits it is: ndigits, weight, sign, dscale (16 bits each), then ndigits base 10000 digits. 12345.678 is [1, 2345, 6780] with weight 1 and scale 3.</p></div>
+<div class="fn" id="pg_types.offset_text"><div class="sig">static def <b>offset_text</b>(seconds_east: _int64) : string</div><p>&quot;+02:00&quot; from seconds east of Greenwich</p></div>
+<div class="fn" id="pg_types.seven_digits"><div class="sig">static def <b>seven_digits</b>(value: decimal) : decimal</div><p>a float4&#x27;s value with its seven significant digits (a double that came from a float would show nine or more)</p></div>
+<div class="fn" id="pg_types.time_text"><div class="sig">static def <b>time_text</b>(micros: _int64) : string</div><p>a time of day from microseconds after midnight</p></div>
+<div class="fn" id="pg_types.timestamp_text"><div class="sig">static def <b>timestamp_text</b>(micros: _int64, zone: string) : string</div><p>a timestamp from microseconds since 2000-01-01 00:00:00, followed by <code>zone</code></p></div>
+<div class="fn" id="pg_types.uuid_text"><div class="sig">static def <b>uuid_text</b>(data: _int8[], at: _int64) : string</div></div>
+</div>
+</section>
+<section class="type" id="sqlite_connection">
+<h2><span class="kind">class</span> sqlite_connection</h2>
+<p class="meta"><code>: db_connection</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/sqlite_driver.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="sqlite_connection.sqlite_connection"><div class="sig"><b>sqlite_connection</b>(database: sqlite, path: string)</div></div>
+<div class="fn" id="sqlite_connection.begin"><div class="sig">override def <b>begin</b>(level: _int64, read_only: bool)</div></div>
+<div class="fn" id="sqlite_connection.cancel"><div class="sig">override def <b>cancel</b>() : bool</div></div>
+<div class="fn" id="sqlite_connection.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="sqlite_connection.commit"><div class="sig">override def <b>commit</b>()</div></div>
+<div class="fn" id="sqlite_connection.error_of"><div class="sig">static def <b>error_of</b>(primary: _int64, extended: _int64, message: string, text: string) : db_error</div><p>a db_error from SQLite&#x27;s extended result code and message</p></div>
+<div class="fn" id="sqlite_connection.execute"><div class="sig">override def <b>execute</b>(text: string, args: db_value[]) : db_outcome</div></div>
+<div class="fn" id="sqlite_connection.handle_of"><div class="sig">def <b>handle_of</b>() : pointer</div></div>
+<div class="fn" id="sqlite_connection.is_open"><div class="sig">override def <b>is_open</b>() : bool</div></div>
+<div class="fn" id="sqlite_connection.last_row_id"><div class="sig">def <b>last_row_id</b>() : _int64</div></div>
+<div class="fn" id="sqlite_connection.ping"><div class="sig">override def <b>ping</b>() : bool</div></div>
+<div class="fn" id="sqlite_connection.prepare"><div class="sig">override def <b>prepare</b>(text: string) : db_prepared</div></div>
+<div class="fn" id="sqlite_connection.query"><div class="sig">override def <b>query</b>(text: string, args: db_value[]) : db_cursor</div></div>
+<div class="fn" id="sqlite_connection.rollback"><div class="sig">override def <b>rollback</b>()</div></div>
+<div class="fn" id="sqlite_connection.server_version"><div class="sig">override def <b>server_version</b>() : string</div></div>
+<div class="fn" id="sqlite_connection.set_timeout"><div class="sig">override def <b>set_timeout</b>(milliseconds: _int64)</div></div>
+<div class="fn" id="sqlite_connection.start"><div class="sig">def <b>start</b>(text: string, args: db_value[]) : pointer</div><p>the statement made ready (null when the text is only spaces or a comment), its values bound</p></div>
+<div class="fn" id="sqlite_connection.step_error"><div class="sig">def <b>step_error</b>(text: string) : db_error</div><p>(for the cursor) the error after a failed step</p></div>
+</div>
+</section>
+<section class="type" id="sqlite_cursor">
+<h2><span class="kind">class</span> sqlite_cursor</h2>
+<p class="meta"><code>: db_cursor</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/sqlite_driver.sharp">source</a></p>
+<p>the rows of one SQLite statement, stepped as fetch() asks</p>
+<h3>Functions</h3><div>
+<div class="fn" id="sqlite_cursor.sqlite_cursor"><div class="sig"><b>sqlite_cursor</b>(owner: sqlite_connection, statement: pointer, text: string)</div></div>
+<div class="fn" id="sqlite_cursor.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="sqlite_cursor.columns"><div class="sig">override def <b>columns</b>() : db_column[]</div></div>
+<div class="fn" id="sqlite_cursor.fetch"><div class="sig">override def <b>fetch</b>() : db_value[]?</div></div>
+<div class="fn" id="sqlite_cursor.keep_statement"><div class="sig">def <b>keep_statement</b>()</div><p>(for a prepared statement) the cursor leaves the statement for reuse instead of finalizing it</p></div>
+<div class="fn" id="sqlite_cursor.outcome"><div class="sig">override def <b>outcome</b>() : db_outcome</div></div>
+</div>
+</section>
+<section class="type" id="sqlite_driver">
+<h2><span class="kind">class</span> sqlite_driver</h2>
+<p class="meta"><code>: db_driver</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/sqlite_driver.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="sqlite_driver.name"><div class="sig">override def <b>name</b>() : string</div></div>
+<div class="fn" id="sqlite_driver.open"><div class="sig">override def <b>open</b>(settings: db_settings) : db_connection</div></div>
+</div>
+</section>
+<section class="type" id="sqlite_more">
+<h2><span class="kind">class</span> sqlite_more</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/sqlite_driver.sharp">source</a></p>
+<p>THE SQLITE DRIVER of std.sql: the engine that is already in the standard library (std.data&#x27;s <code>sqlite</code>) behind the generic interfaces, so that the pool, the transactions and the typed rows can be used - and tested - against a real database engine with nothing to install.</p>
+<div class="code"><pre class="sharp">pool := databases.open(&quot;sqlite:///tmp/app.db&quot;);                 // a file
+pool := databases.open(&quot;sqlite::memory:&quot;);                     // see below: each connection has its OWN memory database</pre></div>
+<p>The connection is opened with std.data&#x27;s sqlite.open (so winsqlite3.dll on Windows, libsqlite3 on Linux), and statements run through SQLite&#x27;s own C functions (prepare, bind, step) so that rows really stream, every value comes out with its exact SQLite type and a prepared statement is parsed once.</p>
+<p>- Types: INTEGER -&gt; WHOLE, REAL -&gt; REAL, TEXT -&gt; TEXT, BLOB -&gt; BYTES, NULL. SQLite is dynamically typed: a column does not have a type, a value does. A flag goes in as 1 / 0 and comes back as WHOLE. - &quot;:memory:&quot; is a database of ONE connection: a pool of such connections has one empty database per connection. Use a file (or <code>max_open(1)</code>) for a pool. - Isolation: SQLite is serializable; the level is accepted and not weakened or strengthened (READ UNCOMMITTED is not given). read_only: the transaction runs with <code>PRAGMA query_only</code>. - Timeout: set_timeout is the time to wait for a lock held by another connection (SQLite&#x27;s busy timeout; 5 s until told otherwise), not a limit on a running statement. cancel() interrupts the running statement. - Errors: db_error with a SQLSTATE worked out from SQLite&#x27;s result code (constraint violations 23xxx, syntax 42601, no such table 42P01, a locked database 55P03; HY000 for the rest) and the code as <code>code</code>.</p>
+</section>
+<section class="type" id="sqlite_prepared">
+<h2><span class="kind">class</span> sqlite_prepared</h2>
+<p class="meta"><code>: db_prepared</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/sqlite_driver.sharp">source</a></p>
+<p>a statement parsed (checked) once: each run parses again inside SQLite, which caches nothing across finalize - cheap for an embedded engine</p>
+<h3>Functions</h3><div>
+<div class="fn" id="sqlite_prepared.sqlite_prepared"><div class="sig"><b>sqlite_prepared</b>(owner: sqlite_connection, text: string, count: _int64)</div></div>
+<div class="fn" id="sqlite_prepared.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="sqlite_prepared.execute"><div class="sig">override def <b>execute</b>(args: db_value[]) : db_outcome</div></div>
+<div class="fn" id="sqlite_prepared.parameter_count"><div class="sig">override def <b>parameter_count</b>() : _int64</div></div>
+<div class="fn" id="sqlite_prepared.query"><div class="sig">override def <b>query</b>(args: db_value[]) : db_cursor</div></div>
+</div>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.proto - Sharp standard library</title>
+<meta name="description" content="The std.proto module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li class="on"><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / std.proto</p>
+<h1>std.proto <small>module</small></h1>
+<p class="contents"><a href="#proto_code">proto_code</a> <a href="#proto_enum_def">proto_enum_def</a> <a href="#proto_exception">proto_exception</a> <a href="#proto_field_def">proto_field_def</a> <a href="#proto_file">proto_file</a> <a href="#proto_generator">proto_generator</a> <a href="#proto_message_def">proto_message_def</a> <a href="#proto_number">proto_number</a> <a href="#proto_parser">proto_parser</a> <a href="#proto_reader">proto_reader</a> <a href="#proto_schema">proto_schema</a> <a href="#proto_shape">proto_shape</a> <a href="#proto_unknown">proto_unknown</a> <a href="#proto_writer">proto_writer</a></p>
+<section class="type" id="proto_code">
+<h2><span class="kind">class</span> proto_code</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/protobuf/proto_code.sharp">source</a></p>
+<p>Writes Sharp source for a proto_schema: the classes and enums a program uses to hold the messages of a .proto file.</p>
+<div class="code"><pre class="sharp">schema := proto_schema.load(new file(&quot;shop.proto&quot;));
+new file(&quot;shop_messages.sharp&quot;).write_text(schema.to_sharp(&quot;shop.proto&quot;));</pre></div>
+<p>(a tool or a build script runs this once, and the result is a source file of the program, to be read and changed.)</p>
+<div class="code"><pre class="sharp">message Order {                          @proto_message
+    int32 id = 1;                        class order {
+    string customer = 2;                     @proto_field(1) id : _int32 = 0;
+    repeated Line lines = 3;                 @proto_field(2) customer : string = &quot;&quot;;
+    map&lt;string, int64&gt; stock = 4;            @proto_field(3) lines : list&lt;order_line&gt; = new list&lt;order_line&gt;();
+    optional string note = 5;                @proto_field(4) stock : hash_map&lt;string, _int64&gt; = new hash_map&lt;string, _int64&gt;();
+    Status status = 6;                       @proto_field(5) note : string? = null;
+    message Line { ... }                     @proto_field(6) status : status = status.unknown;
+}                                        }</pre></div>
+<p>How the constructs are written: - a message is a class, a nested message <code>outer_inner</code>; names are written in snake_case (<code>OrderLine</code> is <code>order_line</code>), and a name that the language reserves gets an underscore at its end (<code>new_</code>, <code>type_</code> stays: only real keywords) - int32 sint32 sfixed32 are <code>_int32</code>, int64 sint64 sfixed64 <code>_int64</code>, uint32 fixed32 <code>_uint32</code>, uint64 fixed64 <code>_uint64</code>, float and double <code>decimal</code>, bool, string, bytes <code>_int8[]</code>; the encodings that are not the usual one of the Sharp type are in the second argument of @proto_field (<code>@proto_field(3, &quot;sint32&quot;)</code>) - proto3 fields hold their default (0, &quot;&quot;, false, the first enum value, no bytes) and are not written then; <code>optional</code> fields, proto2 fields and the members of a <code>oneof</code> are written as <code>T?</code>, null while they are not there; a field that is a message is always <code>T?</code>. A <code>oneof</code> is NOT kept exclusive: all its members are fields, set one of them yourself - repeated is <code>list&lt;T&gt;</code>, a map <code>hash_map&lt;K, V&gt;</code> - an enum is an enum whose values are in the order of their NUMBERS, because the number on the wire is the place among the values: values that are missing between 0 and the largest number get a place holder (<code>reserved_4</code>); an enum with a negative value, or a number above 1000, or with a first value that is not 0 in proto3, cannot be written - <code>reserved</code> and options are not carried over; a service is left out; <code>repeated bytes</code> and a map of bytes cannot be written (Sharp has no list of arrays): such a field makes to_sharp throw proto_exception, naming it The classes need <code>import ( std.proto )</code>; the file starts with it.</p>
+<p>Everything is static.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="proto_code.snake"><div class="sig">static def <b>snake</b>(name: string) : string</div><p><code>OrderLine</code> as <code>order_line</code>, <code>HTTPServer</code> as <code>http_server</code>, <code>already_snake</code> as it is</p></div>
+<div class="fn" id="proto_code.write"><div class="sig">static def <b>write</b>(schema: proto_schema, module_name: string) : string</div><p>the source of the schema&#x27;s messages and enums in the module <code>module_name</code></p></div>
+</div>
+</section>
+<section class="type" id="proto_enum_def">
+<h2><span class="kind">class</span> proto_enum_def</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/protobuf/proto_defs.sharp">source</a></p>
+<p>an enum of a .proto file: names and their numbers, in the order they are declared</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>full_name</code></td><td><code>string</code></td><td>the name with its package and enclosing messages: <code>pkg.Outer.Color</code></td></tr><tr><td><code>package_name</code></td><td><code>string</code></td><td>the package of the file (&quot;&quot; when it has none)</td></tr><tr><td><code>names</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr><tr><td><code>numbers</code></td><td><code>list&lt;_int64&gt;</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="proto_enum_def.name_of"><div class="sig">def <b>name_of</b>(number: _int64) : string?</div><p>the first name that has the number <code>number</code>, or null</p></div>
+<div class="fn" id="proto_enum_def.number_of"><div class="sig">def <b>number_of</b>(value_name: string) : _int64?</div><p>the number of the value called <code>value_name</code>, or null</p></div>
+</div>
+</section>
+<section class="type" id="proto_exception">
+<h2><span class="kind">class</span> proto_exception</h2>
+<p class="meta"><code>base parse_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/protobuf/proto_exception.sharp">source</a></p>
+<p>Thrown by the Protocol Buffers classes: by proto_reader for bytes that are not a valid message (a varint that is too long, a length that is longer than what is left, a field number of 0, a wire type that does not exist, a string that is not UTF-8, nesting that is too deep), by the code that @proto_message writes for a field of another wire type than its class expects, and by proto_schema for a .proto text that cannot be read or a message that does not fit its schema. It is a parse_exception, so <code>catch(e: parse_exception)</code> catches it with the other formats.</p>
+<p><code>position</code> is the index in the bytes (from 0) or in the .proto text where the problem is, or -1.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>position</code></td><td><code>_int64</code></td><td>the index in the bytes or the text where the problem is (from 0), or -1</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="proto_exception.proto_exception"><div class="sig">public <b>proto_exception</b>(message: string) -&gt; base(message)</div><p>an error that is not about a place</p></div>
+<div class="fn" id="proto_exception.proto_exception-2"><div class="sig">public <b>proto_exception</b>(message: string, position: _int64) -&gt; base(message)</div><p>an error at a known place; the message already mentions it</p></div>
+</div>
+</section>
+<section class="type" id="proto_field_def">
+<h2><span class="kind">class</span> proto_field_def</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/protobuf/proto_defs.sharp">source</a></p>
+<p>one field of a message in a .proto file</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>singular</code></td><td><code>_int64</code></td><td>how a field is declared: no label</td></tr><tr><td><code>optional</code></td><td><code>_int64</code></td><td><code>optional</code>: the field has presence</td></tr><tr><td><code>repeated</code></td><td><code>_int64</code></td><td><code>repeated</code></td></tr><tr><td><code>required</code></td><td><code>_int64</code></td><td><code>required</code> (proto2)</td></tr><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>number</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_name</code></td><td><code>string</code></td><td>the type as written: <code>int32</code>, <code>string</code>, <code>Address</code>, <code>pkg.Outer.Inner</code>; for a map the value type</td></tr><tr><td><code>label</code></td><td><code>_int64</code></td><td>singular, optional, repeated or required (a map is <code>repeated</code> of its entries; is_map says it is one)</td></tr><tr><td><code>is_map</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>key_type</code></td><td><code>string</code></td><td>the key type of a map: a scalar type&#x27;s name</td></tr><tr><td><code>packed</code></td><td><code>_int64</code></td><td>[packed = true] / [packed = false]: 1, 0; -1 when the field does not say</td></tr><tr><td><code>oneof_name</code></td><td><code>string</code></td><td>the name of the oneof this field is in, or &quot;&quot;</td></tr><tr><td><code>scope</code></td><td><code>string</code></td><td>the full name of the message that declares the field (for resolving type names)</td></tr></table></div>
+</section>
+<section class="type" id="proto_file">
+<h2><span class="kind">class</span> proto_file</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/protobuf/proto_parser.sharp">source</a></p>
+<p>what the parser read of one .proto file, before its type names are resolved</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>syntax</code></td><td><code>string</code></td><td></td></tr><tr><td><code>package_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>imports</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr><tr><td><code>messages</code></td><td><code>list&lt;proto_message_def&gt;</code></td><td></td></tr><tr><td><code>enums</code></td><td><code>list&lt;proto_enum_def&gt;</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="proto_generator">
+<h2><span class="kind">class</span> proto_generator</h2>
+<p class="meta"><code>base generator&lt;proto_message&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/protobuf/proto.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="proto_generator.finish"><div class="sig">override def <b>finish</b>(all: list&lt;declared&gt;, code: generated_code)</div></div>
+<div class="fn" id="proto_generator.write"><div class="sig">override def <b>write</b>(target: declared, code: generated_code)</div><p>(everything is written in <code>finish</code>: a field that is another class with @proto_message has to be known as one)</p></div>
+</div>
+</section>
+<section class="type" id="proto_message_def">
+<h2><span class="kind">class</span> proto_message_def</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/protobuf/proto_defs.sharp">source</a></p>
+<p>a message of a .proto file</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>full_name</code></td><td><code>string</code></td><td>the name with its package and enclosing messages: <code>pkg.Outer.Inner</code></td></tr><tr><td><code>package_name</code></td><td><code>string</code></td><td>the package of the file (&quot;&quot; when it has none)</td></tr><tr><td><code>fields</code></td><td><code>list&lt;proto_field_def&gt;</code></td><td></td></tr><tr><td><code>messages</code></td><td><code>list&lt;proto_message_def&gt;</code></td><td></td></tr><tr><td><code>enums</code></td><td><code>list&lt;proto_enum_def&gt;</code></td><td></td></tr><tr><td><code>reserved_numbers</code></td><td><code>list&lt;_int64&gt;</code></td><td>the field numbers named in <code>reserved</code>, one by one (ranges as their ends)</td></tr><tr><td><code>reserved_names</code></td><td><code>list&lt;string&gt;</code></td><td>the names named in <code>reserved</code></td></tr><tr><td><code>is_map_entry</code></td><td><code>bool</code></td><td>true for the entry message that stands behind a map field</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="proto_message_def.field_by_name"><div class="sig">def <b>field_by_name</b>(field_name: string) : proto_field_def?</div><p>the field with this name, or null</p></div>
+<div class="fn" id="proto_message_def.field_by_number"><div class="sig">def <b>field_by_number</b>(number: _int64) : proto_field_def?</div><p>the field with this number, or null</p></div>
+</div>
+</section>
+<section class="type" id="proto_number">
+<h2><span class="kind">class</span> proto_number</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/protobuf/proto_schema.sharp">source</a></p>
+<p>a whole number read from the wire: its 64 bits, and whether they are to be read as unsigned</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>whole</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>unsigned</code></td><td><code>bool</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="proto_number.as_decimal"><div class="sig">def <b>as_decimal</b>() : decimal</div><p>the number as a native number (a uint64 of 2^63 or more as the nearest one)</p></div>
+<div class="fn" id="proto_number.as_string_number"><div class="sig">def <b>as_string_number</b>() : string</div><p>the exact decimal text of the number</p></div>
+</div>
+</section>
+<section class="type" id="proto_parser">
+<h2><span class="kind">class</span> proto_parser</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/protobuf/proto_parser.sharp">source</a></p>
+<p>Reads a .proto file (proto2 and proto3) into a proto_schema. It is a small parser for what describes messages:</p>
+<div class="code"><pre class="sharp">syntax = &quot;proto3&quot;;
+package shop;
+import &quot;other.proto&quot;;</pre></div>
+<div class="code"><pre class="sharp">message Order {
+    enum Status { UNKNOWN = 0; PAID = 1; }
+    int32 id = 1;
+    string customer = 2;
+    repeated Line lines = 3;
+    map&lt;string, string&gt; labels = 4;
+    optional string note = 5;
+    Status status = 6;
+    oneof payment { string card = 7; string iban = 8; }
+    reserved 9, 10 to 12;
+    message Line { string sku = 1; int32 count = 2; }
+}</pre></div>
+<p>Read: <code>syntax</code>, <code>package</code>, <code>import</code> (recorded, never fetched: the files that are used have to be given to proto_schema.parse_all together), messages with fields (labels optional, required, repeated; the options <code>[packed = ..., json_name = ..., deprecated = ...]</code>), maps, oneofs, nested messages and enums, <code>reserved</code> numbers and names, enums with their values, comments (<code>//</code> and block comments), <code>option</code> statements (skipped), and <code>service</code> blocks (skipped: a service is not a message).</p>
+<p>Refused, with a proto_exception that says where: a syntax other than proto2 / proto3, <code>extend</code>, <code>extensions</code>, groups, a field number that is 0, out of range, in 19000 to 19999 or used twice in a message, a name that is used twice in a message, a map with a key that is not a whole number, bool or string, a field that is not terminated, text that is not a statement. Names that refer to types are checked when the schema is made: a type that does not exist is an error.</p>
+<p>A parser object is used for one text.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="proto_parser.proto_parser"><div class="sig"><b>proto_parser</b>()</div><p>a parser</p></div>
+<div class="fn" id="proto_parser.read"><div class="sig">def <b>read</b>(text: string) : proto_file</div><p>the schema that the text <code>text</code> of a .proto file describes</p></div>
+</div>
+</section>
+<section class="type" id="proto_reader">
+<h2><span class="kind">class</span> proto_reader</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/protobuf/proto_reader.sharp">source</a></p>
+<p>Reads the wire format of Protocol Buffers: field after field of a message. This is what the code that <code>@proto_message</code> writes uses, and it is usable by hand:</p>
+<div class="code"><pre class="sharp">r := new proto_reader(bytes);
+while(r.next_field()) {
+    if(r.field_number() == 1 &amp;&amp; r.wire_type() == proto_writer.varint) { id := r.read_int32(); }
+    else if(r.field_number() == 2) { name := r.read_string(); }
+    else { r.skip_field(); }                     // a field that is not wanted (or: r.keep_field(unknown))
+}</pre></div>
+<p>next_field() reads a tag: it is false at the end of the message; otherwise field_number() and wire_type() say what comes. The typed reads (read_int32 ... read_message) then read the value; they throw proto_exception when the wire type of the field is not the one the type uses, so a program can ask for the type it expects. A field has to be read, skipped or kept before the next next_field().</p>
+<p>A message inside a message is read with message_reader(): a reader over the bytes of that message, in the same array, nothing copied. A repeated field of numbers may arrive packed (one length-delimited run) or one by one: packed_reader() gives a reader over the run, whose read_... calls take one value each.</p>
+<p>What is checked: a varint has at most ten bytes (and the tenth has one bit), a field number is 1 to 536,870,911, a wire type is 0, 1, 2, 3, 4 or 5 (6 and 7 do not exist), an end-group tag has to match its start, every length - of a string, bytes, message, packed run - is checked against what is left in the message BEFORE anything is made of it (a header that promises four gigabytes in a ten byte message throws, it does not allocate), strings have to be valid UTF-8 (set_validate_utf8(false) takes any bytes; proto3 requires UTF-8), messages and groups nest at most set_max_depth() deep (100 by default, the number of the C++ implementation).</p>
+<p>Java&#x27;s analogue is CodedInputStream, Go&#x27;s is protowire. A reader is used by one thread.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="proto_reader.proto_reader"><div class="sig"><b>proto_reader</b>(bytes: _int8[])</div><p>a reader of the message in all of <code>bytes</code></p></div>
+<div class="fn" id="proto_reader.proto_reader-2"><div class="sig"><b>proto_reader</b>(bytes: _int8[], from: _int64, to: _int64)</div><p>a reader of the message in bytes[from] .. bytes[to - 1]</p></div>
+<div class="fn" id="proto_reader.field_number"><div class="sig">def <b>field_number</b>() : _int64</div><p>the number of the field that next_field() found</p></div>
+<div class="fn" id="proto_reader.has_remaining"><div class="sig">def <b>has_remaining</b>() : bool</div><p>true when there are bytes left in this message</p></div>
+<div class="fn" id="proto_reader.keep_field"><div class="sig">def <b>keep_field</b>(into: proto_unknown)</div><p>the field next_field() found, kept in <code>into</code> as it is (for the fields a class does not know), and passed</p></div>
+<div class="fn" id="proto_reader.message_reader"><div class="sig">def <b>message_reader</b>() : proto_reader</div><p>a reader over the message that is the value of this length-delimited field (nothing is copied)</p></div>
+<div class="fn" id="proto_reader.next_field"><div class="sig">def <b>next_field</b>() : bool</div><p>Read the next tag. False at the end of the message. After a true, field_number() and wire_type() are the field&#x27;s, and its value is to be read (or skipped) before next_field() is called again.</p></div>
+<div class="fn" id="proto_reader.packed_reader"><div class="sig">def <b>packed_reader</b>() : proto_reader</div><p>a reader over the packed run that is the value of this length-delimited field: each read_... takes one value, with no tag before it</p></div>
+<div class="fn" id="proto_reader.position"><div class="sig">def <b>position</b>() : _int64</div><p>the index of the next byte</p></div>
+<div class="fn" id="proto_reader.read_bool"><div class="sig">def <b>read_bool</b>() : bool</div><p>a bool: any varint that is not 0 is true</p></div>
+<div class="fn" id="proto_reader.read_bytes"><div class="sig">def <b>read_bytes</b>() : _int8[]</div><p>bytes, as a new array</p></div>
+<div class="fn" id="proto_reader.read_double"><div class="sig">def <b>read_double</b>() : decimal</div><p>a double</p></div>
+<div class="fn" id="proto_reader.read_enum"><div class="sig">def <b>read_enum</b>() : _int64</div><p>an enum: its number (an int32)</p></div>
+<div class="fn" id="proto_reader.read_fixed32"><div class="sig">def <b>read_fixed32</b>() : _int64</div><p>a fixed32 (unsigned)</p></div>
+<div class="fn" id="proto_reader.read_fixed64"><div class="sig">def <b>read_fixed64</b>() : _int64</div><p>a fixed64 (its 64 bits)</p></div>
+<div class="fn" id="proto_reader.read_float"><div class="sig">def <b>read_float</b>() : decimal</div><p>a float (single precision, as a number)</p></div>
+<div class="fn" id="proto_reader.read_int32"><div class="sig">def <b>read_int32</b>() : _int64</div><p>an int32 (the low 32 bits of the varint, signed)</p></div>
+<div class="fn" id="proto_reader.read_int64"><div class="sig">def <b>read_int64</b>() : _int64</div><p>an int64</p></div>
+<div class="fn" id="proto_reader.read_sfixed32"><div class="sig">def <b>read_sfixed32</b>() : _int64</div><p>an sfixed32</p></div>
+<div class="fn" id="proto_reader.read_sfixed64"><div class="sig">def <b>read_sfixed64</b>() : _int64</div><p>an sfixed64</p></div>
+<div class="fn" id="proto_reader.read_sint32"><div class="sig">def <b>read_sint32</b>() : _int64</div><p>a sint32 (zigzag)</p></div>
+<div class="fn" id="proto_reader.read_sint64"><div class="sig">def <b>read_sint64</b>() : _int64</div><p>a sint64 (zigzag)</p></div>
+<div class="fn" id="proto_reader.read_string"><div class="sig">def <b>read_string</b>() : string</div><p>a string</p></div>
+<div class="fn" id="proto_reader.read_uint32"><div class="sig">def <b>read_uint32</b>() : _int64</div><p>a uint32</p></div>
+<div class="fn" id="proto_reader.read_uint64"><div class="sig">def <b>read_uint64</b>() : _int64</div><p>a uint64 (its 64 bits: a number of 2^63 or more reads as a negative number)</p></div>
+<div class="fn" id="proto_reader.set_max_depth"><div class="sig">def <b>set_max_depth</b>(levels: _int64) : proto_reader</div><p>the deepest nesting of messages and groups (100 by default). Returns this reader.</p></div>
+<div class="fn" id="proto_reader.set_validate_utf8"><div class="sig">def <b>set_validate_utf8</b>(enabled: bool) : proto_reader</div><p>true (the default): a string has to be valid UTF-8; false: any bytes are a string. Returns this reader.</p></div>
+<div class="fn" id="proto_reader.skip_field"><div class="sig">def <b>skip_field</b>()</div><p>Past the value of the field that next_field() found, whatever it is. A group is passed with everything inside it, without recursion; its end-group tag has to match.</p></div>
+<div class="fn" id="proto_reader.wire_type"><div class="sig">def <b>wire_type</b>() : _int64</div><p>the wire type of that field: proto_writer.varint, fixed64, length_delimited, start_group or fixed32</p></div>
+</div>
+</section>
+<section class="type" id="proto_schema">
+<h2><span class="kind">class</span> proto_schema</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/protobuf/proto_schema.sharp">source</a></p>
+<p>A schema: the messages and enums of one or more .proto files, resolved. It reads and writes messages WITHOUT a class for them, as json_value trees, and it writes the Sharp classes for them.</p>
+<div class="code"><pre class="sharp">schema := proto_schema.parse(&quot;syntax = \&quot;proto3\&quot;; message Person { string name = 1; int32 id = 2; repeated string tags = 3; }&quot;);
+bytes := schema.encode(&quot;Person&quot;, json_parser.parse(`{&quot;name&quot;:&quot;Ada&quot;,&quot;id&quot;:150,&quot;tags&quot;:[&quot;a&quot;,&quot;b&quot;]}`));
+doc := schema.decode(&quot;Person&quot;, bytes);                     // {&quot;name&quot;:&quot;Ada&quot;,&quot;id&quot;:150,&quot;tags&quot;:[&quot;a&quot;,&quot;b&quot;]}
+text := schema.to_sharp(&quot;shop.proto&quot;);                    // Sharp source: the classes with @proto_message</pre></div>
+<p>THE JSON OF A MESSAGE (the mapping follows protobuf&#x27;s JSON mapping where the tree can): - a message is an object whose members are the fields, by their .proto names (the camelCase spelling is accepted when encoding); a field that is not in the object (or is null) is not written; decoding gives the fields that were on the wire, nothing for the others - numbers are numbers; the 64 bit types too (exact up to 2^53; set_int64_as_text(true) reads them as texts, and encoding accepts numbers written as texts either way); float and double also accept &quot;NaN&quot;, &quot;Infinity&quot;, &quot;-Infinity&quot; - an enum is its value&#x27;s name; encoding also takes the number, decoding gives the number for one the enum does not have - bytes are standard Base64; a repeated field an array; a map an object (keys are texts) - proto3 rules when writing: a singular field with its default value is not written (unless it is <code>optional</code> or in a oneof); proto2: a field is written when it is in the object. Repeated numbers are written packed in proto3 and when <code>[packed = true]</code>, one by one otherwise; both forms are read - fields of the message that the schema does not know are dropped when decoding; an object member that is no field is an error when encoding</p>
+<p><code>to_sharp</code> writes one class per message (nested ones as <code>outer_inner</code>) and one enum per enum, with <code>@proto_message</code> and <code>@proto_field</code>, to be saved as a .sharp file: it is a function, not a step of the compiler, which makes it something a build script or a tool calls (<code>sharpc</code> runs the generator of the annotations; this one writes the classes that carry them). What it does with what Sharp cannot say is listed with it.</p>
+<p>Limits: messages nest at most 100 deep when reading and writing; a message name is looked up by its full name (<code>shop.Order</code>) or, when only one has it, by its short name.</p>
+<p>A schema is read only after it is made; it can be used by several threads.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="proto_schema.proto_schema"><div class="sig"><b>proto_schema</b>()</div><p>an empty schema: add .proto texts with add()</p></div>
+<div class="fn" id="proto_schema.add"><div class="sig">def <b>add</b>(text: string)</div><p>read one more .proto text into this schema (call resolve() after the last)</p></div>
+<div class="fn" id="proto_schema.all"><div class="sig">def <b>all</b>() : list&lt;proto_message_def&gt;</div><p>every message, nested ones too, outer before inner</p></div>
+<div class="fn" id="proto_schema.all_enum_defs"><div class="sig">def <b>all_enum_defs</b>() : list&lt;proto_enum_def&gt;</div><p>every enum, nested ones too</p></div>
+<div class="fn" id="proto_schema.decode"><div class="sig">def <b>decode</b>(message_name: string, bytes: _int8[]) : json_value</div><p>the message <code>message_name</code> in <code>bytes</code> as an object. Throws proto_exception for bytes that are not that message.</p></div>
+<div class="fn" id="proto_schema.encode"><div class="sig">def <b>encode</b>(message_name: string, value: json_value) : _int8[]</div><p>the message <code>message_name</code> written from the object <code>value</code>. Throws proto_exception when the object does not fit.</p></div>
+<div class="fn" id="proto_schema.enums"><div class="sig">def <b>enums</b>() : list&lt;proto_enum_def&gt;</div><p>the top level enums</p></div>
+<div class="fn" id="proto_schema.find_enum"><div class="sig">def <b>find_enum</b>(name: string) : proto_enum_def?</div><p>the enum with this full or short name, or null</p></div>
+<div class="fn" id="proto_schema.find_message"><div class="sig">def <b>find_message</b>(name: string) : proto_message_def?</div><p>the message with this full name (<code>shop.Order</code>, <code>shop.Order.Line</code>) or short name (when one message has it); null when there is none</p></div>
+<div class="fn" id="proto_schema.is_proto3"><div class="sig">def <b>is_proto3</b>(message: proto_message_def) : bool</div><p>true when the message was declared in a file with <code>syntax = &quot;proto3&quot;</code></p></div>
+<div class="fn" id="proto_schema.load"><div class="sig">static def <b>load</b>(source: file) : proto_schema</div><p>the schema of the .proto file <code>source</code></p></div>
+<div class="fn" id="proto_schema.messages"><div class="sig">def <b>messages</b>() : list&lt;proto_message_def&gt;</div><p>the top level messages, in the order of the files</p></div>
+<div class="fn" id="proto_schema.parse"><div class="sig">static def <b>parse</b>(text: string) : proto_schema</div><p>the schema of one .proto text. Throws proto_exception.</p></div>
+<div class="fn" id="proto_schema.parse_all"><div class="sig">static def <b>parse_all</b>(texts: list&lt;string&gt;) : proto_schema</div><p>the schema of several .proto texts that refer to each other</p></div>
+<div class="fn" id="proto_schema.resolve"><div class="sig">def <b>resolve</b>()</div><p>check that every type a field names exists; throws proto_exception for one that does not</p></div>
+<div class="fn" id="proto_schema.resolve_type"><div class="sig">def <b>resolve_type</b>(type_name: string, scope: string) : string</div><p>The full name that a type name written in the message <code>scope</code> stands for: tried from the message outwards, as protoc does (<code>Line</code> in <code>shop.Order</code> is <code>shop.Order.Line</code> or <code>shop.Line</code> or <code>Line</code>); &quot;&quot; when nothing has the name.</p></div>
+<div class="fn" id="proto_schema.set_int64_as_text"><div class="sig">def <b>set_int64_as_text</b>(enabled: bool) : proto_schema</div><p>read 64 bit integers as texts (true) or numbers (false, the default) when decoding. Returns this schema.</p></div>
+<div class="fn" id="proto_schema.to_sharp"><div class="sig">def <b>to_sharp</b>(module_name: string) : string</div><p>Sharp source for the schema, in the module <code>module_name</code>: a class with @proto_message for every message, an enum for every enum. Save it as a .sharp file of the program; the compiler writes the to_proto() / from_proto() of the classes. See proto_code for how each .proto construct is written. Throws proto_exception for what cannot be written.</p></div>
+</div>
+</section>
+<section class="type" id="proto_shape">
+<h2><span class="kind">class</span> proto_shape</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/protobuf/proto.sharp">source</a></p>
+<p>what a type is in a message (a helper of the generator: the class of the item, the number type ...)</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>category</code></td><td><code>string</code></td><td>&quot;scalar&quot;, &quot;enum&quot; or &quot;message&quot;</td></tr><tr><td><code>kind</code></td><td><code>string</code></td><td>the protobuf type of a scalar: int32 ...</td></tr><tr><td><code>class_name</code></td><td><code>string</code></td><td>the class of an enum or a message, with its module</td></tr><tr><td><code>number_class</code></td><td><code>bool</code></td><td>the Sharp type is one of the library&#x27;s number classes (<code>int</code>): its number is <code>.value</code></td></tr><tr><td><code>source</code></td><td><code>string</code></td><td>the type as source, without <code>?</code></td></tr></table></div>
+</section>
+<section class="type" id="proto_unknown">
+<h2><span class="kind">class</span> proto_unknown</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/protobuf/proto_unknown.sharp">source</a></p>
+<p>The fields of a message that its class does not know: the ones a newer version of the .proto added. A class written with @proto_message keeps them while it reads and writes them out again, so a program that only passes a message through does not lose what it does not understand (what protobuf calls the unknown field set).</p>
+<div class="code"><pre class="sharp">person := person.from_proto(bytes);
+person.proto_unknown();                 // the fields that were not in the class, or null</pre></div>
+<p>Every entry is a field number, a wire type and the raw bytes of its value: for a varint the 64 bits as a number, for fixed32 / fixed64 the 4 / 8 bytes, for a length-delimited field the payload, for a group everything between its start and end tags.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="proto_unknown.proto_unknown"><div class="sig"><b>proto_unknown</b>()</div><p>an empty set</p></div>
+<div class="fn" id="proto_unknown.add_bytes"><div class="sig">def <b>add_bytes</b>(number: _int64, wire_type: _int64, bytes: _int8[])</div><p>add a field of another wire type with the raw bytes of its value</p></div>
+<div class="fn" id="proto_unknown.add_varint"><div class="sig">def <b>add_varint</b>(number: _int64, value: _int64)</div><p>add a varint field</p></div>
+<div class="fn" id="proto_unknown.bytes_at"><div class="sig">def <b>bytes_at</b>(index: _int64) : _int8[]</div><p>the bytes of an entry that is not a varint</p></div>
+<div class="fn" id="proto_unknown.number_at"><div class="sig">def <b>number_at</b>(index: _int64) : _int64</div><p>the field number of entry <code>index</code></p></div>
+<div class="fn" id="proto_unknown.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many fields are in the set</p></div>
+<div class="fn" id="proto_unknown.varint_at"><div class="sig">def <b>varint_at</b>(index: _int64) : _int64</div><p>the 64 bits of a varint entry</p></div>
+<div class="fn" id="proto_unknown.wire_at"><div class="sig">def <b>wire_at</b>(index: _int64) : _int64</div><p>the wire type of entry <code>index</code>: 0 varint, 1 fixed64, 2 length-delimited, 3 group, 5 fixed32</p></div>
+<div class="fn" id="proto_unknown.write_to"><div class="sig">def <b>write_to</b>(out: proto_writer)</div><p>write every entry into <code>out</code>, as it was read</p></div>
+</div>
+</section>
+<section class="type" id="proto_writer">
+<h2><span class="kind">class</span> proto_writer</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/protobuf/proto_writer.sharp">source</a></p>
+<p>Writes the wire format of Protocol Buffers (https://protobuf.dev/programming-guides/encoding/): a message is a run of fields, each a tag (the field number and a wire type) and a value. This is what the code that <code>@proto_message</code> writes uses, and it is usable by hand:</p>
+<div class="code"><pre class="sharp">w := new proto_writer();
+w.write_int32(1, 150);                    // 08 96 01     (the example of the encoding guide)
+w.write_string(2, &quot;testing&quot;);             // 12 07 74 65 73 74 69 6e 67
+bytes := w.to_bytes();</pre></div>
+<div class="code"><pre class="sharp">inner := new proto_writer();              // a message inside a message
+inner.write_int32(1, 150);
+w.write_message(3, inner);                // 1a 03 08 96 01</pre></div>
+<p>The write_... calls take the field number and the value, and always write (the proto3 rule that a field with its default value is left out is the caller&#x27;s - the generated code&#x27;s - to apply). One call per protobuf type:</p>
+<div class="code"><pre class="sharp">int32 int64 uint32 uint64     varints; a negative int32 or int64 takes ten bytes, as the specification says
+sint32 sint64                 varints of the zigzag form (small numbers of either sign are short)
+bool, enum                    varints (an enum is its number)
+fixed32 sfixed32 float        four bytes, least significant first
+fixed64 sfixed64 double       eight bytes
+string, bytes, message        a length, then that many bytes
+packed_...                    a repeated field of numbers as ONE length-delimited run (proto3&#x27;s default)
+group                         start_group / end_group, for the old group syntax</pre></div>
+<p>A number that does not fit the field&#x27;s width wraps like the C++ implementation: int32 and uint32 keep their low 32 bits. Strings must be valid UTF-8 (set_validate_utf8(false) takes any bytes). Field numbers are 1 to 536,870,911.</p>
+<p>Java&#x27;s analogue is CodedOutputStream, Go&#x27;s is protowire. A writer object can be used again after reset(). Not thread safe.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>varint</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>fixed64</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>length_delimited</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>start_group</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>end_group</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>fixed32</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="proto_writer.proto_writer"><div class="sig"><b>proto_writer</b>()</div><p>an empty writer</p></div>
+<div class="fn" id="proto_writer.put_varint"><div class="sig">def <b>put_varint</b>(value: _int64)</div><p>the 64 bits of <code>value</code> as a varint: seven bits at a time, least significant first (ten bytes for a negative number)</p></div>
+<div class="fn" id="proto_writer.reset"><div class="sig">def <b>reset</b>()</div><p>forget everything written</p></div>
+<div class="fn" id="proto_writer.set_validate_utf8"><div class="sig">def <b>set_validate_utf8</b>(enabled: bool) : proto_writer</div><p>true (the default): a string that is written has to be valid UTF-8; false: any bytes pass. Returns this writer.</p></div>
+<div class="fn" id="proto_writer.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many bytes have been written</p></div>
+<div class="fn" id="proto_writer.to_bytes"><div class="sig">def <b>to_bytes</b>() : _int8[]</div><p>the bytes written so far, as a new array</p></div>
+<div class="fn" id="proto_writer.write_bool"><div class="sig">def <b>write_bool</b>(number: _int64, value: bool)</div><p>a bool: 0 or 1</p></div>
+<div class="fn" id="proto_writer.write_bytes"><div class="sig">def <b>write_bytes</b>(number: _int64, value: _int8[])</div><p>bytes</p></div>
+<div class="fn" id="proto_writer.write_bytes_range"><div class="sig">def <b>write_bytes_range</b>(number: _int64, value: _int8[], from: _int64, to: _int64)</div><p>bytes[from] .. bytes[to - 1]</p></div>
+<div class="fn" id="proto_writer.write_double"><div class="sig">def <b>write_double</b>(number: _int64, value: decimal)</div><p>a double: eight bytes, exact</p></div>
+<div class="fn" id="proto_writer.write_enum"><div class="sig">def <b>write_enum</b>(number: _int64, value: _int64)</div><p>an enum: its number, as an int32</p></div>
+<div class="fn" id="proto_writer.write_fixed32"><div class="sig">def <b>write_fixed32</b>(number: _int64, value: _int64)</div><p>a fixed32: four bytes, the low 32 bits of <code>value</code></p></div>
+<div class="fn" id="proto_writer.write_fixed64"><div class="sig">def <b>write_fixed64</b>(number: _int64, value: _int64)</div><p>a fixed64: eight bytes</p></div>
+<div class="fn" id="proto_writer.write_float"><div class="sig">def <b>write_float</b>(number: _int64, value: decimal)</div><p>a float: the IEEE 754 single precision number nearest to <code>value</code> (four bytes)</p></div>
+<div class="fn" id="proto_writer.write_group_end"><div class="sig">def <b>write_group_end</b>(number: _int64)</div><p>the end of the group that started with <code>number</code></p></div>
+<div class="fn" id="proto_writer.write_group_start"><div class="sig">def <b>write_group_start</b>(number: _int64)</div><p>the start of a group (the old way to nest, before length-delimited messages)</p></div>
+<div class="fn" id="proto_writer.write_int32"><div class="sig">def <b>write_int32</b>(number: _int64, value: _int64)</div><p>an int32 (a negative number takes ten bytes)</p></div>
+<div class="fn" id="proto_writer.write_int64"><div class="sig">def <b>write_int64</b>(number: _int64, value: _int64)</div><p>an int64</p></div>
+<div class="fn" id="proto_writer.write_message"><div class="sig">def <b>write_message</b>(number: _int64, inner: proto_writer)</div><p>a message that was written into its own writer: the field holds its bytes</p></div>
+<div class="fn" id="proto_writer.write_packed_doubles"><div class="sig">def <b>write_packed_doubles</b>(number: _int64, items: list&lt;decimal&gt;)</div><p>a repeated double field as one run</p></div>
+<div class="fn" id="proto_writer.write_packed_fixed32"><div class="sig">def <b>write_packed_fixed32</b>(number: _int64, items: list&lt;_int64&gt;)</div><p>a repeated fixed32 / sfixed32 field as one run</p></div>
+<div class="fn" id="proto_writer.write_packed_fixed64"><div class="sig">def <b>write_packed_fixed64</b>(number: _int64, items: list&lt;_int64&gt;)</div><p>a repeated fixed64 / sfixed64 field as one run</p></div>
+<div class="fn" id="proto_writer.write_packed_floats"><div class="sig">def <b>write_packed_floats</b>(number: _int64, items: list&lt;decimal&gt;)</div><p>a repeated float field as one run</p></div>
+<div class="fn" id="proto_writer.write_packed_varints"><div class="sig">def <b>write_packed_varints</b>(number: _int64, kind: string, items: list&lt;_int64&gt;)</div><p>a repeated numeric field as one run: the values of <code>items</code> as varints of <code>kind</code> (&quot;int32&quot;, &quot;int64&quot;, &quot;uint32&quot;, &quot;uint64&quot;, &quot;sint32&quot;, &quot;sint64&quot;, &quot;bool&quot;, &quot;enum&quot;)</p></div>
+<div class="fn" id="proto_writer.write_raw_bytes"><div class="sig">def <b>write_raw_bytes</b>(bytes: _int8[], from: _int64, to: _int64)</div><p>bytes[from] .. bytes[to - 1] written as they are, with no tag and no length (the values of a packed run)</p></div>
+<div class="fn" id="proto_writer.write_raw_field"><div class="sig">def <b>write_raw_field</b>(number: _int64, wire_type: _int64, varint_value: _int64, payload: _int8[])</div><p>A field as proto_unknown keeps it: <code>wire_type</code> says what <code>varint_value</code> (for a varint) or <code>payload</code> (for the others: the 4 or 8 bytes of a fixed value, the bytes of a length-delimited value, the inside of a group) is.</p></div>
+<div class="fn" id="proto_writer.write_sfixed32"><div class="sig">def <b>write_sfixed32</b>(number: _int64, value: _int64)</div><p>an sfixed32: four bytes of a signed number</p></div>
+<div class="fn" id="proto_writer.write_sfixed64"><div class="sig">def <b>write_sfixed64</b>(number: _int64, value: _int64)</div><p>an sfixed64: eight bytes of a signed number</p></div>
+<div class="fn" id="proto_writer.write_sint32"><div class="sig">def <b>write_sint32</b>(number: _int64, value: _int64)</div><p>a sint32: zigzag, so that -1 is the varint 1</p></div>
+<div class="fn" id="proto_writer.write_sint64"><div class="sig">def <b>write_sint64</b>(number: _int64, value: _int64)</div><p>a sint64: zigzag</p></div>
+<div class="fn" id="proto_writer.write_string"><div class="sig">def <b>write_string</b>(number: _int64, value: string)</div><p>a string (UTF-8 bytes; throws proto_exception for bytes that are not UTF-8, see set_validate_utf8)</p></div>
+<div class="fn" id="proto_writer.write_tag"><div class="sig">def <b>write_tag</b>(number: _int64, wire_type: _int64)</div><p>the tag of a field: its number and wire type, as one varint</p></div>
+<div class="fn" id="proto_writer.write_uint32"><div class="sig">def <b>write_uint32</b>(number: _int64, value: _int64)</div><p>a uint32 (the low 32 bits of <code>value</code>)</p></div>
+<div class="fn" id="proto_writer.write_uint64"><div class="sig">def <b>write_uint64</b>(number: _int64, value: _int64)</div><p>a uint64 (the 64 bits of <code>value</code>)</p></div>
+</div>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

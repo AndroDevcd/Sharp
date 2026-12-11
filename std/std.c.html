@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=dc975607">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
-    <span class="version">0.6.10</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -40,28 +40,45 @@
       <ul class="mods">
         <li><a href="std.html">std</a></li>
         <li class="on"><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
         <li><a href="std.collections.html">std.collections</a></li>
         <li><a href="std.compress.html">std.compress</a></li>
         <li><a href="std.crypto.html">std.crypto</a></li>
         <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
         <li><a href="std.di.html">std.di</a></li>
-        <li><a href="std.export.html">std.export</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
         <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
         <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
         <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
         <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
         <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
         <li><a href="std.system.html">std.system</a></li>
         <li><a href="std.testing.html">std.testing</a></li>
         <li><a href="std.text.html">std.text</a></li>
         <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
       </ul>
     </aside>
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.c</p>
 <h1>std.c <small>module</small></h1>
-<p class="contents"><a href="#c_float_cell">c_float_cell</a> <a href="#c_memory">c_memory</a> <a href="#c_pointer_cell">c_pointer_cell</a> <a href="#c_struct">c_struct</a> <a href="#functions">functions</a></p>
+<p class="contents"><a href="#c_float_cell">c_float_cell</a> <a href="#c_memory">c_memory</a> <a href="#c_pointer_cell">c_pointer_cell</a> <a href="#c_struct">c_struct</a></p>
 <section class="type" id="c_float_cell">
 <h2><span class="kind">class</span> c_float_cell</h2>
 <p class="meta"><code>base c_struct</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/c/memory.sharp">source</a></p>
@@ -143,27 +160,11 @@ rect: SDL_Rect?         a pointer to it; null is NULL       void f(SDL_Rect *rec
 <div class="code"><pre class="sharp">Java comparison: a MemoryLayout.structLayout(...) with VarHandles for
 the members, written as a class; C#: a [StructLayout(Sequential)] struct.</pre></div>
 </section>
-<section class="type" id="functions"><h2>Functions</h2><div>
-<div class="fn" id="c_check_libraries"><div class="sig">def <b>c_check_libraries</b>()</div><p>Open every C library the program&#x27;s extern functions name and find every one of those functions NOW, instead of at each one&#x27;s first call - so a missing library or a misspelt function shows when the program starts. Throws unsatisfied_link_error with everything that is missing.</p></div>
-<div class="fn" id="c_drop"><div class="sig">def <b>c_drop</b>(callback: object)</div><p>C no longer has the function (see c_keep).</p></div>
-<div class="fn" id="c_keep"><div class="sig">def <b>c_keep</b>(callback: object)</div><p>C WILL CALL THIS FUNCTION LATER - after the call it is handed to has returned (an event handler, a timer, a comparison C stores).</p>
-<div class="code"><pre class="sharp">on_tick := { interval: c_uint, data: pointer -&gt; println(&quot;tick&quot;); return interval; };
-c_keep(on_tick);
-SDL_AddTimer(1000, on_tick, 0);
-...
-c_drop(on_tick);                    // C no longer has it</pre></div>
-<p>A function handed to an extern function is C&#x27;s for the length of that call and no longer: enough for qsort and &quot;call this for each&quot;. c_keep says C keeps it; the function then has ONE address in C until c_drop, however often it is handed over. Keep it BEFORE it is handed over.</p>
-<p>A callback runs on the thread that made the C call, while a C call of that thread is running. For a C library that calls from threads of its own, see c_serve_other_threads() (std/c/threads.sharp).</p></div>
-<div class="fn" id="c_library"><div class="sig">def <b>c_library</b>(name: string, place: string)</div><p>Say which file the C library <code>name</code> is: a path (absolute, or looked for beside the program, in the project and in the folder the program was started in) or a file&#x27;s name the system finds itself. The ending (.dll, .so) may be left off. Said more than once, each place is tried in order.</p>
-<div class="code"><pre class="sharp">c_library(&quot;sdl&quot;, build.is_windows() ? &quot;SDL2.dll&quot; : &quot;libSDL2-2.0.so.0&quot;);</pre></div>
-<p>Throws illegal_state_exception when the library is already open: say it before the first call of one of its functions.</p></div>
-<div class="fn" id="c_serve_other_threads"><div class="sig">def <b>c_serve_other_threads</b>()</div></div>
-</div></section>
     </main>
 </div></div>
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=dc975607"></script>
+<script src="../site.js?v=5ebc6d7b"></script>
 </body>
 </html>

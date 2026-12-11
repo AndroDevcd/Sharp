@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.cache - Sharp standard library</title>
+<meta name="description" content="The std.cache module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li class="on"><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / std.cache</p>
+<h1>std.cache <small>module</small></h1>
+<p class="contents"><a href="#bloom_filter">bloom_filter</a> <a href="#cache">cache</a> <a href="#cache_event">cache_event</a> <a href="#cache_flight">cache_flight</a> <a href="#cache_node">cache_node</a> <a href="#cache_stats">cache_stats</a> <a href="#expiring_set">expiring_set</a> <a href="#ring_buffer">ring_buffer</a></p>
+<section class="type" id="bloom_filter">
+<h2><span class="kind">class</span> bloom_filter</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/cache/structures.sharp">source</a></p>
+<p>A BLOOM FILTER: a set of texts in a fixed amount of memory that answers &quot;certainly not in it&quot; or &quot;probably in it&quot; (java: Guava BloomFilter, go: bits-and-blooms). Never a false &quot;not&quot;: whatever was added is found; a text that was not added is wrongly found with a probability you choose.</p>
+<div class="code"><pre class="sharp">seen := new bloom_filter(1000000, 0.01);        // for a million texts, 1 in 100 wrong &quot;probably&quot;
+seen.add(&quot;https://example.com/a&quot;);
+seen.might_contain(&quot;https://example.com/a&quot;);    // true
+seen.might_contain(&quot;https://example.com/b&quot;);    // false (or, 1 time in 100, true)</pre></div>
+<p>SIZE. For <code>expected</code> texts and false-positive rate <code>p</code>: m = -n ln(p) / (ln 2)^2 bits and k = (m/n) ln 2 hashes (about 9.6 bits per text at 1%). Adding MORE than <code>expected</code> raises the error rate: <code>estimated_error()</code> says by how much now. Nothing can be removed (use a counting structure for that). The hashes are two FNV-1a runs with different starts, combined as h1 + i * h2 (Kirsch and Mitzenmacher); not for security - an attacker who knows the filter can make false positives. Thread safe (one lock per call). <code>to_bytes</code> / <code>from_bytes</code> keep a filter for later or another program.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="bloom_filter.bloom_filter"><div class="sig"><b>bloom_filter</b>(expected: _int64, error_rate: decimal)</div><p>a filter for about <code>expected</code> texts with a wrong &quot;probably&quot; rate of <code>error_rate</code> (0 &lt; rate &lt; 1)</p></div>
+<div class="fn" id="bloom_filter.add"><div class="sig">def <b>add</b>(text: string) : bool</div><p>add a text (false when it was probably in already: nothing changed in the bits)</p></div>
+<div class="fn" id="bloom_filter.add_bytes"><div class="sig">def <b>add_bytes</b>(data: _int8[]) : bool</div></div>
+<div class="fn" id="bloom_filter.added_count"><div class="sig">def <b>added_count</b>() : _int64</div><p>how many adds changed the bits (texts that were new, up to the wrong &quot;probably&quot;s): a lower bound of the texts added</p></div>
+<div class="fn" id="bloom_filter.estimated_error"><div class="sig">def <b>estimated_error</b>() : decimal</div><p>the chance now that a text that was never added is wrongly found: fill() to the power of the hashes</p></div>
+<div class="fn" id="bloom_filter.fill"><div class="sig">def <b>fill</b>() : decimal</div><p>the share of bits that are set, 0..1</p></div>
+<div class="fn" id="bloom_filter.from_bytes"><div class="sig">static def <b>from_bytes</b>(data: _int8[]) : bloom_filter</div><p>a filter from the bytes <code>to_bytes</code> made; illegal_argument_exception for anything else</p></div>
+<div class="fn" id="bloom_filter.hashes"><div class="sig">def <b>hashes</b>() : _int64</div><p>how many hashes each text sets</p></div>
+<div class="fn" id="bloom_filter.merge"><div class="sig">def <b>merge</b>(other: bloom_filter)</div><p>add everything <code>other</code> holds: it must have the same size and hashes (made with the same arguments)</p></div>
+<div class="fn" id="bloom_filter.might_contain"><div class="sig">def <b>might_contain</b>(text: string) : bool</div><p>false: certainly not added; true: added, or one of the rare wrong ones</p></div>
+<div class="fn" id="bloom_filter.might_contain_bytes"><div class="sig">def <b>might_contain_bytes</b>(data: _int8[]) : bool</div></div>
+<div class="fn" id="bloom_filter.read_long"><div class="sig">static def <b>read_long</b>(data: _int8[], at: _int64) : _int64</div></div>
+<div class="fn" id="bloom_filter.size_in_bits"><div class="sig">def <b>size_in_bits</b>() : _int64</div><p>the size of the bit array in bits</p></div>
+<div class="fn" id="bloom_filter.to_bytes"><div class="sig">def <b>to_bytes</b>() : _int8[]</div><p>the filter as bytes: 24 bytes of header (bits, hashes, added - 8 bytes each, big endian), then the bits</p></div>
+</div>
+</section>
+<section class="type" id="cache">
+<h2><span class="kind">class</span> cache&lt;k, v&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/cache/cache.sharp">source</a></p>
+<p>A CACHE: values kept so that they need not be made again (java: Caffeine / Guava&#x27;s Cache, go: groupcache + ttlcache, python: cachetools). Least recently used entries go first when it is full; entries can expire; a value that is missing can be LOADED by a function and loaded ONCE however many threads ask at the same moment.</p>
+<div class="code"><pre class="sharp">users := new cache&lt;string, user&gt;(10000)                      // at most 10000 entries
+    .expire_after_write(60000)                               // an entry lives a minute
+    .on_evict({ key: string, value: user, why: string -&gt; log_gone(key, why); });</pre></div>
+<div class="code"><pre class="sharp">found := users.at(&quot;ann&quot;);                                    // user? - null when it is not there (or has expired)
+users.put(&quot;ann&quot;, ann);
+ann := users.load(&quot;ann&quot;, { key: string -&gt; database.find_user(key); });     // there, or made - once for all threads</pre></div>
+<p>LRU: every <code>at</code>, <code>put</code> and <code>load</code> makes the entry the most recently used; when <code>max_entries</code> (or the weight limit) is passed the least recently used go. <code>peek</code>, <code>contains_key</code> and <code>keys</code> do not count as use.</p>
+<p>LIMITS. <code>new cache&lt;k,v&gt;(max_entries)</code> limits the number (0: no limit). <code>max_weight(limit, weigher)</code> limits the SUM of weights, <code>weigher</code> giving each value&#x27;s (a byte size, say); an entry heavier than the limit by itself is not stored (evicted at once with the reason &quot;too_heavy&quot;). Both limits may be set.</p>
+<p>EXPIRY. <code>expire_after_write(ms)</code>: an entry is gone <code>ms</code> after it was written. <code>expire_after_access(ms)</code>: gone when not used for <code>ms</code>. <code>put(key, value, ttl_ms)</code> gives ONE entry its own lifetime (instead of expire_after_write). An expired entry is not returned, and is removed when it is met, by <code>purge_expired()</code>, or in passing every 256 writes - so the memory of expired entries that nobody asks for is freed at the latest then, not at the second they expire. Time comes from a <code>clock</code> (std.time): <code>use_clock(manual_clock)</code> lets a test move it.</p>
+<p>SINGLE FLIGHT. <code>load(key, loader)</code>: when the key is missing, ONE caller runs <code>loader(key)</code> - outside the cache&#x27;s lock, so other keys are served meanwhile - and every other caller of the same key waits for that result. When the loader throws, every waiting caller gets the same exception, nothing is cached (a failure is not remembered: the next call tries again). A loader must not call <code>load</code> for its own key (it would wait for itself).</p>
+<p>EVICTION CALLBACK. <code>on_evict(f)</code> is told <code>(key, value, reason)</code> for every entry that leaves: &quot;size&quot;, &quot;weight&quot;, &quot;expired&quot;, &quot;removed&quot; (remove), &quot;replaced&quot; (put over an existing key), &quot;cleared&quot; (clear), &quot;too_heavy&quot;. It runs on the thread that caused it, AFTER the cache&#x27;s lock is released - so it may use the cache - but if it throws, the exception goes to that caller.</p>
+<p>STATS: <code>stats()</code> is a snapshot of hits, misses, loads, load failures, evictions, expirations and writes; <code>hit_rate()</code>.</p>
+<p>THREAD SAFE: every call takes the cache&#x27;s lock for a short time (a few field changes; no user code runs inside it except the weigher). Values are shared, not copied: keep them immutable, or lock them yourself.</p>
+<p>Keys follow hash_map: equal keys must have equal hash_code() (texts and numbers do). Values may be objects or plain numbers. Not a distributed cache; no persistence.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="cache.cache"><div class="sig"><b>cache</b>(max_entries: _int64)</div><p>a cache of at most <code>max_entries</code> entries (0: no limit by number)</p></div>
+<div class="fn" id="cache.at"><div class="sig">def <b>at</b>(key: k) : v?</div><p>the value, and the entry becomes the most recently used; null when there is none (or it has expired)</p></div>
+<div class="fn" id="cache.clear"><div class="sig">def <b>clear</b>()</div><p>remove every entry (the callback is told &quot;cleared&quot; for each)</p></div>
+<div class="fn" id="cache.contains_key"><div class="sig">def <b>contains_key</b>(key: k) : bool</div><p>is there a live entry for the key? (not a use)</p></div>
+<div class="fn" id="cache.expire_after_access"><div class="sig">def <b>expire_after_access</b>(milliseconds: _int64) : self</div><p>entries expire when not used for this many milliseconds (0: never)</p></div>
+<div class="fn" id="cache.expire_after_write"><div class="sig">def <b>expire_after_write</b>(milliseconds: _int64) : self</div><p>entries expire this many milliseconds after they are written (0: never)</p></div>
+<div class="fn" id="cache.keys"><div class="sig">def <b>keys</b>() : list&lt;k&gt;</div><p>the keys, most recently used first (a snapshot; not a use)</p></div>
+<div class="fn" id="cache.load"><div class="sig">def <b>load</b>(key: k, loader: (k)(v)) : v</div><p>The value for <code>key</code>: the cache&#x27;s, or - when there is none - the one <code>loader(key)</code> makes, which is stored. One caller loads; the others that ask for the same key meanwhile wait for it (see the class notes).</p></div>
+<div class="fn" id="cache.max_weight"><div class="sig">def <b>max_weight</b>(limit: _int64, weigh: (v)(_int64)) : self</div><p>also limit the sum of the values&#x27; weights (see the class notes)</p></div>
+<div class="fn" id="cache.on_evict"><div class="sig">def <b>on_evict</b>(callback: (k, v, string)()) : self</div><p>told (key, value, reason) of every entry that leaves</p></div>
+<div class="fn" id="cache.peek"><div class="sig">def <b>peek</b>(key: k) : v?</div><p>like <code>at</code>, but not counted as a use and not in the stats</p></div>
+<div class="fn" id="cache.purge_expired"><div class="sig">def <b>purge_expired</b>() : _int64</div><p>remove all the expired entries now; how many</p></div>
+<div class="fn" id="cache.put"><div class="sig">def <b>put</b>(key: k, value: v)</div><p>store the value (replacing one) as the most recently used; it lives as long as expire_after_write says</p></div>
+<div class="fn" id="cache.put-2"><div class="sig">def <b>put</b>(key: k, value: v, ttl_ms: _int64)</div><p>store the value with a lifetime of its own, <code>ttl_ms</code> milliseconds (0: as expire_after_write says)</p></div>
+<div class="fn" id="cache.remove"><div class="sig">def <b>remove</b>(key: k) : bool</div><p>remove the entry; false when there was none (an expired one is removed and told as &quot;expired&quot;, and counts as none)</p></div>
+<div class="fn" id="cache.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many entries there are (expired ones that were not met yet included)</p></div>
+<div class="fn" id="cache.stats"><div class="sig">def <b>stats</b>() : cache_stats</div><p>a snapshot of the counters</p></div>
+<div class="fn" id="cache.use_clock"><div class="sig">def <b>use_clock</b>(source: clock) : self</div><p>another clock (a test&#x27;s manual_clock)</p></div>
+<div class="fn" id="cache.weight"><div class="sig">def <b>weight</b>() : _int64</div><p>the sum of the weights of the entries (each is 1 without a weigher)</p></div>
+</div>
+</section>
+<section class="type" id="cache_event">
+<h2><span class="kind">class</span> cache_event&lt;k, v&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/cache/cache.sharp">source</a></p>
+<p>something that left a cache, told to the callback after the lock is free</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>key</code></td><td><code>k</code></td><td></td></tr><tr><td><code>value</code></td><td><code>v</code></td><td></td></tr><tr><td><code>reason</code></td><td><code>string</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="cache_event.cache_event"><div class="sig"><b>cache_event</b>(key: k, value: v, reason: string)</div></div>
+</div>
+</section>
+<section class="type" id="cache_flight">
+<h2><span class="kind">class</span> cache_flight&lt;v&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/cache/cache.sharp">source</a></p>
+<p>a load in progress that other callers of the same key wait for</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>done</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>result</code></td><td><code>v?</code></td><td></td></tr><tr><td><code>error</code></td><td><code>throwable?</code></td><td></td></tr><tr><td><code>waiters</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>gate</code></td><td><code></code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="cache_node">
+<h2><span class="kind">class</span> cache_node&lt;k, v&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/cache/cache.sharp">source</a></p>
+<p>one entry of a cache, in the list of use (newest to oldest)</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>key</code></td><td><code>k</code></td><td></td></tr><tr><td><code>value</code></td><td><code>v</code></td><td></td></tr><tr><td><code>weight</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>expires_at</code></td><td><code>_int64</code></td><td>when it expires, ms since 1970; 0: not by time of writing</td></tr><tr><td><code>idle_deadline</code></td><td><code>_int64</code></td><td>when it expires if not used again</td></tr><tr><td><code>before</code></td><td><code>cache_node&lt;k, v&gt;?</code></td><td>the neighbour that was used more recently</td></tr><tr><td><code>after</code></td><td><code>cache_node&lt;k, v&gt;?</code></td><td>the neighbour that was used less recently</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="cache_node.cache_node"><div class="sig"><b>cache_node</b>(key: k, value: v, weight: _int64)</div></div>
+</div>
+</section>
+<section class="type" id="cache_stats">
+<h2><span class="kind">class</span> cache_stats</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/cache/cache.sharp">source</a></p>
+<p>the counters of a cache at one moment</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>hits</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>misses</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>loads</code></td><td><code>_int64</code></td><td>loader runs (one per key however many callers waited)</td></tr><tr><td><code>load_failures</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>evictions</code></td><td><code>_int64</code></td><td>entries removed for size, weight or being too heavy (not by time, not by remove)</td></tr><tr><td><code>expirations</code></td><td><code>_int64</code></td><td>entries removed because they expired</td></tr><tr><td><code>writes</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="cache_stats.cache_stats"><div class="sig"><b>cache_stats</b>(hits: _int64, misses: _int64, loads: _int64, load_failures: _int64, evictions: _int64, expirations: _int64, writes: _int64)</div></div>
+<div class="fn" id="cache_stats.hit_rate"><div class="sig">def <b>hit_rate</b>() : decimal</div><p>hits / (hits + misses), 0 when nothing was asked</p></div>
+<div class="fn" id="cache_stats.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
+</div>
+</section>
+<section class="type" id="expiring_set">
+<h2><span class="kind">class</span> expiring_set&lt;t&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/cache/structures.sharp">source</a></p>
+<p>A SET WHOSE MEMBERS FORGET THEMSELVES (java: a Caffeine cache used as a set, python: cachetools TTLCache keys): <code>add</code> a member with a lifetime; <code>contains</code> is true until it runs out.</p>
+<div class="code"><pre class="sharp">seen_requests := new expiring_set&lt;string&gt;(60000);          // a member lasts a minute
+if(!seen_requests.add(request_id)) { reject_replay(); }    // add says whether it was new (not there, or expired)</pre></div>
+<p>Built on cache: thread safe, expired members are removed when met and in passing, <code>max_members</code> (0: no limit) drops the least recently added or asked-for when passed. Time comes from a clock, so a test moves it with a manual_clock.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="expiring_set.expiring_set"><div class="sig"><b>expiring_set</b>(ttl_ms: _int64)</div><p>members live <code>ttl_ms</code> milliseconds unless <code>add</code> says otherwise</p></div>
+<div class="fn" id="expiring_set.expiring_set-2"><div class="sig"><b>expiring_set</b>(ttl_ms: _int64, max_members: _int64)</div></div>
+<div class="fn" id="expiring_set.add"><div class="sig">def <b>add</b>(item: t) : bool</div><p>add a member for the default lifetime; true when it was new (not there, or expired)</p></div>
+<div class="fn" id="expiring_set.add-2"><div class="sig">def <b>add</b>(item: t, ttl_ms: _int64) : bool</div><p>add a member for <code>ttl_ms</code>; true when it was new. An existing member gets the new lifetime.</p></div>
+<div class="fn" id="expiring_set.clear"><div class="sig">def <b>clear</b>()</div></div>
+<div class="fn" id="expiring_set.contains"><div class="sig">def <b>contains</b>(item: t) : bool</div><p>is it a member (and not expired)?</p></div>
+<div class="fn" id="expiring_set.remove"><div class="sig">def <b>remove</b>(item: t) : bool</div><p>remove a member; true when it was one</p></div>
+<div class="fn" id="expiring_set.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many members there are, the expired ones removed first</p></div>
+<div class="fn" id="expiring_set.use_clock"><div class="sig">def <b>use_clock</b>(source: clock) : self</div><p>another clock (a test&#x27;s)</p></div>
+</div>
+</section>
+<section class="type" id="ring_buffer">
+<h2><span class="kind">class</span> ring_buffer&lt;t&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/cache/structures.sharp">source</a></p>
+<p>A RING BUFFER: a queue of fixed size that never grows (java: ArrayBlockingQueue / Guava EvictingQueue, go: container/ring). Two behaviours when it is full, chosen when it is made:</p>
+<div class="code"><pre class="sharp">history := new ring_buffer&lt;string&gt;(100, true);       // true: the oldest is overwritten - &quot;the last 100 lines&quot;
+queue := new ring_buffer&lt;job&gt;(100, false);           // false: push says no (returns false) - a bounded queue</pre></div>
+<div class="code"><pre class="sharp">history.push(&quot;line&quot;);              // true
+history.latest(10);                // the last 10 pushed, oldest first (a list)
+queue.pop();                       // the oldest, removed; null when empty</pre></div>
+<p><code>push</code> and <code>pop</code> are O(1), the memory is the capacity, allocated once (a popped slot keeps its object until it is overwritten or the buffer is cleared or drained - at most <code>capacity</code> objects are held). Thread safe: every call takes the buffer&#x27;s lock for a few steps (nothing waits for room or data: a producer that must not lose items checks <code>push</code>&#x27;s answer; see std.io.coroutines channels for a queue that suspends). Elements may be null only when the type says so (<code>ring_buffer&lt;job?&gt;</code>).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ring_buffer.ring_buffer"><div class="sig"><b>ring_buffer</b>(capacity: _int64, overwrite_oldest: bool)</div><p>a buffer for <code>capacity</code> elements (at least 1); <code>overwrite_oldest</code>: what push does when it is full</p></div>
+<div class="fn" id="ring_buffer.at"><div class="sig">def <b>at</b>(index: _int64) : t?</div><p>the element <code>index</code> places from the oldest (0 = oldest); null when out of range</p></div>
+<div class="fn" id="ring_buffer.capacity"><div class="sig">def <b>capacity</b>() : _int64</div></div>
+<div class="fn" id="ring_buffer.clear"><div class="sig">def <b>clear</b>()</div><p>remove everything</p></div>
+<div class="fn" id="ring_buffer.drain"><div class="sig">def <b>drain</b>() : list&lt;t?&gt;</div><p>everything, oldest first, removed</p></div>
+<div class="fn" id="ring_buffer.is_empty"><div class="sig">def <b>is_empty</b>() : bool</div></div>
+<div class="fn" id="ring_buffer.is_full"><div class="sig">def <b>is_full</b>() : bool</div></div>
+<div class="fn" id="ring_buffer.latest"><div class="sig">def <b>latest</b>(most: _int64) : list&lt;t?&gt;</div><p>the last <code>most</code> pushed (fewer when it holds fewer), oldest first, as a list; the buffer is not changed</p></div>
+<div class="fn" id="ring_buffer.lost"><div class="sig">def <b>lost</b>() : _int64</div><p>how many elements were overwritten so far (0 for a buffer that refuses instead)</p></div>
+<div class="fn" id="ring_buffer.peek"><div class="sig">def <b>peek</b>() : t?</div><p>the oldest element, not removed; null when empty</p></div>
+<div class="fn" id="ring_buffer.pop"><div class="sig">def <b>pop</b>() : t?</div><p>the oldest element, removed; null when empty</p></div>
+<div class="fn" id="ring_buffer.push"><div class="sig">def <b>push</b>(item: t) : bool</div><p>add at the end; false when it is full and does not overwrite (then nothing changed)</p></div>
+<div class="fn" id="ring_buffer.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many elements are in it</p></div>
+</div>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

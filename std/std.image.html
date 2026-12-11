@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.image - Sharp standard library</title>
+<meta name="description" content="The std.image module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li class="on"><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / std.image</p>
+<h1>std.image <small>module</small></h1>
+<p class="contents"><a href="#animated_image">animated_image</a> <a href="#blend_mode">blend_mode</a> <a href="#bmp_writer">bmp_writer</a> <a href="#encode_options">encode_options</a> <a href="#image">image</a> <a href="#image_exception">image_exception</a> <a href="#image_info">image_info</a> <a href="#image_limit_exception">image_limit_exception</a> <a href="#image_limits">image_limits</a> <a href="#resize_filter">resize_filter</a></p>
+<section class="type" id="animated_image">
+<h2><span class="kind">class</span> animated_image</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/image/animated_image.sharp">source</a></p>
+<p>AN ANIMATION: pictures of one size shown one after the other, each for some time - the animated GIF.</p>
+<div class="code"><pre class="sharp">movie := animated_image.load(&quot;loop.gif&quot;);
+println(movie.frame_count() + &quot; frames, &quot; + movie.delay_ms(0) + &quot; ms for the first&quot;);
+still := movie.frame(0);                                         // an image</pre></div>
+<div class="code"><pre class="sharp">made := new animated_image();
+made.add_frame(first, 100).add_frame(second, 100);               // 100 milliseconds each
+made.loop_forever();
+made.save(&quot;out.gif&quot;, new encode_options().gif_colors(128));</pre></div>
+<p>Every frame is a WHOLE picture of the canvas size: reading a GIF puts the pieces of its frames together the way a viewer does (the disposal methods and transparency are applied), so frame(i) is what is on the screen at step i. Writing makes a whole-frame GIF (no difference coding between frames: simple and large for long animations of a still background) with a palette of its own for every frame. Delays are in milliseconds (a GIF counts hundredths of a second: they are rounded to those).</p>
+<p>LIMITS: image_limits.max_frames frames and image_limits.max_animation_pixels pixels of all frames together are checked from the file&#x27;s blocks before the pixels are made. A PNG, JPEG or BMP &quot;decodes&quot; to an animation of one frame.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>loops</code></td><td><code>_int64</code></td><td>how often the animation plays again after the first time: 0 forever, -1 it plays once (a GIF without the loop block)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="animated_image.animated_image"><div class="sig"><b>animated_image</b>()</div><p>an animation without frames: add some</p></div>
+<div class="fn" id="animated_image.add_frame"><div class="sig">def <b>add_frame</b>(frame: image, delay_ms: _int64) : self</div><p>Add a frame shown for <code>delay_ms</code> milliseconds (0 to 655350). Every frame has the size of the first; throws illegal_argument_exception for one of another size. The picture is kept, not copied.</p></div>
+<div class="fn" id="animated_image.decode"><div class="sig">static def <b>decode</b>(bytes: _int8[]?) : animated_image</div><p>Every frame of the GIF in <code>bytes</code> (the one frame of a PNG, JPEG or BMP). Throws image_exception for damaged or unknown bytes, image_limit_exception when the file has more frames or pixels than image_limits allows.</p></div>
+<div class="fn" id="animated_image.delay_ms"><div class="sig">def <b>delay_ms</b>(index: _int64) : _int64</div><p>how long frame <code>index</code> is shown, in milliseconds</p></div>
+<div class="fn" id="animated_image.duration_ms"><div class="sig">def <b>duration_ms</b>() : _int64</div><p>the time of the whole animation, once through, in milliseconds</p></div>
+<div class="fn" id="animated_image.frame"><div class="sig">def <b>frame</b>(index: _int64) : image</div><p>frame number <code>index</code> (from 0)</p></div>
+<div class="fn" id="animated_image.frame_count"><div class="sig">def <b>frame_count</b>() : _int64</div><p>the number of frames</p></div>
+<div class="fn" id="animated_image.height"><div class="sig">def <b>height</b>() : _int64</div></div>
+<div class="fn" id="animated_image.load"><div class="sig">static def <b>load</b>(path: string) : animated_image</div><p>the animation in a file (see decode)</p></div>
+<div class="fn" id="animated_image.loop_forever"><div class="sig">def <b>loop_forever</b>() : self</div><p>the animation plays again and again (how it starts)</p></div>
+<div class="fn" id="animated_image.loop_times"><div class="sig">def <b>loop_times</b>(times: _int64) : self</div><p>the animation plays <code>times</code> more times after the first (1 or more)</p></div>
+<div class="fn" id="animated_image.play_once"><div class="sig">def <b>play_once</b>() : self</div><p>the animation plays once and stops</p></div>
+<div class="fn" id="animated_image.save"><div class="sig">def <b>save</b>(path: string)</div><p>write the animation to a file as a GIF</p></div>
+<div class="fn" id="animated_image.save-2"><div class="sig">def <b>save</b>(path: string, options: encode_options)</div></div>
+<div class="fn" id="animated_image.to_gif"><div class="sig">def <b>to_gif</b>(options: encode_options) : _int8[]</div><p>the animation as a GIF: <code>options</code> say how many colours (gif_colors) and whether to dither (gif_dither)</p></div>
+<div class="fn" id="animated_image.to_gif-2"><div class="sig">def <b>to_gif</b>() : _int8[]</div></div>
+<div class="fn" id="animated_image.width"><div class="sig">def <b>width</b>() : _int64</div><p>the width of every frame (0 for an animation with no frame)</p></div>
+</div>
+</section>
+<section class="type" id="blend_mode">
+<h2><span class="kind">enum</span> blend_mode</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/image/image_modes.sharp">source</a></p>
+<p>How one picture is laid over another (image.draw): the Porter-Duff rules of &quot;Compositing Digital Images&quot; (1984), the same as Go&#x27;s image/draw.Op and the CSS / canvas globalCompositeOperation of the same names. S is the picture laid on (the source), D what is there (the destination); pictures are not premultiplied, the arithmetic is.</p>
+<div class="code"><pre class="sharp">source_over          S over D: the usual - a PNG with a transparent edge on a background
+destination_over     D over S
+source_in            S where D is, nothing else      destination_in    D where S is
+source_out           S where D is not                destination_out   D where S is not
+source_atop          S where D is, D elsewhere       destination_atop  D where S is, S elsewhere
+exclusive_or         S and D, but not where both are
+plus                 the colours added (light)
+source               S replaces D (a copy)           destination       D unchanged
+clear                nothing: the area becomes transparent</pre></div>
+</section>
+<section class="type" id="bmp_writer">
+<h2><span class="kind">class</span> bmp_writer</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/image/bmp_writer.sharp">source</a></p>
+<p>The BMP file, written in Sharp: a 32-bit picture with an alpha channel, no compression, bottom row first (the usual order, which every reader takes). The header is BITMAPV4HEADER (108 bytes) with the channel masks given, so that the alpha is kept by the readers that know it (stb_image, browsers, GIMP, Windows) and ignored by the others. Reading BMP is the native library&#x27;s (stb_image: 1, 4, 8, 16, 24 and 32 bits, RLE excluded for the uncommon ones).</p>
+<p>A BMP is 4 bytes a pixel plus 122 bytes: the format for a program that wants something every tool opens, not a small file.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="bmp_writer.write"><div class="sig">static def <b>write</b>(width: _int64, height: _int64, pixels: _int8[]) : _int8[]</div><p>the file for <code>width</code> x <code>height</code> RGBA pixels</p></div>
+</div>
+</section>
+<section class="type" id="encode_options">
+<h2><span class="kind">class</span> encode_options</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/image/encode_options.sharp">source</a></p>
+<p>HOW A PICTURE IS WRITTEN: the choices of the encoders in one object, every function returns it so the calls chain.</p>
+<div class="code"><pre class="sharp">bytes := pic.to_jpeg(new encode_options().quality(85).chroma_subsampled(false));       // 4:4:4, sharp colour edges
+bytes := pic.to_png(new encode_options().png_level(9).png_palette());                  // the smallest, if &lt;= 256 colours
+pic.save(&quot;small.gif&quot;, new encode_options().gif_colors(64).gif_dither(true));</pre></div>
+<p>What each format uses (the rest is ignored): PNG    png_level, png_filter, png_color. Without a say the colour type is picked from the pixels: gray when every pixel is gray and opaque, a palette when there are at most 256 colours, else RGB, or RGBA if something is transparent. JPEG   quality, chroma_subsampled, jpeg_gray, background. JPEG has no transparency: the picture is laid over <code>background</code>. GIF    gif_colors, gif_dither. 256 colours at most in a frame (chosen by median cut, exact if the frame has few); a pixel is transparent or not (alpha under 128 is transparent). BMP    nothing: a 32-bit BMP with alpha.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>quality_value</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>chroma_value</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>gray_value</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>background_value</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>level_value</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>filter_value</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>color_value</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>colors_value</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>dither_value</code></td><td><code>bool</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="encode_options.background"><div class="sig">def <b>background</b>(rgb: _int64) : self</div><p>JPEG: the colour a transparent picture is laid over, 0xRRGGBB; white</p></div>
+<div class="fn" id="encode_options.chroma_subsampled"><div class="sig">def <b>chroma_subsampled</b>(on: bool) : self</div><p>JPEG: true keeps the colour at half the resolution (4:2:0, smaller files); false keeps it whole (4:4:4). Without a say: 4:2:0 up to quality 90</p></div>
+<div class="fn" id="encode_options.gif_colors"><div class="sig">def <b>gif_colors</b>(n: _int64) : self</div><p>GIF: most colours of a frame, 2 to 256; 256</p></div>
+<div class="fn" id="encode_options.gif_dither"><div class="sig">def <b>gif_dither</b>(on: bool) : self</div><p>GIF: spread the error of the colours that were not exact over the neighbours (Floyd-Steinberg): smoother gradients, noisier flat areas</p></div>
+<div class="fn" id="encode_options.jpeg_gray"><div class="sig">def <b>jpeg_gray</b>(on: bool) : self</div><p>JPEG: write only the brightness (a gray picture, a third of the data)</p></div>
+<div class="fn" id="encode_options.png_automatic"><div class="sig">def <b>png_automatic</b>() : self</div><p>PNG: the colour type is picked from the pixels (how it starts)</p></div>
+<div class="fn" id="encode_options.png_filter"><div class="sig">def <b>png_filter</b>(n: _int64) : self</div><p>PNG: one filter for every row: 0 none, 1 sub, 2 up, 3 average, 4 paeth; -1 (the way it starts) picks the best for each row</p></div>
+<div class="fn" id="encode_options.png_gray"><div class="sig">def <b>png_gray</b>() : self</div><p>PNG: 8-bit gray (the brightness of the pixels; alpha is dropped)</p></div>
+<div class="fn" id="encode_options.png_gray_alpha"><div class="sig">def <b>png_gray_alpha</b>() : self</div><p>PNG: 8-bit gray with alpha</p></div>
+<div class="fn" id="encode_options.png_level"><div class="sig">def <b>png_level</b>(n: _int64) : self</div><p>PNG: how hard the compressor works, 1 (quick) to 9 (small); 6</p></div>
+<div class="fn" id="encode_options.png_palette"><div class="sig">def <b>png_palette</b>() : self</div><p>PNG: a palette (1, 2, 4 or 8 bits a pixel by the number of colours); throws image_exception when there are more than 256 colours</p></div>
+<div class="fn" id="encode_options.png_rgb"><div class="sig">def <b>png_rgb</b>() : self</div><p>PNG: 8-bit RGB (alpha is dropped)</p></div>
+<div class="fn" id="encode_options.png_rgba"><div class="sig">def <b>png_rgba</b>() : self</div><p>PNG: 8-bit RGBA</p></div>
+<div class="fn" id="encode_options.quality"><div class="sig">def <b>quality</b>(n: _int64) : self</div><p>JPEG quality 1 (smallest) to 100 (best); 90</p></div>
+</div>
+</section>
+<section class="type" id="image">
+<h2><span class="kind">class</span> image</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/image/image.sharp">source</a></p>
+<p>A PICTURE: width * height pixels, each red, green, blue and alpha of 8 bits (RGBA, alpha 255 = opaque, NOT premultiplied), in one byte array, row after row from the top left. Read, change, resize, turn, write.</p>
+<div class="code"><pre class="sharp">pic := image.load(&quot;photo.jpg&quot;);                                // PNG, JPEG, GIF (first frame) or BMP, found by its bytes
+small := pic.fit(800, 600);                                    // shrinks to fit, keeps the proportions
+small.save(&quot;thumb.png&quot;);                                       // the format by the ending of the name
+jpeg := small.to_jpeg(new encode_options().quality(80));       // or as bytes</pre></div>
+<div class="code"><pre class="sharp">canvas := new image(400, 300);                                 // transparent black
+canvas.fill(image.rgba(255, 255, 255, 255));                   // white
+canvas.draw(small, 20, 20);                                    // laid over it, alpha respected
+canvas.line(0, 0, 399, 299, image.rgba(255, 0, 0, 255));</pre></div>
+<p>COLOURS are numbers, 0xRRGGBBAA in an _int64: image.rgba(r, g, b, a) makes one, image.red_of(c) and its friends take it apart.</p>
+<p>WHAT IT READS AND WRITES read    PNG (every colour type and bit depth, interlaced), JPEG (baseline and progressive; 16-bit PNG is reduced to 8), GIF (the first frame here, all of them in animated_image), BMP. Everything arrives as RGBA. write   PNG (filters, compression level, gray / palette / RGB / RGBA chosen from the pixels), JPEG (quality, chroma subsampling), GIF (a palette of up to 256 colours, optional dither), BMP (32-bit with alpha). not     WebP, TIFF, HEIC, AVIF, SVG; colour profiles (ICC is ignored: the pixels are used as stored); 16-bit or floating point pictures (reduced to 8 bits when read); EXIF is read only for its orientation (image.decode_upright applies it).</p>
+<p>LIMITS. A picture is decoded only after its HEADER says it fits image_limits (50 megapixels, 1000 GIF frames by default), so a file that claims 65535 x 65535 pixels is refused with image_limit_exception before anything is allocated. A picture you make yourself (new image(w, h)) is held only to what an array can hold (2 GB, about 500 megapixels).</p>
+<p>THREADS. An image is a mutable object: functions that CHANGE it (put, fill, draw, line ...) are not safe to call from two threads on one image. The functions that return a new image (crop, resize, rotate_90, blur ...) leave this one alone and can run on many threads at once.</p>
+<p>WHERE THE WORK IS DONE. Decoding, encoding, resizing, blurring, turning, compositing and the colour maps run in the VM&#x27;s native library (stb_image for the decoders, see doc/IMAGES.md); a VM without it throws image_exception from those functions. Pixel access, headers (image_info), BMP, histogram and the drawing of lines and shapes are Sharp.</p>
+<p>A NAME CLASH: std.guikit has a class <code>image</code> of its own (a picture ready to draw in a window). A program that imports both writes <code>std.image#image</code> for this one.</p>
+<div class="code"><pre class="sharp">Go comparison: image.RGBA with image/png, image/jpeg, image/gif, image/draw and golang.org/x/image/draw;
+Java: BufferedImage + ImageIO; Python: PIL.Image.</pre></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>width</code></td><td><code>_int64</code></td><td>pixels along a row</td></tr><tr><td><code>height</code></td><td><code>_int64</code></td><td>rows</td></tr><tr><td><code>pixels</code></td><td><code>_int8[]</code></td><td>width * height * 4 bytes: red, green, blue, alpha of each pixel, row after row; a byte is read as <code>b &amp; 0xff</code></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="image.image"><div class="sig"><b>image</b>(width: _int64, height: _int64)</div><p>a transparent black picture of this size</p></div>
+<div class="fn" id="image.image-2"><div class="sig"><b>image</b>(width: _int64, height: _int64, pixels: _int8[])</div><p>a picture made of these pixels (width * height * 4 bytes, RGBA): the array is used as it is, not copied</p></div>
+<div class="fn" id="image.alpha_of"><div class="sig">static def <b>alpha_of</b>(color: _int64) : _int64</div></div>
+<div class="fn" id="image.apply_orientation"><div class="sig">def <b>apply_orientation</b>(orientation: _int64) : image</div><p>the turn that makes a picture with this EXIF orientation (1 to 8) upright; 1 returns this very picture</p></div>
+<div class="fn" id="image.blue_of"><div class="sig">static def <b>blue_of</b>(color: _int64) : _int64</div></div>
+<div class="fn" id="image.blur"><div class="sig">def <b>blur</b>(sigma: decimal) : image</div><p>blurred with a gaussian of this standard deviation in pixels (0 changes nothing; about 3 times it is the reach), edges extended</p></div>
+<div class="fn" id="image.brightness"><div class="sig">def <b>brightness</b>(amount: _int64) : image</div><p>brightness raised by <code>amount</code> (-255 to 255) on every channel, cut at 0 and 255</p></div>
+<div class="fn" id="image.circle"><div class="sig">def <b>circle</b>(cx: _int64, cy: _int64, r: _int64, color: _int64) : self</div><p>the outline of a circle of radius <code>r</code> around (cx, cy), one pixel thick (midpoint circle)</p></div>
+<div class="fn" id="image.contains"><div class="sig">def <b>contains</b>(x: _int64, y: _int64) : bool</div><p>is (x, y) inside the picture?</p></div>
+<div class="fn" id="image.contrast"><div class="sig">def <b>contrast</b>(factor: decimal) : image</div><p>contrast: every channel moves away from the middle gray by <code>factor</code> (1 unchanged, 0 flat gray, 2 twice as hard)</p></div>
+<div class="fn" id="image.copy"><div class="sig">def <b>copy</b>() : image</div><p>a copy that shares nothing with this picture</p></div>
+<div class="fn" id="image.crop"><div class="sig">def <b>crop</b>(x: _int64, y: _int64, w: _int64, h: _int64) : image</div><p>the part of the picture that begins at (x, y) and is <code>w</code> x <code>h</code>; throws illegal_argument_exception when it reaches outside</p></div>
+<div class="fn" id="image.decode"><div class="sig">static def <b>decode</b>(bytes: _int8[]?) : image</div><p>The picture in <code>bytes</code> (a PNG, JPEG, GIF or BMP, found by its first bytes; of an animated GIF the first frame), as stored: a JPEG that a camera held sideways comes back sideways (decode_upright turns it). Throws image_exception for bytes that are not a picture, or damaged; image_limit_exception when the header says the picture is larger than image_limits.max_pixels - before anything is allocated.</p></div>
+<div class="fn" id="image.decode_upright"><div class="sig">static def <b>decode_upright</b>(bytes: _int8[]?) : image</div><p>decode() and then the turn the JPEG&#x27;s EXIF orientation asks for, so the picture is upright whatever the camera&#x27;s position</p></div>
+<div class="fn" id="image.draw"><div class="sig">def <b>draw</b>(other: image, x: _int64, y: _int64) : self</div><p><code>other</code> laid over this picture with its top left at (x, y): the usual alpha blending (source_over); the part outside is left out</p></div>
+<div class="fn" id="image.draw-2"><div class="sig">def <b>draw</b>(other: image, x: _int64, y: _int64, mode: blend_mode, opacity: decimal) : self</div><p><code>other</code> combined with this picture with the Porter-Duff rule <code>mode</code> (see blend_mode), at <code>opacity</code> (0 to 1) of its own alpha; its top left is at (x, y) and only the part inside this picture is used. This picture is CHANGED, <code>other</code> is not.</p></div>
+<div class="fn" id="image.encode"><div class="sig">def <b>encode</b>(format: string, options: encode_options) : _int8[]</div><p>the picture in the format <code>format</code> (&quot;png&quot;, &quot;jpeg&quot; or &quot;jpg&quot;, &quot;gif&quot;, &quot;bmp&quot;) with these options</p></div>
+<div class="fn" id="image.failure"><div class="sig">static def <b>failure</b>(what: string, done: native_answer) : exception</div><p>the exception for a negative answer of the native library: its reason is the object it made</p></div>
+<div class="fn" id="image.fill"><div class="sig">def <b>fill</b>(color: _int64) : self</div><p>every pixel becomes <code>color</code></p></div>
+<div class="fn" id="image.fill_circle"><div class="sig">def <b>fill_circle</b>(cx: _int64, cy: _int64, r: _int64, color: _int64) : self</div><p>a disc of radius <code>r</code> around (cx, cy)</p></div>
+<div class="fn" id="image.fill_rect"><div class="sig">def <b>fill_rect</b>(x: _int64, y: _int64, w: _int64, h: _int64, color: _int64) : self</div><p>the rectangle from (x, y), <code>w</code> x <code>h</code>, becomes <code>color</code> (no blending; the part outside the picture is left out)</p></div>
+<div class="fn" id="image.fit"><div class="sig">def <b>fit</b>(max_width: _int64, max_height: _int64) : image</div><p>Shrunk to fit in <code>max_width</code> x <code>max_height</code>, the proportions kept; a picture that fits already is returned as it is (never enlarged). The thumbnail function.</p></div>
+<div class="fn" id="image.flatten"><div class="sig">def <b>flatten</b>(rgb: _int64) : image</div><p>every pixel laid over the opaque colour <code>rgb</code> (0xRRGGBB): a picture without transparency</p></div>
+<div class="fn" id="image.flip_horizontal"><div class="sig">def <b>flip_horizontal</b>() : image</div><p>mirrored left to right</p></div>
+<div class="fn" id="image.flip_vertical"><div class="sig">def <b>flip_vertical</b>() : image</div><p>mirrored top to bottom</p></div>
+<div class="fn" id="image.gamma"><div class="sig">def <b>gamma</b>(g: decimal) : image</div><p>gamma: channel = 255 * (channel / 255) ^ (1 / g); above 1 brightens the middle tones, below 1 darkens them</p></div>
+<div class="fn" id="image.gray"><div class="sig">def <b>gray</b>() : image</div><p>the brightness of every pixel as gray (the weights of Rec. 601: 0.299 red, 0.587 green, 0.114 blue); alpha is kept. Still an RGBA picture.</p></div>
+<div class="fn" id="image.gray_709"><div class="sig">def <b>gray_709</b>() : image</div><p>gray() with the weights of Rec. 709 (0.2126, 0.7152, 0.0722), the ones of HD video and sRGB</p></div>
+<div class="fn" id="image.green_of"><div class="sig">static def <b>green_of</b>(color: _int64) : _int64</div></div>
+<div class="fn" id="image.histogram"><div class="sig">def <b>histogram</b>(channel: _int64) : _int64[]</div><p>How many pixels have each value of a channel: an array of 256 numbers. <code>channel</code> 0 red, 1 green, 2 blue, 3 alpha, 4 brightness (Rec. 601 weights, rounded).</p></div>
+<div class="fn" id="image.info_of_file"><div class="sig">static def <b>info_of_file</b>(path: string) : image_info</div><p>the size, format, frames and orientation of the picture in a file, reading no pixels</p></div>
+<div class="fn" id="image.invert"><div class="sig">def <b>invert</b>() : image</div><p>the negative: every channel 255 - value (alpha is kept)</p></div>
+<div class="fn" id="image.line"><div class="sig">def <b>line</b>(x0: _int64, y0: _int64, x1: _int64, y1: _int64, color: _int64) : self</div><p>a line of one pixel thickness from (x0, y0) to (x1, y1), both ends included (Bresenham); the part outside the picture is left out</p></div>
+<div class="fn" id="image.load"><div class="sig">static def <b>load</b>(path: string) : image</div><p>the picture in a file (see decode); throws io_exception when the file cannot be read</p></div>
+<div class="fn" id="image.load_upright"><div class="sig">static def <b>load_upright</b>(path: string) : image</div><p>load() with the EXIF turn (see decode_upright)</p></div>
+<div class="fn" id="image.map_colors"><div class="sig">def <b>map_colors</b>(table: _int64[]) : image</div><p>A new picture with the colours mapped through <code>table</code> (256 numbers, 0 to 255: the new value of each old one) - the same table for red, green and blue; alpha is kept. Every adjustment below is one of these.</p></div>
+<div class="fn" id="image.pixel"><div class="sig">def <b>pixel</b>(x: _int64, y: _int64) : _int64</div><p>the colour (0xRRGGBBAA) of the pixel at (x, y); throws out_of_bounds_exception outside the picture</p></div>
+<div class="fn" id="image.pixel_count"><div class="sig">def <b>pixel_count</b>() : _int64</div><p>the number of pixels</p></div>
+<div class="fn" id="image.put"><div class="sig">def <b>put</b>(x: _int64, y: _int64, color: _int64)</div><p>replace the pixel at (x, y) by <code>color</code> (0xRRGGBBAA; no blending); throws out_of_bounds_exception outside the picture</p></div>
+<div class="fn" id="image.read_file"><div class="sig">static def <b>read_file</b>(path: string) : _int8[]</div></div>
+<div class="fn" id="image.rect"><div class="sig">def <b>rect</b>(x: _int64, y: _int64, w: _int64, h: _int64, color: _int64) : self</div><p>the outline of a rectangle one pixel thick</p></div>
+<div class="fn" id="image.red_of"><div class="sig">static def <b>red_of</b>(color: _int64) : _int64</div></div>
+<div class="fn" id="image.require_native"><div class="sig">static def <b>require_native</b>()</div></div>
+<div class="fn" id="image.resize"><div class="sig">def <b>resize</b>(w: _int64, h: _int64, filter: resize_filter) : image</div><p>this picture at <code>w</code> x <code>h</code> pixels, made with <code>filter</code> (see resize_filter: shrinking widens the filter, so it is pre-filtered)</p></div>
+<div class="fn" id="image.resize-2"><div class="sig">def <b>resize</b>(w: _int64, h: _int64) : image</div><p>resize with lanczos, the best of the filters for most pictures</p></div>
+<div class="fn" id="image.rgba"><div class="sig">static def <b>rgba</b>(red: _int64, green: _int64, blue: _int64, alpha: _int64) : _int64</div><p>the colour 0xRRGGBBAA of these channels (each 0 to 255; more or less is cut to that)</p></div>
+<div class="fn" id="image.rotate"><div class="sig">def <b>rotate</b>(degrees: decimal, expand: bool, background: _int64, smooth: bool) : image</div><p>Turned by <code>degrees</code> clockwise around the middle. With <code>expand</code> the new picture is large enough to hold all of the turned one, else it keeps the size and the corners are cut. What is not covered by the old picture gets <code>background</code> (0xRRGGBBAA; image.rgba(0, 0, 0, 0) for transparent). <code>smooth</code> samples between pixels (bilinear), else the nearest pixel is taken. Right angles are exact with smooth = false; use rotate_90 and friends when you can, they are lossless and faster.</p></div>
+<div class="fn" id="image.rotate_180"><div class="sig">def <b>rotate_180</b>() : image</div></div>
+<div class="fn" id="image.rotate_270"><div class="sig">def <b>rotate_270</b>() : image</div><p>turned a quarter clockwise three times (a quarter counter-clockwise)</p></div>
+<div class="fn" id="image.rotate_90"><div class="sig">def <b>rotate_90</b>() : image</div><p>turned a quarter clockwise: the new width is the old height</p></div>
+<div class="fn" id="image.same_as"><div class="sig">def <b>same_as</b>(other: image) : bool</div><p>do both pictures have the same size and the same pixels?</p></div>
+<div class="fn" id="image.save"><div class="sig">def <b>save</b>(path: string)</div><p>write the picture to a file, in the format its ending says (.png, .jpg, .jpeg, .gif, .bmp)</p></div>
+<div class="fn" id="image.save-2"><div class="sig">def <b>save</b>(path: string, options: encode_options)</div></div>
+<div class="fn" id="image.scale"><div class="sig">def <b>scale</b>(factor: decimal, filter: resize_filter) : image</div><p>this picture times <code>factor</code> in both directions (0.5 is half the size), at least 1 x 1</p></div>
+<div class="fn" id="image.threshold"><div class="sig">def <b>threshold</b>(level: _int64) : image</div><p>pure black and white: white where the brightness is above <code>level</code> (0 to 255)</p></div>
+<div class="fn" id="image.to_bmp"><div class="sig">def <b>to_bmp</b>() : _int8[]</div><p>the picture as a 32-bit BMP with alpha (large: 4 bytes a pixel, no compression)</p></div>
+<div class="fn" id="image.to_gif"><div class="sig">def <b>to_gif</b>() : _int8[]</div><p>the picture as a one-frame GIF (256 colours; a pixel with alpha under 128 is transparent)</p></div>
+<div class="fn" id="image.to_gif-2"><div class="sig">def <b>to_gif</b>(options: encode_options) : _int8[]</div></div>
+<div class="fn" id="image.to_jpeg"><div class="sig">def <b>to_jpeg</b>() : _int8[]</div><p>the picture as a JPEG (quality 90); a transparent picture is laid over white first</p></div>
+<div class="fn" id="image.to_jpeg-2"><div class="sig">def <b>to_jpeg</b>(options: encode_options) : _int8[]</div></div>
+<div class="fn" id="image.to_png"><div class="sig">def <b>to_png</b>() : _int8[]</div><p>the picture as a PNG; the colour type is picked from the pixels (see encode_options for the rest)</p></div>
+<div class="fn" id="image.to_png-2"><div class="sig">def <b>to_png</b>(options: encode_options) : _int8[]</div></div>
+<div class="fn" id="image.transpose"><div class="sig">def <b>transpose</b>() : image</div><p>rows and columns swapped (mirrored along the diagonal from the top left)</p></div>
+</div>
+</section>
+<section class="type" id="image_exception">
+<h2><span class="kind">class</span> image_exception</h2>
+<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/image/image_exception.sharp">source</a></p>
+<p>Thrown when a picture cannot be read or written: the bytes are not a picture the library knows (not a PNG, JPEG, GIF or BMP), a picture is damaged or cut off, or a format cannot hold what was asked of it.</p>
+<div class="code"><pre class="sharp">try { pic := image.load(&quot;photo.jpg&quot;); }
+catch(e: image_exception) { log(&quot;no picture: &quot; + e.get_message()); }</pre></div>
+<p><code>image_limit_exception</code> is the one for a picture that is too large for the limits (see image_limits): a file that says it is 65535 x 65535 pixels is refused from its header, before anything is allocated.</p>
+<div class="code"><pre class="sharp">Go comparison: the error image.Decode returns (image.ErrFormat); Java: ImageIO returns null, this throws.</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="image_exception.image_exception"><div class="sig">public <b>image_exception</b>(message : string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="image_info">
+<h2><span class="kind">class</span> image_info</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/image/image_info.sharp">source</a></p>
+<p>WHAT A PICTURE FILE IS, from its header: the format, the size, the number of frames and (JPEG) the EXIF orientation - WITHOUT decoding a pixel. It is read in Sharp (it needs no native library), takes microseconds, and is what image.decode asks before it allocates anything.</p>
+<div class="code"><pre class="sharp">info := image_info.of(file_bytes);
+if(info.pixels() &gt; 4000000) { println(&quot;too large for this page&quot;); }
+println(info.format + &quot; &quot; + info.width + &quot;x&quot; + info.height);        // jpeg 4032x3024</pre></div>
+<p>The format is found by the MAGIC BYTES, never by the file name: &quot;png&quot;, &quot;jpeg&quot;, &quot;gif&quot; or &quot;bmp&quot;.</p>
+<p><code>orientation</code> is the EXIF value 1 to 8 of a JPEG that says how the camera was held (1: as it is, 6: turn 90 clockwise to see it upright, 3: 180, 8: 90 counter-clockwise; 2, 4, 5, 7 are the mirrored ones); 1 for every file that has none. image.decode_upright applies it. Width and height are the stored ones (before the turn). ICC colour profiles and other metadata are not read: the pixels come back as stored, no colour management.</p>
+<p>Reading is strict about what it needs and honest about the rest: a file that is cut off before the size is known, or whose header is nonsense, throws image_exception.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>format</code></td><td><code>string</code></td><td>&quot;png&quot;, &quot;jpeg&quot;, &quot;gif&quot; or &quot;bmp&quot;</td></tr><tr><td><code>width</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>height</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>frames</code></td><td><code>_int64</code></td><td>1 except for an animated GIF</td></tr><tr><td><code>orientation</code></td><td><code>_int64</code></td><td>the EXIF orientation of a JPEG, 1 to 8; 1 when there is none</td></tr><tr><td><code>has_alpha</code></td><td><code>bool</code></td><td>the file says some pixels can be transparent (PNG with alpha or tRNS, GIF with a transparent colour)</td></tr><tr><td><code>loops</code></td><td><code>_int64</code></td><td>GIF: the loop count of its NETSCAPE block (0 forever), -1 when it has none (plays once)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="image_info.image_info"><div class="sig"><b>image_info</b>(format: string, width: _int64, height: _int64)</div></div>
+<div class="fn" id="image_info.format_of"><div class="sig">static def <b>format_of</b>(bytes: _int8[]?) : string?</div><p>&quot;png&quot;, &quot;jpeg&quot;, &quot;gif&quot; or &quot;bmp&quot; by the first bytes of <code>bytes</code>; null when they are none of those</p></div>
+<div class="fn" id="image_info.is_animated"><div class="sig">def <b>is_animated</b>() : bool</div></div>
+<div class="fn" id="image_info.of"><div class="sig">static def <b>of</b>(bytes: _int8[]?) : image_info</div><p>The header of <code>bytes</code> read. Throws image_exception when they are not a PNG, JPEG, GIF or BMP, or the header is cut off or nonsense.</p></div>
+<div class="fn" id="image_info.pixels"><div class="sig">def <b>pixels</b>() : _int64</div><p>width * height (a number that cannot overflow: for sizes beyond 4.6e18 pixels it says 4611686018427387903)</p></div>
+</div>
+</section>
+<section class="type" id="image_limit_exception">
+<h2><span class="kind">class</span> image_limit_exception</h2>
+<p class="meta"><code>base image_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/image/image_exception.sharp">source</a></p>
+<p>a picture (or a GIF with all its frames) that has more pixels, or more frames, than image_limits allows</p>
+<h3>Functions</h3><div>
+<div class="fn" id="image_limit_exception.image_limit_exception"><div class="sig">public <b>image_limit_exception</b>(message : string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="image_limits">
+<h2><span class="kind">class</span> image_limits</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/image/image_limits.sharp">source</a></p>
+<p>THE LIMITS ON WHAT IS DECODED, so that a small file cannot make the program allocate a gigabyte: a PNG header of a few bytes can say &quot;65535 x 65535 pixels&quot; (a decompression bomb), and decoding that would want 16 GB. The size is read from the header FIRST; when it is over the limit the decoder throws image_limit_exception and nothing is allocated.</p>
+<div class="code"><pre class="sharp">image_limits.max_pixels = 20000000;       // 20 megapixels, 80 MB of RGBA
+image_limits.max_frames = 200;            // frames of a GIF</pre></div>
+<p>A picture is kept as RGBA, 4 bytes a pixel, so the default of 50 million pixels is 200 MB. Frames of an animated GIF are whole canvases: <code>max_animation_pixels</code> limits width * height * frames together. The limits are global (every thread); set them once at the start of the program. An array holds 2 GB at most, which is the hard end of it all.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>max_pixels</code></td><td><code>_int64</code></td><td>most pixels (width * height) of one decoded picture or of one frame; 50,000,000</td></tr><tr><td><code>max_frames</code></td><td><code>_int64</code></td><td>most frames of one GIF; 1000</td></tr><tr><td><code>max_animation_pixels</code></td><td><code>_int64</code></td><td>most pixels of all the frames of one GIF together; 100,000,000</td></tr></table></div>
+</section>
+<section class="type" id="resize_filter">
+<h2><span class="kind">enum</span> resize_filter</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/image/image_modes.sharp">source</a></p>
+<p>How a picture is made larger or smaller (image.resize). <code>nearest</code> copies the closest pixel (hard edges: pixel art, masks); the others weigh the pixels around the place: <code>bilinear</code> 2 x 2, <code>bicubic</code> (Catmull-Rom) 4 x 4, <code>lanczos</code> 6 x 6, <code>box</code> the plain average of the pixels that fall in the new one. Making a picture SMALLER widens the filter in step (every source pixel counts - this is the pre-filtering that prevents jagged edges and moire); <code>box</code> or <code>lanczos</code> are the best for shrinking, <code>bicubic</code> or <code>lanczos</code> for enlarging. Colours are weighted with their alpha (premultiplied), so transparent pixels leave no dark or light fringe.</p>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

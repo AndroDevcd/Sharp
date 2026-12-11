@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=dc975607">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
-    <span class="version">0.6.10</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -40,28 +40,91 @@
       <ul class="mods">
         <li><a href="std.html">std</a></li>
         <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
         <li><a href="std.collections.html">std.collections</a></li>
         <li><a href="std.compress.html">std.compress</a></li>
         <li><a href="std.crypto.html">std.crypto</a></li>
         <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
         <li><a href="std.di.html">std.di</a></li>
-        <li><a href="std.export.html">std.export</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
         <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
         <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
         <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
         <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
         <li class="on"><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
         <li><a href="std.system.html">std.system</a></li>
         <li><a href="std.testing.html">std.testing</a></li>
         <li><a href="std.text.html">std.text</a></li>
         <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
       </ul>
     </aside>
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.reflect</p>
 <h1>std.reflect <small>module</small></h1>
-<p class="contents"><a href="#class_info">class_info</a> <a href="#enum_value">enum_value</a> <a href="#field_info">field_info</a> <a href="#field_reading">field_reading</a> <a href="#function_info">function_info</a> <a href="#object_view">object_view</a> <a href="#reflect">reflect</a> <a href="#reflect_exception">reflect_exception</a> <a href="#reflect_keeper">reflect_keeper</a> <a href="#reflect_names">reflect_names</a> <a href="#reflect_vm">reflect_vm</a> <a href="#type_info">type_info</a> <a href="#type_token">type_token</a> <a href="#functions">functions</a></p>
+<p class="contents"><a href="#annotation">annotation</a> <a href="#annotation_guard">annotation_guard</a> <a href="#annotation_lists">annotation_lists</a> <a href="#annotation_values">annotation_values</a> <a href="#class_info">class_info</a> <a href="#enum_value">enum_value</a> <a href="#field_info">field_info</a> <a href="#field_reading">field_reading</a> <a href="#function_info">function_info</a> <a href="#object_view">object_view</a> <a href="#parameter_info">parameter_info</a> <a href="#reflect">reflect</a> <a href="#reflect_exception">reflect_exception</a> <a href="#reflect_keeper">reflect_keeper</a> <a href="#reflect_names">reflect_names</a> <a href="#reflect_vm">reflect_vm</a> <a href="#type_info">type_info</a> <a href="#type_token">type_token</a> <a href="#functions">functions</a></p>
+<section class="type" id="annotation">
+<h2><span class="kind">class</span> annotation</h2>
+<p class="meta"><code>: annotation_values</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/reflect/annotation.sharp">source</a></p>
+
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>on_class</code></td><td><code>_int64</code></td><td>where an annotation may go: what <code>on class, field</code> adds up</td></tr><tr><td><code>on_field</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>on_function</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>on_test</code></td><td><code>_int64</code></td><td>a <code>test &quot;...&quot; { }</code>: read by the running test (std.testing&#x27;s current_test())</td></tr><tr><td><code>on_param</code></td><td><code>_int64</code></td><td>a parameter of a function or a constructor (parameter_info)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="annotation.carries"><div class="sig">def <b>carries</b>() : list&lt;annotation&gt;</div><p>What this annotation carries: the ones written in front of its declaration (<code>@slow @flaky(2) annotation slow_network</code>), in that order. Not what THEY carry in turn - ask each.</p></div>
+<div class="fn" id="annotation.goes_on"><div class="sig">def <b>goes_on</b>(place: _int64) : bool</div><p>may this annotation be put on a class (on_class), a field (on_field), a function (on_function), a test (on_test), a parameter (on_param)?</p></div>
+<div class="fn" id="annotation.same_as"><div class="sig">override def <b>same_as</b>(other: annotation) : bool</div><p>Does <code>other</code> say the same thing: the same annotation, with the same values (an array item by item)? Two such are one annotation. The compiler writes this for every <code>annotation</code> declaration; here it is what holds for one without values.</p></div>
+</div>
+</section>
+<section class="type" id="annotation_guard">
+<h2><span class="kind">class</span> annotation_guard</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/reflect/annotation.sharp">source</a></p>
+<p>what the lists are locked with while one is changed</p>
+</section>
+<section class="type" id="annotation_lists">
+<h2><span class="kind">class</span> annotation_lists</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/reflect/annotation.sharp">source</a></p>
+<p>The lists themselves, for class_info, field_info, function_info and parameter_info (and for the start-up code the compiler writes). A list is named the way the VM names it: kind 1 and a class, kind 2 with a class and a field&#x27;s place in it, kind 4 and a function, kind 16 with a function and a parameter&#x27;s place in it.</p>
+<p>WHAT A LIST HOLDS is what was PUT ON: written in the source, or handed to annotate. What those carry is never copied into it - it is followed each time the list is read (spread), from the list of the carrier&#x27;s own class, where the start-up code put it. So taking an annotation off takes what it carried with it, and leaves what something else still brings, with nothing to count.</p>
+<p>The functions that take a <code>list&lt;annotation&gt;</code> are for whoever keeps such a list itself (std.testing: the annotations of a test and of a group).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="annotation_lists.add"><div class="sig">static def <b>add</b>(kind: _int64, a: _int64, b: _int64, note: annotation, owner_id: _int64, what: string)</div><p>Put one on, checked.</p>
+<p>@param owner_id  the class the annotated thing is, or is part of (-1: a function of no class) @param what      &quot;the field <code>app#user.name</code>&quot;: for the messages</p></div>
+<div class="fn" id="annotation_lists.all"><div class="sig">static def <b>all</b>(kind: _int64, a: _int64, b: _int64) : list&lt;annotation&gt;</div><p>all of them: the ones put on, in that order, then what they carry</p></div>
+<div class="fn" id="annotation_lists.as_list"><div class="sig">static def <b>as_list</b>(had: object[]?) : list&lt;annotation&gt;</div><p>a list of the VM as a list (null: an empty one)</p></div>
+<div class="fn" id="annotation_lists.find"><div class="sig">static def <b>find</b>&lt;t&gt;(kind: _int64, a: _int64, b: _int64) : t?</div><p>the one of the annotation t - put on, or carried by one that is - or null</p></div>
+<div class="fn" id="annotation_lists.find_among"><div class="sig">static def <b>find_among</b>&lt;t&gt;(placed: list&lt;annotation&gt;) : t?</div><p>the one of the annotation t among what <code>placed</code> brings, or null</p></div>
+<div class="fn" id="annotation_lists.fits"><div class="sig">static def <b>fits</b>(placed: list&lt;annotation&gt;, note: annotation, what: string) : bool</div><p>May <code>note</code> be put beside what is in <code>placed</code>?</p>
+<p>@return true: put it on. false: it is there already, put on with the same values - nothing to do @throws illegal_state_exception  it, or one it carries, is there with other values</p></div>
+<div class="fn" id="annotation_lists.name_of"><div class="sig">static def <b>name_of</b>(note: annotation) : string</div><p>the annotation&#x27;s name with its module: &quot;app#json&quot;</p></div>
+<div class="fn" id="annotation_lists.put"><div class="sig">static def <b>put</b>(kind: _int64, a: _int64, b: _int64, note: object)</div><p>Put an annotation on, unchecked: what the program&#x27;s start-up code calls for every annotation written in the source (the compiler checked them).</p></div>
+<div class="fn" id="annotation_lists.spread"><div class="sig">static def <b>spread</b>(placed: list&lt;annotation&gt;) : list&lt;annotation&gt;</div><p>Everything <code>placed</code> brings: the ones put on, in that order, then what they carry, then what those carry - each annotation ONCE (the first one met; the compiler and annotate saw to it that a second says the same). A circle among the carriers ends where it meets itself.</p></div>
+<div class="fn" id="annotation_lists.take"><div class="sig">static def <b>take</b>&lt;t&gt;(kind: _int64, a: _int64, b: _int64) : bool</div><p>take the one of t off, with what it carries; false when there was none</p></div>
+<div class="fn" id="annotation_lists.take_from"><div class="sig">static def <b>take_from</b>&lt;t&gt;(placed: list&lt;annotation&gt;) : bool</div><p>Take the one of t out of <code>placed</code>; false when there is none. @throws illegal_state_exception  it is there because another one carries it: that one is what is taken off</p></div>
+</div>
+</section>
+<section class="type" id="annotation_values">
+<h2><span class="kind">interface</span> annotation_values</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/reflect/annotation.sharp">source</a></p>
+<p>what every annotation answers: annotation.same_as (declared here without a body, so that each annotation&#x27;s own class can give its own)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="annotation_values.same_as"><div class="sig">def <b>same_as</b>(other: annotation) : bool</div></div>
+</div>
+</section>
 <section class="type" id="class_info">
 <h2><span class="kind">class</span> class_info</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/reflect/class_info.sharp">source</a></p>
@@ -91,6 +154,8 @@ shape.open().create()                           // a private constructor too</pr
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>id</code></td><td><code>_int64</code></td><td>the VM&#x27;s number for the class (there is one class_info for each class, and one more from open(): <code>==</code> compares them)</td></tr><tr><td><code>name</code></td><td><code>string</code></td><td>the name as it is written: &quot;user&quot;, &quot;list&lt;string&gt;&quot;</td></tr><tr><td><code>full_name</code></td><td><code>string</code></td><td>with the modules: &quot;app.models#user&quot;, &quot;std#list&lt;std#string&gt;&quot;</td></tr><tr><td><code>module</code></td><td><code>string</code></td><td>the module it is declared in</td></tr><tr><td><code>is_enum</code></td><td><code>decimal</code></td><td>1 for an enum</td></tr><tr><td><code>is_generic</code></td><td><code>decimal</code></td><td>1 for a class made of a generic one: list&lt;string&gt;</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="class_info.class_info"><div class="sig"><b>class_info</b>(id: _int64)</div></div>
+<div class="fn" id="class_info.annotate"><div class="sig">def <b>annotate</b>(note: annotation)</div><p>Put an annotation on it. @throws illegal_state_exception  it has one of that annotation already, the annotation does not go here (its <code>on</code>), or this is part of an annotation</p></div>
+<div class="fn" id="class_info.annotations"><div class="sig">def <b>annotations</b>() : list&lt;annotation&gt;</div><p>all its annotations, in the order they were put on</p></div>
 <div class="fn" id="class_info.base_class"><div class="sig">def <b>base_class</b>() : class_info?</div><p>the class it is based on; null when it is based on none</p></div>
 <div class="fn" id="class_info.constructors"><div class="sig">def <b>constructors</b>() : list&lt;function_info&gt;</div><p>the constructors of the class</p></div>
 <div class="fn" id="class_info.create"><div class="sig">def <b>create</b>() : object</div><p>a new object, made by the constructor without parameters</p></div>
@@ -104,10 +169,12 @@ shape.open().create()                           // a private constructor too</pr
 <div class="fn" id="class_info.field"><div class="sig">def <b>field</b>(name: string) : field_info?</div><p>the field with a name, a static one too; null when the class has none (or the program did not keep it)</p></div>
 <div class="fn" id="class_info.field_or_fail"><div class="sig">def <b>field_or_fail</b>(name: string) : field_info</div><p>field(name), or a reflect_exception that names what the class does have</p></div>
 <div class="fn" id="class_info.fields"><div class="sig">def <b>fields</b>() : list&lt;field_info&gt;</div><p>the fields an object of the class has: its own and those of the classes above it</p></div>
+<div class="fn" id="class_info.find"><div class="sig">def <b>find</b>&lt;t&gt;() : t?</div><p>its annotation t, or null</p></div>
 <div class="fn" id="class_info.function"><div class="sig">def <b>function</b>(name: string) : function_info?</div><p>the first function with a name; null when there is none (or the program did not keep it)</p></div>
 <div class="fn" id="class_info.function-2"><div class="sig">def <b>function</b>(name: string, count: _int64) : function_info?</div><p>the function with a name that takes <code>count</code> parameters; null when there is none</p></div>
 <div class="fn" id="class_info.functions"><div class="sig">def <b>functions</b>() : list&lt;function_info&gt;</div><p>the functions of the class (not its constructors): its own first, then those of the classes above it that it did not replace</p></div>
 <div class="fn" id="class_info.functions_named"><div class="sig">def <b>functions_named</b>(name: string) : list&lt;function_info&gt;</div><p>every function with a name (one per list of parameters)</p></div>
+<div class="fn" id="class_info.has"><div class="sig">def <b>has</b>&lt;t&gt;() : bool</div><p>is there an annotation t on it?</p></div>
 <div class="fn" id="class_info.implements"><div class="sig">def <b>implements</b>(other: class_info) : bool</div><p>true when <code>other</code> (or an interface based on it) is among interfaces()</p></div>
 <div class="fn" id="class_info.interfaces"><div class="sig">def <b>interfaces</b>() : list&lt;class_info&gt;</div><p>the interfaces it implements, those of the classes above it too</p></div>
 <div class="fn" id="class_info.is_a"><div class="sig">def <b>is_a</b>(other: class_info) : bool</div><p>true when an object of this class can stand where <code>other</code> is asked for: the same class, a class below it, or one that implements it</p></div>
@@ -115,6 +182,7 @@ shape.open().create()                           // a private constructor too</pr
 <div class="fn" id="class_info.open"><div class="sig">def <b>open</b>() : class_info</div><p>the same class with the protections off: its private and protected fields are read and written, its private functions and constructors called</p></div>
 <div class="fn" id="class_info.own_functions"><div class="sig">def <b>own_functions</b>() : list&lt;function_info&gt;</div><p>the functions and operators written in this class itself (not its constructors)</p></div>
 <div class="fn" id="class_info.owner_class"><div class="sig">def <b>owner_class</b>() : class_info?</div><p>the class it is declared inside of; null for a class of a module</p></div>
+<div class="fn" id="class_info.remove"><div class="sig">def <b>remove</b>&lt;t&gt;() : bool</div><p>take its annotation t off; false when it had none</p></div>
 <div class="fn" id="class_info.static_fields"><div class="sig">def <b>static_fields</b>() : list&lt;field_info&gt;</div><p>the static fields of the class</p></div>
 <div class="fn" id="class_info.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
 <div class="fn" id="class_info.type_arguments"><div class="sig">def <b>type_arguments</b>() : list&lt;type_info&gt;</div><p>what stands in <code>&lt;...&gt;</code> of a class made of a generic one: for list&lt;string&gt; the type string</p></div>
@@ -155,11 +223,16 @@ secret.open().read(someone)     // said on purpose: allowed</pre></div>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>type</code></td><td><code>type_info</code></td><td></td></tr><tr><td><code>owner</code></td><td><code>class_info</code></td><td>the class this field_info was asked from (the field may be declared in a class above it: declared_in())</td></tr><tr><td><code>is_static</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>is_public</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>is_private</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>is_protected</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>is_constant</code></td><td><code>decimal</code></td><td>1 for a <code>const</code> field</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="field_info.field_info"><div class="sig"><b>field_info</b>(owner: class_info, place: _int64)</div></div>
+<div class="fn" id="field_info.annotate"><div class="sig">def <b>annotate</b>(note: annotation)</div><p>Put an annotation on it. @throws illegal_state_exception  it has one of that annotation already, the annotation does not go here (its <code>on</code>), or this is part of an annotation</p></div>
+<div class="fn" id="field_info.annotations"><div class="sig">def <b>annotations</b>() : list&lt;annotation&gt;</div><p>all its annotations, in the order they were put on</p></div>
 <div class="fn" id="field_info.declared_in"><div class="sig">def <b>declared_in</b>() : class_info</div><p>the class the field is written in: <code>owner</code>, or a class above it</p></div>
+<div class="fn" id="field_info.find"><div class="sig">def <b>find</b>&lt;t&gt;() : t?</div><p>its annotation t, or null</p></div>
+<div class="fn" id="field_info.has"><div class="sig">def <b>has</b>&lt;t&gt;() : bool</div><p>is there an annotation t on it?</p></div>
 <div class="fn" id="field_info.is_open"><div class="sig">def <b>is_open</b>() : bool</div><p>true when read and write are allowed: a public field, or one that was opened</p></div>
 <div class="fn" id="field_info.number"><div class="sig">def <b>number</b>(target: object?) : decimal</div><p>the number in a number field of <code>target</code>; throws reflect_exception for a field that holds no number</p></div>
 <div class="fn" id="field_info.open"><div class="sig">def <b>open</b>() : field_info</div><p>this field with its protection off: a private or protected field that can be read and written. This one stays as it is.</p></div>
 <div class="fn" id="field_info.read"><div class="sig">def <b>read</b>(target: object?) : object?</div><p>the field&#x27;s value in <code>target</code> (null for a static field): an object, an array or null; a number in its number class</p></div>
+<div class="fn" id="field_info.remove"><div class="sig">def <b>remove</b>&lt;t&gt;() : bool</div><p>take its annotation t off; false when it had none</p></div>
 <div class="fn" id="field_info.text"><div class="sig">def <b>text</b>(target: object?) : string?</div><p>the field&#x27;s value as text: the string of a string field, the number of a number field, to_string() of anything else; null for null</p></div>
 <div class="fn" id="field_info.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;age : _int64&quot;</p></div>
 <div class="fn" id="field_info.write"><div class="sig">def <b>write</b>(target: object?, value: object?)</div><p>The field&#x27;s value in <code>target</code> (null for a static field) becomes <code>value</code>: an object of the field&#x27;s class or of one below it, an array for an array field, an object of a number class for a number field, or null.</p>
@@ -186,6 +259,7 @@ secret.open().read(someone)     // said on purpose: allowed</pre></div>
 <div class="code"><pre class="sharp">greet := shape.function(&quot;greet&quot;)!!;
 greet.name                          // &quot;greet&quot;
 greet.parameters                    // a type_info for each parameter
+greet.parameter(0)                  // the first one, with its annotations (parameter_info.sharp)
 greet.result                        // the type_info of what it gives
 greet.is_static</pre></div>
 <div class="code"><pre class="sharp">greet.call(someone, &quot;bob&quot;)          // someone.greet(&quot;bob&quot;): what it gives, as an object
@@ -197,6 +271,8 @@ count.call_static()                 // a static function</pre></div>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>FUNCTION</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CONSTRUCTOR</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>SETUP</code></td><td><code>_int64</code></td><td>an <code>init</code> block</td></tr><tr><td><code>OPERATOR</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>id</code></td><td><code>_int64</code></td><td>the VM&#x27;s number for the function</td></tr><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>full_name</code></td><td><code>string</code></td><td>with the module and the class: &quot;app.models#user.greet&quot;</td></tr><tr><td><code>kind</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>parameters</code></td><td><code>list&lt;type_info&gt;</code></td><td>the type of each parameter, in order</td></tr><tr><td><code>result</code></td><td><code>type_info</code></td><td>the type of what it gives (<code>result.is_nothing</code> for a function that gives nothing)</td></tr><tr><td><code>is_static</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>is_constructor</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>is_setup</code></td><td><code>decimal</code></td><td>1 for an <code>init</code> block</td></tr><tr><td><code>is_public</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>is_private</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>is_protected</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>owner_id</code></td><td><code>_int64</code></td><td>the VM&#x27;s number of the class it is written in; -1 for a function of a module</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="function_info.function_info"><div class="sig"><b>function_info</b>(id: _int64)</div></div>
+<div class="fn" id="function_info.annotate"><div class="sig">def <b>annotate</b>(note: annotation)</div><p>Put an annotation on it. @throws illegal_state_exception  it has one of that annotation already, the annotation does not go here (its <code>on</code>), or this is part of an annotation</p></div>
+<div class="fn" id="function_info.annotations"><div class="sig">def <b>annotations</b>() : list&lt;annotation&gt;</div><p>all its annotations, in the order they were put on</p></div>
 <div class="fn" id="function_info.call"><div class="sig">def <b>call</b>(target: object?) : object?</div><p>call a function without parameters on an object</p></div>
 <div class="fn" id="function_info.call-2"><div class="sig">def <b>call</b>(target: object?, first: object?) : object?</div><p>call the function on an object with these arguments</p></div>
 <div class="fn" id="function_info.call-3"><div class="sig">def <b>call</b>(target: object?, first: object?, second: object?) : object?</div></div>
@@ -208,10 +284,14 @@ count.call_static()                 // a static function</pre></div>
 <div class="fn" id="function_info.call_static-2"><div class="sig">def <b>call_static</b>(first: object?) : object?</div><p>call a static function with these arguments</p></div>
 <div class="fn" id="function_info.call_static-3"><div class="sig">def <b>call_static</b>(first: object?, second: object?) : object?</div></div>
 <div class="fn" id="function_info.call_static-4"><div class="sig">def <b>call_static</b>(first: object?, second: object?, third: object?) : object?</div></div>
+<div class="fn" id="function_info.find"><div class="sig">def <b>find</b>&lt;t&gt;() : t?</div><p>its annotation t, or null</p></div>
+<div class="fn" id="function_info.has"><div class="sig">def <b>has</b>&lt;t&gt;() : bool</div><p>is there an annotation t on it?</p></div>
 <div class="fn" id="function_info.is_number_class"><div class="sig">static def <b>is_number_class</b>(full_name: string) : bool</div><p>the classes a number travels in</p></div>
 <div class="fn" id="function_info.is_open"><div class="sig">def <b>is_open</b>() : bool</div><p>true when a call is allowed: a public function, or one that was opened</p></div>
 <div class="fn" id="function_info.open"><div class="sig">def <b>open</b>() : function_info</div><p>this function with its protection off: a private or protected one that can be called. This one stays as it is.</p></div>
 <div class="fn" id="function_info.owner"><div class="sig">def <b>owner</b>() : class_info?</div><p>the class the function is written in; null for a function of a module</p></div>
+<div class="fn" id="function_info.parameter"><div class="sig">def <b>parameter</b>(place: _int64) : parameter_info?</div><p>the parameter at a place, from 0 - its type and its annotations; null when the function has not that many</p></div>
+<div class="fn" id="function_info.remove"><div class="sig">def <b>remove</b>&lt;t&gt;() : bool</div><p>take its annotation t off; false when it had none</p></div>
 <div class="fn" id="function_info.same_shape"><div class="sig">def <b>same_shape</b>(other: function_info) : bool</div><p>true when <code>other</code> has the same name and the same types of parameters: what replaces it in a class below</p></div>
 <div class="fn" id="function_info.shown"><div class="sig">static def <b>shown</b>(values: object[]?) : string</div><p>&quot;(string, int)&quot;: the types of some values, for a message</p></div>
 <div class="fn" id="function_info.takes"><div class="sig">def <b>takes</b>(values: object[]?) : bool</div><p>true when the values are what the parameters take: as many of them, a number for a number, an object of the right class for a class</p></div>
@@ -254,6 +334,33 @@ view.same_as(other)                 // the same class and equal field values</pr
 <div class="fn" id="object_view.to_text"><div class="sig">def <b>to_text</b>() : string</div><p>&quot;user(name=ann, age=33, home=address(city=oslo))&quot;: the public fields, and the private ones too for an open view</p></div>
 <div class="fn" id="object_view.write"><div class="sig">def <b>write</b>(name: string, value: object?)</div><p>give a field a value (field_info.write)</p></div>
 <div class="fn" id="object_view.write-2"><div class="sig">def <b>write</b>(name: string, value: decimal)</div><p>give a number field a number</p></div>
+</div>
+</section>
+<section class="type" id="parameter_info">
+<h2><span class="kind">class</span> parameter_info</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/reflect/parameter_info.sharp">source</a></p>
+<p>ONE PARAMETER of a function or a constructor (see function_info.sharp)</p>
+<div class="code"><pre class="sharp">annotation path(name: string) on param</pre></div>
+<div class="code"><pre class="sharp">class api {
+    def user(@path(&quot;id&quot;) id: _int64, quick: bool) : string { ... }
+}</pre></div>
+<div class="code"><pre class="sharp">user := reflect.of&lt;api&gt;().function(&quot;user&quot;)!!;
+first := user.parameter(0)!!;
+first.type.name                     // &quot;_int64&quot;
+first.find&lt;path&gt;()!!.name           // &quot;id&quot;
+user.parameter(1)!!.has&lt;path&gt;()     // false
+user.parameter(2)                   // null: it has two</pre></div>
+<p>A parameter is named by its PLACE, counted from 0 in the order they are written: the names of parameters are not kept in a program (an annotation that needs one carries it, as <code>@path(&quot;id&quot;)</code> does). The object a function is called on is no parameter.</p>
+<p>The five functions for annotations are the ones class_info, field_info and function_info have (annotation.sharp): has&lt;t&gt;(), find&lt;t&gt;(), annotations(), annotate(note), remove&lt;t&gt;(). An annotation goes on a parameter when it is declared <code>on param</code>, or with no <code>on</code>.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>owner</code></td><td><code>function_info</code></td><td>the function or the constructor it is a parameter of</td></tr><tr><td><code>place</code></td><td><code>_int64</code></td><td>its place among the parameters, from 0</td></tr><tr><td><code>type</code></td><td><code>type_info</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="parameter_info.parameter_info"><div class="sig"><b>parameter_info</b>(owner: function_info, place: _int64)</div></div>
+<div class="fn" id="parameter_info.annotate"><div class="sig">def <b>annotate</b>(note: annotation)</div><p>Put an annotation on it. @throws illegal_state_exception  it has one of that annotation already, the annotation does not go here (its <code>on</code>), or this is part of an annotation</p></div>
+<div class="fn" id="parameter_info.annotations"><div class="sig">def <b>annotations</b>() : list&lt;annotation&gt;</div><p>all its annotations, in the order they were put on</p></div>
+<div class="fn" id="parameter_info.find"><div class="sig">def <b>find</b>&lt;t&gt;() : t?</div><p>its annotation t, or null</p></div>
+<div class="fn" id="parameter_info.has"><div class="sig">def <b>has</b>&lt;t&gt;() : bool</div><p>is there an annotation t on it?</p></div>
+<div class="fn" id="parameter_info.remove"><div class="sig">def <b>remove</b>&lt;t&gt;() : bool</div><p>take its annotation t off; false when it had none</p></div>
+<div class="fn" id="parameter_info.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;parameter 0 of app#api.user : _int64&quot;</p></div>
 </div>
 </section>
 <section class="type" id="reflect">
@@ -341,6 +448,8 @@ java.lang.reflect; Kotlin: KClass and its members.</pre></div>
 <div class="fn" id="reflect_vm.facts"><div class="sig">static def <b>facts</b>(kind: _int64, a: _int64, b: _int64) : _int64[]</div><p>numbers about the program (kind 0), a class (1), a field (2), a class&#x27;s functions (3), a function (4)</p></div>
 <div class="fn" id="reflect_vm.find"><div class="sig">static def <b>find</b>(full_name: string) : _int64</div><p>the number of the class with a full name, or -1</p></div>
 <div class="fn" id="reflect_vm.make"><div class="sig">static def <b>make</b>(class_id: _int64, count: _int64) : object?</div><p>an object of a class with empty fields and no constructor run (count &lt; 0), or an array with room for <code>count</code> of them</p></div>
+<div class="fn" id="reflect_vm.note"><div class="sig">static def <b>note</b>(kind: _int64, a: _int64, b: _int64, list: object[]?)</div><p>the annotations of that class, field or function from now on (null: none)</p></div>
+<div class="fn" id="reflect_vm.notes"><div class="sig">static def <b>notes</b>(kind: _int64, a: _int64, b: _int64) : object[]?</div><p>the annotations of a class (kind 1), a field (2: its class and place) or a function (4); null when it has none</p></div>
 <div class="fn" id="reflect_vm.read"><div class="sig">static def <b>read</b>(class_id: _int64, place: _int64, target: object?) : object?</div><p>a field&#x27;s value; a number as an object of its number class</p></div>
 <div class="fn" id="reflect_vm.text"><div class="sig">static def <b>text</b>(kind: _int64, a: _int64, b: _int64) : string</div><p>a name: a class&#x27;s (kind 0), its full name (1), a field&#x27;s (2), a function&#x27;s (3), its full name (4)</p></div>
 <div class="fn" id="reflect_vm.write"><div class="sig">static def <b>write</b>(class_id: _int64, place: _int64, target: object?, value: object?)</div><p>give a field a value; a number as an object of a number class or as a number array</p></div>
@@ -368,13 +477,15 @@ field.type.arguments()      // for list&lt;string&gt;: the type `string`</pre></
 <section class="type" id="type_token">
 <h2><span class="kind">class</span> type_token&lt;t&gt;</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/reflect/reflect.sharp">source</a></p>
-<p>an object whose class carries a type in its name; how reflect.of&lt;t&gt;() finds t without an object of it</p>
+<p>An object whose class carries a type: how reflect.of&lt;t&gt;() finds t without an object of it. The field is never read - it is there for its TYPE, which the VM answers with the class&#x27;s number (of_token) - and it is given a value so that it stays in the executable.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>held</code></td><td><code>t?</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="type_token.type_token"><div class="sig"><b>type_token</b>()</div></div>
 </div>
 </section>
 <section class="type" id="functions"><h2>Functions</h2><div>
 <div class="fn" id="reflects"><div class="sig">def <b>reflects</b>&lt;t&gt;()</div><p>KNOWN TO THE COMPILER BY NAME (compiler, backend/finalizer/layout/kept.sharp): for <code>t</code> and the class of every field under it, every field and the constructor without parameters stay in the executable. What code says that fills objects by the names in a text (json.to&lt;t&gt;). Does nothing at run time.</p></div>
+<div class="fn" id="reflects_fields"><div class="sig">def <b>reflects_fields</b>()</div><p>KNOWN TO THE COMPILER BY NAME: the program lists the fields of objects whose class is only known when it runs (<code>json.of(thing)</code>, <code>reflect.of(thing)</code>), so every class keeps every field an object of it has - also a field no code names, which the compiler otherwise leaves out of the program. What class_info.fields() says. Does nothing at run time.</p></div>
 <div class="fn" id="reflects_whole"><div class="sig">def <b>reflects_whole</b>&lt;t&gt;()</div><p>KNOWN TO THE COMPILER BY NAME: all of <code>t</code> and of the classes above it stays in the executable - fields, functions, constructors. What reflect.of&lt;t&gt;() says. Does nothing at run time.</p></div>
 </div></section>
     </main>
@@ -382,6 +493,6 @@ field.type.arguments()      // for list&lt;string&gt;: the type `string`</pre></
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=dc975607"></script>
+<script src="../site.js?v=5ebc6d7b"></script>
 </body>
 </html>

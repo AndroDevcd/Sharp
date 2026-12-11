@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.keystone - Sharp standard library</title>
+<meta name="description" content="The std.keystone module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li class="on"><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / std.keystone</p>
+<h1>std.keystone <small>module</small></h1>
+<p class="contents"><a href="#column_kinds">column_kinds</a> <a href="#column_shape">column_shape</a> <a href="#conflict">conflict</a> <a href="#converter_pair">converter_pair</a> <a href="#converter_table">converter_table</a> <a href="#dao_checks">dao_checks</a> <a href="#dao_function">dao_function</a> <a href="#dao_model">dao_model</a> <a href="#dao_reader">dao_reader</a> <a href="#dao_writer">dao_writer</a> <a href="#embedded_path">embedded_path</a> <a href="#entity_model">entity_model</a> <a href="#entity_reader">entity_reader</a> <a href="#flow">flow</a> <a href="#flow_watch">flow_watch</a> <a href="#foreign_action">foreign_action</a> <a href="#foreign_key_shape">foreign_key_shape</a> <a href="#index_shape">index_shape</a> <a href="#keystone_checks">keystone_checks</a> <a href="#keystone_dao">keystone_dao</a> <a href="#keystone_database">keystone_database</a> <a href="#keystone_diff">keystone_diff</a> <a href="#keystone_engine">keystone_engine</a> <a href="#keystone_exception">keystone_exception</a> <a href="#keystone_generator">keystone_generator</a> <a href="#keystone_hal">keystone_hal</a> <a href="#keystone_opening">keystone_opening</a> <a href="#keystone_plan">keystone_plan</a> <a href="#keystone_storage">keystone_storage</a> <a href="#keystone_text">keystone_text</a> <a href="#live_column">live_column</a> <a href="#live_foreign_key">live_foreign_key</a> <a href="#live_index">live_index</a> <a href="#live_schema">live_schema</a> <a href="#mapping_writer">mapping_writer</a> <a href="#migration">migration</a> <a href="#migration_step">migration_step</a> <a href="#mock_keystone_engine">mock_keystone_engine</a> <a href="#parsed_query">parsed_query</a> <a href="#pending_key">pending_key</a> <a href="#raw_sql">raw_sql</a> <a href="#relation_info">relation_info</a> <a href="#row_set">row_set</a> <a href="#schema_shape">schema_shape</a> <a href="#scoped_watch">scoped_watch</a> <a href="#shape_writer">shape_writer</a> <a href="#stored_column">stored_column</a> <a href="#table_shape">table_shape</a> <a href="#functions">functions</a></p>
+<section class="type" id="column_kinds">
+<h2><span class="kind">class</span> column_kinds</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/model.sharp">source</a></p>
+<p>the class a column kind comes from: what SQLite stores</p>
+<h3>Functions</h3><div>
+<div class="fn" id="column_kinds.builtin"><div class="sig">static def <b>builtin</b>(type: declared_type) : string</div><p>the kind of column a type is stored in as it is: a number, text, bool, enum, bytes, a date or time; &quot;&quot; for any other</p></div>
+<div class="fn" id="column_kinds.is_number_class"><div class="sig">static def <b>is_number_class</b>(name: string) : bool</div></div>
+<div class="fn" id="column_kinds.is_plain_number"><div class="sig">static def <b>is_plain_number</b>(source: string) : bool</div></div>
+<div class="fn" id="column_kinds.is_real"><div class="sig">static def <b>is_real</b>(source: string) : bool</div></div>
+<div class="fn" id="column_kinds.is_time"><div class="sig">static def <b>is_time</b>(name: string) : bool</div></div>
+<div class="fn" id="column_kinds.of"><div class="sig">static def <b>of</b>(type: declared_type) : string</div><p>the kind of column a field of this type is stored in - through a converter, when it has one; &quot;&quot; when no column can hold it</p></div>
+<div class="fn" id="column_kinds.sql_type"><div class="sig">static def <b>sql_type</b>(kind: string) : string</div><p>what SQLite stores it as</p></div>
+<div class="fn" id="column_kinds.without_mark"><div class="sig">static def <b>without_mark</b>(source: string) : string</div></div>
+</div>
+</section>
+<section class="type" id="column_shape">
+<h2><span class="kind">class</span> column_shape</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/shapes.sharp">source</a></p>
+<p>one column of a table</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>sql_type</code></td><td><code>string</code></td><td>INTEGER, TEXT, REAL or BLOB: what SQLite stores it as</td></tr><tr><td><code>not_null</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>key_place</code></td><td><code>_int64</code></td><td>0: not part of the key; 1, 2 ...: its place in the primary key</td></tr><tr><td><code>auto</code></td><td><code>bool</code></td><td>the key is made by SQLite (<code>AUTOINCREMENT</code>): only for a single INTEGER key</td></tr><tr><td><code>default_value</code></td><td><code>string?</code></td><td>the SQL of the default: <code>0</code>, <code>&#x27;none&#x27;</code>, <code>CURRENT_TIMESTAMP</code>; null for none</td></tr><tr><td><code>collate</code></td><td><code>string?</code></td><td></td></tr><tr><td><code>renamed_from</code></td><td><code>string?</code></td><td>the name this column had before: an automatic migration renames instead of adding a new one</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="column_shape.column_shape"><div class="sig"><b>column_shape</b>(name: string, sql_type: string, not_null: bool)</div></div>
+<div class="fn" id="column_shape.definition"><div class="sig">def <b>definition</b>(inline_key: bool) : string</div><p><code>name</code> TYPE ... as it is written inside CREATE TABLE</p></div>
+<div class="fn" id="column_shape.key"><div class="sig">def <b>key</b>(place: _int64, auto: bool) : self</div></div>
+<div class="fn" id="column_shape.renamed"><div class="sig">def <b>renamed</b>(old: string?) : self</div></div>
+<div class="fn" id="column_shape.with_collate"><div class="sig">def <b>with_collate</b>(name: string?) : self</div></div>
+<div class="fn" id="column_shape.with_default"><div class="sig">def <b>with_default</b>(sql: string?) : self</div></div>
+</div>
+</section>
+<section class="type" id="conflict">
+<h2><span class="kind">enum</span> conflict</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/annotations.sharp">source</a></p>
+<p>what an insert does when the row is already there (its key, or a unique index, is taken)</p>
+</section>
+<section class="type" id="converter_pair">
+<h2><span class="kind">class</span> converter_pair</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/model.sharp">source</a></p>
+<p>how one type that no column holds is stored: the function that makes a column&#x27;s value of it, the one that makes it from the column&#x27;s value</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>type_name</code></td><td><code>string</code></td><td>the type that is converted, with its module: &quot;shop#money&quot;</td></tr><tr><td><code>to_fn</code></td><td><code>string</code></td><td></td></tr><tr><td><code>from_fn</code></td><td><code>string</code></td><td></td></tr><tr><td><code>db_type</code></td><td><code>declared_type</code></td><td>what the column holds</td></tr><tr><td><code>db_kind</code></td><td><code>string</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="converter_pair.converter_pair"><div class="sig"><b>converter_pair</b>(type_name: string, db_type: declared_type, db_kind: string)</div></div>
+</div>
+</section>
+<section class="type" id="converter_table">
+<h2><span class="kind">class</span> converter_table</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/model.sharp">source</a></p>
+<p>the converters of the database being written: set by the generator before it reads the entities</p>
+<h3>Functions</h3><div>
+<div class="fn" id="converter_table.clear"><div class="sig">static def <b>clear</b>()</div></div>
+<div class="fn" id="converter_table.find"><div class="sig">static def <b>find</b>(type: declared_type) : converter_pair?</div><p>the converter of this type (a nullable <code>money?</code> is converted as <code>money</code>); null for a type that has none</p></div>
+<div class="fn" id="converter_table.load"><div class="sig">static def <b>load</b>(target: declared, classes: list&lt;declared&gt;, code: generated_code) : _int64</div><p>read the <code>@converter</code> functions of these classes; the number of mistakes (each said at the database class)</p></div>
+</div>
+</section>
+<section class="type" id="dao_checks">
+<h2><span class="kind">class</span> dao_checks</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/dao_checks.sharp">source</a></p>
+<p>THE CHECK OF EVERY QUERY AGAINST THE TABLES, while the program is compiled. The way Room does it: an in-memory SQLite database is made from the entities (their CREATE TABLE and CREATE INDEX), and each query is handed to SQLite to be prepared there. A column that is not there, a table that is not there, a syntax mistake come back in SQLite&#x27;s own words, as an error of the build. What the query returns is compared with what the function gives. Which tables a query reads and writes is read from SQLite&#x27;s own plan (EXPLAIN): that is what an observable query waits on.</p>
+<p>Without the SQLite library on the build machine nothing can be checked: one warning says so, and the queries are written as they are.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="dao_checks.check"><div class="sig">static def <b>check</b>(target: declared, schema: schema_shape, models: list&lt;entity_model&gt;, daos: list&lt;dao_model&gt;, code: generated_code) : _int64</div><p>the number of mistakes found (each reported)</p></div>
+</div>
+</section>
+<section class="type" id="dao_function">
+<h2><span class="kind">class</span> dao_function</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/dao_model.sharp">source</a></p>
+<p>one function of a DAO, read from its annotations</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>function</code></td><td><code>declared_function</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>string</code></td><td>insert, update, delete, upsert, query, transaction or plain (nothing for Keystone to write)</td></tr><tr><td><code>entity</code></td><td><code>entity_model?</code></td><td>for insert, update, delete, upsert: the entity of the one parameter, and whether it is a list of them</td></tr><tr><td><code>many</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>conflict</code></td><td><code>string</code></td><td>&quot;ABORT&quot;, &quot;REPLACE&quot;, &quot;IGNORE&quot;, &quot;FAIL&quot; or &quot;ROLLBACK&quot;</td></tr><tr><td><code>query</code></td><td><code>parsed_query?</code></td><td></td></tr><tr><td><code>in_transaction</code></td><td><code>bool</code></td><td>the function runs inside a transaction</td></tr><tr><td><code>observable</code></td><td><code>bool</code></td><td>the function gives a flow: the answer, and the answer again whenever a table it reads is written to</td></tr><tr><td><code>skip_check</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>result_kind</code></td><td><code>string</code></td><td>what the function gives: none, scalar (one value), scalars (a list of them), row (an object), rows (a list of them), count (a write&#x27;s number of rows or id)</td></tr><tr><td><code>scalar</code></td><td><code>declared_type?</code></td><td>for scalar and scalars: the type of the value</td></tr><tr><td><code>row</code></td><td><code>entity_model?</code></td><td>for row and rows: the class that is made from each row</td></tr><tr><td><code>optional</code></td><td><code>bool</code></td><td>the function&#x27;s result may be absent: <code>user?</code></td></tr><tr><td><code>tables_read</code></td><td><code>list&lt;string&gt;</code></td><td>the tables the SQL reads, and the ones it writes (found when it is checked)</td></tr><tr><td><code>tables_written</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="dao_function.dao_function"><div class="sig"><b>dao_function</b>(function: declared_function)</div></div>
+</div>
+</section>
+<section class="type" id="dao_model">
+<h2><span class="kind">class</span> dao_model</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/dao_model.sharp">source</a></p>
+<p>a DAO: its functions, and the classes besides entities that rows are made into</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>dao</code></td><td><code>declared</code></td><td></td></tr><tr><td><code>functions</code></td><td><code>list&lt;dao_function&gt;</code></td><td></td></tr><tr><td><code>results</code></td><td><code>list&lt;entity_model&gt;</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="dao_model.dao_model"><div class="sig"><b>dao_model</b>(dao: declared)</div></div>
+</div>
+</section>
+<section class="type" id="dao_reader">
+<h2><span class="kind">class</span> dao_reader</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/dao_reader.sharp">source</a></p>
+<p>DAOs: the class that answers for the tables, read from what it declares. Room&#x27;s rules, in Room&#x27;s words where they fit: every function has exactly one of <code>@insert</code>, <code>@update</code>, <code>@delete</code>, <code>@upsert</code>, <code>@query</code>; the parameter of a write is an entity or a list of them; every <code>:name</code> of a query is a parameter.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="dao_reader.bindable"><div class="sig">static def <b>bindable</b>(type: declared_type) : bool</div><p>a type that can be bound: one value of a column kind, or a list of them</p></div>
+<div class="fn" id="dao_reader.is_list"><div class="sig">static def <b>is_list</b>(type: declared_type) : bool</div></div>
+<div class="fn" id="dao_reader.read"><div class="sig">static def <b>read</b>(subject: declared, models: list&lt;entity_model&gt;, code: generated_code) : dao_model?</div></div>
+</div>
+</section>
+<section class="type" id="dao_writer">
+<h2><span class="kind">class</span> dao_writer</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/dao_writer.sharp">source</a></p>
+<p>THE CODE OF A DAO: a class below it that gives every function with <code>@insert</code>, <code>@update</code>, <code>@delete</code>, <code>@upsert</code>, <code>@query</code> its body. The SQL is known when the program is compiled, so it is written as text; the values go in with <code>?</code> (never into the text), and a list for <code>in (:ids)</code> makes as many <code>?</code> as it holds when the function is called.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="dao_writer.code"><div class="sig">static def <b>code</b>(target: declared, model: dao_model, rows: list&lt;entity_model&gt;, schema: schema_shape) : string</div></div>
+<div class="fn" id="dao_writer.impl_name"><div class="sig">static def <b>impl_name</b>(target: declared, model: dao_model) : string</div><p>the class written for a DAO in one database (a DAO may be given out by several databases of one module)</p></div>
+</div>
+</section>
+<section class="type" id="embedded_path">
+<h2><span class="kind">class</span> embedded_path</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/model.sharp">source</a></p>
+<p><code>address</code> or <code>home.address</code>: where an object has to be made before the columns of its class can be set; and its class</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>path</code></td><td><code>string</code></td><td></td></tr><tr><td><code>class_name</code></td><td><code>string</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="embedded_path.embedded_path"><div class="sig"><b>embedded_path</b>(path: string, class_name: string)</div></div>
+</div>
+</section>
+<section class="type" id="entity_model">
+<h2><span class="kind">class</span> entity_model</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/model.sharp">source</a></p>
+<p>one entity: its table, and its columns as the code reads and writes them</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>entity</code></td><td><code>declared</code></td><td></td></tr><tr><td><code>table</code></td><td><code>table_shape</code></td><td></td></tr><tr><td><code>columns</code></td><td><code>list&lt;stored_column&gt;</code></td><td></td></tr><tr><td><code>key</code></td><td><code>list&lt;stored_column&gt;</code></td><td>the columns of the primary key, in order</td></tr><tr><td><code>auto_key</code></td><td><code>bool</code></td><td>is the key a single number that SQLite chooses?</td></tr><tr><td><code>is_result</code></td><td><code>bool</code></td><td>a class that rows are made into but is not a table (named in <code>@dao(results: ...)</code>)</td></tr><tr><td><code>pending_keys</code></td><td><code>list&lt;pending_key&gt;</code></td><td>the entity&#x27;s own foreign keys, to resolve once every entity is known: the field, the parent class, the parent column</td></tr><tr><td><code>embedded</code></td><td><code>list&lt;embedded_path&gt;</code></td><td>the fields that hold other classes whose fields are columns too (<code>@embedded</code>), outermost first: the object has to be made before its fields are set</td></tr><tr><td><code>relations</code></td><td><code>list&lt;relation_info&gt;</code></td><td>the fields that are filled with rows of other tables (<code>@relation</code>)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="entity_model.entity_model"><div class="sig"><b>entity_model</b>(entity: declared, table: table_shape)</div></div>
+<div class="fn" id="entity_model.column_for_field"><div class="sig">def <b>column_for_field</b>(field: string) : stored_column?</div></div>
+<div class="fn" id="entity_model.column_named"><div class="sig">def <b>column_named</b>(name: string) : stored_column?</div></div>
+</div>
+</section>
+<section class="type" id="entity_reader">
+<h2><span class="kind">class</span> entity_reader</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/entities.sharp">source</a></p>
+<p>ENTITIES: the class that is a table, read from what it declares. Every mistake is said at the class, with what is available - the way Room says them - and all of them, not only the first.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="entity_reader.read"><div class="sig">static def <b>read</b>(subject: declared, code: generated_code) : entity_model?</div><p>the entity&#x27;s table and columns; null when there was a mistake (reported)</p></div>
+<div class="fn" id="entity_reader.read_result"><div class="sig">static def <b>read_result</b>(subject: declared, code: generated_code) : entity_model?</div><p>a class that rows are made into but is not a table (a partial result of a query): its columns only</p></div>
+<div class="fn" id="entity_reader.shown_type"><div class="sig">static def <b>shown_type</b>(type: declared_type) : string</div><p>a type as the program wrote it (<code>shop#order</code> -&gt; <code>order</code>)</p></div>
+<div class="fn" id="entity_reader.valid_name"><div class="sig">static def <b>valid_name</b>(name: string) : bool</div><p>a name that can be a table or a column: not blank, no quote that would end the name</p></div>
+</div>
+</section>
+<section class="type" id="flow">
+<h2><span class="kind">class</span> flow&lt;t&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/flow.sharp">source</a></p>
+<p>AN OBSERVABLE QUERY: a DAO function that gives <code>flow&lt;t&gt;</code> instead of <code>t</code> -</p>
+<div class="code"><pre class="sharp">@query(&quot;select * from user order by name&quot;) def everyone() : flow&lt;list&lt;user&gt;&gt;;</pre></div>
+<div class="code"><pre class="sharp">watching := data.users().everyone().watch { people -&gt; show(people); };
+...
+watching.stop();</pre></div>
+<p><code>watch</code> runs the block at once with the query&#x27;s answer, and again with the new answer after every write that touches a table the query reads - through this database or any other handle on the same file in this program, by anything that writes (a DAO function, <code>data.transaction { }</code>). Inside a transaction the block waits until the transaction has been committed, and runs once for all it did; a transaction that is rolled back runs nothing. The block runs on the thread that wrote, before the write returns, so a test can look at what it was given on the next line. A write by another program is not seen.</p>
+<div class="code"><pre class="sharp">first()         the answer now, without watching</pre></div>
+<p>Which tables a query reads is found while the program is compiled (SQLite&#x27;s plan), so a <code>flow</code> of a query that reads no table is an error there.</p>
+<div class="code"><pre class="sharp">(Room: Flow&lt;List&lt;User&gt;&gt;; Kotlin: collect { }; Java: LiveData.)</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="flow.flow"><div class="sig"><b>flow</b>(owner: keystone_database, reads: string[], load: ()(t))</div></div>
+<div class="fn" id="flow.background"><div class="sig">def <b>background</b>() : std.io.coroutines#deferred&lt;t&gt;</div><p>the answer now, asked on another thread: <code>await()</code> gives it when it is there</p></div>
+<div class="fn" id="flow.first"><div class="sig">def <b>first</b>() : t</div><p>the answer now, without watching</p></div>
+<div class="fn" id="flow.tables"><div class="sig">def <b>tables</b>() : string[]</div><p>the tables the query reads</p></div>
+<div class="fn" id="flow.watch"><div class="sig">def <b>watch</b>(work: (t)()) : flow_watch</div><p>run the block with the answer now, and with the new answer whenever a table the query reads is written to; <code>stop()</code> ends it</p></div>
+</div>
+</section>
+<section class="type" id="flow_watch">
+<h2><span class="kind">class</span> flow_watch</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/flow.sharp">source</a></p>
+<p>one <code>watch</code>: what it waits for, and a way to end it</p>
+<h3>Functions</h3><div>
+<div class="fn" id="flow_watch.flow_watch"><div class="sig"><b>flow_watch</b>(reads: string[], again: ()())</div></div>
+<div class="fn" id="flow_watch.is_active"><div class="sig">def <b>is_active</b>() : bool</div></div>
+<div class="fn" id="flow_watch.run"><div class="sig">def <b>run</b>()</div><p>(for the database) run the block again</p></div>
+<div class="fn" id="flow_watch.stop"><div class="sig">def <b>stop</b>()</div><p>the watch ends: its block is not run again</p></div>
+<div class="fn" id="flow_watch.wants"><div class="sig">def <b>wants</b>(changed: string[]) : bool</div><p>(for the database) does a write to one of these tables concern it?</p></div>
+</div>
+</section>
+<section class="type" id="foreign_action">
+<h2><span class="kind">enum</span> foreign_action</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/annotations.sharp">source</a></p>
+<p>what a foreign key does to this row when the row it points at is deleted or changed</p>
+</section>
+<section class="type" id="foreign_key_shape">
+<h2><span class="kind">class</span> foreign_key_shape</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/shapes.sharp">source</a></p>
+<p>a reference from columns of this table to columns of another (<code>@foreign_key</code>)</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>parent</code></td><td><code>string</code></td><td></td></tr><tr><td><code>columns</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr><tr><td><code>parent_columns</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr><tr><td><code>on_delete</code></td><td><code>string</code></td><td>NO ACTION, RESTRICT, SET NULL, SET DEFAULT or CASCADE</td></tr><tr><td><code>on_update</code></td><td><code>string</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="foreign_key_shape.foreign_key_shape"><div class="sig"><b>foreign_key_shape</b>(parent: string)</div></div>
+<div class="fn" id="foreign_key_shape.actions"><div class="sig">def <b>actions</b>(on_delete: string, on_update: string) : self</div></div>
+<div class="fn" id="foreign_key_shape.clause"><div class="sig">def <b>clause</b>() : string</div></div>
+<div class="fn" id="foreign_key_shape.from"><div class="sig">def <b>from</b>(column: string, parent_column: string) : self</div></div>
+</div>
+</section>
+<section class="type" id="index_shape">
+<h2><span class="kind">class</span> index_shape</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/shapes.sharp">source</a></p>
+<p>an index over one column or several together (<code>group</code> in <code>@index</code>)</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>unique</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>columns</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="index_shape.index_shape"><div class="sig"><b>index_shape</b>(name: string, unique: bool)</div></div>
+<div class="fn" id="index_shape.create_sql"><div class="sig">def <b>create_sql</b>(table: string) : string</div></div>
+<div class="fn" id="index_shape.on"><div class="sig">def <b>on</b>(column: string) : self</div></div>
+</div>
+</section>
+<section class="type" id="keystone_checks">
+<h2><span class="kind">class</span> keystone_checks</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/schema_checks.sharp">source</a></p>
+<p>IS THE FILE THE SCHEMA THE ENTITIES DESCRIBE? The same comparison Room makes after a migration: what SQLite says of each column (the type it was declared with, NOT NULL, its place in the key), of each index and each foreign key. A default is compared only when the entity declares one; <code>(0)</code> and <code>0</code> are the same default. More in the file than in the shapes is not a difference - a column that was kept - unless it would stop an insert (NOT NULL, no default).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="keystone_checks.differences"><div class="sig">static def <b>differences</b>(db: sqlite, shape: schema_shape) : list&lt;string&gt;</div><p>what is not as the shapes say (empty: it is)</p></div>
+<div class="fn" id="keystone_checks.plain_default"><div class="sig">static def <b>plain_default</b>(text: string) : string</div><p>a default without the brackets and quotes around it, so <code>(0)</code> and <code>0</code> agree</p></div>
+</div>
+</section>
+<section class="type" id="keystone_dao">
+<h2><span class="kind">class</span> keystone_dao</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/database.sharp">source</a></p>
+<p>THE BASE OF A DAO THAT NEEDS ITS DATABASE: <code>class user_dao base keystone_dao</code>. Only the functions Keystone writes (<code>@insert</code>, <code>@query</code> ...) have no body; a function you write yourself can ask for the database - to run several of the others as one transaction:</p>
+<div class="code"><pre class="sharp">@dao
+class user_dao base keystone_dao {
+    @update def change(person: user) : _int64;
+    def rename_both(a: user, b: user) {
+        database().transaction { change(a); change(b); };
+    }
+}</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="keystone_dao.attach_database"><div class="sig">def <b>attach_database</b>(database: keystone_database)</div><p>(written code&#x27;s) the database this DAO was given out by</p></div>
+<div class="fn" id="keystone_dao.database"><div class="sig">def <b>database</b>() : keystone_database</div><p>the database this DAO belongs to</p></div>
+</div>
+</section>
+<section class="type" id="keystone_database">
+<h2><span class="kind">class</span> keystone_database</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/database.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="keystone_database.add_watch"><div class="sig">def <b>add_watch</b>(watching: flow_watch)</div><p>(for flow) a watch of an observable query</p></div>
+<div class="fn" id="keystone_database.attach"><div class="sig">def <b>attach</b>(engine: keystone_engine, path: string, connection: sqlite, name: string)</div><p>(written code&#x27;s) the open connection, and where it came from</p></div>
+<div class="fn" id="keystone_database.background"><div class="sig">def <b>background</b>&lt;t&gt;(work: ()(t)) : std.io.coroutines#deferred&lt;t&gt;</div><p>Run the block on another thread (<code>dispatchers.io()</code>) and give the answer when it is asked for:</p>
+<div class="code"><pre class="sharp">people := data.background&lt;list&lt;user&gt;&gt;({ -&gt; data.users().everyone() });      // goes on at once
+...
+show(people.await());                                                       // waits here, if it is not done</pre></div>
+<p>The block takes the database&#x27;s turn: background blocks, transactions and each other do not interleave. What goes wrong is thrown by <code>await()</code>. (<code>t</code> is an object type, as for any <code>deferred</code>: a class, a list, a string - not a plain number: give <code>list&lt;_int64&gt;</code> or a class)</p></div>
+<div class="fn" id="keystone_database.background_job"><div class="sig">def <b>background_job</b>(work: ()()) : std.io.coroutines#job</div><p><code>background</code> for a block that gives nothing: a job, <code>join()</code> waits until it is done</p></div>
+<div class="fn" id="keystone_database.background_transaction"><div class="sig">def <b>background_transaction</b>&lt;t&gt;(work: ()(t)) : std.io.coroutines#deferred&lt;t&gt;</div><p><code>background</code>, with everything the block does one transaction: all of it, or - when it throws - none of it</p></div>
+<div class="fn" id="keystone_database.close"><div class="sig">def <b>close</b>()</div><p>close it; closing twice does nothing. What the database held stays in the file.</p></div>
+<div class="fn" id="keystone_database.connection"><div class="sig">def <b>connection</b>() : sqlite</div><p>the connection, to ask SQLite anything: data.connection().sql(&quot;select ...&quot;)</p></div>
+<div class="fn" id="keystone_database.engine"><div class="sig">static def <b>engine</b>() : keystone_engine</div><p>which engine the program&#x27;s databases go through: the real one, or a test&#x27;s (test_keystone(), std.testing)</p></div>
+<div class="fn" id="keystone_database.is_open"><div class="sig">def <b>is_open</b>() : bool</div></div>
+<div class="fn" id="keystone_database.name"><div class="sig">def <b>name</b>() : string</div><p>the name of the database class</p></div>
+<div class="fn" id="keystone_database.path"><div class="sig">def <b>path</b>() : string</div><p>the file it is in (or <code>:memory:</code>)</p></div>
+<div class="fn" id="keystone_database.reopen"><div class="sig">def <b>reopen</b>()</div><p>(for tests) a database the program closed, open again on the same connection the engine has for its path</p></div>
+<div class="fn" id="keystone_database.tables_changed"><div class="sig">def <b>tables_changed</b>(names: string[])</div><p>(written code&#x27;s) these tables were written to: the watches of observable queries that read one run again - when the transaction they are in has committed</p></div>
+<div class="fn" id="keystone_database.transaction"><div class="sig">def <b>transaction</b>(work: ()())</div><p>everything the block does to the database happens together, or - when it throws - not at all (inside another transaction, it is part of that one)</p></div>
+</div>
+</section>
+<section class="type" id="keystone_diff">
+<h2><span class="kind">class</span> keystone_diff</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/schema_checks.sharp">source</a></p>
+<p>THE AUTOMATIC MIGRATION: from the file as it is to the shapes, in the ways that lose nothing.</p>
+<div class="code"><pre class="sharp">a new table                        made (a renamed one: `renamed_from`, renamed)
+a new column                       added - it must be nullable or have a default
+a column that changed its name     renamed (`@column(renamed_from: &quot;old&quot;)`)
+a column made nullable, a changed default, a changed foreign key
+                                   the table is rebuilt: copied into a new one, the old dropped
+an index                           made, dropped or remade
+a column or a table that the entities no longer have
+                                   kept; removed with `drop_removed: true` (a column by a rebuild)</pre></div>
+<p>What would lose or break data - a column that becomes NOT NULL, another type, another key - is an error that says so, and says to write a <code>@migrate</code> step.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="keystone_diff.apply"><div class="sig">static def <b>apply</b>(db: sqlite, shape: schema_shape, drop_removed: bool)</div></div>
+</div>
+</section>
+<section class="type" id="keystone_engine">
+<h2><span class="kind">interface</span> keystone_engine</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/engine.sharp">source</a></p>
+<p>HOW A KEYSTONE DATABASE REACHES ITS FILE. The program asks the engine for a connection when it opens a database (<code>app_data.open(&quot;app.db&quot;)</code>) and gives it back when it closes it. The real engine opens the SQLite file; in a test, test_keystone() (std.testing) puts mock_keystone_engine in its place, so the program&#x27;s own code runs unchanged on databases that live in memory.</p>
+<p>(Like http_engine for web requests and file_system for files: the edges of the program are replaceable, the logic in the middle is not.)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="keystone_engine.connect"><div class="sig">def <b>connect</b>(path: string) : sqlite</div><p>a connection to the database at <code>path</code>; made when it is not there</p></div>
+<div class="fn" id="keystone_engine.release"><div class="sig">def <b>release</b>(path: string, connection: sqlite)</div><p>the program is done with the connection it got for <code>path</code></p></div>
+</div>
+</section>
+<section class="type" id="keystone_exception">
+<h2><span class="kind">class</span> keystone_exception</h2>
+<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/engine.sharp">source</a></p>
+<p>what goes wrong in Keystone itself (SQLite&#x27;s own mistakes are sql_exceptions): a database of another version or schema, a migration that is missing</p>
+<h3>Functions</h3><div>
+<div class="fn" id="keystone_exception.keystone_exception"><div class="sig">public <b>keystone_exception</b>(message : string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="keystone_generator">
+<h2><span class="kind">class</span> keystone_generator</h2>
+<p class="meta"><code>base generator&lt;keystone&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/keystone_generator.sharp">source</a></p>
+<p>THE CODE KEYSTONE WRITES for every class with <code>@keystone</code>: the tables as shapes, the schema as JSON, the class that opens the database and gives out the DAOs, and (dao_writer.sharp) the DAOs themselves. It runs while the program is compiled; every mistake in an entity, a DAO or a query is an error of that build.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="keystone_generator.write"><div class="sig">override def <b>write</b>(target: declared, code: generated_code)</div></div>
+</div>
+</section>
+<section class="type" id="keystone_hal">
+<h2><span class="kind">class</span> keystone_hal</h2>
+<p class="meta"><code>: keystone_engine</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/engine.sharp">source</a></p>
+<p>the real engine: SQLite files, and <code>:memory:</code></p>
+<h3>Functions</h3><div>
+<div class="fn" id="keystone_hal.connect"><div class="sig">override def <b>connect</b>(path: string) : sqlite</div></div>
+<div class="fn" id="keystone_hal.release"><div class="sig">override def <b>release</b>(path: string, connection: sqlite)</div></div>
+</div>
+</section>
+<section class="type" id="keystone_opening">
+<h2><span class="kind">class</span> keystone_opening</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/opening.sharp">source</a></p>
+
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>MASTER</code></td><td><code>string</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="keystone_opening.open"><div class="sig">static def <b>open</b>(engine: keystone_engine, path: string, plan: keystone_plan) : sqlite</div><p>a connection to <code>path</code> made ready for this plan: the tables there, migrated, checked</p></div>
+<div class="fn" id="keystone_opening.shortest_route"><div class="sig">static def <b>shortest_route</b>(steps: list&lt;migration_step&gt;, from: _int64, to: _int64) : list&lt;migration_step&gt;?</div><p>the fewest steps from version <code>from</code> to version <code>to</code> (breadth first); null when there is no chain</p></div>
+</div>
+</section>
+<section class="type" id="keystone_plan">
+<h2><span class="kind">class</span> keystone_plan</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/opening.sharp">source</a></p>
+<p>everything the opening needs to know, as the compiler writes it</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>version</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>shape</code></td><td><code>schema_shape</code></td><td></td></tr><tr><td><code>steps</code></td><td><code>list&lt;migration_step&gt;</code></td><td></td></tr><tr><td><code>auto_migrate</code></td><td><code>bool</code></td><td>migrate what no step covers: new tables, columns and indices, renames, relaxed columns</td></tr><tr><td><code>drop_removed</code></td><td><code>bool</code></td><td>an automatic migration removes the columns and tables the entities no longer have (they are kept otherwise)</td></tr><tr><td><code>destructive</code></td><td><code>bool</code></td><td>when no migration is possible: start again from empty tables (the data is lost)</td></tr><tr><td><code>wal</code></td><td><code>bool</code></td><td>write-ahead mode for files</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="keystone_plan.keystone_plan"><div class="sig"><b>keystone_plan</b>(name: string, version: _int64, shape: schema_shape)</div></div>
+<div class="fn" id="keystone_plan.migrating"><div class="sig">def <b>migrating</b>(automatic: bool, drop_removed: bool, destructive: bool, wal: bool) : self</div></div>
+<div class="fn" id="keystone_plan.step"><div class="sig">def <b>step</b>(from: _int64, to: _int64, work: (migration)()) : self</div></div>
+</div>
+</section>
+<section class="type" id="keystone_storage">
+<h2><span class="kind">component</span> keystone_storage</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/engine.sharp">source</a></p>
+<p>how a program reaches its databases: the real ones, unless a test puts others in place (test_keystone(), std.testing)</p>
+</section>
+<section class="type" id="keystone_text">
+<h2><span class="kind">class</span> keystone_text</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/opening.sharp">source</a></p>
+<p>what the code written for a query calls while it runs</p>
+<h3>Functions</h3><div>
+<div class="fn" id="keystone_text.add_once"><div class="sig">static def <b>add_once</b>(items: list&lt;string&gt;, name: string)</div></div>
+<div class="fn" id="keystone_text.marks"><div class="sig">static def <b>marks</b>(count: _int64) : string</div><p><code>?, ?, ?</code> for a list of three: the places of the values of <code>in (:ids)</code>; nothing for an empty list (<code>in ()</code> is valid SQL and matches no row)</p></div>
+<div class="fn" id="keystone_text.plan_tables"><div class="sig">static def <b>plan_tables</b>(db: sqlite, text: string, give: (sql_statement)(), reading: list&lt;string&gt;, writing: list&lt;string&gt;)</div><p>The tables a statement reads and the ones it writes, from SQLite&#x27;s own plan (EXPLAIN): the root pages it opens, turned into table names. <code>give</code> hands the statement its values. When the plan cannot be read the lists stay as they are.</p></div>
+</div>
+</section>
+<section class="type" id="live_column">
+<h2><span class="kind">class</span> live_column</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/schema_checks.sharp">source</a></p>
+<p>a column as the file has it (<code>pragma table_info</code>)</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>sql_type</code></td><td><code>string</code></td><td></td></tr><tr><td><code>not_null</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>default_value</code></td><td><code>string?</code></td><td></td></tr><tr><td><code>key_place</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="live_foreign_key">
+<h2><span class="kind">class</span> live_foreign_key</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/schema_checks.sharp">source</a></p>
+<p>a foreign key as the file has it (<code>pragma foreign_key_list</code>)</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>parent</code></td><td><code>string</code></td><td></td></tr><tr><td><code>columns</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr><tr><td><code>parent_columns</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr><tr><td><code>on_delete</code></td><td><code>string</code></td><td></td></tr><tr><td><code>on_update</code></td><td><code>string</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="live_index">
+<h2><span class="kind">class</span> live_index</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/schema_checks.sharp">source</a></p>
+<p>an index as the file has it (<code>pragma index_list</code> and <code>index_info</code>)</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>unique</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>columns</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="live_schema">
+<h2><span class="kind">class</span> live_schema</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/schema_checks.sharp">source</a></p>
+<p>what the file really holds, read with SQLite&#x27;s own pragmas</p>
+<h3>Functions</h3><div>
+<div class="fn" id="live_schema.column_named"><div class="sig">static def <b>column_named</b>(columns: list&lt;live_column&gt;, name: string) : live_column?</div></div>
+<div class="fn" id="live_schema.columns_of"><div class="sig">static def <b>columns_of</b>(db: sqlite, table: string) : list&lt;live_column&gt;</div></div>
+<div class="fn" id="live_schema.foreign_keys_of"><div class="sig">static def <b>foreign_keys_of</b>(db: sqlite, table: string) : list&lt;live_foreign_key&gt;</div></div>
+<div class="fn" id="live_schema.has_table"><div class="sig">static def <b>has_table</b>(db: sqlite, name: string) : bool</div></div>
+<div class="fn" id="live_schema.indices_of"><div class="sig">static def <b>indices_of</b>(db: sqlite, table: string) : list&lt;live_index&gt;</div><p>the indices made by <code>create index</code> (not the ones SQLite makes for a unique or primary key)</p></div>
+</div>
+</section>
+<section class="type" id="mapping_writer">
+<h2><span class="kind">class</span> mapping_writer</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/mapping_writer.sharp">source</a></p>
+<p>THE CODE THAT MOVES A ROW INTO AN OBJECT AND AN OBJECT INTO A STATEMENT, written once per class:</p>
+<div class="code"><pre class="sharp">read_3(row)                 a new object of the class, each field set from the column of its name
+bind_all_3(s, e)            the values of every column, in the order of the table (an automatic key of 0: NULL)
+bind_set_3(s, e)            ... of the columns that are not in the key (for update)
+bind_key_3(s, e)            ... of the key&#x27;s columns (for update and delete)</pre></div>
+<p>What a column holds is what the field&#x27;s type says (column_kinds): a whole number as the exact number SQLite keeps, text as UTF-8, a bool as 0 or 1, an enum by the name of its value, a date or time as its text.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="mapping_writer.code"><div class="sig">static def <b>code</b>(target: declared, rows: list&lt;entity_model&gt;) : string</div></div>
+<div class="fn" id="mapping_writer.name_of"><div class="sig">static def <b>name_of</b>(target: declared) : string</div></div>
+</div>
+</section>
+<section class="type" id="migration">
+<h2><span class="kind">class</span> migration</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/opening.sharp">source</a></p>
+<p>what a <code>@migrate(from: 1, to: 2)</code> function is handed: the database, to change</p>
+<h3>Functions</h3><div>
+<div class="fn" id="migration.migration"><div class="sig"><b>migration</b>(connection: sqlite)</div></div>
+<div class="fn" id="migration.has_table"><div class="sig">def <b>has_table</b>(name: string) : bool</div></div>
+<div class="fn" id="migration.run"><div class="sig">def <b>run</b>(text: string) : _int64</div><p>SQL that gives no rows: &quot;alter table ...&quot;, &quot;update ...&quot;. Several statements are run one after the other.</p></div>
+<div class="fn" id="migration.sql"><div class="sig">def <b>sql</b>(text: string) : sql_statement</div><p>a statement with values: migration.sql(&quot;update user set name = ? where id = ?&quot;).with(&quot;x&quot;).with(1).run()</p></div>
+</div>
+</section>
+<section class="type" id="migration_step">
+<h2><span class="kind">class</span> migration_step</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/opening.sharp">source</a></p>
+<p>one hand-written step</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>from</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>to</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>work</code></td><td><code>(migration)()</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="migration_step.migration_step"><div class="sig"><b>migration_step</b>(from: _int64, to: _int64, work: (migration)())</div></div>
+</div>
+</section>
+<section class="type" id="mock_keystone_engine">
+<h2><span class="kind">class</span> mock_keystone_engine</h2>
+<p class="meta"><code>: keystone_engine</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/mock_keystone_engine.sharp">source</a></p>
+<p>THE DATABASES OF A TEST: every <code>open</code> of a Keystone database gets a SQLite database in memory instead of a file. test_keystone() (std.testing) puts one of these in place for the length of a test.</p>
+<div class="code"><pre class="sharp">store := test_keystone();
+data := app_data.open(&quot;app.db&quot;);           // the program&#x27;s own code, unchanged
+...
+store.database&lt;app_data&gt;(&quot;app.db&quot;)         // the very database the program opened</pre></div>
+<p>A path is a name: opening &quot;app.db&quot; twice gives the same data, as a disk would, even when it was closed in between; another path is another database. Nothing is read from the disk or left on it. What the databases hold is gone with the test.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="mock_keystone_engine.busy"><div class="sig">def <b>busy</b>(path: string)</div><p>every statement fails: a file another program has locked</p></div>
+<div class="fn" id="mock_keystone_engine.connect"><div class="sig">override def <b>connect</b>(path: string) : sqlite</div></div>
+<div class="fn" id="mock_keystone_engine.connection"><div class="sig">def <b>connection</b>(path: string) : sqlite</div><p>the connection of the database at that path, to ask it anything: store.connection(&quot;app.db&quot;).sql(&quot;select ...&quot;)</p></div>
+<div class="fn" id="mock_keystone_engine.corrupt"><div class="sig">def <b>corrupt</b>(path: string)</div><p>a file that is not a database any more</p></div>
+<div class="fn" id="mock_keystone_engine.database"><div class="sig">def <b>database</b>&lt;t&gt;(path: string) : t</div><p>The database the program opened at that path (the last one, when it opened it more than once), as its own class: <code>store.database&lt;app_data&gt;(&quot;app.db&quot;)</code>. When the program closed it, it is open again here, with what it held.</p></div>
+<div class="fn" id="mock_keystone_engine.fail_writes"><div class="sig">def <b>fail_writes</b>(path: string, message: string)</div><p>every statement that writes fails with this message (<code>database or disk is full</code>), until heal(): does the program survive it?</p></div>
+<div class="fn" id="mock_keystone_engine.forget"><div class="sig">def <b>forget</b>()</div><p>close every database: the data is gone</p></div>
+<div class="fn" id="mock_keystone_engine.forget_queries"><div class="sig">def <b>forget_queries</b>(path: string)</div><p>start the log again from here</p></div>
+<div class="fn" id="mock_keystone_engine.has"><div class="sig">def <b>has</b>(path: string) : bool</div><p>has a database been opened at this path?</p></div>
+<div class="fn" id="mock_keystone_engine.heal"><div class="sig">def <b>heal</b>(path: string)</div><p>the failures stop</p></div>
+<div class="fn" id="mock_keystone_engine.opened"><div class="sig">def <b>opened</b>(path: string, made: keystone_database)</div><p>(written code&#x27;s) the program opened a database at this path: the log starts here, with what the program does next</p></div>
+<div class="fn" id="mock_keystone_engine.paths_opened"><div class="sig">def <b>paths_opened</b>() : list&lt;string&gt;</div><p>the paths opened so far, in order</p></div>
+<div class="fn" id="mock_keystone_engine.queries"><div class="sig">def <b>queries</b>(path: string) : list&lt;string&gt;</div><p>Every statement run on the database at that path since the program opened it, with its values: <code>select * from user where id = ?  [3]</code>. A test can say &quot;no N+1&quot;: <code>expect(store.queries(&quot;app.db&quot;).size()).should_be(2)</code>.</p></div>
+<div class="fn" id="mock_keystone_engine.release"><div class="sig">override def <b>release</b>(path: string, connection: sqlite)</div><p>the data stays (a file would keep it) until forget() or the end of the test</p></div>
+<div class="fn" id="mock_keystone_engine.sql"><div class="sig">def <b>sql</b>(path: string, text: string) : sql_statement</div><p>one statement against the database at that path (not through a DAO): store.sql(&quot;app.db&quot;, &quot;select count(*) from user&quot;).number()</p></div>
+<div class="fn" id="mock_keystone_engine.start_at"><div class="sig">def <b>start_at</b>(path: string, version: _int64) : sqlite</div><p>The database at that path as it was at an earlier version, for the program&#x27;s own <code>open</code> to migrate: the connection comes back with <code>user_version</code> set and nothing else in it - make the old tables with it (<code>db.run(&quot;create table ...&quot;)</code>).</p>
+<div class="code"><pre class="sharp">old := store.start_at(&quot;app.db&quot;, 1);
+old.run(&quot;create table user (id integer primary key autoincrement not null, name text not null)&quot;);
+old.run(&quot;insert into user (name) values (&#x27;ann&#x27;)&quot;);
+data := app_data.open(&quot;app.db&quot;);        // the program&#x27;s code: migrates version 1 to the current one</pre></div></div>
+<div class="fn" id="mock_keystone_engine.tables"><div class="sig">def <b>tables</b>(path: string) : list&lt;string&gt;</div><p>the names of the tables in it (not SQLite&#x27;s own, not the master table)</p></div>
+</div>
+</section>
+<section class="type" id="parsed_query">
+<h2><span class="kind">class</span> parsed_query</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/dao_model.sharp">source</a></p>
+<p>THE SQL OF A <code>@query</code>, taken apart: the text between its <code>:names</code>, the names in the order they stand, and what is wrong with it that SQLite would not say - a <code>?</code> where a name belongs, several statements. Strings, quoted names and comments are not looked into.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>sql</code></td><td><code>string</code></td><td></td></tr><tr><td><code>pieces</code></td><td><code>list&lt;string&gt;</code></td><td>the text around the names: pieces.size() == names.size() + 1</td></tr><tr><td><code>names</code></td><td><code>list&lt;string&gt;</code></td><td>the <code>:name</code>s in the order they are written (a name used twice is here twice), without the colon</td></tr><tr><td><code>problems</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>string</code></td><td>select, insert, update, delete or other</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="parsed_query.distinct_names"><div class="sig">def <b>distinct_names</b>() : list&lt;string&gt;</div><p>the distinct names, in the order they first stand</p></div>
+<div class="fn" id="parsed_query.has_name"><div class="sig">def <b>has_name</b>(wanted: string) : bool</div></div>
+<div class="fn" id="parsed_query.parse"><div class="sig">static def <b>parse</b>(sql: string) : parsed_query</div></div>
+<div class="fn" id="parsed_query.with_marks"><div class="sig">def <b>with_marks</b>() : string</div><p>the text with a <code>?</code> in place of every name: what SQLite is asked to read for the check</p></div>
+</div>
+</section>
+<section class="type" id="pending_key">
+<h2><span class="kind">class</span> pending_key</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/model.sharp">source</a></p>
+<p>a foreign key waiting for its parent: the columns of this table (a group), and the parent&#x27;s class</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>group</code></td><td><code>string</code></td><td></td></tr><tr><td><code>parent</code></td><td><code>declared</code></td><td></td></tr><tr><td><code>on_delete</code></td><td><code>foreign_action</code></td><td></td></tr><tr><td><code>on_update</code></td><td><code>foreign_action</code></td><td></td></tr><tr><td><code>from</code></td><td><code>list&lt;string&gt;</code></td><td>(column of this table, the named column of the parent or &quot;&quot; for its key) in the order written</td></tr><tr><td><code>to</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="pending_key.pending_key"><div class="sig"><b>pending_key</b>(group: string, parent: declared)</div></div>
+</div>
+</section>
+<section class="type" id="raw_sql">
+<h2><span class="kind">class</span> raw_sql</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/opening.sharp">source</a></p>
+<p>SQL that is not known until the program runs, with its values: what a <code>@raw_query</code> function is given (<code>raw_sql</code>). Nothing about it is checked while compiling (the rows are made into the class the function gives, by the names of the columns).</p>
+<div class="code"><pre class="sharp">@raw_query def find(asked: raw_sql) : list&lt;user&gt;;</pre></div>
+<div class="code"><pre class="sharp">people := data.users().find(new raw_sql(&quot;select * from user where age &gt; ? and name like ?&quot;).with(18).with(&quot;a%&quot;));</pre></div>
+<p>A raw query may give a <code>flow</code> too: <code>@raw_query def watch_find(asked: raw_sql) : flow&lt;list&lt;user&gt;&gt;</code>. The tables it reads are not known while compiling, so they are found when the function is called - from SQLite&#x27;s plan of the text - or named with <code>reading</code>, which wins:</p>
+<div class="code"><pre class="sharp">new raw_sql(&quot;select * from user where age &gt; ?&quot;).with(18)                    // the tables come from the plan
+new raw_sql(&quot;select * from user_view&quot;).reading(&quot;user&quot;)                       // a view: say which table it stands on</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="raw_sql.raw_sql"><div class="sig"><b>raw_sql</b>(text: string)</div></div>
+<div class="fn" id="raw_sql.bind"><div class="sig">def <b>bind</b>(statement: sql_statement)</div><p>(for the written code) give the statement the values, in order</p></div>
+<div class="fn" id="raw_sql.reading"><div class="sig">def <b>reading</b>(table: string) : self</div><p>the table this SQL reads, for a <code>flow</code> (say it once for each; without any the tables are found from SQLite&#x27;s plan)</p></div>
+<div class="fn" id="raw_sql.sql"><div class="sig">def <b>sql</b>() : string</div></div>
+<div class="fn" id="raw_sql.tables"><div class="sig">def <b>tables</b>(db: sqlite) : string[]</div><p>(for the written code) the tables a flow of this SQL waits on: the named ones, or those of the plan</p></div>
+<div class="fn" id="raw_sql.with"><div class="sig">def <b>with</b>(value: string) : self</div></div>
+<div class="fn" id="raw_sql.with-2"><div class="sig">def <b>with</b>(value: decimal) : self</div></div>
+<div class="fn" id="raw_sql.with-3"><div class="sig">def <b>with</b>(value: _int64) : self</div></div>
+<div class="fn" id="raw_sql.with-4"><div class="sig">def <b>with</b>(value: bool) : self</div></div>
+<div class="fn" id="raw_sql.with_null"><div class="sig">def <b>with_null</b>() : self</div></div>
+</div>
+</section>
+<section class="type" id="relation_info">
+<h2><span class="kind">class</span> relation_info</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/model.sharp">source</a></p>
+<p>a field filled by a query of its own: the rows of <code>child</code> that belong to the row (and, through <code>link</code>, the rows of the link)</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>field_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>many</code></td><td><code>bool</code></td><td>the field holds a list of the children, or one child</td></tr><tr><td><code>optional</code></td><td><code>bool</code></td><td>the field&#x27;s type may be absent (<code>post?</code>)</td></tr><tr><td><code>child</code></td><td><code>declared</code></td><td></td></tr><tr><td><code>parent_column</code></td><td><code>string</code></td><td></td></tr><tr><td><code>child_column</code></td><td><code>string</code></td><td></td></tr><tr><td><code>link</code></td><td><code>declared?</code></td><td>for <code>@relation_via</code>: the entity of the links, and its two columns</td></tr><tr><td><code>link_parent</code></td><td><code>string</code></td><td></td></tr><tr><td><code>link_child</code></td><td><code>string</code></td><td></td></tr><tr><td><code>child_model</code></td><td><code>entity_model?</code></td><td>(resolved by dao_reader)</td></tr><tr><td><code>link_model</code></td><td><code>entity_model?</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="relation_info.relation_info"><div class="sig"><b>relation_info</b>(field_name: string, child: declared)</div></div>
+</div>
+</section>
+<section class="type" id="row_set">
+<h2><span class="kind">class</span> row_set</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/mapping_writer.sharp">source</a></p>
+<p>every class rows are made into - the entities, then the result classes the DAOs name - each once</p>
+<h3>Functions</h3><div>
+<div class="fn" id="row_set.collect"><div class="sig">static def <b>collect</b>(models: list&lt;entity_model&gt;, daos: list&lt;dao_model&gt;) : list&lt;entity_model&gt;</div></div>
+<div class="fn" id="row_set.index_of"><div class="sig">static def <b>index_of</b>(rows: list&lt;entity_model&gt;, full_name: string) : _int64</div></div>
+</div>
+</section>
+<section class="type" id="schema_shape">
+<h2><span class="kind">class</span> schema_shape</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/shapes.sharp">source</a></p>
+<p>all the tables of a database</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>tables</code></td><td><code>list&lt;table_shape&gt;</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="schema_shape.add"><div class="sig">def <b>add</b>(table: table_shape) : self</div></div>
+<div class="fn" id="schema_shape.create_statements"><div class="sig">def <b>create_statements</b>() : list&lt;string&gt;</div><p>every statement that makes the database: the tables, then their indices</p></div>
+<div class="fn" id="schema_shape.identity"><div class="sig">def <b>identity</b>() : string</div><p>What identifies this schema: the SHA-256 of a canonical description of it (hash version 1) - for each table, in the order of the names: its name, its key, its columns (name, what SQLite stores, NOT NULL, default) in the order of their names, its indices and its foreign keys. Not the text of CREATE TABLE, so how the SQL is written can change without making every database another one; nor collations, which a file cannot report. A file made from another schema has another identity: written in it when it was made, asked on opening.</p></div>
+<div class="fn" id="schema_shape.table_named"><div class="sig">def <b>table_named</b>(wanted: string) : table_shape?</div></div>
+<div class="fn" id="schema_shape.to_json"><div class="sig">def <b>to_json</b>(name: string, version: _int64) : string</div><p>The schema as JSON, to be kept with the program (<code>schemas/&lt;name&gt;/&lt;version&gt;.json</code>): every table with its columns, key, indices and foreign keys, and the statements that make it.</p></div>
+</div>
+</section>
+<section class="type" id="scoped_watch">
+<h2><span class="kind">class</span> scoped_watch</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/database.sharp">source</a></p>
+<p>a watch and the file it listens to</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>scope</code></td><td><code>string</code></td><td></td></tr><tr><td><code>watching</code></td><td><code>flow_watch</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="scoped_watch.scoped_watch"><div class="sig"><b>scoped_watch</b>(scope: string, watching: flow_watch)</div></div>
+</div>
+</section>
+<section class="type" id="shape_writer">
+<h2><span class="kind">class</span> shape_writer</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/keystone_generator.sharp">source</a></p>
+<p>the lines that build a schema_shape again when the program runs</p>
+<h3>Functions</h3><div>
+<div class="fn" id="shape_writer.lines"><div class="sig">static def <b>lines</b>(schema: schema_shape) : list&lt;string&gt;</div></div>
+</div>
+</section>
+<section class="type" id="stored_column">
+<h2><span class="kind">class</span> stored_column</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/model.sharp">source</a></p>
+<p>how a column is read and written</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>column_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>field_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>type</code></td><td><code>declared_type</code></td><td>the type of the field</td></tr><tr><td><code>kind</code></td><td><code>string</code></td><td>int, real, text, bool, bytes, enum or time: what is read from and bound to the column</td></tr><tr><td><code>nullable</code></td><td><code>bool</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="stored_column.stored_column"><div class="sig"><b>stored_column</b>(column_name: string, field_name: string, type: declared_type, kind: string)</div></div>
+</div>
+</section>
+<section class="type" id="table_shape">
+<h2><span class="kind">class</span> table_shape</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/shapes.sharp">source</a></p>
+<p>one table</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>columns</code></td><td><code>list&lt;column_shape&gt;</code></td><td></td></tr><tr><td><code>indices</code></td><td><code>list&lt;index_shape&gt;</code></td><td></td></tr><tr><td><code>foreign_keys</code></td><td><code>list&lt;foreign_key_shape&gt;</code></td><td></td></tr><tr><td><code>renamed_from</code></td><td><code>string?</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="table_shape.table_shape"><div class="sig"><b>table_shape</b>(name: string)</div></div>
+<div class="fn" id="table_shape.add"><div class="sig">def <b>add</b>(column: column_shape) : self</div></div>
+<div class="fn" id="table_shape.add-2"><div class="sig">def <b>add</b>(index: index_shape) : self</div></div>
+<div class="fn" id="table_shape.add-3"><div class="sig">def <b>add</b>(foreign_key: foreign_key_shape) : self</div></div>
+<div class="fn" id="table_shape.canonical"><div class="sig">def <b>canonical</b>() : string</div><p>this table described the same way every time, whatever the order things were written in (for the identity)</p></div>
+<div class="fn" id="table_shape.column_named"><div class="sig">def <b>column_named</b>(wanted: string) : column_shape?</div></div>
+<div class="fn" id="table_shape.create_sql"><div class="sig">def <b>create_sql</b>() : string</div><p>CREATE TABLE ...: a single automatic key is written on its column, any other key as PRIMARY KEY(...)</p></div>
+<div class="fn" id="table_shape.index_named"><div class="sig">def <b>index_named</b>(wanted: string) : index_shape?</div></div>
+<div class="fn" id="table_shape.key_columns"><div class="sig">def <b>key_columns</b>() : list&lt;column_shape&gt;</div><p>the columns of the primary key, in the order of the key</p></div>
+<div class="fn" id="table_shape.renamed"><div class="sig">def <b>renamed</b>(old: string?) : self</div></div>
+</div>
+</section>
+<section class="type" id="functions"><h2>Functions</h2><div>
+<div class="fn" id="flag_text"><div class="sig">def <b>flag_text</b>(value: bool) : string</div><p>true / false as text</p></div>
+<div class="fn" id="quoted_name"><div class="sig">def <b>quoted_name</b>(name: string) : string</div><p>the SQL name of something, quoted so that a word like <code>order</code> or <code>group</code> is safe as a name</p></div>
+</div></section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

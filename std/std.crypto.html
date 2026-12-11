@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=dc975607">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
-    <span class="version">0.6.10</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -40,28 +40,211 @@
       <ul class="mods">
         <li><a href="std.html">std</a></li>
         <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
         <li><a href="std.collections.html">std.collections</a></li>
         <li><a href="std.compress.html">std.compress</a></li>
         <li class="on"><a href="std.crypto.html">std.crypto</a></li>
         <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
         <li><a href="std.di.html">std.di</a></li>
-        <li><a href="std.export.html">std.export</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
         <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
         <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
         <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
         <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
         <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
         <li><a href="std.system.html">std.system</a></li>
         <li><a href="std.testing.html">std.testing</a></li>
         <li><a href="std.text.html">std.text</a></li>
         <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
       </ul>
     </aside>
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.crypto</p>
 <h1>std.crypto <small>module</small></h1>
-<p class="contents"><a href="#crypto">crypto</a> <a href="#hash_work">hash_work</a> <a href="#hmac">hmac</a> <a href="#md5">md5</a> <a href="#pbkdf2">pbkdf2</a> <a href="#secure_random">secure_random</a> <a href="#sha1">sha1</a> <a href="#sha256">sha256</a></p>
+<p class="contents"><a href="#aead">aead</a> <a href="#aes_cbc">aes_cbc</a> <a href="#aes_ctr">aes_ctr</a> <a href="#argon2">argon2</a> <a href="#authentication_exception">authentication_exception</a> <a href="#base64_nopad">base64_nopad</a> <a href="#bcrypt">bcrypt</a> <a href="#blake2b">blake2b</a> <a href="#blake2s">blake2s</a> <a href="#crypto">crypto</a> <a href="#crypto_exception">crypto_exception</a> <a href="#der">der</a> <a href="#der_item">der_item</a> <a href="#der_reader">der_reader</a> <a href="#der_reader_fields">der_reader_fields</a> <a href="#ec_curve">ec_curve</a> <a href="#ec_private_key">ec_private_key</a> <a href="#ec_public_key">ec_public_key</a> <a href="#ecdsa_signature">ecdsa_signature</a> <a href="#ed25519_private_key">ed25519_private_key</a> <a href="#ed25519_public_key">ed25519_public_key</a> <a href="#hash_kind">hash_kind</a> <a href="#hash_work">hash_work</a> <a href="#hkdf">hkdf</a> <a href="#hmac">hmac</a> <a href="#keys">keys</a> <a href="#mac">mac</a> <a href="#md5">md5</a> <a href="#native_crypto">native_crypto</a> <a href="#native_digest">native_digest</a> <a href="#password">password</a> <a href="#pbkdf2">pbkdf2</a> <a href="#pbkdf2_hmac">pbkdf2_hmac</a> <a href="#pem">pem</a> <a href="#pem_block">pem_block</a> <a href="#private_key">private_key</a> <a href="#public_key">public_key</a> <a href="#rsa_private_key">rsa_private_key</a> <a href="#rsa_public_key">rsa_public_key</a> <a href="#scrypt">scrypt</a> <a href="#secure_random">secure_random</a> <a href="#sha1">sha1</a> <a href="#sha224">sha224</a> <a href="#sha256">sha256</a> <a href="#sha384">sha384</a> <a href="#sha3_224">sha3_224</a> <a href="#sha3_256">sha3_256</a> <a href="#sha3_384">sha3_384</a> <a href="#sha3_512">sha3_512</a> <a href="#sha512">sha512</a> <a href="#sha512_224">sha512_224</a> <a href="#sha512_256">sha512_256</a> <a href="#shake128">shake128</a> <a href="#shake256">shake256</a> <a href="#signer">signer</a> <a href="#verifier">verifier</a> <a href="#x25519_private_key">x25519_private_key</a> <a href="#x25519_public_key">x25519_public_key</a></p>
+<section class="type" id="aead">
+<h2><span class="kind">class</span> aead</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/aead.sharp">source</a></p>
+<p>AUTHENTICATED ENCRYPTION: keep data secret AND notice any change to it</p>
+<div class="code"><pre class="sharp">key := aead.generate_key(aead.XCHACHA20_POLY1305);     // 32 random bytes; keep it where only your program can read it
+box := aead.xchacha20_poly1305(key);</pre></div>
+<div class="code"><pre class="sharp">sealed := box.seal(&quot;the plan&quot;.data);                    // nonce + encrypted data + tag, one array: store or send it as it is
+plain := box.open(sealed);                              // the plaintext, or an authentication_exception: never a guess</pre></div>
+<div class="code"><pre class="sharp">// data that belongs to the message but is not secret (a user id, a version) is bound to it as `associated data`:
+sealed := box.seal(plaintext, &quot;user=42&quot;.data);
+box.open(sealed, &quot;user=43&quot;.data);                       // throws: this message was sealed for another user</pre></div>
+<div class="code"><pre class="sharp">// opening without an exception, for data that may well be damaged
+plain := box.try_open(sealed);                          // null when the tag is wrong</pre></div>
+<p>THE THREE ALGORITHMS (all of them take 128 bits or more of key, give a 16 byte tag and need a NONCE for every message):</p>
+<div class="code"><pre class="sharp">aead.xchacha20_poly1305(key)    key 32 bytes, nonce 24 bytes. THE DEFAULT. The nonce is so long that a random one never
+                                repeats, so seal() can be called any number of times with one key.
+aead.chacha20_poly1305(key)     key 32, nonce 12 (RFC 8439): what TLS 1.3, WireGuard, SSH use; fast on any processor.
+aead.aes_gcm(key)               key 16, 24 or 32 bytes (AES-128/192/256), nonce 12 (NIST SP 800-38D): what TLS and
+                                most hardware speaks. 12 bytes of random nonce repeat after about 2^32 messages, and a
+                                repeated nonce with AES-GCM reveals the key material&#x27;s authentication key and breaks
+                                every message: so a box counts its seals and refuses the 2^32&#x27;th (use a new key by then).</pre></div>
+<p>NONCE RULES - the whole difficulty of this kind of cryptography: * seal() and open() choose and carry the nonce for you (a fresh random one in front of the sealed data). Use these. * seal_with(nonce, ...) / open_with(nonce, ...) are for protocols that fix the nonce (a message counter, a test vector). NEVER seal two different messages with the same key and the same nonce: with ChaCha20 or AES-GCM that gives the attacker both plaintexts&#x27; XOR and the authentication key. The size of the nonce is checked; its uniqueness is yours. * The tag is checked BEFORE any plaintext leaves the VM: open() returns the whole plaintext or throws.</p>
+<p>What this does not do: it does not hide the LENGTH of the data; it does not stop an old message from being replayed (put a counter or a time into the associated data); the key must be kept secret and random (derive it from a password with password.derive / argon2, not by using the password as the key). A box is cheap: it only holds the key. Safe to share between threads (it keeps nothing but the key and a counter that is locked).</p>
+<div class="code"><pre class="sharp">Go: cipher.NewGCM(...), chacha20poly1305.NewX(key); Java: Cipher &quot;AES/GCM/NoPadding&quot;, &quot;ChaCha20-Poly1305&quot;; Python: cryptography AESGCM, ChaCha20Poly1305.</pre></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>AES_GCM</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CHACHA20_POLY1305</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>XCHACHA20_POLY1305</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="aead.aes_gcm"><div class="sig">static def <b>aes_gcm</b>(key: _int8[]) : aead</div><p>a box for AES-GCM; the key is 16, 24 or 32 bytes (AES-128, -192, -256)</p></div>
+<div class="fn" id="aead.aes_gcm_key"><div class="sig">static def <b>aes_gcm_key</b>(bits: _int64) : _int8[]</div><p>a new random AES key of 128, 192 or 256 bits</p></div>
+<div class="fn" id="aead.chacha20_poly1305"><div class="sig">static def <b>chacha20_poly1305</b>(key: _int8[]) : aead</div><p>a box for ChaCha20-Poly1305 (RFC 8439, nonce 12 bytes); the key is 32 bytes</p></div>
+<div class="fn" id="aead.generate_key"><div class="sig">static def <b>generate_key</b>(algorithm: _int64) : _int8[]</div><p>a new random key for the algorithm (32 bytes; for AES-GCM also aes_gcm_key(128 / 192 / 256))</p></div>
+<div class="fn" id="aead.is_authentic"><div class="sig">def <b>is_authentic</b>(sealed: _int8[]?, associated: _int8[]?) : bool</div><p>is this sealed data authentic (made by seal with this key and these associated data, unchanged)?</p></div>
+<div class="fn" id="aead.name"><div class="sig">def <b>name</b>() : string</div><p>the name of the algorithm: &quot;AES-GCM&quot;, &quot;ChaCha20-Poly1305&quot; or &quot;XChaCha20-Poly1305&quot;</p></div>
+<div class="fn" id="aead.nonce_size"><div class="sig">def <b>nonce_size</b>() : _int64</div><p>the length of the nonce this algorithm takes</p></div>
+<div class="fn" id="aead.open"><div class="sig">def <b>open</b>(sealed: _int8[]?) : _int8[]</div><p>opens what seal made; throws an authentication_exception when it was changed, cut or made with another key or <code>associated</code></p></div>
+<div class="fn" id="aead.open-2"><div class="sig">def <b>open</b>(sealed: _int8[]?, associated: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="aead.open_text"><div class="sig">def <b>open_text</b>(sealed: _int8[]?) : string</div><p>opens what seal_text made</p></div>
+<div class="fn" id="aead.open_with"><div class="sig">def <b>open_with</b>(nonce: _int8[]?, sealed: _int8[]?, associated: _int8[]?) : _int8[]</div><p>opens what seal_with made (nonce given separately); throws an authentication_exception when it is not authentic</p></div>
+<div class="fn" id="aead.overhead"><div class="sig">def <b>overhead</b>() : _int64</div><p>what sealing adds to the data besides the nonce: the tag, 16 bytes</p></div>
+<div class="fn" id="aead.seal"><div class="sig">def <b>seal</b>(plaintext: _int8[]?) : _int8[]</div><p>seals with a fresh random nonce: nonce + encrypted data + tag</p></div>
+<div class="fn" id="aead.seal-2"><div class="sig">def <b>seal</b>(plaintext: _int8[]?, associated: _int8[]?) : _int8[]</div><p>seals with a fresh random nonce, binding <code>associated</code> (data that is not secret but must come back the same): nonce + encrypted data + tag</p></div>
+<div class="fn" id="aead.seal_text"><div class="sig">def <b>seal_text</b>(text: string) : _int8[]</div><p>a text sealed the same way</p></div>
+<div class="fn" id="aead.seal_with"><div class="sig">def <b>seal_with</b>(nonce: _int8[]?, plaintext: _int8[]?, associated: _int8[]?) : _int8[]</div><p>seals with the nonce you give (nonce_size() bytes, never used before with this key): encrypted data + tag, WITHOUT the nonce</p></div>
+<div class="fn" id="aead.try_open"><div class="sig">def <b>try_open</b>(sealed: _int8[]?) : _int8[]?</div><p>like open, but null instead of the exception when the data is not authentic. (A plaintext of no bytes is an empty array, and an empty array is null in Sharp: when empty messages are possible use is_authentic or open.)</p></div>
+<div class="fn" id="aead.try_open-2"><div class="sig">def <b>try_open</b>(sealed: _int8[]?, associated: _int8[]?) : _int8[]?</div></div>
+<div class="fn" id="aead.xchacha20_poly1305"><div class="sig">static def <b>xchacha20_poly1305</b>(key: _int8[]) : aead</div><p>a box for XChaCha20-Poly1305 (nonce 24 bytes, safe with random nonces); the key is 32 bytes</p></div>
+</div>
+</section>
+<section class="type" id="aes_cbc">
+<h2><span class="kind">class</span> aes_cbc</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/aead.sharp">source</a></p>
+<p>AES in CIPHER BLOCK CHAINING MODE with PKCS#7 padding. LEGACY: it is here because old files, databases and protocols use it.</p>
+<div class="code"><pre class="sharp">iv := secure_random.bytes(16);                      // a NEW random iv for every message, sent along (it is not secret)
+encrypted := aes_cbc.encrypt(key, iv, data);
+data := aes_cbc.decrypt(key, iv, encrypted);        // a crypto_exception when the padding is wrong</pre></div>
+<p>WARNINGS - read them before using it for anything new: * NO AUTHENTICATION. Anyone who can change the encrypted bytes can change the plaintext in ways you cannot see, and a server that tells a caller &quot;bad padding&quot; apart from &quot;other error&quot; can be asked questions until it has decrypted everything (the padding oracle attack). If you must use CBC, put an HMAC over iv + encrypted and check it FIRST (encrypt-then-MAC) - or better, use aead.aes_gcm. * The iv must be unpredictable and new for every message (encrypt_random_iv does it). * The data grows by 1 to 16 bytes of padding. Java: &quot;AES/CBC/PKCS5Padding&quot;; Go: cipher.NewCBCEncrypter (no padding built in).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="aes_cbc.decrypt"><div class="sig">static def <b>decrypt</b>(key: _int8[]?, iv: _int8[]?, encrypted: _int8[]?) : _int8[]</div><p>decrypts and removes the padding; throws a crypto_exception when the data is not whole blocks or the padding is wrong</p></div>
+<div class="fn" id="aes_cbc.decrypt_iv_prefixed"><div class="sig">static def <b>decrypt_iv_prefixed</b>(key: _int8[]?, ivd: _int8[]?) : _int8[]</div><p>decrypts what encrypt_random_iv made</p></div>
+<div class="fn" id="aes_cbc.encrypt"><div class="sig">static def <b>encrypt</b>(key: _int8[]?, iv: _int8[]?, data: _int8[]?) : _int8[]</div><p>encrypts <code>data</code> (padded to whole blocks, 1 to 16 bytes of padding added) with a 16 byte iv</p></div>
+<div class="fn" id="aes_cbc.encrypt_random_iv"><div class="sig">static def <b>encrypt_random_iv</b>(key: _int8[]?, data: _int8[]?) : _int8[]</div><p>encrypts with a new random iv and gives iv + encrypted</p></div>
+</div>
+</section>
+<section class="type" id="aes_ctr">
+<h2><span class="kind">class</span> aes_ctr</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/aead.sharp">source</a></p>
+<p>AES in COUNTER MODE: a stream cipher made of AES. ONLY SECRECY, NO AUTHENTICATION: whoever can change the encrypted bytes changes the plaintext bit for bit, and you will not know. Use aead (aes_gcm) unless a format makes you use plain CTR (disk and file formats, some protocols, test vectors).</p>
+<div class="code"><pre class="sharp">encrypted := aes_ctr.crypt(key, counter_block, data);       // the same call decrypts</pre></div>
+<p><code>counter_block</code> is 16 bytes: the start of a 128 bit counter that counts up (carries included) for every 16 bytes of data (NIST SP 800-38A). NEVER use a counter block twice with one key: that gives away the XOR of the plaintexts. A common layout: a 12 byte random nonce followed by 4 bytes of 0 (the block number); aes_ctr.random_block() makes one. Java: &quot;AES/CTR/NoPadding&quot;; Go: cipher.NewCTR.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="aes_ctr.crypt"><div class="sig">static def <b>crypt</b>(key: _int8[]?, counter_block: _int8[]?, data: _int8[]?) : _int8[]</div><p>encrypts or decrypts (the same operation); <code>key</code> is 16, 24 or 32 bytes, <code>counter_block</code> 16</p></div>
+<div class="fn" id="aes_ctr.random_block"><div class="sig">static def <b>random_block</b>() : _int8[]</div><p>a counter block with a random 12 byte nonce and the counter at 0</p></div>
+</div>
+</section>
+<section class="type" id="argon2">
+<h2><span class="kind">class</span> argon2</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/password.sharp">source</a></p>
+<p>ARGON2 (RFC 9106) - the raw function and the standard text form.</p>
+<div class="code"><pre class="sharp">tag := argon2.id(password_bytes, salt, 65536, 3, 1, 32);                 // `length` bytes; memory in KiB, passes, lanes
+stored := argon2.hash(&quot;secret&quot;, 65536, 3, 1);                            // &quot;$argon2id$v=19$m=65536,t=3,p=1$&lt;salt&gt;$&lt;tag&gt;&quot;
+ok := argon2.verify(&quot;secret&quot;, stored);</pre></div>
+<p>argon2id is the one to use; argon2i (against side channels only) and argon2d (against attackers with chips; leaks timing to local observers) exist for compatibility. Memory: <code>memory_kib</code> KiB are asked of the system for the time of the call, so a program that hashes many passes at once needs that much for each. The salt is at least 8 bytes (16 recommended). <code>lanes</code> are computed one after another here (the result is the same as anywhere else; only the time differs). Parameters are checked: memory at least 8 KiB per lane and at most 4 GiB.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="argon2.all_digits"><div class="sig">static def <b>all_digits</b>(text: string) : bool</div></div>
+<div class="fn" id="argon2.d"><div class="sig">static <b>d</b>ef d(password: _int8[]?, salt: _int8[]?, memory_kib: _int64, passes: _int64, lanes: _int64, length: _int64) : _int8[]</div></div>
+<div class="fn" id="argon2.derive_with"><div class="sig">static def <b>derive_with</b>(kind: _int64, password: _int8[]?, salt: _int8[]?, secret: _int8[]?, associated: _int8[]?, memory_kib: _int64, passes: _int64, lanes: _int64, length: _int64) : _int8[]</div><p>all of it: <code>kind</code> 0 argon2d, 1 argon2i, 2 argon2id, with the optional secret key (&quot;pepper&quot;) and associated data of the RFC</p></div>
+<div class="fn" id="argon2.hash"><div class="sig">static def <b>hash</b>(text: string, memory_kib: _int64, passes: _int64, lanes: _int64) : string</div><p>the stored text of a password, argon2id, with a new random salt and a 32 byte tag</p></div>
+<div class="fn" id="argon2.i"><div class="sig">stat<b>i</b>c def i(password: _int8[]?, salt: _int8[]?, memory_kib: _int64, passes: _int64, lanes: _int64, length: _int64) : _int8[]</div></div>
+<div class="fn" id="argon2.id"><div class="sig">static def <b>id</b>(password: _int8[]?, salt: _int8[]?, memory_kib: _int64, passes: _int64, lanes: _int64, length: _int64) : _int8[]</div><p>Argon2id (the type most use: RFC 9106 section 4)</p></div>
+<div class="fn" id="argon2.read_settings"><div class="sig">static def <b>read_settings</b>(text: string) : hash_map&lt;string, _int64&gt;?</div><p>the &quot;m=65536,t=3,p=1&quot; of a text, as numbers; null when it is not that</p></div>
+<div class="fn" id="argon2.verify"><div class="sig">static def <b>verify</b>(text: string, stored: string) : bool</div><p>is <code>text</code> the password of this stored argon2 text? false when the text is not a well formed one</p></div>
+</div>
+</section>
+<section class="type" id="authentication_exception">
+<h2><span class="kind">class</span> authentication_exception</h2>
+<p class="meta"><code>base crypto_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/crypto_core.sharp">source</a></p>
+<p>Thrown when sealed data is opened and the tag does not match: the data was changed, cut short, made with another key, nonce or associated data, or is not sealed data at all. Nothing of the plaintext is returned in that case. Java: AEADBadTagException.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="authentication_exception.authentication_exception"><div class="sig">public <b>authentication_exception</b>(message : string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="base64_nopad">
+<h2><span class="kind">class</span> base64_nopad</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/password.sharp">source</a></p>
+<p>Base64 without the &quot;=&quot; padding, the way the stored password texts write salts and hashes</p>
+<h3>Functions</h3><div>
+<div class="fn" id="base64_nopad.decode"><div class="sig">static def <b>decode</b>(text: string) : _int8[]?</div><p>the bytes; null when the text is not Base64</p></div>
+<div class="fn" id="base64_nopad.encode"><div class="sig">static def <b>encode</b>(bytes: _int8[]?) : string</div></div>
+</div>
+</section>
+<section class="type" id="bcrypt">
+<h2><span class="kind">class</span> bcrypt</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/password.sharp">source</a></p>
+<p>BCRYPT ($2b$, the OpenBSD algorithm; crypt_blowfish underneath): the hash that most systems built before 2015 store.</p>
+<div class="code"><pre class="sharp">stored := bcrypt.hash(&quot;secret&quot;, 12);            // &quot;$2b$12$&quot; + 22 characters of salt + 31 characters of hash: 60 characters
+ok := bcrypt.verify(&quot;secret&quot;, stored);          // also reads &quot;$2a$&quot;, &quot;$2y$&quot; and &quot;$2x$&quot; texts made elsewhere</pre></div>
+<p>The cost is the base 2 logarithm of the rounds (4 to 31; 12 is about 250 ms, each step doubles). It needs little memory, so cheap chips can attack it: argon2id is better for new systems. THE LIMIT OF 72 BYTES: bcrypt only reads the first 72 bytes of a password (and none after a zero byte); hash() refuses longer ones with an exception instead of silently ignoring the rest (a long passphrase would be as weak as its first 72 bytes). If you need to accept any length, hash the password with sha256 and encode that (base64) first, in the hash and in the verify. verify() of a stored text from elsewhere uses the first 72 bytes, as everyone does.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="bcrypt.cost_of"><div class="sig">static def <b>cost_of</b>(stored: string) : _int64</div><p>the cost written in a stored text; 0 when it is not one</p></div>
+<div class="fn" id="bcrypt.hash"><div class="sig">static def <b>hash</b>(text: string, cost: _int64) : string</div><p>the 60 characters to store; <code>cost</code> is 4 to 31</p></div>
+<div class="fn" id="bcrypt.verify"><div class="sig">static def <b>verify</b>(text: string, stored: string) : bool</div><p>is <code>text</code> the password of this stored bcrypt text? false for anything that is not a bcrypt text</p></div>
+</div>
+</section>
+<section class="type" id="blake2b">
+<h2><span class="kind">class</span> blake2b</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/digests.sharp">source</a></p>
+<p>BLAKE2b (RFC 7693): <code>size</code> bytes (1 to 64; the default 64), optionally keyed (a key of up to 64 bytes makes it a MAC: only a holder of the key can make or check the fingerprint - compare with crypto.same).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="blake2b.blake2b"><div class="sig"><b>blake2b</b>()</div></div>
+<div class="fn" id="blake2b.blake2b-2"><div class="sig"><b>blake2b</b>(size: _int64)</div></div>
+<div class="fn" id="blake2b.blake2b-3"><div class="sig"><b>blake2b</b>(size: _int64, key: _int8[]?)</div></div>
+<div class="fn" id="blake2b.add"><div class="sig">def <b>add</b>(text: string) : blake2b</div></div>
+<div class="fn" id="blake2b.add_bytes"><div class="sig">def <b>add_bytes</b>(data: _int8[]?) : blake2b</div></div>
+<div class="fn" id="blake2b.bytes"><div class="sig">def <b>bytes</b>() : _int8[]</div><p>the fingerprint of everything added. The object is used up: make a new one for other data.</p></div>
+<div class="fn" id="blake2b.bytes-2"><div class="sig">static def <b>bytes</b>(text: string) : _int8[]</div></div>
+<div class="fn" id="blake2b.bytes_of"><div class="sig">static def <b>bytes_of</b>(data: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="blake2b.bytes_of-2"><div class="sig">static def <b>bytes_of</b>(data: _int8[]?, size: _int64) : _int8[]</div></div>
+<div class="fn" id="blake2b.hex"><div class="sig">def <b>hex</b>() : string</div></div>
+<div class="fn" id="blake2b.hex-2"><div class="sig">static def <b>hex</b>(text: string) : string</div></div>
+<div class="fn" id="blake2b.hex_of"><div class="sig">static def <b>hex_of</b>(data: _int8[]?) : string</div></div>
+<div class="fn" id="blake2b.hex_of_file"><div class="sig">static def <b>hex_of_file</b>(source: file) : string</div></div>
+<div class="fn" id="blake2b.keyed"><div class="sig">static def <b>keyed</b>(key: string, message: string, size: _int64) : _int8[]</div><p>the keyed fingerprint (a MAC) of <code>message</code> under <code>key</code>, <code>size</code> bytes</p></div>
+<div class="fn" id="blake2b.keyed_bytes"><div class="sig">static def <b>keyed_bytes</b>(key: _int8[]?, message: _int8[]?, size: _int64) : _int8[]</div></div>
+</div>
+</section>
+<section class="type" id="blake2s">
+<h2><span class="kind">class</span> blake2s</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/digests.sharp">source</a></p>
+<p>BLAKE2s (RFC 7693): <code>size</code> bytes (1 to 32; the default 32), optionally keyed (a key of up to 32 bytes makes it a MAC: only a holder of the key can make or check the fingerprint - compare with crypto.same).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="blake2s.blake2s"><div class="sig"><b>blake2s</b>()</div></div>
+<div class="fn" id="blake2s.blake2s-2"><div class="sig"><b>blake2s</b>(size: _int64)</div></div>
+<div class="fn" id="blake2s.blake2s-3"><div class="sig"><b>blake2s</b>(size: _int64, key: _int8[]?)</div></div>
+<div class="fn" id="blake2s.add"><div class="sig">def <b>add</b>(text: string) : blake2s</div></div>
+<div class="fn" id="blake2s.add_bytes"><div class="sig">def <b>add_bytes</b>(data: _int8[]?) : blake2s</div></div>
+<div class="fn" id="blake2s.bytes"><div class="sig">def <b>bytes</b>() : _int8[]</div><p>the fingerprint of everything added. The object is used up: make a new one for other data.</p></div>
+<div class="fn" id="blake2s.bytes-2"><div class="sig">static def <b>bytes</b>(text: string) : _int8[]</div></div>
+<div class="fn" id="blake2s.bytes_of"><div class="sig">static def <b>bytes_of</b>(data: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="blake2s.bytes_of-2"><div class="sig">static def <b>bytes_of</b>(data: _int8[]?, size: _int64) : _int8[]</div></div>
+<div class="fn" id="blake2s.hex"><div class="sig">def <b>hex</b>() : string</div></div>
+<div class="fn" id="blake2s.hex-2"><div class="sig">static def <b>hex</b>(text: string) : string</div></div>
+<div class="fn" id="blake2s.hex_of"><div class="sig">static def <b>hex_of</b>(data: _int8[]?) : string</div></div>
+<div class="fn" id="blake2s.hex_of_file"><div class="sig">static def <b>hex_of_file</b>(source: file) : string</div></div>
+<div class="fn" id="blake2s.keyed"><div class="sig">static def <b>keyed</b>(key: string, message: string, size: _int64) : _int8[]</div><p>the keyed fingerprint (a MAC) of <code>message</code> under <code>key</code>, <code>size</code> bytes</p></div>
+<div class="fn" id="blake2s.keyed_bytes"><div class="sig">static def <b>keyed_bytes</b>(key: _int8[]?, message: _int8[]?, size: _int64) : _int8[]</div></div>
+</div>
+</section>
 <section class="type" id="crypto">
 <h2><span class="kind">class</span> crypto</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/hmac.sharp">source</a></p>
@@ -70,6 +253,217 @@
 <div class="fn" id="crypto.hex"><div class="sig">static def <b>hex</b>(bytes: _int8[]?) : string</div><p>bytes as text, two characters each (0 to 9, a to f)</p></div>
 <div class="fn" id="crypto.same"><div class="sig">static def <b>same</b>(a: _int8[]?, b: _int8[]?) : bool</div><p>Are two secrets the same? Takes the same time wherever they differ: <code>==</code> stops at the first byte that is wrong, and how long it took tells an attacker how many bytes of a guess were right.</p></div>
 <div class="fn" id="crypto.same-2"><div class="sig">static def <b>same</b>(a: string, b: string) : bool</div></div>
+</div>
+</section>
+<section class="type" id="crypto_exception">
+<h2><span class="kind">class</span> crypto_exception</h2>
+<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/crypto_core.sharp">source</a></p>
+<p>Thrown when a cryptographic operation cannot be done: a key of the wrong size, a nonce of the wrong size, a key file that is not one, a signature that could not be made. (A signature that is simply wrong is NOT an exception: verify answers false.) Java: GeneralSecurityException; Go: the error a crypto function returns.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="crypto_exception.crypto_exception"><div class="sig">public <b>crypto_exception</b>(message : string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="der">
+<h2><span class="kind">class</span> der</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/asn1.sharp">source</a></p>
+<p>DER: the binary form of ASN.1 that keys, certificates and signatures are written in (X.690). Writing and reading, for what the key formats of std.crypto and the certificate and token code on top of them need: integers, octet strings, bit strings, object identifiers, null, sequences, sets, UTF-8 strings and tagged (&quot;context&quot;) values.</p>
+<div class="code"><pre class="sharp">// writing: every function gives the bytes of one element
+spki := der.sequence(native_crypto.join(
+            der.sequence(native_crypto.join(der.oid(&quot;1.3.101.112&quot;), new _int8[0])),
+            der.bit_string(public_bytes)));</pre></div>
+<div class="code"><pre class="sharp">// reading: strict DER (shortest lengths, no indefinite lengths, minimal integers); anything else is a crypto_exception
+top := new der_reader(bytes).read_sequence();
+algorithm := top.read_sequence();
+oid := algorithm.read_oid();                     // &quot;1.3.101.112&quot;
+key := top.read_bit_string();
+top.finish();                                    // throws when bytes are left over</pre></div>
+<p>Reading never trusts a length: it must fit in what is left of the data, and the nesting is the caller&#x27;s (each read_sequence is a new reader over the bytes of that element). Not a general ASN.1 library: no BER, no tags above 30, no times (a certificate reader builds on this and adds what it needs).</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>BOOLEAN</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>INTEGER</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>BIT_STRING</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>OCTET_STRING</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>NULL</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>OBJECT_IDENTIFIER</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>UTF8_STRING</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>PRINTABLE_STRING</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>IA5_STRING</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>UTC_TIME</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>GENERALIZED_TIME</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>SEQUENCE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>SET</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="der.bit_string"><div class="sig">static def <b>bit_string</b>(content: _int8[]?) : _int8[]</div><p>a bit string of whole bytes (no unused bits)</p></div>
+<div class="fn" id="der.context"><div class="sig">static def <b>context</b>(number: _int64, constructed: bool, content: _int8[]?) : _int8[]</div><p>a value with a context tag <code>number</code> (0 to 30): <code>constructed</code> for [0] EXPLICIT and the like, false for an implicit primitive</p></div>
+<div class="fn" id="der.element"><div class="sig">static def <b>element</b>(tag: _int64, content: _int8[]?) : _int8[]</div><p>one element: the tag byte, the length and the content</p></div>
+<div class="fn" id="der.integer"><div class="sig">static def <b>integer</b>(value: _int64) : _int8[]</div><p>a small number that is not negative</p></div>
+<div class="fn" id="der.integer_bytes"><div class="sig">static def <b>integer_bytes</b>(magnitude: _int8[]?) : _int8[]</div><p>a number that is not negative, from its big-endian bytes (leading zeros are dropped, a zero byte is put in front when the top bit is set)</p></div>
+<div class="fn" id="der.null_value"><div class="sig">static def <b>null_value</b>() : _int8[]</div></div>
+<div class="fn" id="der.octet_string"><div class="sig">static def <b>octet_string</b>(content: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="der.oid"><div class="sig">static def <b>oid</b>(dotted: string) : _int8[]</div><p>an object identifier from its dotted text, like &quot;1.2.840.113549.1.1.1&quot;</p></div>
+<div class="fn" id="der.sequence"><div class="sig">static def <b>sequence</b>(content: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="der.set_of"><div class="sig">static def <b>set_of</b>(content: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="der.utf8_string"><div class="sig">static def <b>utf8_string</b>(text: string) : _int8[]</div></div>
+</div>
+</section>
+<section class="type" id="der_item">
+<h2><span class="kind">class</span> der_item</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/asn1.sharp">source</a></p>
+<p>One element read by der_reader: its tag byte and its content bytes.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>tag</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>content</code></td><td><code>_int8[]</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="der_item.der_item"><div class="sig"><b>der_item</b>(tag: _int64, content: _int8[])</div></div>
+</div>
+</section>
+<section class="type" id="der_reader">
+<h2><span class="kind">class</span> der_reader</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/asn1.sharp">source</a></p>
+<p>Reads DER (see class der): element after element from an array, in order. Every read function throws a crypto_exception (&quot;der: ...&quot;) for data that is cut short or not DER; none ever reads outside the bytes given.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="der_reader.der_reader"><div class="sig"><b>der_reader</b>(data: _int8[]?)</div><p>a reader over all the bytes</p></div>
+<div class="fn" id="der_reader.finish"><div class="sig">def <b>finish</b>()</div><p>throws when there are bytes left that were not read</p></div>
+<div class="fn" id="der_reader.has_more"><div class="sig">def <b>has_more</b>() : bool</div><p>are there more elements?</p></div>
+<div class="fn" id="der_reader.peek_tag"><div class="sig">def <b>peek_tag</b>() : _int64</div><p>the tag byte of the next element, without reading it; -1 when there are no more</p></div>
+<div class="fn" id="der_reader.read"><div class="sig">def <b>read</b>(tag: _int64) : _int8[]</div><p>the content of the next element, which must have this tag</p></div>
+<div class="fn" id="der_reader.read_any"><div class="sig">def <b>read_any</b>() : der_item</div><p>the next element, whatever it is</p></div>
+<div class="fn" id="der_reader.read_bit_string"><div class="sig">def <b>read_bit_string</b>() : _int8[]</div><p>the bytes of a bit string that has whole bytes (no unused bits)</p></div>
+<div class="fn" id="der_reader.read_inside"><div class="sig">def <b>read_inside</b>(tag: _int64) : der_reader</div><p>a reader over the content of the next element, which must have this tag (an explicit context tag, a set)</p></div>
+<div class="fn" id="der_reader.read_integer"><div class="sig">def <b>read_integer</b>() : _int8[]</div><p>the bytes of a non-negative integer, without the zero byte that DER puts in front when the top bit is set</p></div>
+<div class="fn" id="der_reader.read_octet_string"><div class="sig">def <b>read_octet_string</b>() : _int8[]</div></div>
+<div class="fn" id="der_reader.read_oid"><div class="sig">def <b>read_oid</b>() : string</div><p>the dotted text of an object identifier</p></div>
+<div class="fn" id="der_reader.read_sequence"><div class="sig">def <b>read_sequence</b>() : der_reader</div><p>a reader over the content of the next element, which must be a sequence</p></div>
+<div class="fn" id="der_reader.read_small_integer"><div class="sig">def <b>read_small_integer</b>() : _int64</div><p>a small integer (at most 2^53)</p></div>
+<div class="fn" id="der_reader.remaining"><div class="sig">def <b>remaining</b>() : _int64</div><p>how many bytes are left</p></div>
+<div class="fn" id="der_reader.top"><div class="sig">static def <b>top</b>(bytes: _int8[]?) : der_reader</div><p>a reader over the content of the sequence that <code>bytes</code> is (nothing may follow it): the start of every key and signature</p></div>
+</div>
+</section>
+<section class="type" id="der_reader_fields">
+<h2><span class="kind">class</span> der_reader_fields</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/rsa_keys.sharp">source</a></p>
+<p>the seven numbers of a generated RSA key while they are carried from the native code (internal)</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>n</code></td><td><code>_int8[]</code></td><td></td></tr><tr><td><code>e</code></td><td><code>_int8[]</code></td><td></td></tr><tr><td><code>p</code></td><td><code>_int8[]</code></td><td></td></tr><tr><td><code>q</code></td><td><code>_int8[]</code></td><td></td></tr><tr><td><code>dp</code></td><td><code>_int8[]</code></td><td></td></tr><tr><td><code>dq</code></td><td><code>_int8[]</code></td><td></td></tr><tr><td><code>iq</code></td><td><code>_int8[]</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="ec_curve">
+<h2><span class="kind">class</span> ec_curve</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/keys.sharp">source</a></p>
+<p>The elliptic curves std.crypto has: NIST P-256 (secp256r1), P-384 and P-521, as numbers to pass around (ec_curve.P256). P-256 with SHA-256 is what almost everything uses (TLS, JWT &quot;ES256&quot;, WebAuthn, passkeys); P-384 / P-521 where policy asks. Curve25519 is not here: it has its own classes (x25519_private_key, ed25519_private_key).</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>P256</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>P384</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>P521</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="ec_curve.default_hash"><div class="sig">static def <b>default_hash</b>(curve: _int64) : _int64</div><p>the hash that goes with the curve by default: SHA-256, SHA-384, SHA-512</p></div>
+<div class="fn" id="ec_curve.field_size"><div class="sig">static def <b>field_size</b>(curve: _int64) : _int64</div><p>the bytes of a number of this curve (a private key, a coordinate): 32, 48 or 66</p></div>
+<div class="fn" id="ec_curve.from_name"><div class="sig">static def <b>from_name</b>(name: string) : _int64</div><p>the curve for a name: &quot;P-256&quot;, &quot;P256&quot;, &quot;secp256r1&quot;, &quot;prime256v1&quot; and the like</p></div>
+<div class="fn" id="ec_curve.from_oid"><div class="sig">static def <b>from_oid</b>(oid: string) : _int64</div></div>
+<div class="fn" id="ec_curve.name_of"><div class="sig">static def <b>name_of</b>(curve: _int64) : string</div><p>&quot;P-256&quot;, &quot;P-384&quot; or &quot;P-521&quot;</p></div>
+<div class="fn" id="ec_curve.oid_of"><div class="sig">static def <b>oid_of</b>(curve: _int64) : string</div><p>the object identifier the curve has in key files</p></div>
+</div>
+</section>
+<section class="type" id="ec_private_key">
+<h2><span class="kind">class</span> ec_private_key</h2>
+<p class="meta"><code>: private_key, signer</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/ec_keys.sharp">source</a></p>
+<p>AN ELLIPTIC CURVE PRIVATE KEY (P-256, P-384, P-521): signs with ECDSA; agrees on a shared secret with another party (ECDH).</p>
+<div class="code"><pre class="sharp">key := ec_private_key.generate(ec_curve.P256);
+sig := key.sign(message);                                   // DER, with the curve&#x27;s hash
+raw := key.sign_raw(hash_kind.SHA256, message);             // r || s, 64 bytes (JWT &quot;ES256&quot;)
+shared := key.agree(other_public_key);                      // the same bytes on both sides: derive keys from it with hkdf
+store(key.to_pem());                                        // PKCS#8; to_sec1_pem() gives &quot;EC PRIVATE KEY&quot;</pre></div>
+<p>Signatures are DETERMINISTIC (RFC 6979: the nonce comes from the key and the message, so a failing random number generator cannot leak the key, the way it did for PlayStation 3 and Android wallets): signing the same message twice gives the same signature. The agreed secret is the x coordinate of the shared point: NOT a key yet - run it through hkdf with both public keys in <code>info</code>. Peer keys are validated (on the curve) when they are made. The private scalar is checked to be 1 to n-1. Constant time (BearSSL). Not thread safe to change (nothing changes it), safe to share.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ec_private_key.agree"><div class="sig">def <b>agree</b>(other: ec_public_key) : _int8[]</div><p>ECDH: the x coordinate of the shared point with the other party&#x27;s key (the same bytes the other party gets from its private key and ours)</p></div>
+<div class="fn" id="ec_private_key.algorithm"><div class="sig">override def <b>algorithm</b>() : string</div></div>
+<div class="fn" id="ec_private_key.curve"><div class="sig">def <b>curve</b>() : _int64</div></div>
+<div class="fn" id="ec_private_key.d"><div class="sig"><b>d</b>ef d() : _int8[]</div><p>the private number, as long as the curve&#x27;s numbers</p></div>
+<div class="fn" id="ec_private_key.ec_public"><div class="sig">def <b>ec_public</b>() : ec_public_key</div></div>
+<div class="fn" id="ec_private_key.from_der"><div class="sig">static def <b>from_der</b>(bytes: _int8[]?) : ec_private_key</div><p>a key from PKCS#8 DER (&quot;PRIVATE KEY&quot;) or SEC1 DER (&quot;EC PRIVATE KEY&quot;)</p></div>
+<div class="fn" id="ec_private_key.from_pem"><div class="sig">static def <b>from_pem</b>(text: string) : ec_private_key</div></div>
+<div class="fn" id="ec_private_key.from_scalar"><div class="sig">static def <b>from_scalar</b>(curve: _int64, d: _int8[]?) : ec_private_key</div><p>a key from its private number: big-endian bytes, 1 to n-1, at most the curve&#x27;s size (shorter is padded with zeros)</p></div>
+<div class="fn" id="ec_private_key.from_sec1_der"><div class="sig">static def <b>from_sec1_der</b>(bytes: _int8[]?, curve: _int64) : ec_private_key</div><p>a key from SEC1 ECPrivateKey (RFC 5915; &quot;EC PRIVATE KEY&quot;): <code>curve</code> is the curve when the file does not say (inside PKCS#8 it is in the outer part), 0 when it does</p></div>
+<div class="fn" id="ec_private_key.generate"><div class="sig">static def <b>generate</b>(curve: _int64) : ec_private_key</div><p>a new key on the curve (ec_curve.P256 ...)</p></div>
+<div class="fn" id="ec_private_key.public_part"><div class="sig">override def <b>public_part</b>() : public_key</div></div>
+<div class="fn" id="ec_private_key.sign"><div class="sig">override def <b>sign</b>(message: _int8[]?) : _int8[]</div><p>ECDSA with the curve&#x27;s hash; the signature is DER</p></div>
+<div class="fn" id="ec_private_key.sign_digest"><div class="sig">def <b>sign_digest</b>(kind: _int64, digest: _int8[]?) : _int8[]</div><p>the same over a fingerprint already made; raw signature</p></div>
+<div class="fn" id="ec_private_key.sign_ecdsa"><div class="sig">def <b>sign_ecdsa</b>(kind: _int64, message: _int8[]?) : _int8[]</div><p>ECDSA with the hash <code>kind</code> over the message; DER (SEQUENCE { r, s })</p></div>
+<div class="fn" id="ec_private_key.sign_raw"><div class="sig">def <b>sign_raw</b>(kind: _int64, message: _int8[]?) : _int8[]</div><p>the same as r and s side by side (JWT &quot;ES256&quot; = P-256 with SHA-256)</p></div>
+<div class="fn" id="ec_private_key.to_der"><div class="sig">override def <b>to_der</b>() : _int8[]</div><p>PKCS#8 PrivateKeyInfo (the curve in the algorithm part, the private number and the public point inside)</p></div>
+<div class="fn" id="ec_private_key.to_pem"><div class="sig">override def <b>to_pem</b>() : string</div></div>
+<div class="fn" id="ec_private_key.to_sec1_der"><div class="sig">def <b>to_sec1_der</b>() : _int8[]</div><p>SEC1 ECPrivateKey (RFC 5915): the form of &quot;EC PRIVATE KEY&quot; files, with the curve named</p></div>
+<div class="fn" id="ec_private_key.to_sec1_pem"><div class="sig">def <b>to_sec1_pem</b>() : string</div></div>
+</div>
+</section>
+<section class="type" id="ec_public_key">
+<h2><span class="kind">class</span> ec_public_key</h2>
+<p class="meta"><code>: public_key, verifier</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/ec_keys.sharp">source</a></p>
+<p>AN ELLIPTIC CURVE PUBLIC KEY (NIST P-256, P-384, P-521): checks ECDSA signatures; a party in a key agreement (ECDH).</p>
+<div class="code"><pre class="sharp">key := ec_public_key.from_pem(text);
+ok := key.verify(message, signature_der);                   // ECDSA with the hash of the curve; the signature in DER
+ok := key.verify_raw(hash_kind.SHA256, message, r_and_s);   // JWT &quot;ES256&quot; writes r and s side by side, 64 bytes for P-256
+point := key.point();                                       // 04 || x || y: the &quot;uncompressed point&quot; (65 bytes for P-256)</pre></div>
+<p>The point is checked to be on the curve when the key is made (a key from the other side of a network is not trusted): a bad point is a crypto_exception. A wrong signature of any shape is <code>false</code>. Compressed points are not read (convert them first). Keys are not changed after they are made: share them between threads.</p>
+<p>Java: ECPublicKey, Signature &quot;SHA256withECDSA&quot;; Go: crypto/ecdsa VerifyASN1 / ecdh.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ec_public_key.algorithm"><div class="sig">override def <b>algorithm</b>() : string</div></div>
+<div class="fn" id="ec_public_key.curve"><div class="sig">def <b>curve</b>() : _int64</div><p>ec_curve.P256, P384 or P521</p></div>
+<div class="fn" id="ec_public_key.from_coordinates"><div class="sig">static def <b>from_coordinates</b>(curve: _int64, x: _int8[]?, y: _int8[]?) : ec_public_key</div><p>a key from x and y (big-endian, leading zeros allowed)</p></div>
+<div class="fn" id="ec_public_key.from_der"><div class="sig">static def <b>from_der</b>(bytes: _int8[]?) : ec_public_key</div></div>
+<div class="fn" id="ec_public_key.from_pem"><div class="sig">static def <b>from_pem</b>(text: string) : ec_public_key</div></div>
+<div class="fn" id="ec_public_key.from_point"><div class="sig">static def <b>from_point</b>(curve: _int64, point: _int8[]?) : ec_public_key</div><p>a key from an uncompressed point 04 || x || y</p></div>
+<div class="fn" id="ec_public_key.point"><div class="sig">def <b>point</b>() : _int8[]</div><p>04 || x || y</p></div>
+<div class="fn" id="ec_public_key.to_der"><div class="sig">override def <b>to_der</b>() : _int8[]</div><p>SubjectPublicKeyInfo with the curve named (what openssl and every library write)</p></div>
+<div class="fn" id="ec_public_key.to_pem"><div class="sig">override def <b>to_pem</b>() : string</div></div>
+<div class="fn" id="ec_public_key.verify"><div class="sig">override def <b>verify</b>(message: _int8[]?, signature: _int8[]?) : bool</div><p>ECDSA with the curve&#x27;s hash (SHA-256 / 384 / 512); the signature is DER</p></div>
+<div class="fn" id="ec_public_key.verify_digest"><div class="sig">def <b>verify_digest</b>(kind: _int64, digest: _int8[]?, raw: _int8[]?) : bool</div><p>the same for a fingerprint that is already made; raw signature</p></div>
+<div class="fn" id="ec_public_key.verify_ecdsa"><div class="sig">def <b>verify_ecdsa</b>(kind: _int64, message: _int8[]?, signature: _int8[]?) : bool</div><p>ECDSA with the hash <code>kind</code> over the message; the signature is DER (SEQUENCE { r, s })</p></div>
+<div class="fn" id="ec_public_key.verify_raw"><div class="sig">def <b>verify_raw</b>(kind: _int64, message: _int8[]?, raw: _int8[]?) : bool</div><p>the same with a signature of r and s side by side (JWT, WebAuthn); a signature of the wrong length is false</p></div>
+<div class="fn" id="ec_public_key.x"><div class="sig">def <b>x</b>() : _int8[]</div></div>
+<div class="fn" id="ec_public_key.y"><div class="sig">def <b>y</b>() : _int8[]</div></div>
+</div>
+</section>
+<section class="type" id="ecdsa_signature">
+<h2><span class="kind">class</span> ecdsa_signature</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/keys.sharp">source</a></p>
+<p>ECDSA signatures in their two written forms, and the change between them: raw   r followed by s, each as long as the curve&#x27;s numbers (64 bytes for P-256): what JWT (&quot;ES256&quot;), WebAuthn raw, Go&#x27;s ecdsa.SignASN1 does NOT use, and what the native code gives; der   SEQUENCE { INTEGER r, INTEGER s }: what X.509, TLS, openssl, Java and Go (SignASN1) use.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ecdsa_signature.to_der"><div class="sig">static def <b>to_der</b>(curve: _int64, raw: _int8[]?) : _int8[]</div><p>the DER form of a raw (r || s) signature on this curve</p></div>
+<div class="fn" id="ecdsa_signature.to_raw"><div class="sig">static def <b>to_raw</b>(curve: _int64, signature: _int8[]?) : _int8[]?</div><p>the raw form of a DER signature; null when it is not a well formed one for this curve (a wrong signature, not an exception)</p></div>
+</div>
+</section>
+<section class="type" id="ed25519_private_key">
+<h2><span class="kind">class</span> ed25519_private_key</h2>
+<p class="meta"><code>: private_key, signer</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/curve25519_keys.sharp">source</a></p>
+<p>The private half of Ed25519: the 32 byte seed. See ed25519_public_key for what Ed25519 is and does.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ed25519_private_key.algorithm"><div class="sig">override def <b>algorithm</b>() : string</div></div>
+<div class="fn" id="ed25519_private_key.ed25519_public"><div class="sig">def <b>ed25519_public</b>() : ed25519_public_key</div></div>
+<div class="fn" id="ed25519_private_key.from_der"><div class="sig">static def <b>from_der</b>(bytes: _int8[]?) : ed25519_private_key</div></div>
+<div class="fn" id="ed25519_private_key.from_pem"><div class="sig">static def <b>from_pem</b>(text: string) : ed25519_private_key</div></div>
+<div class="fn" id="ed25519_private_key.from_seed"><div class="sig">static def <b>from_seed</b>(seed: _int8[]?) : ed25519_private_key</div><p>the key of a 32 byte seed (any 32 bytes are a key: make them with secure_random)</p></div>
+<div class="fn" id="ed25519_private_key.generate"><div class="sig">static def <b>generate</b>() : ed25519_private_key</div><p>a new random key</p></div>
+<div class="fn" id="ed25519_private_key.public_part"><div class="sig">override def <b>public_part</b>() : public_key</div></div>
+<div class="fn" id="ed25519_private_key.seed"><div class="sig">def <b>seed</b>() : _int8[]</div><p>the 32 byte seed</p></div>
+<div class="fn" id="ed25519_private_key.sign"><div class="sig">override def <b>sign</b>(message: _int8[]?) : _int8[]</div><p>the 64 byte signature of the message</p></div>
+<div class="fn" id="ed25519_private_key.to_der"><div class="sig">override def <b>to_der</b>() : _int8[]</div><p>PKCS#8 (RFC 8410): the seed in an octet string in an octet string</p></div>
+<div class="fn" id="ed25519_private_key.to_pem"><div class="sig">override def <b>to_pem</b>() : string</div></div>
+</div>
+</section>
+<section class="type" id="ed25519_public_key">
+<h2><span class="kind">class</span> ed25519_public_key</h2>
+<p class="meta"><code>: public_key, verifier</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/curve25519_keys.sharp">source</a></p>
+<p>ED25519 (RFC 8032): signatures with a 32 byte key and a 64 byte signature; fast, deterministic, and with no choices to get wrong. The one to pick for new systems that are free to choose (SSH keys, signed tokens &quot;EdDSA&quot;, software updates).</p>
+<div class="code"><pre class="sharp">key := ed25519_private_key.generate();
+sig := key.sign(&quot;the message&quot;.data);                         // 64 bytes
+ok := key.public_part().verify(&quot;the message&quot;.data, sig);     // the public key: ed25519_public_key (32 bytes)</pre></div>
+<div class="code"><pre class="sharp">pub := ed25519_public_key.from_bytes(raw32);                 // the 32 bytes as other systems hand them over
+store(key.to_pem());                                         // PKCS#8 (RFC 8410); the public one as &quot;PUBLIC KEY&quot;</pre></div>
+<p>This is &quot;pure&quot; Ed25519 (the whole message is signed, no pre-hash). Verification is strict about the signature&#x27;s own form: a signature whose S is not reduced is rejected (no malleable copies), and one of the wrong length is <code>false</code>. Signing is deterministic: the same message gives the same signature. The private key is the 32 byte SEED of RFC 8032.</p>
+<p>Java: KeyPairGenerator &quot;Ed25519&quot; (15+); Go: crypto/ed25519 (it keeps seed + public as the &quot;private key&quot;: here that is seed()).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ed25519_public_key.algorithm"><div class="sig">override def <b>algorithm</b>() : string</div></div>
+<div class="fn" id="ed25519_public_key.bytes"><div class="sig">def <b>bytes</b>() : _int8[]</div><p>the 32 bytes</p></div>
+<div class="fn" id="ed25519_public_key.from_bytes"><div class="sig">static def <b>from_bytes</b>(bytes: _int8[]?) : ed25519_public_key</div><p>a public key from its 32 bytes</p></div>
+<div class="fn" id="ed25519_public_key.from_der"><div class="sig">static def <b>from_der</b>(bytes: _int8[]?) : ed25519_public_key</div></div>
+<div class="fn" id="ed25519_public_key.from_pem"><div class="sig">static def <b>from_pem</b>(text: string) : ed25519_public_key</div></div>
+<div class="fn" id="ed25519_public_key.to_der"><div class="sig">override def <b>to_der</b>() : _int8[]</div></div>
+<div class="fn" id="ed25519_public_key.to_pem"><div class="sig">override def <b>to_pem</b>() : string</div></div>
+<div class="fn" id="ed25519_public_key.verify"><div class="sig">override def <b>verify</b>(message: _int8[]?, signature: _int8[]?) : bool</div><p>is <code>signature</code> (64 bytes) the signature of <code>message</code> under this key?</p></div>
+</div>
+</section>
+<section class="type" id="hash_kind">
+<h2><span class="kind">class</span> hash_kind</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/crypto_core.sharp">source</a></p>
+<p>THE NUMBERS OF THE HASH FUNCTIONS that the signature, MAC and key derivation functions of std.crypto take (<code>hash_kind.SHA256</code>), and what is known about each: its name and the length of its fingerprint.</p>
+<p>Only the SHA-1 and SHA-2 families work with signatures, HMAC, HKDF and PBKDF2 here (the ones every standard names). The other hashes (SHA-3, BLAKE2) are used directly: sha3_256.hex(...), blake2b ...</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>SHA1</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>SHA224</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>SHA256</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>SHA384</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>SHA512</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="hash_kind.digest"><div class="sig">static def <b>digest</b>(kind: _int64, data: _int8[]?) : _int8[]</div><p>the fingerprint of <code>data</code> with this kind</p></div>
+<div class="fn" id="hash_kind.from_name"><div class="sig">static def <b>from_name</b>(name: string) : _int64</div><p>the kind for a name like &quot;SHA-256&quot;, &quot;sha256&quot; or &quot;sha-256&quot; (any case, dash or none)</p></div>
+<div class="fn" id="hash_kind.name_of"><div class="sig">static def <b>name_of</b>(kind: _int64) : string</div><p>&quot;SHA-256&quot; and so on: the names the standards (and JWT, TLS) use</p></div>
+<div class="fn" id="hash_kind.size_of"><div class="sig">static def <b>size_of</b>(kind: _int64) : _int64</div><p>the length in bytes of the fingerprint of this kind</p></div>
 </div>
 </section>
 <section class="type" id="hash_work">
@@ -88,6 +482,21 @@ the state at the end, written out, is the fingerprint.</pre></div>
 <div class="fn" id="hash_work.add"><div class="sig">def <b>add</b>(data: _int8[]?)</div></div>
 <div class="fn" id="hash_work.finish"><div class="sig">def <b>finish</b>() : _int8[]</div></div>
 <div class="fn" id="hash_work.size_of"><div class="sig">static def <b>size_of</b>(kind: _int64) : _int64</div><p>how many bytes the fingerprint of this kind has</p></div>
+</div>
+</section>
+<section class="type" id="hkdf">
+<h2><span class="kind">class</span> hkdf</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/kdf.sharp">source</a></p>
+<p>HKDF (RFC 5869): from one secret (a shared secret of a key agreement, a master key) make as many keys as you need.</p>
+<div class="code"><pre class="sharp">okm := hkdf.derive(hash_kind.SHA256, secret, salt, &quot;app v1 encryption&quot;.data, 32);       // 32 bytes of key
+mac_key := hkdf.derive(hash_kind.SHA256, secret, salt, &quot;app v1 authentication&quot;.data, 32);   // another, unrelated key</pre></div>
+<p><code>secret</code> must already be random-looking (the output of X25519 / ECDH, a random master key): HKDF is NOT for passwords (use password.derive / argon2 for those). <code>salt</code> is optional (null: zeros) and may be public; <code>info</code> names what the key is for - use a different <code>info</code> for every key you derive. Two steps if you need them: extract (secret + salt -&gt; a pseudorandom key) and expand (pseudorandom key + info -&gt; as many bytes as asked, at most 255 times the hash size). Java: no standard class (HKDF in Bouncy Castle); Go: golang.org/x/crypto/hkdf.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="hkdf.derive"><div class="sig">static def <b>derive</b>(kind: _int64, secret: _int8[]?, salt: _int8[]?, info: _int8[]?, length: _int64) : _int8[]</div><p>the whole of it: extract then expand. <code>length</code> is at most 255 times the hash size.</p></div>
+<div class="fn" id="hkdf.expand"><div class="sig">static def <b>expand</b>(kind: _int64, prk: _int8[]?, info: _int8[]?, length: _int64) : _int8[]</div><p>step 2: <code>length</code> bytes from the pseudorandom key and <code>info</code></p></div>
+<div class="fn" id="hkdf.extract"><div class="sig">static def <b>extract</b>(kind: _int64, salt: _int8[]?, secret: _int8[]?) : _int8[]</div><p>step 1: a pseudorandom key of the hash&#x27;s size from the secret (HMAC(salt, secret)); a null or empty salt is a string of zeros</p></div>
+<div class="fn" id="hkdf.sha256"><div class="sig">static def <b>sha256</b>(secret: _int8[]?, salt: _int8[]?, info: _int8[]?, length: _int64) : _int8[]</div></div>
+<div class="fn" id="hkdf.sha512"><div class="sig">static def <b>sha512</b>(secret: _int8[]?, salt: _int8[]?, info: _int8[]?, length: _int64) : _int8[]</div></div>
 </div>
 </section>
 <section class="type" id="hmac">
@@ -116,6 +525,44 @@ Python: hmac.new(key, msg, &quot;sha256&quot;), hashlib.pbkdf2_hmac.</pre></div>
 <div class="fn" id="hmac.sha256_hex"><div class="sig">static def <b>sha256_hex</b>(key: string, message: string) : string</div></div>
 </div>
 </section>
+<section class="type" id="keys">
+<h2><span class="kind">class</span> keys</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/keys.sharp">source</a></p>
+<p>READING KEYS of any kind from their standard files, and the names (object identifiers) the formats use.</p>
+<div class="code"><pre class="sharp">pub := keys.public_key_from_pem(File.read_text(&quot;server.pub&quot;));
+priv := keys.private_key_from_pem(text);                  // PKCS#8 &quot;PRIVATE KEY&quot;, &quot;RSA PRIVATE KEY&quot; (PKCS#1), &quot;EC PRIVATE KEY&quot; (SEC1)
+if(pub is rsa_public_key) { ... }</pre></div>
+<p>What is read: public keys as SubjectPublicKeyInfo (&quot;PUBLIC KEY&quot;) or PKCS#1 (&quot;RSA PUBLIC KEY&quot;); private keys as PKCS#8, PKCS#1 or SEC1; RSA, ECDSA/ECDH on P-256, P-384, P-521, Ed25519 and X25519. NOT read: encrypted private keys (PKCS#8 with PBES2, or PEM with &quot;DEK-Info&quot; headers: decrypt them first with openssl <code>pkcs8 -nocrypt</code>), RSA-PSS keys with parameters, other curves, DSA, keys in the JWK or SSH form. A malformed key is a crypto_exception that says where (never a crash).</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>OID_RSA</code></td><td><code>string</code></td><td></td></tr><tr><td><code>OID_EC_PUBLIC_KEY</code></td><td><code>string</code></td><td></td></tr><tr><td><code>OID_P256</code></td><td><code>string</code></td><td></td></tr><tr><td><code>OID_P384</code></td><td><code>string</code></td><td></td></tr><tr><td><code>OID_P521</code></td><td><code>string</code></td><td></td></tr><tr><td><code>OID_ED25519</code></td><td><code>string</code></td><td></td></tr><tr><td><code>OID_X25519</code></td><td><code>string</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="keys.pkcs8"><div class="sig">static def <b>pkcs8</b>(oid: string, parameters: _int8[]?, inner: _int8[]?) : _int8[]</div><p>a PKCS#8 PrivateKeyInfo around the bytes of a key in its own format</p></div>
+<div class="fn" id="keys.private_key_from_der"><div class="sig">static def <b>private_key_from_der</b>(bytes: _int8[]?) : private_key</div><p>a private key from a PKCS#8 PrivateKeyInfo: the kind is read from it</p></div>
+<div class="fn" id="keys.private_key_from_pem"><div class="sig">static def <b>private_key_from_pem</b>(text: string) : private_key</div><p>a private key from PEM text: &quot;PRIVATE KEY&quot; (PKCS#8, any kind), &quot;RSA PRIVATE KEY&quot; (PKCS#1) or &quot;EC PRIVATE KEY&quot; (SEC1)</p></div>
+<div class="fn" id="keys.public_key_from_der"><div class="sig">static def <b>public_key_from_der</b>(bytes: _int8[]?) : public_key</div><p>a public key from a SubjectPublicKeyInfo (X.509): the kind is read from it</p></div>
+<div class="fn" id="keys.public_key_from_pem"><div class="sig">static def <b>public_key_from_pem</b>(text: string) : public_key</div><p>a public key from PEM text: &quot;PUBLIC KEY&quot; (any kind) or &quot;RSA PUBLIC KEY&quot; (PKCS#1)</p></div>
+<div class="fn" id="keys.spki"><div class="sig">static def <b>spki</b>(oid: string, parameters: _int8[]?, key_bytes: _int8[]?) : _int8[]</div><p>a SubjectPublicKeyInfo: the algorithm (an object identifier and its parameters, or nothing) and the key bytes</p></div>
+</div>
+</section>
+<section class="type" id="mac">
+<h2><span class="kind">class</span> mac</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/kdf.sharp">source</a></p>
+<p>MESSAGE AUTHENTICATION with any SHA-2 hash (HMAC, RFC 2104), beside the sha256 / sha1 / md5 versions of hmac.sharp</p>
+<div class="code"><pre class="sharp">mac.hmac_sha512(key, message)                  64 bytes, key and message as bytes
+mac.hmac_sha384_hex(&quot;key&quot;, &quot;message&quot;)          as text
+mac.hmac(hash_kind.SHA224, key, message)       by the kind of hash
+mac.verify(hash_kind.SHA256, key, message, tag)    true when `tag` is right: takes the same time wherever it differs</pre></div>
+<p>A tag that only a holder of the KEY can make: a server that signs what it hands out can check that it comes back unchanged. A key can be any length (a key longer than the hash&#x27;s block is hashed first, as the RFC says); 32 random bytes or more is right. The core is the VM&#x27;s crypto area (BearSSL); a VM without it throws a crypto_exception. Java: Mac &quot;HmacSHA512&quot;; Go: hmac.New(sha512.New, key).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="mac.hmac"><div class="sig">static def <b>hmac</b>(kind: _int64, key: _int8[]?, message: _int8[]?) : _int8[]</div><p>the HMAC of <code>message</code> under <code>key</code> with the hash <code>kind</code> (hash_kind.SHA256 and its siblings)</p></div>
+<div class="fn" id="mac.hmac_sha224"><div class="sig">static def <b>hmac_sha224</b>(key: _int8[]?, message: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="mac.hmac_sha224_hex"><div class="sig">static def <b>hmac_sha224_hex</b>(key: string, message: string) : string</div></div>
+<div class="fn" id="mac.hmac_sha384"><div class="sig">static def <b>hmac_sha384</b>(key: _int8[]?, message: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="mac.hmac_sha384_hex"><div class="sig">static def <b>hmac_sha384_hex</b>(key: string, message: string) : string</div></div>
+<div class="fn" id="mac.hmac_sha512"><div class="sig">static def <b>hmac_sha512</b>(key: _int8[]?, message: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="mac.hmac_sha512_hex"><div class="sig">static def <b>hmac_sha512_hex</b>(key: string, message: string) : string</div></div>
+<div class="fn" id="mac.verify"><div class="sig">static def <b>verify</b>(kind: _int64, key: _int8[]?, message: _int8[]?, tag: _int8[]?) : bool</div><p>is <code>tag</code> the HMAC of <code>message</code> under <code>key</code>? (constant time)</p></div>
+</div>
+</section>
 <section class="type" id="md5">
 <h2><span class="kind">class</span> md5</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/hashes.sharp">source</a></p>
@@ -132,6 +579,62 @@ Python: hmac.new(key, msg, &quot;sha256&quot;), hashlib.pbkdf2_hmac.</pre></div>
 <div class="fn" id="md5.hex_of_file"><div class="sig">static def <b>hex_of_file</b>(source: file) : string</div></div>
 </div>
 </section>
+<section class="type" id="native_crypto">
+<h2><span class="kind">class</span> native_crypto</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/crypto_core.sharp">source</a></p>
+<p>THE WAY INTO THE VM&#x27;S CRYPTO AREA (runtime/interrupts/native/area_crypto.cpp): everything that is not written in Sharp - the cores of the hashes, the ciphers and the curves - is done there, because it has to be fast and, above all, take the same time whatever the secrets are (the libraries behind it are BearSSL, Monocypher, tiny_sha3 and crypt_blowfish: see doc/CRYPTO.md). There is no copy of these in Sharp (a cipher in a language with no constant-time guarantee is a bad idea): on a VM without the area every function that needs it throws a crypto_exception that says so. (The SHA-256 / SHA-1 / MD5 of hashes.sharp keep their Sharp code.)</p>
+<p>This class is for the library; programs use the classes of std.crypto.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="native_crypto.bytes_of"><div class="sig">static def <b>bytes_of</b>(answer: native_answer) : _int8[]</div><p>the bytes a call made; an empty array when it made none</p></div>
+<div class="fn" id="native_crypto.call"><div class="sig">static def <b>call</b>(which: _int64, a: _int8[]?, b: _int8[]?, c: _int8[]?, d: _int8[]?, n1: _int64, n2: _int64) : native_answer</div><p>one call of the area (see area_crypto.cpp for each number); throws a crypto_exception when the VM has no crypto area</p></div>
+<div class="fn" id="native_crypto.copy_of"><div class="sig">static def <b>copy_of</b>(data: _int8[]?) : _int8[]</div><p>a copy of <code>data</code> (an empty array for null)</p></div>
+<div class="fn" id="native_crypto.is_there"><div class="sig">static def <b>is_there</b>() : bool</div><p>is the crypto area in this VM (and the native library not switched off)?</p></div>
+<div class="fn" id="native_crypto.join"><div class="sig">static def <b>join</b>(first: _int8[]?, second: _int8[]?) : _int8[]</div><p>the bytes of <code>first</code> and then <code>second</code></p></div>
+<div class="fn" id="native_crypto.join3"><div class="sig">static def <b>join3</b>(first: _int8[]?, second: _int8[]?, third: _int8[]?) : _int8[]</div><p>the bytes of three arrays one after the other</p></div>
+<div class="fn" id="native_crypto.join4"><div class="sig">static def <b>join4</b>(first: _int8[]?, second: _int8[]?, third: _int8[]?, fourth: _int8[]?) : _int8[]</div><p>the bytes of four arrays one after the other</p></div>
+<div class="fn" id="native_crypto.of_text"><div class="sig">static def <b>of_text</b>(text: string) : _int8[]</div><p>the bytes of a text (UTF-8)</p></div>
+<div class="fn" id="native_crypto.seed"><div class="sig">static def <b>seed</b>() : _int8[]</div><p><code>n</code> bytes from the operating system&#x27;s random source (a seed for what the area needs random numbers for)</p></div>
+<div class="fn" id="native_crypto.slice"><div class="sig">static def <b>slice</b>(data: _int8[]?, from: _int64, count: _int64) : _int8[]</div><p><code>count</code> bytes of <code>data</code> from <code>from</code></p></div>
+</div>
+</section>
+<section class="type" id="native_digest">
+<h2><span class="kind">class</span> native_digest</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/crypto_core.sharp">source</a></p>
+<p>The running state of a hash that lives in the VM&#x27;s crypto area: what the hash classes of std.crypto (sha512, sha3_256, blake2b ...) are made of. add as often as you like, finish once.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="native_digest.native_digest"><div class="sig"><b>native_digest</b>(kind: _int64, length: _int64, key: _int8[]?)</div><p><code>kind</code>: 1 sha1, 2 sha224, 3 sha256, 4 sha384, 5 sha512, 6 sha512/224, 7 sha512/256, 8-11 sha3-224 to 512, 12 shake128, 13 shake256, 14 blake2b, 15 blake2s</p></div>
+<div class="fn" id="native_digest.add"><div class="sig">def <b>add</b>(data: _int8[]?)</div></div>
+<div class="fn" id="native_digest.finish"><div class="sig">def <b>finish</b>(length: _int64) : _int8[]</div><p>the fingerprint; <code>length</code> bytes of it for shake128 / shake256, ignored by the others</p></div>
+</div>
+</section>
+<section class="type" id="password">
+<h2><span class="kind">class</span> password</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/password.sharp">source</a></p>
+<p>PASSWORDS: store them so that a stolen database does not give them away</p>
+<div class="code"><pre class="sharp">stored := password.hash(&quot;correct horse&quot;);              // a text like &quot;$argon2id$v=19$m=65536,t=3,p=1$salt$hash&quot;: store it as it is</pre></div>
+<div class="code"><pre class="sharp">if(password.verify(typed, stored)) { ... signed in ... }
+if(password.verify(typed, stored) &amp;&amp; password.needs_rehash(stored)) {
+    // the password was right and the stored form is weaker than today&#x27;s settings: store password.hash(typed) instead
+}</pre></div>
+<p>What is stored is everything needed to check a password later - the algorithm, its cost settings, a random salt (new for every password, so that two users with one password have two different stored texts), and the result. verify() reads the algorithm and the settings out of the text, so passwords hashed years ago with other settings (or by other systems: bcrypt &quot;$2a$&quot;, &quot;$2b$&quot;, &quot;$2y$&quot; and argon2 &quot;$argon2id$&quot;, &quot;$argon2i$&quot;, &quot;$argon2d$&quot;, scrypt &quot;$scrypt$&quot;) keep working. It compares in constant time.</p>
+<p>THE CHOICE: argon2id (RFC 9106, the winner of the password hashing competition) is the default: it costs MEMORY as well as time, which is what makes attackers&#x27; graphics cards and chips expensive. bcrypt and scrypt are here for the systems and data that have them.</p>
+<div class="code"><pre class="sharp">Cost guide (one hash, a 2020s server core; measure on yours - aim for 100 to 500 ms):
+argon2id  m = 65536 KiB (64 MiB), t = 3, p = 1     the default: about 150 ms. Raise t first, then m. OWASP&#x27;s smallest
+                                                   recommended setting is m = 19456 KiB, t = 2, p = 1 (about 40 ms).
+                                                   Memory is used per concurrent sign-in: 64 MiB x the number of
+                                                   sign-ins at the same moment (limit them, or lower m).
+bcrypt    cost 12 (2^12 rounds)                     about 250 ms; every +1 doubles it. Uses at most 72 bytes of the password.
+scrypt    N = 32768, r = 8, p = 1 (32 MiB)          about 100 ms.</pre></div>
+<p>The password is hashed as its UTF-8 bytes, as typed (no normalization: if your users type on different systems, normalize the text with std.text first). Any length works for argon2id and scrypt; hash() with bcrypt refuses more than 72 bytes (it would silently ignore the rest) while verify() of a bcrypt hash uses the first 72, like every other implementation.</p>
+<p>This is not for API keys or tokens that are random already: a fast hash (sha256) of a long random token is right for those. Java: no standard class (Spring&#x27;s PasswordEncoder, Bouncy Castle); Go: golang.org/x/crypto/argon2, bcrypt; Python: argon2-cffi, passlib.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>memory_kib</code></td><td><code>_int64</code></td><td>argon2id memory in KiB for hash() (default 65536 = 64 MiB); change it once at the start of the program</td></tr><tr><td><code>passes</code></td><td><code>_int64</code></td><td>argon2id passes for hash() (default 3)</td></tr><tr><td><code>lanes</code></td><td><code>_int64</code></td><td>argon2id lanes for hash() (default 1: this implementation runs lanes one after the other, so more only costs time)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="password.derive"><div class="sig">static def <b>derive</b>(text: string, salt: _int8[]?, length: _int64) : _int8[]</div><p>A KEY from a password, for encrypting with it (aead): argon2id with <code>salt</code> (16 random bytes, stored beside the encrypted data) giving <code>length</code> bytes. Same cost settings as hash().</p></div>
+<div class="fn" id="password.hash"><div class="sig">static def <b>hash</b>(text: string) : string</div><p>the stored text for a password: argon2id with the settings above, a new random 16 byte salt, a 32 byte result</p></div>
+<div class="fn" id="password.needs_rehash"><div class="sig">static def <b>needs_rehash</b>(stored: string) : bool</div><p>true when <code>stored</code> is not argon2id at the current settings (or when it is not a form we know): hash the password again after a successful verify</p></div>
+<div class="fn" id="password.verify"><div class="sig">static def <b>verify</b>(typed: string, stored: string) : bool</div><p>is <code>typed</code> the password that <code>stored</code> was made from? false for a stored text that is not one of the known forms</p></div>
+</div>
+</section>
 <section class="type" id="pbkdf2">
 <h2><span class="kind">class</span> pbkdf2</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/hmac.sharp">source</a></p>
@@ -139,6 +642,153 @@ Python: hmac.new(key, msg, &quot;sha256&quot;), hashlib.pbkdf2_hmac.</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="pbkdf2.sha256"><div class="sig">static def <b>sha256</b>(password: string, salt: _int8[]?, rounds: _int64, length: _int64) : _int8[]</div><p><code>length</code> bytes made from a password and a salt by <code>rounds</code> rounds of hmac-sha256. More rounds: slower for you once, slower for an attacker every guess (100000 or more).</p></div>
 <div class="fn" id="pbkdf2.sha256_hex"><div class="sig">static def <b>sha256_hex</b>(password: string, salt: _int8[]?, rounds: _int64, length: _int64) : string</div></div>
+</div>
+</section>
+<section class="type" id="pbkdf2_hmac">
+<h2><span class="kind">class</span> pbkdf2_hmac</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/kdf.sharp">source</a></p>
+<p>PBKDF2 (RFC 8018) with any SHA hash, in the VM&#x27;s crypto area: the same as pbkdf2.sha256 of hmac.sharp (which stays for the VMs without the area) but not slow, and for SHA-1, SHA-224/384/512 too.</p>
+<div class="code"><pre class="sharp">key := pbkdf2_hmac.derive(hash_kind.SHA512, password, salt, 210000, 32);</pre></div>
+<p>It costs only time to attack, no memory: for passwords prefer argon2id or scrypt (password.sharp). OWASP&#x27;s figure for PBKDF2- HMAC-SHA256 is 600000 rounds, for SHA-512 210000. <code>salt</code> 16 random bytes or more, new for every password.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="pbkdf2_hmac.derive"><div class="sig">static def <b>derive</b>(kind: _int64, password: _int8[]?, salt: _int8[]?, rounds: _int64, length: _int64) : _int8[]</div></div>
+<div class="fn" id="pbkdf2_hmac.sha256_hex"><div class="sig">static def <b>sha256_hex</b>(password: string, salt: _int8[]?, rounds: _int64, length: _int64) : string</div></div>
+</div>
+</section>
+<section class="type" id="pem">
+<h2><span class="kind">class</span> pem</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/asn1.sharp">source</a></p>
+<p>PEM (RFC 7468): DER in Base64 between &quot;-----BEGIN label-----&quot; and &quot;-----END label-----&quot; lines, the text form of keys and certificates.</p>
+<div class="code"><pre class="sharp">text := pem.encode(&quot;PUBLIC KEY&quot;, der_bytes);          // lines of 64 characters, &quot;\n&quot; ends
+block := pem.decode(text);                            // the first block: block.label, block.bytes; null when there is none
+all := pem.decode_all(bundle);                        // every block of a file with several (a certificate chain)</pre></div>
+<p>Text before, between and after blocks is skipped (explanatory text in bundles). A block with a bad Base64 body or with a different label at the end is a crypto_exception. Headers inside a block (&quot;Proc-Type: 4,ENCRYPTED&quot;, the old OpenSSL way of encrypting a key) are not supported: the exception says so.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="pem.decode"><div class="sig">static def <b>decode</b>(text: string) : pem_block?</div><p>the first block of the text; null when there is none</p></div>
+<div class="fn" id="pem.decode_all"><div class="sig">static def <b>decode_all</b>(text: string) : list&lt;pem_block&gt;</div><p>every block of the text, in order</p></div>
+<div class="fn" id="pem.encode"><div class="sig">static def <b>encode</b>(label: string, bytes: _int8[]?) : string</div><p>the PEM text of <code>bytes</code> with this label, ending in a line break</p></div>
+</div>
+</section>
+<section class="type" id="pem_block">
+<h2><span class="kind">class</span> pem_block</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/asn1.sharp">source</a></p>
+<p>One block of a PEM text: the label (&quot;PUBLIC KEY&quot;, &quot;CERTIFICATE&quot;) and the bytes.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>label</code></td><td><code>string</code></td><td></td></tr><tr><td><code>bytes</code></td><td><code>_int8[]</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="pem_block.pem_block"><div class="sig"><b>pem_block</b>(label: string, bytes: _int8[])</div></div>
+</div>
+</section>
+<section class="type" id="private_key">
+<h2><span class="kind">interface</span> private_key</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/keys.sharp">source</a></p>
+<p>A PRIVATE KEY of any kind: keep it secret. Implemented by rsa_private_key, ec_private_key, ed25519_private_key and x25519_private_key. A key that signs also implements <code>signer</code>.</p>
+<div class="code"><pre class="sharp">key := ec_private_key.generate(ec_curve.P256);
+store(key.to_pem());                                // &quot;-----BEGIN PRIVATE KEY-----&quot; ...: PKCS#8 (RFC 5958), not encrypted
+public := key.public_part();</pre></div>
+<p>to_der() / to_pem() give the key unencrypted: protect the file (permissions) or encrypt it with password.derive + aead. The key object keeps its secret in an ordinary array that the garbage collector does not wipe: there is no way to promise that nothing of a key stays in memory (same as Java and Go).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="private_key.algorithm"><div class="sig">def <b>algorithm</b>() : string</div></div>
+<div class="fn" id="private_key.public_part"><div class="sig">def <b>public_part</b>() : public_key</div><p>the public key that goes with it</p></div>
+<div class="fn" id="private_key.to_der"><div class="sig">def <b>to_der</b>() : _int8[]</div><p>PKCS#8 PrivateKeyInfo (RFC 5958)</p></div>
+<div class="fn" id="private_key.to_pem"><div class="sig">def <b>to_pem</b>() : string</div><p>the same as PEM, &quot;PRIVATE KEY&quot;</p></div>
+</div>
+</section>
+<section class="type" id="public_key">
+<h2><span class="kind">interface</span> public_key</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/keys.sharp">source</a></p>
+<p>A PUBLIC KEY of any kind: what you can hand to anyone. Implemented by rsa_public_key, ec_public_key, ed25519_public_key and x25519_public_key (std.crypto). A key that checks signatures also implements <code>verifier</code>.</p>
+<div class="code"><pre class="sharp">key := keys.public_key_from_pem(text);              // any kind: RSA, EC (P-256, P-384, P-521), Ed25519, X25519
+print(key.algorithm());                             // &quot;RSA&quot;, &quot;EC P-256&quot;, &quot;Ed25519&quot; ...
+text := key.to_pem();                               // &quot;-----BEGIN PUBLIC KEY-----&quot; ... (SubjectPublicKeyInfo, RFC 5280)</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="public_key.algorithm"><div class="sig">def <b>algorithm</b>() : string</div><p>&quot;RSA&quot;, &quot;EC P-256&quot;, &quot;EC P-384&quot;, &quot;EC P-521&quot;, &quot;Ed25519&quot; or &quot;X25519&quot;</p></div>
+<div class="fn" id="public_key.to_der"><div class="sig">def <b>to_der</b>() : _int8[]</div><p>the SubjectPublicKeyInfo of X.509 (RFC 5280): what every library reads</p></div>
+<div class="fn" id="public_key.to_pem"><div class="sig">def <b>to_pem</b>() : string</div><p>the same as PEM, &quot;PUBLIC KEY&quot;</p></div>
+</div>
+</section>
+<section class="type" id="rsa_private_key">
+<h2><span class="kind">class</span> rsa_private_key</h2>
+<p class="meta"><code>: private_key, signer</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/rsa_keys.sharp">source</a></p>
+<p>AN RSA PRIVATE KEY: signs and decrypts. Keep it secret.</p>
+<div class="code"><pre class="sharp">key := rsa_private_key.generate(3072);                      // seconds: 2048 about 1 s, 3072 and 4096 several seconds
+sig := key.sign(message);                                   // PKCS#1 v1.5 with SHA-256 (JWT &quot;RS256&quot;), a signature as long as the key
+sig := key.sign_pss(hash_kind.SHA256, message, 32);         // RSASSA-PSS with a random 32 byte salt (JWT &quot;PS256&quot;)
+secret := key.decrypt_oaep(hash_kind.SHA256, sealed, null);
+store(key.to_pem());                                        // PKCS#8 &quot;PRIVATE KEY&quot;; to_pkcs1_pem() gives &quot;RSA PRIVATE KEY&quot;</pre></div>
+<p>The private operations use the Chinese remainder theorem form (p, q, dp, dq, iq) and are constant time (BearSSL). Every signature made is checked with the public key before it is returned (a faulty computation that gave a wrong signature would give the key away); an inconsistent key (p * q not n ...) is found that way and throws a crypto_exception. Decryption gives the same exception for every kind of failure (no padding oracle). Generated keys have e = 65537 and two primes of half the size. 2048 bits is the least to use today; the generator makes 1024 to 8192 bits (a multiple of 8).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="rsa_private_key.algorithm"><div class="sig">override def <b>algorithm</b>() : string</div></div>
+<div class="fn" id="rsa_private_key.bits"><div class="sig">def <b>bits</b>() : _int64</div><p>the size of the modulus in bits</p></div>
+<div class="fn" id="rsa_private_key.decrypt_oaep"><div class="sig">def <b>decrypt_oaep</b>(kind: _int64, encrypted: _int8[]?, label: _int8[]?) : _int8[]</div><p>RSAES-OAEP decryption (see rsa_public_key.encrypt_oaep); a crypto_exception for anything that is not a good encryption under this key, hash and label</p></div>
+<div class="fn" id="rsa_private_key.e"><div class="sig">d<b>e</b>f e() : _int8[]</div></div>
+<div class="fn" id="rsa_private_key.from_components"><div class="sig">static def <b>from_components</b>(n: _int8[]?, e: _int8[]?, d: _int8[]?, p: _int8[]?, q: _int8[]?, dp: _int8[]?, dq: _int8[]?, iq: _int8[]?) : rsa_private_key</div><p>a key from the parts that a PKCS#1 file has; <code>d</code> is checked against the others only by the signature check at every sign</p></div>
+<div class="fn" id="rsa_private_key.from_der"><div class="sig">static def <b>from_der</b>(bytes: _int8[]?) : rsa_private_key</div><p>a key from PKCS#8 DER (&quot;PRIVATE KEY&quot;) or PKCS#1 DER (&quot;RSA PRIVATE KEY&quot;)</p></div>
+<div class="fn" id="rsa_private_key.from_pem"><div class="sig">static def <b>from_pem</b>(text: string) : rsa_private_key</div></div>
+<div class="fn" id="rsa_private_key.from_pkcs1_der"><div class="sig">static def <b>from_pkcs1_der</b>(bytes: _int8[]?) : rsa_private_key</div><p>a key from PKCS#1 RSAPrivateKey DER</p></div>
+<div class="fn" id="rsa_private_key.generate"><div class="sig">static def <b>generate</b>(bits: _int64) : rsa_private_key</div><p>a new key of <code>bits</code> bits (e = 65537)</p></div>
+<div class="fn" id="rsa_private_key.n"><div class="sig">def <b>n</b>() : _int8[]</div></div>
+<div class="fn" id="rsa_private_key.public_part"><div class="sig">override def <b>public_part</b>() : public_key</div><p>the matching public key</p></div>
+<div class="fn" id="rsa_private_key.rsa_public"><div class="sig">def <b>rsa_public</b>() : rsa_public_key</div></div>
+<div class="fn" id="rsa_private_key.sign"><div class="sig">override def <b>sign</b>(message: _int8[]?) : _int8[]</div><p>PKCS#1 v1.5 with SHA-256 (&quot;RS256&quot;)</p></div>
+<div class="fn" id="rsa_private_key.sign_pkcs1"><div class="sig">def <b>sign_pkcs1</b>(kind: _int64, message: _int8[]?) : _int8[]</div><p>RSASSA-PKCS1-v1_5 with the hash <code>kind</code> over the message: a signature as long as the key</p></div>
+<div class="fn" id="rsa_private_key.sign_pkcs1_digest"><div class="sig">def <b>sign_pkcs1_digest</b>(kind: _int64, digest: _int8[]?) : _int8[]</div><p>the same over a fingerprint that is already made</p></div>
+<div class="fn" id="rsa_private_key.sign_pss"><div class="sig">def <b>sign_pss</b>(kind: _int64, message: _int8[]?, salt_length: _int64) : _int8[]</div><p>RSASSA-PSS with the hash <code>kind</code> and a random salt of <code>salt_length</code> bytes (-1: the hash length)</p></div>
+<div class="fn" id="rsa_private_key.sign_pss_digest"><div class="sig">def <b>sign_pss_digest</b>(kind: _int64, digest: _int8[]?, salt_length: _int64) : _int8[]</div></div>
+<div class="fn" id="rsa_private_key.to_der"><div class="sig">override def <b>to_der</b>() : _int8[]</div><p>PKCS#8 PrivateKeyInfo</p></div>
+<div class="fn" id="rsa_private_key.to_pem"><div class="sig">override def <b>to_pem</b>() : string</div></div>
+<div class="fn" id="rsa_private_key.to_pkcs1_der"><div class="sig">def <b>to_pkcs1_der</b>() : _int8[]</div><p>PKCS#1 RSAPrivateKey</p></div>
+<div class="fn" id="rsa_private_key.to_pkcs1_pem"><div class="sig">def <b>to_pkcs1_pem</b>() : string</div></div>
+</div>
+</section>
+<section class="type" id="rsa_public_key">
+<h2><span class="kind">class</span> rsa_public_key</h2>
+<p class="meta"><code>: public_key, verifier</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/rsa_keys.sharp">source</a></p>
+<p>AN RSA PUBLIC KEY: the modulus n and the exponent e. Checks signatures and encrypts short messages.</p>
+<div class="code"><pre class="sharp">key := keys.public_key_from_pem(text) as rsa_public_key;            // or rsa_public_key.from_pem(text)
+ok := key.verify(message, signature);                              // PKCS#1 v1.5 with SHA-256 (JWT &quot;RS256&quot;)
+ok := key.verify_pss(hash_kind.SHA256, message, signature, 32);    // RSASSA-PSS (JWT &quot;PS256&quot;; salt length 32)
+secret := key.encrypt_oaep(hash_kind.SHA256, &quot;short&quot;.data, null);  // RSAES-OAEP: only for keys and short secrets</pre></div>
+<p>Sizes: 1024 to 16384 bits (use 2048 or more: 3072 for keys that must last past 2030; 1024 only to read old data). The public exponent is odd, 3 or more, at most 32 bits (65537 everywhere in practice). A signature that is wrong in any way - the wrong length, a changed message, another key - gives <code>false</code>, never an exception. Verification takes the same time for any signature of the right length. RSA key objects are not changed after they are made: share them between threads.</p>
+<p>Java: RSAPublicKey, Signature &quot;SHA256withRSA&quot; / &quot;RSASSA-PSS&quot;; Go: crypto/rsa VerifyPKCS1v15, VerifyPSS, EncryptOAEP.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="rsa_public_key.algorithm"><div class="sig">override def <b>algorithm</b>() : string</div></div>
+<div class="fn" id="rsa_public_key.bit_length"><div class="sig">static def <b>bit_length</b>(magnitude: _int8[]) : _int64</div></div>
+<div class="fn" id="rsa_public_key.bits"><div class="sig">def <b>bits</b>() : _int64</div><p>the size of the modulus in bits (2048 ...)</p></div>
+<div class="fn" id="rsa_public_key.blob"><div class="sig">def <b>blob</b>() : _int8[]</div><p>the key as the native code reads it: length-prefixed n and e</p></div>
+<div class="fn" id="rsa_public_key.e"><div class="sig">d<b>e</b>f e() : _int8[]</div><p>the public exponent, big-endian</p></div>
+<div class="fn" id="rsa_public_key.encrypt_oaep"><div class="sig">def <b>encrypt_oaep</b>(kind: _int64, message: _int8[]?, label: _int8[]?) : _int8[]</div><p>RSAES-OAEP encryption (RFC 8017 section 7.1): for a secret that is shorter than size() - 2 * hash size - 2 bytes (190 bytes for a 2048 bit key with SHA-256): a content key, which then encrypts the real data (hybrid encryption). <code>label</code> is optional extra data the receiver must give too (null for none). A new random result every time.</p></div>
+<div class="fn" id="rsa_public_key.field"><div class="sig">static def <b>field</b>(data: _int8[]?) : _int8[]</div><p>four bytes of length (big end) and the bytes: one part of a key as the native code reads it</p></div>
+<div class="fn" id="rsa_public_key.from_components"><div class="sig">static def <b>from_components</b>(n: _int8[]?, e: _int8[]?) : rsa_public_key</div><p>a key from its numbers: big-endian bytes (leading zeros allowed)</p></div>
+<div class="fn" id="rsa_public_key.from_der"><div class="sig">static def <b>from_der</b>(bytes: _int8[]?) : rsa_public_key</div><p>a key from SubjectPublicKeyInfo DER (&quot;PUBLIC KEY&quot;) or PKCS#1 DER</p></div>
+<div class="fn" id="rsa_public_key.from_pem"><div class="sig">static def <b>from_pem</b>(text: string) : rsa_public_key</div><p>a key from PEM text: &quot;PUBLIC KEY&quot; or &quot;RSA PUBLIC KEY&quot;</p></div>
+<div class="fn" id="rsa_public_key.from_pkcs1_der"><div class="sig">static def <b>from_pkcs1_der</b>(bytes: _int8[]?) : rsa_public_key</div><p>a key from PKCS#1 RSAPublicKey (SEQUENCE { n, e })</p></div>
+<div class="fn" id="rsa_public_key.n"><div class="sig">def <b>n</b>() : _int8[]</div><p>the modulus, big-endian, without leading zeros</p></div>
+<div class="fn" id="rsa_public_key.size"><div class="sig">def <b>size</b>() : _int64</div><p>the length in bytes of a signature or encrypted message of this key</p></div>
+<div class="fn" id="rsa_public_key.strip_zeros"><div class="sig">static def <b>strip_zeros</b>(data: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="rsa_public_key.to_der"><div class="sig">override def <b>to_der</b>() : _int8[]</div><p>the SubjectPublicKeyInfo</p></div>
+<div class="fn" id="rsa_public_key.to_pem"><div class="sig">override def <b>to_pem</b>() : string</div></div>
+<div class="fn" id="rsa_public_key.to_pkcs1_der"><div class="sig">def <b>to_pkcs1_der</b>() : _int8[]</div><p>PKCS#1 RSAPublicKey: SEQUENCE { n, e }</p></div>
+<div class="fn" id="rsa_public_key.to_pkcs1_pem"><div class="sig">def <b>to_pkcs1_pem</b>() : string</div></div>
+<div class="fn" id="rsa_public_key.verify"><div class="sig">override def <b>verify</b>(message: _int8[]?, signature: _int8[]?) : bool</div><p>PKCS#1 v1.5 with SHA-256 (&quot;RS256&quot;): is <code>signature</code> right for <code>message</code>?</p></div>
+<div class="fn" id="rsa_public_key.verify_pkcs1"><div class="sig">def <b>verify_pkcs1</b>(kind: _int64, message: _int8[]?, signature: _int8[]?) : bool</div><p>RSASSA-PKCS1-v1_5 (RFC 8017 section 8.2) with the hash <code>kind</code> (hash_kind.SHA256 ...) over the message</p></div>
+<div class="fn" id="rsa_public_key.verify_pkcs1_digest"><div class="sig">def <b>verify_pkcs1_digest</b>(kind: _int64, digest: _int8[]?, signature: _int8[]?) : bool</div><p>the same for a fingerprint already made (a certificate&#x27;s to-be-signed part, a token&#x27;s header and payload)</p></div>
+<div class="fn" id="rsa_public_key.verify_pss"><div class="sig">def <b>verify_pss</b>(kind: _int64, message: _int8[]?, signature: _int8[]?, salt_length: _int64) : bool</div><p>RSASSA-PSS (RFC 8017 section 8.1) with the hash <code>kind</code> (also used for the mask) and this salt length (usually the hash length); -1 means the hash length</p></div>
+<div class="fn" id="rsa_public_key.verify_pss_digest"><div class="sig">def <b>verify_pss_digest</b>(kind: _int64, digest: _int8[]?, signature: _int8[]?, salt_length: _int64) : bool</div></div>
+</div>
+</section>
+<section class="type" id="scrypt">
+<h2><span class="kind">class</span> scrypt</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/password.sharp">source</a></p>
+<p>SCRYPT (RFC 7914): a password hash that costs memory (128 * N * r bytes) as well as time.</p>
+<div class="code"><pre class="sharp">key := scrypt.derive(password_bytes, salt, 32768, 8, 1, 32);              // N (a power of two), r, p, `length` bytes
+stored := scrypt.hash(&quot;secret&quot;);                                           // &quot;$scrypt$ln=15,r=8,p=1$&lt;salt&gt;$&lt;hash&gt;&quot;
+ok := scrypt.verify(&quot;secret&quot;, stored);</pre></div>
+<p>N = 32768, r = 8, p = 1 (32 MiB) is the usual interactive setting; 1048576 for files you protect once. The stored text is ours and passlib&#x27;s form with the standard base64 alphabet without padding: <code>ln</code> is the base 2 logarithm of N. Memory and time are limited: N at most 2^31, 128 * r * N bytes at most 4 GiB. Prefer argon2id for new systems.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="scrypt.derive"><div class="sig">static def <b>derive</b>(password: _int8[]?, salt: _int8[]?, n: _int64, r: _int64, p: _int64, length: _int64) : _int8[]</div><p><code>length</code> bytes from a password and a salt (16 random bytes, new for every password)</p></div>
+<div class="fn" id="scrypt.hash"><div class="sig">static def <b>hash</b>(text: string) : string</div><p>the stored text with the usual settings (N = 32768, r = 8, p = 1), a random 16 byte salt and a 32 byte hash</p></div>
+<div class="fn" id="scrypt.hash_with"><div class="sig">static def <b>hash_with</b>(text: string, n: _int64, r: _int64, p: _int64) : string</div></div>
+<div class="fn" id="scrypt.verify"><div class="sig">static def <b>verify</b>(text: string, stored: string) : bool</div></div>
 </div>
 </section>
 <section class="type" id="secure_random">
@@ -178,6 +828,23 @@ Linux       getrandom</pre></div>
 <div class="fn" id="sha1.hex_of_file"><div class="sig">static def <b>hex_of_file</b>(source: file) : string</div></div>
 </div>
 </section>
+<section class="type" id="sha224">
+<h2><span class="kind">class</span> sha224</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/digests.sharp">source</a></p>
+<p>SHA-224: 28 bytes (SHA-256 cut short, with its own starting values).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="sha224.add"><div class="sig">def <b>add</b>(text: string) : sha224</div></div>
+<div class="fn" id="sha224.add_bytes"><div class="sig">def <b>add_bytes</b>(data: _int8[]?) : sha224</div></div>
+<div class="fn" id="sha224.bytes"><div class="sig">def <b>bytes</b>() : _int8[]</div><p>the fingerprint of everything added (28 bytes). The object is used up: make a new one for other data.</p></div>
+<div class="fn" id="sha224.bytes-2"><div class="sig">static def <b>bytes</b>(text: string) : _int8[]</div></div>
+<div class="fn" id="sha224.bytes_of"><div class="sig">static def <b>bytes_of</b>(data: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="sha224.hex"><div class="sig">def <b>hex</b>() : string</div></div>
+<div class="fn" id="sha224.hex-2"><div class="sig">static def <b>hex</b>(text: string) : string</div></div>
+<div class="fn" id="sha224.hex_of"><div class="sig">static def <b>hex_of</b>(data: _int8[]?) : string</div></div>
+<div class="fn" id="sha224.hex_of_file"><div class="sig">static def <b>hex_of_file</b>(source: file) : string</div></div>
+<div class="fn" id="sha224.size"><div class="sig">static def <b>size</b>() : _int64</div><p>the length of the fingerprint in bytes</p></div>
+</div>
+</section>
 <section class="type" id="sha256">
 <h2><span class="kind">class</span> sha256</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/hashes.sharp">source</a></p>
@@ -197,7 +864,7 @@ sha1        20 bytes. Broken for security (two different files with one fingerpr
             have been made); still what git, WebSocket handshakes and old APIs ask for.
 md5         16 bytes. Broken the same way, long ago; for old checksums and ETags only.</pre></div>
 <p>NOT FOR PASSWORDS as they are: a fingerprint is fast to compute, so every password can be tried. Passwords go through pbkdf2 (hmac.sharp).</p>
-<p>All three are written in Sharp (no library is called); a megabyte takes a moment, not an instant.</p>
+<p>All three are written in Sharp here, and the VM has them in its native library as well (runtime/native_library; SHA-256 with the processor&#x27;s own instructions for it where it has them): whole blocks of the data go there, and a gigabyte takes about a second. A VM without that library does all of it here.</p>
 <div class="code"><pre class="sharp">Java comparison: MessageDigest.getInstance(&quot;SHA-256&quot;); Python: hashlib.sha256(data).hexdigest().</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="sha256.add"><div class="sig">def <b>add</b>(text: string) : sha256</div></div>
@@ -211,11 +878,229 @@ md5         16 bytes. Broken the same way, long ago; for old checksums and ETags
 <div class="fn" id="sha256.hex_of_file"><div class="sig">static def <b>hex_of_file</b>(source: file) : string</div></div>
 </div>
 </section>
+<section class="type" id="sha384">
+<h2><span class="kind">class</span> sha384</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/digests.sharp">source</a></p>
+<p>SHA-384: 48 bytes. What TLS 1.2/1.3 uses with P-384 and RSA-3072; safe from length extension.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="sha384.add"><div class="sig">def <b>add</b>(text: string) : sha384</div></div>
+<div class="fn" id="sha384.add_bytes"><div class="sig">def <b>add_bytes</b>(data: _int8[]?) : sha384</div></div>
+<div class="fn" id="sha384.bytes"><div class="sig">def <b>bytes</b>() : _int8[]</div><p>the fingerprint of everything added (48 bytes). The object is used up: make a new one for other data.</p></div>
+<div class="fn" id="sha384.bytes-2"><div class="sig">static def <b>bytes</b>(text: string) : _int8[]</div></div>
+<div class="fn" id="sha384.bytes_of"><div class="sig">static def <b>bytes_of</b>(data: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="sha384.hex"><div class="sig">def <b>hex</b>() : string</div></div>
+<div class="fn" id="sha384.hex-2"><div class="sig">static def <b>hex</b>(text: string) : string</div></div>
+<div class="fn" id="sha384.hex_of"><div class="sig">static def <b>hex_of</b>(data: _int8[]?) : string</div></div>
+<div class="fn" id="sha384.hex_of_file"><div class="sig">static def <b>hex_of_file</b>(source: file) : string</div></div>
+<div class="fn" id="sha384.size"><div class="sig">static def <b>size</b>() : _int64</div><p>the length of the fingerprint in bytes</p></div>
+</div>
+</section>
+<section class="type" id="sha3_224">
+<h2><span class="kind">class</span> sha3_224</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/digests.sharp">source</a></p>
+<p>SHA3-224: 28 bytes (FIPS 202).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="sha3_224.add"><div class="sig">def <b>add</b>(text: string) : sha3_224</div></div>
+<div class="fn" id="sha3_224.add_bytes"><div class="sig">def <b>add_bytes</b>(data: _int8[]?) : sha3_224</div></div>
+<div class="fn" id="sha3_224.bytes"><div class="sig">def <b>bytes</b>() : _int8[]</div><p>the fingerprint of everything added (28 bytes). The object is used up: make a new one for other data.</p></div>
+<div class="fn" id="sha3_224.bytes-2"><div class="sig">static def <b>bytes</b>(text: string) : _int8[]</div></div>
+<div class="fn" id="sha3_224.bytes_of"><div class="sig">static def <b>bytes_of</b>(data: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="sha3_224.hex"><div class="sig">def <b>hex</b>() : string</div></div>
+<div class="fn" id="sha3_224.hex-2"><div class="sig">static def <b>hex</b>(text: string) : string</div></div>
+<div class="fn" id="sha3_224.hex_of"><div class="sig">static def <b>hex_of</b>(data: _int8[]?) : string</div></div>
+<div class="fn" id="sha3_224.hex_of_file"><div class="sig">static def <b>hex_of_file</b>(source: file) : string</div></div>
+<div class="fn" id="sha3_224.size"><div class="sig">static def <b>size</b>() : _int64</div><p>the length of the fingerprint in bytes</p></div>
+</div>
+</section>
+<section class="type" id="sha3_256">
+<h2><span class="kind">class</span> sha3_256</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/digests.sharp">source</a></p>
+<p>SHA3-256: 32 bytes (FIPS 202).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="sha3_256.add"><div class="sig">def <b>add</b>(text: string) : sha3_256</div></div>
+<div class="fn" id="sha3_256.add_bytes"><div class="sig">def <b>add_bytes</b>(data: _int8[]?) : sha3_256</div></div>
+<div class="fn" id="sha3_256.bytes"><div class="sig">def <b>bytes</b>() : _int8[]</div><p>the fingerprint of everything added (32 bytes). The object is used up: make a new one for other data.</p></div>
+<div class="fn" id="sha3_256.bytes-2"><div class="sig">static def <b>bytes</b>(text: string) : _int8[]</div></div>
+<div class="fn" id="sha3_256.bytes_of"><div class="sig">static def <b>bytes_of</b>(data: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="sha3_256.hex"><div class="sig">def <b>hex</b>() : string</div></div>
+<div class="fn" id="sha3_256.hex-2"><div class="sig">static def <b>hex</b>(text: string) : string</div></div>
+<div class="fn" id="sha3_256.hex_of"><div class="sig">static def <b>hex_of</b>(data: _int8[]?) : string</div></div>
+<div class="fn" id="sha3_256.hex_of_file"><div class="sig">static def <b>hex_of_file</b>(source: file) : string</div></div>
+<div class="fn" id="sha3_256.size"><div class="sig">static def <b>size</b>() : _int64</div><p>the length of the fingerprint in bytes</p></div>
+</div>
+</section>
+<section class="type" id="sha3_384">
+<h2><span class="kind">class</span> sha3_384</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/digests.sharp">source</a></p>
+<p>SHA3-384: 48 bytes (FIPS 202).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="sha3_384.add"><div class="sig">def <b>add</b>(text: string) : sha3_384</div></div>
+<div class="fn" id="sha3_384.add_bytes"><div class="sig">def <b>add_bytes</b>(data: _int8[]?) : sha3_384</div></div>
+<div class="fn" id="sha3_384.bytes"><div class="sig">def <b>bytes</b>() : _int8[]</div><p>the fingerprint of everything added (48 bytes). The object is used up: make a new one for other data.</p></div>
+<div class="fn" id="sha3_384.bytes-2"><div class="sig">static def <b>bytes</b>(text: string) : _int8[]</div></div>
+<div class="fn" id="sha3_384.bytes_of"><div class="sig">static def <b>bytes_of</b>(data: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="sha3_384.hex"><div class="sig">def <b>hex</b>() : string</div></div>
+<div class="fn" id="sha3_384.hex-2"><div class="sig">static def <b>hex</b>(text: string) : string</div></div>
+<div class="fn" id="sha3_384.hex_of"><div class="sig">static def <b>hex_of</b>(data: _int8[]?) : string</div></div>
+<div class="fn" id="sha3_384.hex_of_file"><div class="sig">static def <b>hex_of_file</b>(source: file) : string</div></div>
+<div class="fn" id="sha3_384.size"><div class="sig">static def <b>size</b>() : _int64</div><p>the length of the fingerprint in bytes</p></div>
+</div>
+</section>
+<section class="type" id="sha3_512">
+<h2><span class="kind">class</span> sha3_512</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/digests.sharp">source</a></p>
+<p>SHA3-512: 64 bytes (FIPS 202).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="sha3_512.add"><div class="sig">def <b>add</b>(text: string) : sha3_512</div></div>
+<div class="fn" id="sha3_512.add_bytes"><div class="sig">def <b>add_bytes</b>(data: _int8[]?) : sha3_512</div></div>
+<div class="fn" id="sha3_512.bytes"><div class="sig">def <b>bytes</b>() : _int8[]</div><p>the fingerprint of everything added (64 bytes). The object is used up: make a new one for other data.</p></div>
+<div class="fn" id="sha3_512.bytes-2"><div class="sig">static def <b>bytes</b>(text: string) : _int8[]</div></div>
+<div class="fn" id="sha3_512.bytes_of"><div class="sig">static def <b>bytes_of</b>(data: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="sha3_512.hex"><div class="sig">def <b>hex</b>() : string</div></div>
+<div class="fn" id="sha3_512.hex-2"><div class="sig">static def <b>hex</b>(text: string) : string</div></div>
+<div class="fn" id="sha3_512.hex_of"><div class="sig">static def <b>hex_of</b>(data: _int8[]?) : string</div></div>
+<div class="fn" id="sha3_512.hex_of_file"><div class="sig">static def <b>hex_of_file</b>(source: file) : string</div></div>
+<div class="fn" id="sha3_512.size"><div class="sig">static def <b>size</b>() : _int64</div><p>the length of the fingerprint in bytes</p></div>
+</div>
+</section>
+<section class="type" id="sha512">
+<h2><span class="kind">class</span> sha512</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/digests.sharp">source</a></p>
+<p>SHA-512: 64 bytes. Faster than SHA-256 on 64-bit processors for long data.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="sha512.add"><div class="sig">def <b>add</b>(text: string) : sha512</div></div>
+<div class="fn" id="sha512.add_bytes"><div class="sig">def <b>add_bytes</b>(data: _int8[]?) : sha512</div></div>
+<div class="fn" id="sha512.bytes"><div class="sig">def <b>bytes</b>() : _int8[]</div><p>the fingerprint of everything added (64 bytes). The object is used up: make a new one for other data.</p></div>
+<div class="fn" id="sha512.bytes-2"><div class="sig">static def <b>bytes</b>(text: string) : _int8[]</div></div>
+<div class="fn" id="sha512.bytes_of"><div class="sig">static def <b>bytes_of</b>(data: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="sha512.hex"><div class="sig">def <b>hex</b>() : string</div></div>
+<div class="fn" id="sha512.hex-2"><div class="sig">static def <b>hex</b>(text: string) : string</div></div>
+<div class="fn" id="sha512.hex_of"><div class="sig">static def <b>hex_of</b>(data: _int8[]?) : string</div></div>
+<div class="fn" id="sha512.hex_of_file"><div class="sig">static def <b>hex_of_file</b>(source: file) : string</div></div>
+<div class="fn" id="sha512.size"><div class="sig">static def <b>size</b>() : _int64</div><p>the length of the fingerprint in bytes</p></div>
+</div>
+</section>
+<section class="type" id="sha512_224">
+<h2><span class="kind">class</span> sha512_224</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/digests.sharp">source</a></p>
+<p>SHA-512/224: 28 bytes, made with SHA-512 and its own starting values (FIPS 180-4).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="sha512_224.add"><div class="sig">def <b>add</b>(text: string) : sha512_224</div></div>
+<div class="fn" id="sha512_224.add_bytes"><div class="sig">def <b>add_bytes</b>(data: _int8[]?) : sha512_224</div></div>
+<div class="fn" id="sha512_224.bytes"><div class="sig">def <b>bytes</b>() : _int8[]</div><p>the fingerprint of everything added (28 bytes). The object is used up: make a new one for other data.</p></div>
+<div class="fn" id="sha512_224.bytes-2"><div class="sig">static def <b>bytes</b>(text: string) : _int8[]</div></div>
+<div class="fn" id="sha512_224.bytes_of"><div class="sig">static def <b>bytes_of</b>(data: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="sha512_224.hex"><div class="sig">def <b>hex</b>() : string</div></div>
+<div class="fn" id="sha512_224.hex-2"><div class="sig">static def <b>hex</b>(text: string) : string</div></div>
+<div class="fn" id="sha512_224.hex_of"><div class="sig">static def <b>hex_of</b>(data: _int8[]?) : string</div></div>
+<div class="fn" id="sha512_224.hex_of_file"><div class="sig">static def <b>hex_of_file</b>(source: file) : string</div></div>
+<div class="fn" id="sha512_224.size"><div class="sig">static def <b>size</b>() : _int64</div><p>the length of the fingerprint in bytes</p></div>
+</div>
+</section>
+<section class="type" id="sha512_256">
+<h2><span class="kind">class</span> sha512_256</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/digests.sharp">source</a></p>
+<p>SHA-512/256: 32 bytes, made with SHA-512 and its own starting values; safe from length extension.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="sha512_256.add"><div class="sig">def <b>add</b>(text: string) : sha512_256</div></div>
+<div class="fn" id="sha512_256.add_bytes"><div class="sig">def <b>add_bytes</b>(data: _int8[]?) : sha512_256</div></div>
+<div class="fn" id="sha512_256.bytes"><div class="sig">def <b>bytes</b>() : _int8[]</div><p>the fingerprint of everything added (32 bytes). The object is used up: make a new one for other data.</p></div>
+<div class="fn" id="sha512_256.bytes-2"><div class="sig">static def <b>bytes</b>(text: string) : _int8[]</div></div>
+<div class="fn" id="sha512_256.bytes_of"><div class="sig">static def <b>bytes_of</b>(data: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="sha512_256.hex"><div class="sig">def <b>hex</b>() : string</div></div>
+<div class="fn" id="sha512_256.hex-2"><div class="sig">static def <b>hex</b>(text: string) : string</div></div>
+<div class="fn" id="sha512_256.hex_of"><div class="sig">static def <b>hex_of</b>(data: _int8[]?) : string</div></div>
+<div class="fn" id="sha512_256.hex_of_file"><div class="sig">static def <b>hex_of_file</b>(source: file) : string</div></div>
+<div class="fn" id="sha512_256.size"><div class="sig">static def <b>size</b>() : _int64</div><p>the length of the fingerprint in bytes</p></div>
+</div>
+</section>
+<section class="type" id="shake128">
+<h2><span class="kind">class</span> shake128</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/digests.sharp">source</a></p>
+<p>SHAKE128 (FIPS 202): an extendable-output function - the fingerprint can be as long as you need (a key, a mask, a stream of bytes). 64 bits of security at most, whatever the length.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="shake128.add"><div class="sig">def <b>add</b>(text: string) : shake128</div></div>
+<div class="fn" id="shake128.add_bytes"><div class="sig">def <b>add_bytes</b>(data: _int8[]?) : shake128</div></div>
+<div class="fn" id="shake128.bytes"><div class="sig">def <b>bytes</b>(length: _int64) : _int8[]</div><p><code>length</code> bytes. The object is used up: make a new one for other data.</p></div>
+<div class="fn" id="shake128.bytes-2"><div class="sig">static def <b>bytes</b>(text: string, length: _int64) : _int8[]</div></div>
+<div class="fn" id="shake128.bytes_of"><div class="sig">static def <b>bytes_of</b>(data: _int8[]?, length: _int64) : _int8[]</div></div>
+<div class="fn" id="shake128.hex"><div class="sig">def <b>hex</b>(length: _int64) : string</div></div>
+<div class="fn" id="shake128.hex-2"><div class="sig">static def <b>hex</b>(text: string, length: _int64) : string</div></div>
+<div class="fn" id="shake128.hex_of"><div class="sig">static def <b>hex_of</b>(data: _int8[]?, length: _int64) : string</div></div>
+</div>
+</section>
+<section class="type" id="shake256">
+<h2><span class="kind">class</span> shake256</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/digests.sharp">source</a></p>
+<p>SHAKE256 (FIPS 202): an extendable-output function - the fingerprint can be as long as you need (a key, a mask, a stream of bytes). 128 bits of security at most, whatever the length.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="shake256.add"><div class="sig">def <b>add</b>(text: string) : shake256</div></div>
+<div class="fn" id="shake256.add_bytes"><div class="sig">def <b>add_bytes</b>(data: _int8[]?) : shake256</div></div>
+<div class="fn" id="shake256.bytes"><div class="sig">def <b>bytes</b>(length: _int64) : _int8[]</div><p><code>length</code> bytes. The object is used up: make a new one for other data.</p></div>
+<div class="fn" id="shake256.bytes-2"><div class="sig">static def <b>bytes</b>(text: string, length: _int64) : _int8[]</div></div>
+<div class="fn" id="shake256.bytes_of"><div class="sig">static def <b>bytes_of</b>(data: _int8[]?, length: _int64) : _int8[]</div></div>
+<div class="fn" id="shake256.hex"><div class="sig">def <b>hex</b>(length: _int64) : string</div></div>
+<div class="fn" id="shake256.hex-2"><div class="sig">static def <b>hex</b>(text: string, length: _int64) : string</div></div>
+<div class="fn" id="shake256.hex_of"><div class="sig">static def <b>hex_of</b>(data: _int8[]?, length: _int64) : string</div></div>
+</div>
+</section>
+<section class="type" id="signer">
+<h2><span class="kind">interface</span> signer</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/keys.sharp">source</a></p>
+<p>A key that can sign with the same default schemes as <code>verifier</code>.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="signer.sign"><div class="sig">def <b>sign</b>(message: _int8[]?) : _int8[]</div></div>
+</div>
+</section>
+<section class="type" id="verifier">
+<h2><span class="kind">interface</span> verifier</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/keys.sharp">source</a></p>
+<p>A key that can check a signature with its algorithm&#x27;s usual scheme: RSA PKCS#1 v1.5 with SHA-256 (&quot;RS256&quot;), ECDSA with the hash of its curve (SHA-256 for P-256, SHA-384 for P-384, SHA-512 for P-521; the signature in DER, as X.509 and TLS write it), Ed25519. Every key class has the other schemes under their own names (verify_pss, verify_ecdsa, verify_raw ...). A wrong signature is not an exception: it is <code>false</code>. Only a key that cannot work at all throws.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="verifier.verify"><div class="sig">def <b>verify</b>(message: _int8[]?, signature: _int8[]?) : bool</div></div>
+</div>
+</section>
+<section class="type" id="x25519_private_key">
+<h2><span class="kind">class</span> x25519_private_key</h2>
+<p class="meta"><code>: private_key</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/curve25519_keys.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="x25519_private_key.agree"><div class="sig">def <b>agree</b>(other: x25519_public_key) : _int8[]</div><p>the 32 shared secret bytes with the other party&#x27;s public key (derive keys from them with hkdf)</p></div>
+<div class="fn" id="x25519_private_key.algorithm"><div class="sig">override def <b>algorithm</b>() : string</div></div>
+<div class="fn" id="x25519_private_key.bytes"><div class="sig">def <b>bytes</b>() : _int8[]</div></div>
+<div class="fn" id="x25519_private_key.from_bytes"><div class="sig">static def <b>from_bytes</b>(bytes: _int8[]?) : x25519_private_key</div><p>the key of 32 random bytes (the bytes are &quot;clamped&quot; as the RFC says when they are used: any 32 bytes work)</p></div>
+<div class="fn" id="x25519_private_key.from_pem"><div class="sig">static def <b>from_pem</b>(text: string) : x25519_private_key</div></div>
+<div class="fn" id="x25519_private_key.generate"><div class="sig">static def <b>generate</b>() : x25519_private_key</div></div>
+<div class="fn" id="x25519_private_key.public_part"><div class="sig">override def <b>public_part</b>() : public_key</div></div>
+<div class="fn" id="x25519_private_key.to_der"><div class="sig">override def <b>to_der</b>() : _int8[]</div></div>
+<div class="fn" id="x25519_private_key.to_pem"><div class="sig">override def <b>to_pem</b>() : string</div></div>
+<div class="fn" id="x25519_private_key.x25519_public"><div class="sig">def <b>x25519_public</b>() : x25519_public_key</div></div>
+</div>
+</section>
+<section class="type" id="x25519_public_key">
+<h2><span class="kind">class</span> x25519_public_key</h2>
+<p class="meta"><code>: public_key</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/crypto/curve25519_keys.sharp">source</a></p>
+<p>X25519 (RFC 7748): key agreement on Curve25519 - two parties each make a key pair, swap the public halves, and both compute the same 32 secret bytes that nobody listening can. The base of the modern protocols (TLS 1.3, WireGuard, Signal, age).</p>
+<div class="code"><pre class="sharp">mine := x25519_private_key.generate();
+// send mine.public_part() (32 bytes: .bytes()), receive theirs as `their_public`
+shared := mine.agree(their_public);                // 32 bytes, the same on both sides
+key := hkdf.sha256(shared, null, &quot;my app v1&quot;.data, 32);       // NEVER use `shared` as a key as it is: derive one</pre></div>
+<p>agree() throws a crypto_exception when the other key is one of the few points that make the result a known value (all zeros): a sign of an attacker, not of a mistake. Any 32 bytes are otherwise a valid public key. A key pair is for ONE job: do not use the same key for key agreement and signatures (use ed25519 for those). For an agreement where the public half of one side must stay unknown to eavesdroppers, or that must be authenticated, put the keys into the hkdf <code>info</code> and sign or MAC the handshake: a bare Diffie-Hellman gives no idea who is on the other side.</p>
+<p>Go: crypto/ecdh X25519(); Java: KeyAgreement &quot;X25519&quot; (11+).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="x25519_public_key.algorithm"><div class="sig">override def <b>algorithm</b>() : string</div></div>
+<div class="fn" id="x25519_public_key.bytes"><div class="sig">def <b>bytes</b>() : _int8[]</div></div>
+<div class="fn" id="x25519_public_key.from_bytes"><div class="sig">static def <b>from_bytes</b>(bytes: _int8[]?) : x25519_public_key</div></div>
+<div class="fn" id="x25519_public_key.from_pem"><div class="sig">static def <b>from_pem</b>(text: string) : x25519_public_key</div></div>
+<div class="fn" id="x25519_public_key.to_der"><div class="sig">override def <b>to_der</b>() : _int8[]</div></div>
+<div class="fn" id="x25519_public_key.to_pem"><div class="sig">override def <b>to_pem</b>() : string</div></div>
+</div>
+</section>
     </main>
 </div></div>
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=dc975607"></script>
+<script src="../site.js?v=5ebc6d7b"></script>
 </body>
 </html>

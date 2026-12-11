@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.schedule - Sharp standard library</title>
+<meta name="description" content="The std.schedule module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li class="on"><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / std.schedule</p>
+<h1>std.schedule <small>module</small></h1>
+<p class="contents"><a href="#cron_exception">cron_exception</a> <a href="#cron_expression">cron_expression</a> <a href="#cron_zone">cron_zone</a> <a href="#fixed_zone">fixed_zone</a> <a href="#inline_runner">inline_runner</a> <a href="#job_runner">job_runner</a> <a href="#job_work">job_work</a> <a href="#manual_runner">manual_runner</a> <a href="#overlap_policy">overlap_policy</a> <a href="#scheduled_job">scheduled_job</a> <a href="#scheduler">scheduler</a> <a href="#thread_runner">thread_runner</a></p>
+<section class="type" id="cron_exception">
+<h2><span class="kind">class</span> cron_exception</h2>
+<p class="meta"><code>base illegal_argument_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/schedule/cron.sharp">source</a></p>
+<p>thrown by cron_expression.parse for a text that is not a cron expression, saying which field and why</p>
+<h3>Functions</h3><div>
+<div class="fn" id="cron_exception.cron_exception"><div class="sig">public <b>cron_exception</b>(message : string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="cron_expression">
+<h2><span class="kind">class</span> cron_expression</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/schedule/cron.sharp">source</a></p>
+<p>A CRON EXPRESSION: when something should happen, as &quot;minute hour day month weekday&quot; (java: Spring CronExpression / Quartz, go: robfig/cron, python: croniter), and the times it happens.</p>
+<div class="code"><pre class="sharp">daily := cron_expression.parse(&quot;30 2 * * *&quot;);                       // 02:30 every day
+daily.next_after(date_time.of(2026, 12, 10, 9, 0));                 // 2026-12-11T02:30
+daily.previous_before(date_time.of(2026, 12, 10, 9, 0));            // 2026-12-10T02:30
+daily.matches(date_time.of(2026, 12, 10, 2, 30));                   // true
+cron_expression.parse(&quot;*&amp;#47;15 9-17 * * MON-FRI&quot;);                  // every 15 minutes in office hours</pre></div>
+<p>FIELDS, separated by blanks. FIVE fields: minute (0-59), hour (0-23), day of month (1-31), month (1-12 or JAN-DEC), day of week (0-7 or SUN-SAT; 0 and 7 are Sunday). SIX fields: the same with SECONDS (0-59) in front (Spring&#x27;s form). Each field is a list of parts separated by commas; a part is</p>
+<div class="code"><pre class="sharp">*          every value                      5          that value          MON       a name
+3-9        a range (wraps: FRI-MON, 22-2)   1-30/7     every 7th of the range
+*&amp;#47;10       every 10th from the start        5/15       from 5 on, every 15th (5, 20, 35, 50)
+?          as * (for day fields: &quot;no particular value&quot;, Quartz&#x27;s)</pre></div>
+<p>and only in the day-of-month field   L      the last day of the month        L-3   three days before the last 15W    the weekday (Mon-Fri) nearest the 15th, never leaving the month LW     the last weekday of the month and only in the day-of-week field     FRIL   (or 5L) the LAST Friday of the month FRI#2  (or 5#2) the SECOND Friday; # takes 1 to 5 SHORTHANDS: @yearly / @annually, @monthly, @weekly, @daily / @midnight, @hourly (all with seconds 0).</p>
+<p>DAY OF MONTH AND DAY OF WEEK together: when BOTH are restricted (neither is a plain * or ?), a day counts if EITHER matches (Vixie cron&#x27;s rule: &quot;0 0 13 * FRI&quot; is the 13th and every Friday); when one is * the other decides.</p>
+<p>TIME. Everything is wall-clock time of a date_time - no time zone, no daylight saving: the expression sees the clock that a person reads. Turning a moment into a date_time and back (and what a 02:30 that does not exist, or happens twice, means) is the zone&#x27;s business - see <code>schedule.cron_zone</code> and the scheduler. Seconds are the finest step; a date_time with a fraction of a second is treated as the second before it. <code>next_after</code> is STRICTLY after, <code>previous_before</code> strictly before; both give null when there is no such time within 60 years (an expression like &quot;0 0 31 2 *&quot;, February 31st, never matches).</p>
+<p>Not supported: a year field, <code>H</code> (hashed) fields, <code>@reboot</code>, the &quot;L&quot; of Quartz&#x27;s last-weekday offsets beyond those above. Immutable and thread safe.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="cron_expression.matches"><div class="sig">def <b>matches</b>(moment: date_time) : bool</div><p>does the expression fire at this second (the fraction of a second is ignored)?</p></div>
+<div class="fn" id="cron_expression.next_after"><div class="sig">def <b>next_after</b>(from: date_time) : date_time?</div><p>the first time after <code>from</code> (to the second) that the expression fires; null when there is none within 60 years</p></div>
+<div class="fn" id="cron_expression.next_times"><div class="sig">def <b>next_times</b>(from: date_time, count: _int64) : list&lt;date_time&gt;</div><p>the next <code>count</code> times after <code>from</code> (fewer when the expression runs out)</p></div>
+<div class="fn" id="cron_expression.parse"><div class="sig">static def <b>parse</b>(text: string) : cron_expression</div><p>the expression in <code>text</code>; cron_exception when it is not one</p></div>
+<div class="fn" id="cron_expression.previous_before"><div class="sig">def <b>previous_before</b>(from: date_time) : date_time?</div><p>the last time before <code>from</code> (to the second) that the expression fired; null when there is none within 60 years</p></div>
+<div class="fn" id="cron_expression.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>the text it was made from (shorthands as their five fields)</p></div>
+<div class="fn" id="cron_expression.with_seconds"><div class="sig">def <b>with_seconds</b>() : bool</div><p>true when the expression had six fields (with seconds)</p></div>
+</div>
+</section>
+<section class="type" id="cron_zone">
+<h2><span class="kind">interface</span> cron_zone</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/schedule/scheduler.sharp">source</a></p>
+<p>WHERE A MOMENT&#x27;S WALL CLOCK TIME IS: a cron expression speaks of wall-clock times (cron_expression); a scheduler lives in moments (milliseconds since 1970). A cron_zone turns the one into the other. <code>fixed_zone</code> (a constant offset from UTC, so UTC itself) comes with the library; a zone with daylight saving implements this interface and decides what 02:30 means on the day the clocks jump (the scheduler only asks: to_epoch_ms of a time that must be later than the one before it).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="cron_zone.to_epoch_ms"><div class="sig">def <b>to_epoch_ms</b>(wall: date_time) : _int64</div><p>the moment a wall clock time is (for a time that does not exist or happens twice: the zone&#x27;s choice)</p></div>
+<div class="fn" id="cron_zone.to_local"><div class="sig">def <b>to_local</b>(epoch_ms: _int64) : date_time</div><p>the wall clock time at this moment</p></div>
+</div>
+</section>
+<section class="type" id="fixed_zone">
+<h2><span class="kind">class</span> fixed_zone</h2>
+<p class="meta"><code>: cron_zone</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/schedule/scheduler.sharp">source</a></p>
+<p>a zone that is a constant number of seconds from UTC</p>
+<h3>Functions</h3><div>
+<div class="fn" id="fixed_zone.fixed_zone"><div class="sig"><b>fixed_zone</b>(offset: zone_offset)</div></div>
+<div class="fn" id="fixed_zone.to_epoch_ms"><div class="sig">override def <b>to_epoch_ms</b>(wall: date_time) : _int64</div></div>
+<div class="fn" id="fixed_zone.to_local"><div class="sig">override def <b>to_local</b>(epoch_ms: _int64) : date_time</div></div>
+<div class="fn" id="fixed_zone.utc"><div class="sig">static def <b>utc</b>() : fixed_zone</div><p>UTC</p></div>
+</div>
+</section>
+<section class="type" id="inline_runner">
+<h2><span class="kind">class</span> inline_runner</h2>
+<p class="meta"><code>: job_runner</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/schedule/scheduler.sharp">source</a></p>
+<p>runs the work before <code>run</code> returns, on the caller (a test, or a scheduler driven by <code>run_due</code>)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="inline_runner.run"><div class="sig">override def <b>run</b>(work: ()())</div></div>
+</div>
+</section>
+<section class="type" id="job_runner">
+<h2><span class="kind">interface</span> job_runner</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/schedule/scheduler.sharp">source</a></p>
+<p>where a job&#x27;s run happens: on its own thread (<code>thread_runner</code>, what a program uses), at once on the caller&#x27;s (<code>inline_runner</code>) or kept for later (<code>manual_runner</code>, tests)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="job_runner.run"><div class="sig">def <b>run</b>(work: ()())</div></div>
+</div>
+</section>
+<section class="type" id="job_work">
+<h2><span class="kind">class</span> job_work</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/schedule/scheduler.sharp">source</a></p>
+<p>carries a function to a thread</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>work</code></td><td><code>()()</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="job_work.job_work"><div class="sig"><b>job_work</b>(work: ()())</div></div>
+</div>
+</section>
+<section class="type" id="manual_runner">
+<h2><span class="kind">class</span> manual_runner</h2>
+<p class="meta"><code>: job_runner</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/schedule/scheduler.sharp">source</a></p>
+<p>keeps the work until <code>run_all</code> / <code>run_next</code> - a test starts a job and decides when it ends, to test overlap</p>
+<h3>Functions</h3><div>
+<div class="fn" id="manual_runner.count"><div class="sig">def <b>count</b>() : _int64</div><p>how many runs are waiting to be run</p></div>
+<div class="fn" id="manual_runner.run"><div class="sig">override def <b>run</b>(work: ()())</div></div>
+<div class="fn" id="manual_runner.run_all"><div class="sig">def <b>run_all</b>() : _int64</div><p>run every waiting run (and the ones they cause)</p></div>
+<div class="fn" id="manual_runner.run_next"><div class="sig">def <b>run_next</b>() : bool</div><p>run the oldest waiting run now; false when there was none</p></div>
+</div>
+</section>
+<section class="type" id="overlap_policy">
+<h2><span class="kind">enum</span> overlap_policy</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/schedule/scheduler.sharp">source</a></p>
+<p>what to do when a job is due again while its last run is still going</p>
+</section>
+<section class="type" id="scheduled_job">
+<h2><span class="kind">class</span> scheduled_job</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/schedule/scheduler.sharp">source</a></p>
+<p>ONE JOB OF A SCHEDULER: what <code>scheduler.fixed_delay</code>, <code>fixed_rate</code>, <code>cron</code> and <code>once</code> give back. It reports what has happened to the job and can cancel it. The fields marked (scheduler) belong to the scheduler.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>_int64</code></td><td>(scheduler) 0 fixed delay, 1 fixed rate, 2 cron, 3 once</td></tr><tr><td><code>period_ms</code></td><td><code>_int64</code></td><td>(scheduler) the delay or period in milliseconds</td></tr><tr><td><code>action</code></td><td><code>()()</code></td><td></td></tr><tr><td><code>expression</code></td><td><code>cron_expression?</code></td><td></td></tr><tr><td><code>policy</code></td><td><code>overlap_policy</code></td><td></td></tr><tr><td><code>next_due</code></td><td><code>_int64</code></td><td>(scheduler) when it is due next, ms since 1970; a very large number while it waits for its run to end</td></tr><tr><td><code>running</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>pending</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>is_cancelled_flag</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>finished</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>run_count</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>failure_count</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>skipped_count</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>last_error_text</code></td><td><code>string</code></td><td></td></tr><tr><td><code>last_run_ms</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>owner</code></td><td><code>scheduler</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="scheduled_job.scheduled_job"><div class="sig"><b>scheduled_job</b>(owner: scheduler, name: string, kind: _int64, action: ()())</div></div>
+<div class="fn" id="scheduled_job.cancel"><div class="sig">def <b>cancel</b>() : bool</div><p>no further runs start (one that is running ends); true when this call cancelled it</p></div>
+<div class="fn" id="scheduled_job.failures"><div class="sig">def <b>failures</b>() : _int64</div><p>how many runs ended with an exception</p></div>
+<div class="fn" id="scheduled_job.is_cancelled"><div class="sig">def <b>is_cancelled</b>() : bool</div></div>
+<div class="fn" id="scheduled_job.is_running"><div class="sig">def <b>is_running</b>() : bool</div><p>is a run going on at this moment?</p></div>
+<div class="fn" id="scheduled_job.last_error"><div class="sig">def <b>last_error</b>() : string</div><p>the message of the last exception (&quot;&quot; when none)</p></div>
+<div class="fn" id="scheduled_job.next_run_ms"><div class="sig">def <b>next_run_ms</b>() : _int64</div><p>when it is due next, ms since 1970; -1 when it never will be (done, cancelled), -2 while the current run decides (fixed delay)</p></div>
+<div class="fn" id="scheduled_job.overlap"><div class="sig">def <b>overlap</b>(choice: overlap_policy) : self</div><p>what to do when the job is due while it still runs (default: skip); returns the job</p></div>
+<div class="fn" id="scheduled_job.runs"><div class="sig">def <b>runs</b>() : _int64</div><p>how many runs have ENDED (with or without an exception)</p></div>
+<div class="fn" id="scheduled_job.skipped"><div class="sig">def <b>skipped</b>() : _int64</div><p>how many ticks were dropped: the job was still running (skip / a second queued), or the scheduler was too late for a rate</p></div>
+<div class="fn" id="scheduled_job.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
+</div>
+</section>
+<section class="type" id="scheduler">
+<h2><span class="kind">class</span> scheduler</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/schedule/scheduler.sharp">source</a></p>
+<p>RUNS JOBS WHEN THEY ARE DUE (java: ScheduledExecutorService / Spring @Scheduled / Quartz in small, go: robfig/cron, python: APScheduler).</p>
+<div class="code"><pre class="sharp">jobs := new scheduler();
+jobs.fixed_delay(&quot;cleanup&quot;, 60000, { -&gt; remove_old_files(); });             // a minute AFTER the last run ended
+jobs.fixed_rate(&quot;heartbeat&quot;, 5000, { -&gt; send_heartbeat(); });               // every 5 seconds, as the clock goes
+jobs.cron(&quot;report&quot;, &quot;0 8 * * MON-FRI&quot;, { -&gt; mail_report(); });              // 08:00 on weekdays (UTC unless `use_zone`)
+jobs.once(&quot;warm up&quot;, 1000, { -&gt; load_caches(); });                         // once, a second from now
+jobs.on_error({ job: scheduled_job, e: throwable -&gt; log(&quot;job &quot; + job.name + &quot; failed: &quot; + e.get_message()); });
+jobs.start();                                                              // a thread checks what is due
+...
+jobs.stop(10000);                                                          // no new runs; wait up to 10 s for running ones</pre></div>
+<p>KINDS. <code>fixed_delay(name, delay)</code>: the next run is <code>delay</code> ms after the last one ENDED (never overlaps itself). <code>fixed_rate(name, period)</code>: runs are due every <code>period</code> ms from the start, whatever a run takes (a run that lasts longer than the period collides with the next tick: see overlap). <code>cron(name, expression, action)</code>: at the times of a cron_expression in the scheduler&#x27;s zone. <code>once(name, delay, action)</code>: one run. Versions with <code>initial</code> delay exist for the repeating kinds (default: the first run is one period / delay away).</p>
+<p>OVERLAP (a tick arrives while the job is still running): <code>skip</code> (default) drops the tick, <code>queue</code> runs once more right after, at most one waiting, <code>parallel</code> starts another run. Set with <code>job.overlap(...)</code>. A fixed rate that fell behind (the machine was suspended; the clock jumped forward) does NOT run all the missed ticks: it runs once and counts the missed ones in <code>skipped</code>.</p>
+<p>FAILURES. A run that throws does not stop the job or the scheduler: the exception is counted (<code>failures</code>), its message kept (<code>last_error</code>) and given to <code>on_error</code> (an exception thrown by on_error itself is ignored). A job that must stop on failure calls <code>job.cancel()</code>.</p>
+<p>STOPPING. <code>stop(wait_ms)</code>: nothing new starts after the call, the checking thread ends, and the call waits up to <code>wait_ms</code> for runs that are going on; it returns true when all ended in time. <code>stop_now()</code> is <code>stop(0)</code>. A stopped scheduler cannot be started again; make a new one.</p>
+<p>TIME. The scheduler reads a <code>clock</code> (use_clock) and starts runs through a <code>job_runner</code> (use_runner; the default starts a thread per run). <code>run_due()</code> starts what is due at this moment and returns how many - the thread of <code>start()</code> only calls it in a loop; a test drives a scheduler with a manual_clock, an inline_runner and <code>run_due()</code> and never waits. All times are milliseconds. Cron times are wall clock times of the zone (use_zone; default UTC).</p>
+<p>LIMITS. In-process only: jobs are not remembered over a restart and do not run in two processes at once (use a lock in a shared store for that). Precision is a few milliseconds at best: the loop sleeps at most a second at a time and starts a thread for each run. A job&#x27;s action must not call <code>stop</code> on its own scheduler (it would wait for itself; use <code>cancel</code>).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="scheduler.cancel_job"><div class="sig">def <b>cancel_job</b>(job: scheduled_job) : bool</div></div>
+<div class="fn" id="scheduler.cron"><div class="sig">def <b>cron</b>(name: string, expression: string, action: ()()) : scheduled_job</div><p>at the times of the cron expression (text); cron_exception when it is not one; illegal_argument_exception when it never fires</p></div>
+<div class="fn" id="scheduler.cron-2"><div class="sig">def <b>cron</b>(name: string, expression: cron_expression, action: ()()) : scheduled_job</div></div>
+<div class="fn" id="scheduler.fixed_delay"><div class="sig">def <b>fixed_delay</b>(name: string, delay_ms: _int64, action: ()()) : scheduled_job</div><p>every <code>delay_ms</code> after the last run ended; the first run is <code>delay_ms</code> from now</p></div>
+<div class="fn" id="scheduler.fixed_delay-2"><div class="sig">def <b>fixed_delay</b>(name: string, initial_ms: _int64, delay_ms: _int64, action: ()()) : scheduled_job</div><p>... with the first run <code>initial_ms</code> from now</p></div>
+<div class="fn" id="scheduler.fixed_rate"><div class="sig">def <b>fixed_rate</b>(name: string, period_ms: _int64, action: ()()) : scheduled_job</div><p>every <code>period_ms</code> from now on, whatever the runs take; the first run is <code>period_ms</code> from now</p></div>
+<div class="fn" id="scheduler.fixed_rate-2"><div class="sig">def <b>fixed_rate</b>(name: string, initial_ms: _int64, period_ms: _int64, action: ()()) : scheduled_job</div><p>... with the first run <code>initial_ms</code> from now</p></div>
+<div class="fn" id="scheduler.jobs"><div class="sig">def <b>jobs</b>() : list&lt;scheduled_job&gt;</div><p>the jobs that are not finished or cancelled</p></div>
+<div class="fn" id="scheduler.loop"><div class="sig">static def <b>loop</b>(args: object[]) : int</div></div>
+<div class="fn" id="scheduler.next_due_ms"><div class="sig">def <b>next_due_ms</b>() : _int64</div><p>the earliest moment something is due, ms since 1970; -1 when nothing is</p></div>
+<div class="fn" id="scheduler.on_error"><div class="sig">def <b>on_error</b>(hook: (scheduled_job, throwable)()) : self</div><p>told (job, exception) when a run throws</p></div>
+<div class="fn" id="scheduler.once"><div class="sig">def <b>once</b>(name: string, delay_ms: _int64, action: ()()) : scheduled_job</div><p>one run, <code>delay_ms</code> from now</p></div>
+<div class="fn" id="scheduler.read_flag"><div class="sig">def <b>read_flag</b>(job: scheduled_job, which: _int64) : _int64</div><p>0 cancelled, 1 running, 2 runs, 3 failures, 4 skipped, 5 next run</p></div>
+<div class="fn" id="scheduler.read_text"><div class="sig">def <b>read_text</b>(job: scheduled_job) : string</div></div>
+<div class="fn" id="scheduler.run_due"><div class="sig">def <b>run_due</b>() : _int64</div><p>start everything that is due now; how many runs were started</p></div>
+<div class="fn" id="scheduler.set_policy"><div class="sig">def <b>set_policy</b>(job: scheduled_job, choice: overlap_policy)</div></div>
+<div class="fn" id="scheduler.start"><div class="sig">def <b>start</b>()</div><p>start the thread that calls run_due whenever something is due; fine to call once</p></div>
+<div class="fn" id="scheduler.stop"><div class="sig">def <b>stop</b>(wait_ms: _int64) : bool</div><p>nothing new starts; waits up to <code>wait_ms</code> for the runs going on; true when none is left</p></div>
+<div class="fn" id="scheduler.stop_now"><div class="sig">def <b>stop_now</b>() : bool</div><p>stop(0): nothing new starts; does not wait</p></div>
+<div class="fn" id="scheduler.use_clock"><div class="sig">def <b>use_clock</b>(source: clock) : self</div></div>
+<div class="fn" id="scheduler.use_runner"><div class="sig">def <b>use_runner</b>(choice: job_runner) : self</div></div>
+<div class="fn" id="scheduler.use_zone"><div class="sig">def <b>use_zone</b>(choice: cron_zone) : self</div></div>
+</div>
+</section>
+<section class="type" id="thread_runner">
+<h2><span class="kind">class</span> thread_runner</h2>
+<p class="meta"><code>: job_runner</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/schedule/scheduler.sharp">source</a></p>
+<p>a run on a thread of its own (named &quot;job&quot;), so a slow job never holds up the others</p>
+<h3>Functions</h3><div>
+<div class="fn" id="thread_runner.go"><div class="sig">static def <b>go</b>(args: object[]) : int</div></div>
+<div class="fn" id="thread_runner.run"><div class="sig">override def <b>run</b>(work: ()())</div></div>
+</div>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

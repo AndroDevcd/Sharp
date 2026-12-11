@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.net.redis - Sharp standard library</title>
+<meta name="description" content="The std.net.redis module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li class="sub"><a href="std.net.api.html">std.net.api</a></li>
+        <li class="on sub"><a href="std.net.redis.html">std.net.redis</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / <a href="std.net.html">std.net</a> / std.net.redis</p>
+<h1>std.net.redis <small>module</small></h1>
+<p class="contents"><a href="#redis_client">redis_client</a> <a href="#redis_exception">redis_exception</a> <a href="#redis_reply">redis_reply</a></p>
+<section class="type" id="redis_client">
+<h2><span class="kind">class</span> redis_client</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/redis/redis_client.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="redis_client.close"><div class="sig">def <b>close</b>()</div></div>
+<div class="fn" id="redis_client.command"><div class="sig">def <b>command</b>(words: list&lt;string&gt;) : redis_reply</div><p>One command - <code>list_of(&quot;SET&quot;, &quot;k&quot;, &quot;v&quot;)</code> - and its reply. An error reply (-ERR ...) is a redis_exception. Throws socket_exception / redis_exception when the connection is broken; the client is closed then.</p></div>
+<div class="fn" id="redis_client.delete"><div class="sig">def <b>delete</b>(key: string) : _int64</div><p>remove <code>key</code>; how many keys that took away (0 or 1)</p></div>
+<div class="fn" id="redis_client.encode"><div class="sig">static def <b>encode</b>(words: list&lt;string&gt;) : string</div><p>the bytes of a command as RESP says them: <code>*3 $3 SET $1 k $1 v</code>, each part with its length in bytes and CR LF</p></div>
+<div class="fn" id="redis_client.exchange"><div class="sig">def <b>exchange</b>(commands: list&lt;list&lt;string&gt;&gt;) : list&lt;redis_reply&gt;</div><p>Several commands in one write, and all their replies in order. An error reply is in the list, not an exception: after MULTI, a command that is queued answers +QUEUED and the EXEC answers an array of what they did.</p></div>
+<div class="fn" id="redis_client.fetch"><div class="sig">def <b>fetch</b>(key: string) : string?</div><p>the value of <code>key</code>, or null when there is none</p></div>
+<div class="fn" id="redis_client.is_open"><div class="sig">def <b>is_open</b>() : bool</div></div>
+<div class="fn" id="redis_client.open"><div class="sig">static def <b>open</b>(address: string) : redis_client</div><p>Connect as the address says: <code>redis://[user:password@]host[:port][/database]</code>, or <code>rediss://</code> for TLS. The port is 6379 without saying. A password is sent with AUTH (with the user, for the ACLs of Redis 6), a database is chosen with SELECT. Throws socket_exception when nothing answers and redis_exception when the server refuses the password.</p></div>
+<div class="fn" id="redis_client.open-2"><div class="sig">static def <b>open</b>(host: string, port: _int64, user: string, password: string, database: _int64, tls: bool) : redis_client</div><p>connect to <code>host</code> and <code>port</code>; <code>password</code> (and <code>user</code>, &quot;&quot; for the default one) log in, <code>database</code> is chosen when it is not 0; <code>tls</code> encrypts</p></div>
+<div class="fn" id="redis_client.over"><div class="sig">static def <b>over</b>(line: connection) : redis_client</div><p>a client over a connection you made (a test&#x27;s, a tunnel)</p></div>
+<div class="fn" id="redis_client.ping"><div class="sig">def <b>ping</b>() : bool</div></div>
+<div class="fn" id="redis_client.set_timeout"><div class="sig">def <b>set_timeout</b>(milliseconds: _int64) : self</div><p>how long a read or write may take (milliseconds; 3000 without saying) - a tcp or tls connection only</p></div>
+<div class="fn" id="redis_client.store"><div class="sig">def <b>store</b>(key: string, value: string)</div></div>
+<div class="fn" id="redis_client.store-2"><div class="sig">def <b>store</b>(key: string, value: string, milliseconds: _int64)</div><p>set <code>key</code>, forgotten by the server after <code>milliseconds</code></p></div>
+<div class="fn" id="redis_client.time_ms"><div class="sig">def <b>time_ms</b>() : _int64</div><p>the server&#x27;s clock in milliseconds since 1970 (TIME)</p></div>
+<div class="fn" id="redis_client.words1"><div class="sig">static def <b>words1</b>(a: string) : list&lt;string&gt;</div></div>
+<div class="fn" id="redis_client.words2"><div class="sig">static def <b>words2</b>(a: string, b: string) : list&lt;string&gt;</div></div>
+<div class="fn" id="redis_client.words3"><div class="sig">static def <b>words3</b>(a: string, b: string, c: string) : list&lt;string&gt;</div></div>
+<div class="fn" id="redis_client.words4"><div class="sig">static def <b>words4</b>(a: string, b: string, c: string, d: string) : list&lt;string&gt;</div></div>
+</div>
+</section>
+<section class="type" id="redis_exception">
+<h2><span class="kind">class</span> redis_exception</h2>
+<p class="meta"><code>base io_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/redis/redis_client.sharp">source</a></p>
+<p>A REDIS CLIENT: commands and replies over one connection (RESP2, the protocol every Redis and Valkey speaks).</p>
+<div class="code"><pre class="sharp">redis := redis_client.open(&quot;redis://:secret@cache.internal:6379/2&quot;);     // rediss:// for TLS
+redis.store(&quot;greeting&quot;, &quot;hello&quot;);
+redis.fetch(&quot;greeting&quot;)                                // &quot;hello&quot;; null when there is none
+redis.command(list_of(&quot;INCRBY&quot;, &quot;visits&quot;, &quot;5&quot;)).number()
+redis.close();</pre></div>
+<p><code>command(words)</code> sends one command and gives its reply; an error reply (<code>-ERR ...</code>) is a redis_exception. What the server answers is a redis_reply: a simple string, an integer, a bulk string (null for &quot;nothing&quot;), an array of replies, or an error.</p>
+<p><code>exchange(commands)</code> sends several commands in ONE write and reads all the replies (pipelining): the cost is one round trip, not one for each. An error among the replies is returned, not thrown, so that one that failed in a MULTI ... EXEC can be looked at.</p>
+<p>One connection takes turns between the threads that use it. Strings are bytes: what goes in comes out, UTF-8 or not. It does not reconnect by itself: a broken connection throws, and the next use is a new open (std.net.api&#x27;s redis_rate_store does that for the limits).</p>
+<p>NOT HERE: pub/sub (a connection that listens), RESP3, clusters, scripts&#x27; helpers - <code>command(...)</code> sends any word.</p>
+<div class="code"><pre class="sharp">Java comparison: Jedis&#x27;s `new Jedis(host, port)` and `jedis.set / get`; Python: redis-py&#x27;s `redis.Redis(...)`.</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="redis_exception.redis_exception"><div class="sig">public <b>redis_exception</b>(message : string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="redis_reply">
+<h2><span class="kind">class</span> redis_reply</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/redis/redis_client.sharp">source</a></p>
+<p>what the server said to one command</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>SIMPLE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>FAILURE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>WHOLE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>BULK</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>NOTHING</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>MANY</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>_int64</code></td><td>SIMPLE (+OK), FAILURE (-ERR ...), WHOLE (:5), BULK ($3 foo), NOTHING ($-1 or *-1), MANY (*2 ...)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="redis_reply.at"><div class="sig">def <b>at</b>(index: _int64) : redis_reply</div></div>
+<div class="fn" id="redis_reply.bulk"><div class="sig">static def <b>bulk</b>(text: string) : redis_reply</div></div>
+<div class="fn" id="redis_reply.failure"><div class="sig">static def <b>failure</b>(text: string) : redis_reply</div></div>
+<div class="fn" id="redis_reply.is_error"><div class="sig">def <b>is_error</b>() : bool</div></div>
+<div class="fn" id="redis_reply.is_null"><div class="sig">def <b>is_null</b>() : bool</div></div>
+<div class="fn" id="redis_reply.items"><div class="sig">def <b>items</b>() : list&lt;redis_reply&gt;</div><p>the replies of an array (an empty list for any other reply)</p></div>
+<div class="fn" id="redis_reply.many"><div class="sig">static def <b>many</b>(items: list&lt;redis_reply&gt;) : redis_reply</div></div>
+<div class="fn" id="redis_reply.nothing"><div class="sig">static def <b>nothing</b>() : redis_reply</div></div>
+<div class="fn" id="redis_reply.number"><div class="sig">def <b>number</b>() : _int64</div><p>an integer reply as a number; a text that is a whole number (INCRBYFLOAT is not) is read as one</p></div>
+<div class="fn" id="redis_reply.simple"><div class="sig">static def <b>simple</b>(text: string) : redis_reply</div></div>
+<div class="fn" id="redis_reply.size"><div class="sig">def <b>size</b>() : _int64</div></div>
+<div class="fn" id="redis_reply.text"><div class="sig">def <b>text</b>() : string?</div><p>the text of a simple or bulk reply, or of an error; null for &quot;nothing&quot; (and for an integer or an array: use number() and items())</p></div>
+<div class="fn" id="redis_reply.text_or"><div class="sig">def <b>text_or</b>(otherwise: string) : string</div><p>the text, or <code>otherwise</code> when there is none</p></div>
+<div class="fn" id="redis_reply.whole"><div class="sig">static def <b>whole</b>(number: _int64) : redis_reply</div></div>
+</div>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=5ebc6d7b"></script>
+</body>
+</html>

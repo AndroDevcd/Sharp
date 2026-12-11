@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=dc975607">
+<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
-    <span class="version">0.6.10</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
+    <span class="version">0.7.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html" aria-current="page">Guide</a>
@@ -48,6 +48,7 @@
         <li><a href="your-first-window.html">Your first window</a></li>
         <li><a href="your-first-3d-scene.html">Your first 3D scene</a></li>
         <li><a href="calling-a-c-library.html">Calling a C library</a></li>
+        <li><a href="annotations.html">Annotations</a></li>
         <li><a href="where-to-go-next.html">Where to go next</a></li>
         <li><a href="../projects.html">Projects</a></li>
         <li><a href="../testing.html">Testing</a></li>
@@ -58,7 +59,7 @@
       </ul>
     </aside>
     <main>
-      <p class="crumbs">Guide / 9 of 13</p>
+      <p class="crumbs">Guide / 9 of 14</p>
       <h1>Coverage and the profiler</h1>
 <p>Coverage says which lines the tests ran. Two files, <code>till.sharp</code> and <code>till_tests.sharp</code>:</p>
 <div class="code"><pre class="sharp">mod shop;
@@ -172,11 +173,22 @@ profile: ran 2.11 ms, waited 30.10 ms (the run lasted 45.48 ms); 1,025,414 instr
 report: profile/index.html   (for other tools: callgrind.out, stacks.folded)</pre></div>
 <ul class="plainlist"><li>Every function that ran is listed, the library&#x27;s too: its calls, its own time, its time with what it calls, the time it waited, and how many instructions it ran.</li><li><code>profile/index.html</code> has the functions to sort and search, the call tree, a flame graph and the busiest lines.</li><li><code>-args &quot;orders.json 100&quot;</code> gives the program its arguments.</li></ul>
 <p>Both run on <code>sdb</code>, the debugger, so they are slower than a plain run. <a href="https://github.com/AndroDevcd/Sharp/blob/master/debugger/doc/sdb.md">The sdb guide</a> has all of it.</p>
+<p>Locks have a profile of their own. <code>-profile</code> (and <code>-profile all</code>) watches every <code>lock(x) { }</code> block of the program next to timing every function; <code>-profile locks</code> only watches the locks, and <code>-profile marked,locks</code> times only what <code>@profile</code> marks and watches the locks:</p>
+<div class="code"><pre>sharpc shop.sharp -o shop -profile locks</pre></div>
+<p>When the program ends it writes, for every place that has a <code>lock</code>, how often the block was entered, how often it had to wait first, and how long it waited and held the lock:</p>
+<div class="code"><pre>locks: 8 place(s) with a lock(), 130 block(s) entered, 59 had to wait first
+     entered   waited   wait total     wait max   held total     held max   where
+         120       59    450.71 ms     29.72 ms    249.77 ms      2.15 ms   shop#cart.add, line 30</pre></div>
+<p>A program that is stuck says so: the moment a thread starts waiting for a lock that would never come - two threads that take two locks in opposite order, for instance - the program writes who waits where, and who took the lock it waits for:</p>
+<div class="code"><pre>deadlock: 2 fiber(s) wait for each other
+  fiber 2 &quot;Thread@4&quot; waits at shop#cart.pay, line 23 for a lock that fiber 1 took at shop#cart.add, line 13
+  fiber 1 &quot;Thread@3&quot; waits at shop#cart.add, line 15 for a lock that fiber 2 took at shop#cart.pay, line 21</pre></div>
+<p>Closing a program that hangs (Ctrl+C) is the dump: it writes the table and lists every thread still waiting for a lock, for how long, and who holds the lock. Without <code>-profile</code> none of this is in the program and a <code>lock</code> costs what it always did.</p>
       <div class="pager"><a href="mocks-and-stand-ins.html">&larr; Mocks and stand-ins</a><a href="your-first-window.html">Your first window &rarr;</a></div>
     </main>
 </div></div>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=dc975607"></script>
+<script src="../site.js?v=5ebc6d7b"></script>
 </body>
 </html>
