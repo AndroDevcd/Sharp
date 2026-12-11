@@ -36,7 +36,7 @@ rem Everything of Sharp goes, but NOT %DEST%\packages and %DEST%\github.token: t
 rem downloaded with hone and the user's login, not part of an install.
 if exist "%DEST%\bin" rmdir /s /q "%DEST%\bin"
 if exist "%DEST%\versions" rmdir /s /q "%DEST%\versions"
-del /q "%DEST%\current" "%DEST%\current.tmp" 2>nul
+del /q "%DEST%\current" "%DEST%\current.tmp" "%DEST%\options" 2>nul
 rem (the files of an install of the old, flat kind)
 for %%D in (compiler lib examples hone) do if exist "%DEST%\%%D" rmdir /s /q "%DEST%\%%D"
 del /q "%DEST%\VERSION.txt" 2>nul

@@ -212,6 +212,54 @@ def test_everything(work, r1, r2, r3, probe, vm, argv):
           from_hone.returncode == 0 and "SHARP_ROOT=" + str(root) in from_hone.stdout.replace("\r", "")
           and "HONE_HOME=" + str(v1) in from_hone.stdout.replace("\r", "") and "[--version]" in from_hone.stdout, from_hone.stdout + from_hone.stderr)
 
+    # ------------------------------------------------------------------ 2b. the options file: the memory the tools get
+    print("== the options file: the memory of hone, sharpc and sdb")
+    options = root / "options"
+
+    def memory_of(program, *more, **env):
+        done = run([program, *more], env=clean_env(**env))
+        return [line for line in done.stdout.replace("\r", "").split("\n") if line.startswith("SHARP_TOOL_MEMORY=")]
+
+    check("no options file: hone gets 512mb", memory_of(hone, "x") == ["SHARP_TOOL_MEMORY=512mb"], memory_of(hone, "x"))
+    options.write_text("# my settings\n\nmemory = 700mb\n")
+    check("memory = 700mb is read (a comment and a blank line are fine)", memory_of(hone, "x") == ["SHARP_TOOL_MEMORY=700mb"], memory_of(hone, "x"))
+    options.write_text("memory = 700mb\nhone.memory = 1gb   # more for hone\nsharpc.memory = 2gb\n")
+    check("hone.memory beats memory, and a comment after the value is ignored", memory_of(hone, "x") == ["SHARP_TOOL_MEMORY=1gb"], memory_of(hone, "x"))
+    options.write_bytes(b"hone.memory = 3gb\r\nmemory = 1gb\r\n")
+    check("a file with Windows line ends is read right", memory_of(hone, "x") == ["SHARP_TOOL_MEMORY=3gb"], memory_of(hone, "x"))
+    options.write_text("sharpc.memory = 2gb\nhone.memory=1gb\nhone.memory = 4gb\n")
+    check("no spaces around the = are fine, and the last line of a key wins", memory_of(hone, "x") == ["SHARP_TOOL_MEMORY=4gb"], memory_of(hone, "x"))
+    options.write_text("honexmemory = 9gb\nsomething.hone.memory = 8gb\n")
+    check("another key that only looks alike is not taken (the dot is a dot)", memory_of(hone, "x") == ["SHARP_TOOL_MEMORY=512mb"], memory_of(hone, "x"))
+    options.write_text("sharpc.memory = 1gb\n")
+    check("a line for another tool is not taken", memory_of(hone, "x") == ["SHARP_TOOL_MEMORY=512mb"], memory_of(hone, "x"))
+    check("the plain sharp starter is left alone (no ceiling is set for your program)",
+          "SHARP_TOOL_MEMORY=-" in run([sharp, probe_out, "x"]).stdout, run([sharp, probe_out, "x"]).stdout)
+    options.write_text("sharpc.memory = 8mb\n")
+    small = run([sharpc, HERE / "probe.sharp", "-o", work / "probe_small"])
+    check("sharpc with a ceiling far too small for the compiler stops, and does not write the program",
+          not (work / "probe_small").exists(), said(small))
+    options.write_text("sharpc.memory = 700mb\n")
+    fine = run([sharpc, HERE / "probe.sharp", "-o", work / "probe_fine"])
+    check("sharpc with 700mb compiles", fine.returncode == 0 and (work / "probe_fine").exists(), said(fine))
+    if not WINDOWS:
+        sdb_probe = v1 / "sdb"
+        sdb_probe.write_text('#!/bin/sh\necho "SHARP_TOOL_MEMORY=$SHARP_TOOL_MEMORY"\necho "args: $*"\n')
+        sdb_probe.chmod(0o755)
+        sdb = root / "bin" / "sdb"
+        options.unlink()
+        said_sdb = run([sdb, "program"], env=clean_env(SHARP_VERSION="9.9.9")).stdout
+        check("sdb gets 1gb by default, and the VM is told it (-mem 1gb before the program)", "SHARP_TOOL_MEMORY=1gb" in said_sdb and "args: -mem 1gb program" in said_sdb, said_sdb)
+        options.write_text("memory = 600mb\n")
+        said_sdb = run([sdb, "program"], env=clean_env(SHARP_VERSION="9.9.9")).stdout
+        check("memory = 600mb is taken by sdb too", "args: -mem 600mb program" in said_sdb, said_sdb)
+        options.write_text("memory = 600mb\nsdb.memory = 3gb\n")
+        said_sdb = run([sdb, "program"], env=clean_env(SHARP_VERSION="9.9.9")).stdout
+        check("sdb.memory beats memory", "args: -mem 3gb program" in said_sdb, said_sdb)
+        sdb_probe.unlink()
+    if options.exists():
+        options.unlink()
+
     # ------------------------------------------------------------------ 3. two versions side by side
     print("== a second version beside the first")
     before = tree(v1)

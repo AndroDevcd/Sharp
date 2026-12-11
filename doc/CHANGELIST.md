@@ -22,6 +22,35 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
 
+##### Version 0.7.1 (December 11, 2026)
+    # Tools
+        * The tools have a memory setting: `sharpc` and `hone` may use 512 MB, `sdb` 1 GB (before, the compiler got a quarter of the machine's
+          memory, which was too little for it on a Raspberry Pi with 512 MB). The settings are in the file `options` in the install folder
+          (`~/.sharp/options`, `%LOCALAPPDATA%\Sharp\options`), outside every version, and only removing Sharp completely removes it:
+          `memory = 1gb` for every tool, `sharpc.memory`, `sdb.memory` and `hone.memory` for one, `#` for a comment.
+        * `hone config` changes it, so nobody edits the file by hand: `hone config` lists every setting, its value and where the value comes
+          from; `hone config set sharpc.memory 1gb`, `get`, `unset`. A key that does not exist is refused with the list of the ones that do;
+          a new setting later is one more row, not a new command.
+        * When the compiler or hone runs out of memory it says so in a few lines, with the command to give it more
+          (`hone config set sharpc.memory 1gb`; for hone itself, which cannot be asked, the file to edit and the line to add) and ends,
+          where it ended with a table of the VM's objects, or, when the parser was the one that ran out, with exit code 0 and no program.
+        * Each version carries its own starters (`versions/<version>/starters`), and `hone sharp use` / `update` / `install --use` put the
+          ones of the version in use into `bin`, so going back to an older version brings its starters back. (Settings an older version
+          does not know are ignored by it.)
+        * hone 0.2.0: `hone -V` prints the version (`--version`, `-v` and `version` still do).
+        * hone: `hone packages` lists every package downloaded on this machine (PACKAGE, VERSION, SIZE, one line per version, with a total); no project needed.
+        * hone: `hone list` is now a table of the project's packages in the same columns, with what each package needed under it, as deep as it goes (`├─ │ └─`); it works offline, so the `(newer: x)` marks are gone. More than 50 packages at a console: it asks `Show all? [y/N]` first; a pipe or a file gets everything. Outside a project it says so in one line.
+        * hone: `hone sharp list` is a table (Installed / Available, the one in use marked `*` and `active`) without the VM version, the kernel line and the install folder; `-v` brings them back.
+
+    # The virtual machine
+        * Fixed: on the 32-bit platforms (ARM32, x86) a decompression with no limit (`gzip.decompress(data, -1)`, zstd the same) threw "more than -1 bytes": the native library read the limit as a 32-bit size and 4 GiB became 0.
+
+    runtime version: 4.1.0r19
+    compiler version: 0.7.1
+    debugger (sdb) version: 0.3.3
+
+    Backwards compatibility support tested Version: 0.6.23
+
 ##### Version 0.7.0 (December 10, 2026)
     # Language
         * `@unoptimized` (also `@unoptimized("why")`), in front of a function or a class, makes the compiler
@@ -650,7 +679,6 @@ not know the language: what can be done now, or what behaves differently.
         * `https.redirect_server(port)` (plain http that answers 308 to https) and `https.hsts(server, seconds)`.
         * `http_line.set_deadline()` / `set_longest_line()`: a deadline for everything read, and the longest line, for the HTTP server's limits.
         * Fixed: `tls_socket` on Windows (SChannel) returned the server's close_notify record as 31 bytes of data at the end of a stream read to its end.
-        * Fixed: on the 32-bit platforms (ARM32, x86) a decompression with no limit (`gzip.decompress(data, -1)`, zstd the same) threw "more than -1 bytes": the native library read the limit as a 32-bit size and 4 GiB became 0.
         * NEW PACKAGE std.pki (manual: doc/PKI.md): certificates, chains and tokens, all in Sharp on std.crypto. PEM files (`pem_codec`: strict and lenient reading,
           bundles, encrypted PEM refused with a message) and ASN.1 values (`asn1`: booleans, signed integers, bit strings with unused bits, every character string
           type, UTCTime and GeneralizedTime; `asn1_tree`: a strict DER tree with a depth limit).

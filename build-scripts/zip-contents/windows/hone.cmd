@@ -4,7 +4,7 @@ rem
 rem     hone install github.com/owner/repo          add a package to the project and download it
 rem     hone help                                   everything it does
 rem
-rem hone is itself a Sharp program: this starts the VM on it. THIS FILE NEVER CHANGES BETWEEN VERSIONS:
+rem hone is itself a Sharp program: this starts the VM on it. EACH VERSION CARRIES ITS OWN COPY of this file (versions<v>starters; `hone sharp use` puts it in bin):
 rem it finds the version in use (the text of <install folder>\current, or SHARP_VERSION for one run) and
 rem runs that version's hone, <install folder>\versions\<version>\hone\hone-v<its own version number>.
 rem It tells hone where it is:
@@ -22,10 +22,24 @@ if not exist "%VDIR%\sharp.exe" goto notinstalled
 set "HONE="
 for %%F in ("%VDIR%\hone\hone-v*") do set "HONE=%%~fF"
 if "%HONE%"=="" goto nohone
+rem The memory hone may use: `hone.memory = 1gb` in <root>\options (`hone config set hone.memory 1gb`), else `memory = ...`
+rem there, else 512 MB.
+set "MEM="
+if exist "%ROOT%\options" call :option MEM "hone\.memory"
+if "%MEM%"=="" if exist "%ROOT%\options" call :option MEM "memory"
+if "%MEM%"=="" set "MEM=512mb"
 set "SHARP_ROOT=%ROOT%"
 set "HONE_HOME=%VDIR%"
-"%VDIR%\sharp.exe" "%HONE%" %*
+set "SHARP_TOOL_MEMORY=%MEM%"
+"%VDIR%\sharp.exe" -mem %MEM% "%HONE%" %*
 exit /b %ERRORLEVEL%
+
+rem :option <variable> <key regex>: the last `key = value` line of <root>\options (a comment after the value is ignored)
+:option
+set "RAW="
+for /f "usebackq tokens=2 delims==" %%V in (`findstr /r /c:"^[ ]*%~2[ ]*=" "%ROOT%\options"`) do set "RAW=%%V"
+if defined RAW for /f "tokens=1 delims=# " %%W in ("%RAW%") do set "%~1=%%W"
+exit /b 0
 
 :noversion
 echo hone: no Sharp version is selected: run  hone sharp use ^<version^> 1>&2

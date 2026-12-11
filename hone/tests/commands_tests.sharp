@@ -432,7 +432,7 @@ tests "hone.uninstall" {
 tests "hone.list" {
     after_each { temp_files.cleanup(); }
 
-    test "list shows each package, its version and who needs it" {
+    test "list shows a table, and what a package needed sits under it" {
         fx := new fixture();
         fx.publish("github.com/a/base", "1.3.0", "");
         fx.publish("github.com/a/top", "2.0.0", "\"github.com/a/base\": \"1.3.0\"");
@@ -443,42 +443,165 @@ tests "hone.list" {
         fx.commands(app).list();
 
         lines := fx.context.out.lines();
-        expect(lines.size()).should_be(2);
-        expect(lines.at(0)).should_be("github.com/a/top 2.0.0  needed by this project");
-        expect(lines.at(1)).should_be("github.com/a/base 1.3.0  needed by github.com/a/top 2.0.0");
+        expect(lines.at(0)).should_be("app  (2 packages)");
+        expect(lines.at(1)).should_be("");
+        expect(lines.at(2)).should_start_with("  PACKAGE ");
+        expect_true(lines.at(2).ends_with("VERSION   SIZE"));
+        expect(lines.at(3)).should_start_with("  github.com/a/top ");
+        expect(lines.at(3)).should_contain("2.0.0");
+        expect(lines.at(4)).should_start_with("  └─ github.com/a/base ");
+        expect(lines.at(4)).should_contain("1.3.0");
+        expect(lines.at(5)).should_be("");
+        expect(lines.at(6)).should_start_with("  total ");
     }
 
-    test "a newer version of the same major is marked, another major is not" {
+    test "what a package needed is nested as deep as it goes, with branch lines for the brothers" {
         fx := new fixture();
-        fx.publish("github.com/a/b", "1.2.0", "");
+        fx.publish("github.com/a/clock", "0.3.0", "");
+        fx.publish("github.com/a/jitter", "1.0.0", "\"github.com/a/clock\": \"0.3.0\"");
+        fx.publish("github.com/a/backoff", "0.2.0", "\"github.com/a/jitter\": \"1.0.0\"");
+        fx.publish("github.com/a/logs", "2.1.0", "");
+        fx.publish("github.com/a/retry", "0.4.1", "\"github.com/a/backoff\": \"0.2.0\", \"github.com/a/logs\": \"2.1.0\"");
         app := fx.project("");
-        fx.commands(app).install_package("github.com/a/b");
-        fx.publish("github.com/a/b", "1.9.0", "");
-        fx.publish("github.com/a/b", "2.0.0", "");
+        fx.commands(app).install_package("github.com/a/retry");
         fx.context.out.lines().clear();
 
         fx.commands(app).list();
 
-        expect(fx.context.out.lines().at(0)).should_be("github.com/a/b 1.2.0  needed by this project  (newer: 1.9.0)");
+        lines := fx.context.out.lines();
+        expect(lines.at(0)).should_be("app  (5 packages)");
+        expect(lines.at(3)).should_start_with("  github.com/a/retry ");
+        expect(lines.at(4)).should_start_with("  ├─ github.com/a/backoff ");
+        expect(lines.at(5)).should_start_with("  │  └─ github.com/a/jitter ");
+        expect(lines.at(6)).should_start_with("  │     └─ github.com/a/clock ");
+        expect(lines.at(7)).should_start_with("  └─ github.com/a/logs ");
     }
 
-    test "list --offline asks nobody" {
+    test "a package two others need is shown once, and counted once" {
         fx := new fixture();
-        fx.publish("github.com/a/b", "1.2.0", "");
-        app := fx.project("");
-        fx.commands(app).install_package("github.com/a/b");
-        fx.publish("github.com/a/b", "1.9.0", "");
+        fx.publish("github.com/a/shared", "1.0.0", "");
+        fx.publish("github.com/a/one", "1.0.0", "\"github.com/a/shared\": \"1.0.0\"");
+        fx.publish("github.com/a/two", "1.0.0", "\"github.com/a/shared\": \"1.0.0\"");
+        app := fx.project("\"github.com/a/one\": \"1.0.0\", \"github.com/a/two\": \"1.0.0\"");
+        fx.commands(app).install_all();
         fx.context.out.lines().clear();
-        fx.context.offline = true;
+
         fx.commands(app).list();
-        expect(fx.context.out.lines().at(0)).should_be("github.com/a/b 1.2.0  needed by this project");
+
+        expect(fx.context.out.lines().at(0)).should_be("app  (3 packages)");
+        count : _int64 = 0;
+        foreach(line in fx.context.out.lines()) { if(line.contains("github.com/a/shared")) { count++; } }
+        expect(count).should_be(1);
     }
 
-    test "a project with no packages says so" {
+    test "a project with no packages says so, and how to add one" {
         fx := new fixture();
         app := fx.project("");
         fx.commands(app).list();
-        expect(fx.said()).should_contain("this project uses no packages");
+        expect(fx.context.out.lines().at(0)).should_be("app  (no packages yet)");
+        expect(fx.said()).should_contain("hone install github.com/owner/repo   to add one");
+    }
+
+    test "outside a project one line says so and points at hone packages" {
+        fx := new fixture();
+        nowhere := fx.root + "/not_a_project";
+        file_utils.ensure_directory(nowhere);
+        said := fixture.error_of() { fx.commands(nowhere).list(); };
+        expect(said).should_be("this folder is not a Sharp project (no settings.json). `hone packages` lists what is on this machine.");
+    }
+
+    test "more than 50 packages at a console ask first; a no prints nothing, a yes prints them all" {
+        fx := new fixture();
+        rows := new list<listed_package>();
+        for(i : _int64 = 0; i < 51; i++) { rows.add(listed_package.plain("github.com/a/p" + i, "1.0.0", 1024)); }
+        fx.context.out.console = true;
+        fx.context.answers.add("n");
+        expect_false(package_listing.show(fx.context, "app  (51 packages)", "app", rows));
+        expect(fx.said()).should_contain("app has 51 packages. Show all? [y/N]");
+        expect_false(fx.said().contains("PACKAGE"));
+        fx.context.answers.add("y");
+        expect_true(package_listing.show(fx.context, "app  (51 packages)", "app", rows));
+        expect(fx.said()).should_contain("github.com/a/p50");
+        expect(fx.said()).should_contain("total 51 KB");
+    }
+
+    test "more than 50 packages in a pipe or a file are all printed, with no question" {
+        fx := new fixture();
+        rows := new list<listed_package>();
+        for(i : _int64 = 0; i < 80; i++) { rows.add(listed_package.plain("github.com/a/p" + i, "1.0.0", 1024)); }
+        fx.context.out.console = false;
+        expect_true(package_listing.show(fx.context, "app  (80 packages)", "app", rows));
+        expect_false(fx.said().contains("Show all"));
+        expect(fx.said()).should_contain("github.com/a/p79");
+    }
+
+    test "exactly 50 packages at a console are not asked about" {
+        fx := new fixture();
+        rows := new list<listed_package>();
+        for(i : _int64 = 0; i < 50; i++) { rows.add(listed_package.plain("github.com/a/p" + i, "1.0.0", 1024)); }
+        fx.context.out.console = true;
+        expect_true(package_listing.show(fx.context, "app  (50 packages)", "app", rows));
+        expect_false(fx.said().contains("Show all"));
+    }
+
+    test "a package is called a package when there is one" {
+        expect(package_listing.count_text(1)).should_be("1 package");
+        expect(package_listing.count_text(0)).should_be("0 packages");
+        expect(package_listing.count_text(143)).should_be("143 packages");
+    }
+}
+
+tests "hone.packages" {
+    after_each { temp_files.cleanup(); }
+
+    test "packages lists every version in the cache, in a table with a total" {
+        fx := new fixture();
+        fx.publish("github.com/a/base", "1.3.0", "");
+        fx.publish("github.com/a/base", "1.4.0", "");
+        fx.publish("github.com/a/top", "2.0.0", "\"github.com/a/base\": \"1.3.0\"");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/top");
+        fx.commands(app).uninstall("github.com/a/top");
+        fx.commands(app).install_package("github.com/a/base@1.4.0");
+        fx.context.out.lines().clear();
+
+        fx.commands(app).packages();
+
+        text := fx.said();
+        expect(text).should_contain("Packages on this machine  (");
+        expect(text).should_contain("github.com/a/base");
+        expect(text).should_contain("1.3.0");
+        expect(text).should_contain("1.4.0");
+        expect(text).should_contain("github.com/a/top");
+        expect(text).should_contain("  total ");
+        expect_false(text.contains("└─"));
+    }
+
+    test "an empty cache says so" {
+        fx := new fixture();
+        app := fx.project("");
+        fx.commands(app).packages();
+        expect(fx.said()).should_contain("no packages on this machine yet");
+    }
+
+    test "packages needs no project" {
+        fx := new fixture();
+        nowhere := fx.root + "/not_a_project";
+        file_utils.ensure_directory(nowhere);
+        fx.commands(nowhere).packages();
+        expect(fx.said()).should_contain("no packages on this machine yet");
+    }
+
+    test "hone -V and --version say the version, and the command line runs packages" {
+        fx := new fixture();
+        expect(hone_cli.run(new string[] { "-V" }, fx.context)).should_be(0);
+        expect(fx.context.out.lines().at(0)).should_be("hone " + hone_cli.version());
+        fx.context.out.lines().clear();
+        expect(hone_cli.run(new string[] { "--version" }, fx.context)).should_be(0);
+        expect(fx.context.out.lines().at(0)).should_be("hone " + hone_cli.version());
+        fx.context.out.lines().clear();
+        expect(hone_cli.run(new string[] { "packages" }, fx.context)).should_be(0);
+        expect(fx.said()).should_contain("no packages on this machine yet");
     }
 }
 
@@ -525,7 +648,8 @@ tests "hone.link" {
 
         fx.context.out.lines().clear();
         fx.commands(app).list();
-        expect(fx.context.out.lines().at(0)).should_be("github.com/a/b 1.0.0  linked to " + mine);
+        expect(fx.context.out.lines().at(0)).should_be("app  (1 package)");
+        expect(fx.context.out.lines().at(3)).should_start_with("  github.com/a/b ");
     }
 
     test "the needs of a linked package are still resolved" {
@@ -733,7 +857,7 @@ tests "hone.cli" {
         expect(hone_cli.run(new string[] { "help" }, fx.context)).should_be(0);
         expect(fx.said()).should_contain("hone install <package>[@version]");
         expect(hone_cli.run(new string[] { "--version" }, fx.context)).should_be(0);
-        expect(fx.said()).should_contain("hone 0.1.0");
+        expect(fx.said()).should_contain("hone " + hone_cli.version());
     }
 
     test "the folder host is chosen by HONE_HOST_FOLDER" {
@@ -753,5 +877,122 @@ tests "hone.cli" {
         }
         environment.remove("HONE_HOST_FOLDER");
         environment.remove("HONE_CACHE");
+    }
+}
+
+/** an install folder for the config tests: returns the path of its options file */
+def config_install(fx: fixture) : string {
+    place : string = fx.root + "/sharp_install";
+    file_utils.ensure_directory(place);
+    fx.context.install_root = place;
+    return place + "/options";
+}
+
+tests "hone.config" {
+    after_each { temp_files.cleanup(); }
+
+
+    test "config lists every setting with its default when there is no file" {
+        fx := new fixture();
+        options := config_install(fx);
+        expect_true(hone_cli.run(new string[] { "config" }, fx.context) == 0);
+        lines := fx.context.out.lines();
+        expect(lines.at(0)).should_contain("not made yet");
+        expect(lines.at(2)).should_be("  KEY             VALUE   FROM");
+        expect(lines.at(3)).should_be("  memory          512mb   default");
+        expect(lines.at(4)).should_be("  sharpc.memory   512mb   default");
+        expect(lines.at(5)).should_be("  sdb.memory      1gb     default");
+        expect(lines.at(6)).should_be("  hone.memory     512mb   default");
+        expect_false(file_utils.exists(options));
+    }
+
+    test "set writes the line, creates the file, and the list and get say what the tools get" {
+        fx := new fixture();
+        options := config_install(fx);
+        expect_true(hone_cli.run(new string[] { "config", "set", "sharpc.memory", "1GB" }, fx.context) == 0);
+        expect(file_utils.read_text(options)).should_be("sharpc.memory = 1gb\n");
+        fx.context.out.lines().clear();
+        expect_true(hone_cli.run(new string[] { "config", "get", "sharpc.memory" }, fx.context) == 0);
+        expect(fx.context.out.lines().at(0)).should_be("1gb");
+        fx.context.out.lines().clear();
+        expect_true(hone_cli.run(new string[] { "config", "list" }, fx.context) == 0);
+        expect(fx.said()).should_contain("  sharpc.memory   1gb     set");
+        expect(fx.said()).should_contain("  hone.memory     512mb   default");
+    }
+
+    test "a setting that is not set follows memory, and unset puts it back" {
+        fx := new fixture();
+        options := config_install(fx);
+        hone_cli.run(new string[] { "config", "set", "memory", "700mb" }, fx.context);
+        fx.context.out.lines().clear();
+        hone_cli.run(new string[] { "config" }, fx.context);
+        expect(fx.said()).should_contain("  sharpc.memory   700mb   from memory");
+        expect(fx.said()).should_contain("  sdb.memory      700mb   from memory");
+        hone_cli.run(new string[] { "config", "set", "sdb.memory", "2gb" }, fx.context);
+        fx.context.out.lines().clear();
+        hone_cli.run(new string[] { "config", "unset", "sdb.memory" }, fx.context);
+        expect(fx.said()).should_contain("sdb.memory is not set any more: 700mb (from memory)");
+        hone_cli.run(new string[] { "config", "unset", "memory" }, fx.context);
+        expect_false(file_utils.exists(options));
+    }
+
+    test "only the line of the key changes: comments, blank lines and the other keys stay" {
+        fx := new fixture();
+        options := config_install(fx);
+        file_utils.write_text(options, "# my settings\n\nmemory = 512mb   # for everything\nhone.memory = 256mb\nhone.memory = 300mb\n");
+        hone_cli.run(new string[] { "config", "set", "hone.memory", "1gb" }, fx.context);
+        expect(file_utils.read_text(options)).should_be("# my settings\n\nmemory = 512mb   # for everything\nhone.memory = 1gb\n");
+        hone_cli.run(new string[] { "config", "set", "sdb.memory", "4gb" }, fx.context);
+        expect(file_utils.read_text(options)).should_be("# my settings\n\nmemory = 512mb   # for everything\nhone.memory = 1gb\nsdb.memory = 4gb\n");
+    }
+
+    test "a file written with Windows line ends is read, and the value after a comment sign is ignored" {
+        fx := new fixture();
+        options := config_install(fx);
+        file_utils.write_text(options, "sharpc.memory = 2gb # big projects\r\nmemory=600mb\r\n");
+        fx.context.out.lines().clear();
+        hone_cli.run(new string[] { "config", "get", "sharpc.memory" }, fx.context);
+        expect(fx.context.out.lines().at(0)).should_be("2gb");
+        fx.context.out.lines().clear();
+        hone_cli.run(new string[] { "config", "get", "hone.memory" }, fx.context);
+        expect(fx.context.out.lines().at(0)).should_be("600mb");
+    }
+
+    test "sizes are cleaned, and a size that is not one is refused with how to write it" {
+        expect(options_file.clean_size("300 MB", "memory")).should_be("300mb");
+        expect(options_file.clean_size("2gb", "memory")).should_be("2gb");
+        bads := new list<string>();
+        foreach(piece in "lots,512,mb,0mb,1.5gb,-1gb,12xb".split(",")) { bads.add(piece); }
+        bads.add("");
+        foreach(bad in bads) {
+            fx := new fixture();
+            config_install(fx);
+            expect(hone_cli.run(new string[] { "config", "set", "memory", bad }, fx.context)).should_be(1);
+            expect(fx.said()).should_contain("memory");
+        }
+    }
+
+    test "a key hone does not know is refused with the keys it does know, and nothing is written" {
+        fx := new fixture();
+        options := config_install(fx);
+        expect(hone_cli.run(new string[] { "config", "set", "sharpc.memroy", "1gb" }, fx.context)).should_be(1);
+        expect(fx.said()).should_contain("`sharpc.memroy` is not a setting hone knows");
+        expect(fx.said()).should_contain("memory, sharpc.memory, sdb.memory, hone.memory");
+        expect_false(file_utils.exists(options));
+    }
+
+    test "config without an install says so" {
+        fx := new fixture();
+        fx.context.install_root = null;
+        expect(hone_cli.run(new string[] { "config" }, fx.context)).should_be(1);
+        expect(fx.said()).should_contain("no Sharp install was found");
+    }
+
+    test "the size for the message of an out of memory is twice the one given" {
+        expect(memory_help.doubled("512mb")).should_be("1gb");
+        expect(memory_help.doubled("1gb")).should_be("2gb");
+        expect(memory_help.doubled("300mb")).should_be("600mb");
+        expect(memory_help.doubled("700mb")).should_be("1400mb");
+        expect(memory_help.doubled("")).should_be("1gb");
     }
 }

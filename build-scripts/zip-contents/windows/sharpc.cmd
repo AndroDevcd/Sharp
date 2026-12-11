@@ -7,7 +7,7 @@ rem                                       (the same compiler; for when the optim
 rem     sharpc --debug ...                the debug compiler: also prints how the compile went, stage by
 rem                                       stage, and has -Oreport, -Otrace, -ir, -listing, -timings ...
 rem
-rem THIS FILE NEVER CHANGES BETWEEN VERSIONS of Sharp: it finds the version in use (the text of
+rem EACH VERSION CARRIES ITS OWN COPY of this file (versions<v>starters; `hone sharp use` puts it in bin): it finds the version in use (the text of
 rem <install folder>\current, or the environment variable SHARP_VERSION for one run) and starts that
 rem version's compiler, which is a Sharp program: the VM runs it, and is told which standard library
 rem sits beside it (-installed-stdlib; a -stdlib of your own on the line wins).
@@ -31,9 +31,23 @@ if "%~1"=="--debug" set "KIND=sharpc-debug-v"
 set "COMPILER="
 for %%F in ("%VDIR%\compiler\%KIND%*") do set "COMPILER=%%~fF"
 if "%COMPILER%"=="" goto nocompiler
+rem The memory the compiler may use: `sharpc.memory = 1gb` in <root>\options (`hone config set sharpc.memory 1gb`),
+rem else `memory = ...` there, else 512 MB. A compile that needs more says so and how to give it more.
+set "MEM="
+if exist "%ROOT%\options" call :option MEM "sharpc\.memory"
+if "%MEM%"=="" if exist "%ROOT%\options" call :option MEM "memory"
+if "%MEM%"=="" set "MEM=512mb"
 set "SHARP_ROOT=%ROOT%"
-"%VDIR%\sharp.exe" "%COMPILER%" -installed-stdlib "%VDIR%\lib" %*
+set "SHARP_TOOL_MEMORY=%MEM%"
+"%VDIR%\sharp.exe" -mem %MEM% "%COMPILER%" -installed-stdlib "%VDIR%\lib" %*
 exit /b %ERRORLEVEL%
+
+rem :option <variable> <key regex>: the last `key = value` line of <root>\options (a comment after the value is ignored)
+:option
+set "RAW="
+for /f "usebackq tokens=2 delims==" %%V in (`findstr /r /c:"^[ ]*%~2[ ]*=" "%ROOT%\options"`) do set "RAW=%%V"
+if defined RAW for /f "tokens=1 delims=# " %%W in ("%RAW%") do set "%~1=%%W"
+exit /b 0
 
 :noversion
 echo sharpc: no Sharp version is selected: run  hone sharp use ^<version^> 1>&2

@@ -190,45 +190,84 @@ class hone_commands {
 
     // ================================================================ list
 
-    /** `hone list`: what the project uses, its version, who needs it, and a mark where a newer one exists */
+    /** `hone list`: the packages of this project, as a table with what each one needed under it (listing.sharp) */
     def list() {
+        if(!new file(folder + "/settings.json").is_file()) {
+            throw new hone_error("this folder is not a Sharp project (no settings.json). `hone packages` lists what is on this machine.");
+        }
         files := project();
         wanted := files.packages();
-        links := files.read_links();
-        rs := new resolver(context, files, files.read_lock(), links);
+        rs := new resolver(context, files, files.read_lock(), files.read_links());
         answer := rs.resolve(wanted);
+        name : string = files.read_settings().string_or("name", "this project");
         if(answer.items.size() == 0) {
-            say("this project uses no packages");
+            say(name + "  (no packages yet)");
+            say("");
+            say("  hone install github.com/owner/repo   to add one");
             return;
         }
-        asked_failed : bool = false;
-        foreach(item in answer.items) {
-            address : string = item.package.address.text();
-            line : string = address + " " + item.package.version.text();
-            if(item.package.linked) {
-                line = line + "  linked to " + links.at_or_default(address, item.package.folder);
-            } else {
-                line = line + "  needed by " + io_strings.join(distinct(item.askers), ", ");
-            }
-            if(!item.package.linked && !context.offline && !asked_failed) {
-                try {
-                    newest := semver.newest_in_major(semver.of_tags(context.host.tags(item.package.address)), item.package.version);
-                    if(newest != null && newest!!.is_newer_than(item.package.version)) {
-                        line = line + "  (newer: " + newest!!.text() + ")";
-                    }
-                } catch(unreachable: hone_error) {
-                    asked_failed = true;
-                    say("could not ask for newer versions: " + unreachable.get_message());
-                }
-            }
-            say(line);
+        rows := new list<listed_package>();
+        placed := new list<string>();
+        roots := new list<resolved_package>();
+        foreach(item in answer.items) { if(asker_of(item) == "") { roots.add(item); } }
+        for(i : _int64 = 0; i < roots.size(); i++) {
+            branch_into(answer, roots.at(i), "", 0, "", rows, placed);
+        }
+        // whatever the walk did not reach (a ring of packages that need each other) is listed at the left
+        foreach(item in answer.items) { branch_into(answer, item, "", 0, "", rows, placed); }
+        package_listing.show(context, name + "  (" + package_listing.count_text(rows.size()) + ")", name, rows);
+    }
+
+    /** the address of the package that first asked for this one; "" when the project did */
+    private def asker_of(item: resolved_package) : string {
+        if(item.askers.size() == 0) { return ""; }
+        first : string = item.askers.at(0);
+        if(first == "this project") { return ""; }
+        return first.split(" ")[0];
+    }
+
+    /** a package, then what it needed, each of those with what they needed */
+    private def branch_into(answer: resolution, item: resolved_package, prefix: string, columns: _int64, continued: string,
+                            rows: list<listed_package>, placed: list<string>) {
+        address : string = item.package.address.text();
+        if(placed.contains(address)) { return; }
+        placed.add(address);
+        rows.add(new listed_package(address, item.package.version.text(), file_utils.size_of_tree(item.package.folder), prefix, columns));
+        kids := new list<resolved_package>();
+        foreach(other in answer.items) {
+            if(asker_of(other) == address && !placed.contains(other.package.address.text())) { kids.add(other); }
+        }
+        for(i : _int64 = 0; i < kids.size(); i++) {
+            last : bool = i == kids.size() - 1;
+            branch_into(answer, kids.at(i), package_listing.branch_of(continued, last), columns + 3,
+                        package_listing.continued_for(continued, last), rows, placed);
         }
     }
 
-    private def distinct(names: list<string>) : list<string> {
-        found := new list<string>();
-        foreach(name in names) { if(!found.contains(name)) { found.add(name); } }
-        return found;
+    /** `hone packages`: every package this machine has downloaded (the cache), one line for each version */
+    def packages() {
+        rows := new list<listed_package>();
+        root := new file(context.cache.root);
+        if(root.is_directory()) {
+            foreach(site in root.list_files()) {
+                if(!site.is_directory() || site.name().starts_with(".")) { continue; }
+                foreach(owner in site.list_files()) {
+                    if(!owner.is_directory()) { continue; }
+                    foreach(repo in owner.list_files()) {
+                        if(!repo.is_directory()) { continue; }
+                        foreach(version in repo.list_files()) {
+                            if(!version.is_directory() || version.name().starts_with(".")) { continue; }
+                            rows.add(listed_package.plain(site.name() + "/" + owner.name() + "/" + repo.name(), version.name(), file_utils.size_of_tree(version.path)));
+                        }
+                    }
+                }
+            }
+        }
+        if(rows.size() == 0) {
+            say("no packages on this machine yet  (" + context.cache.root + ")");
+            return;
+        }
+        package_listing.show(context, "Packages on this machine  (" + package_listing.count_text(rows.size()) + ")", "this machine", rows);
     }
 
     // ================================================================ link, unlink

@@ -33,12 +33,14 @@ Run them in your project's folder, or add `-p <project>`.
 | `hone install` | download everything the project already lists (a fresh checkout, a new computer) |
 | `hone uninstall <package>` | take it out |
 | `hone update [package]` | move to the newest version of the same major number (`1.2.0` -> `1.9.0`, never `2.0.0`); with no name, all of them |
-| `hone list [--offline]` | what the project uses, its version, who needs it, and a mark `(newer: 1.9.0)` where a newer one exists (`--offline` asks nobody) |
+| `hone list` | the packages of this project as a table (PACKAGE, VERSION, SIZE) with what each one needed under it, as deep as it goes; works offline. More than 50 at a console: it asks `Show all? [y/N]` first (a pipe gets everything) |
+| `hone packages` | every package downloaded on this machine (the cache), one line per version, in the same table; no project needed |
 | `hone link <package> <folder>` | use the copy in `<folder>` instead (you are writing the package yourself) |
 | `hone unlink <package>` | go back to the published one |
 | `hone check` | for package authors, in the package's folder: is it ready to publish? |
 | `hone login` / `hone logout` | `login` asks for a GitHub token (nothing is shown), checks it with GitHub and keeps it only if GitHub accepts it (optional: only needed if GitHub says you are asking too often); `logout` forgets it |
-| `hone --version`, `hone help` | |
+| `hone config [get / set / unset] [key] [value]` | the settings of the tools (their memory), kept in the install folder's `options` file: see "Settings of the tools" below |
+| `hone -V` (`--version`), `hone help` | the version, only the number after `hone` |
 
 A command that changes a project refuses to run outside one (no `settings.json`: "this is not a Sharp project").
 A command that fails changes nothing: `settings.json` and `packages.lock` are written only when everything worked.
@@ -145,6 +147,39 @@ spoken to (no `socks5://`); GitHub is reached through a tunnel, so the proxy see
 never goes to it. If the proxy cannot be reached or refuses, `hone` says
 `hone: could not reach GitHub through the proxy proxy.example:3128` and what to check.
 
+## Settings of the tools: the options file
+
+`sharpc` (the compiler), `sdb` (the debugger) and `hone` itself each get a ceiling on the memory their VM may use: 512 MB for `sharpc` and
+`hone`, 1 GB for `sdb`. `sharp`, which runs your own programs, is left as it is. The settings live in one file for the whole install,
+outside every version: `~/.sharp/options` (Windows: `%LOCALAPPDATA%\Sharp\options`). Installing, updating or removing a version never
+touches it; only removing Sharp completely does.
+
+```
+# my settings
+memory        = 512mb      # every tool
+sharpc.memory = 1gb        # one tool: this one wins over `memory`
+sdb.memory    = 2gb
+hone.memory   = 256mb
+```
+
+`hone config` is the way to change it (no editing by hand):
+
+| Command | What it does |
+|---|---|
+| `hone config` | every setting, the value the tools get, and where it comes from (`set`, `from memory`, `default`) |
+| `hone config get sharpc.memory` | the value in use, alone on a line |
+| `hone config set sharpc.memory 1gb` | write it; only that line of the file changes, comments and the other lines stay |
+| `hone config unset sharpc.memory` | take the line out (the setting falls back to `memory`, then to its default) |
+
+Sizes are a whole number and `kb`, `mb`, `gb` or `tb`. A key hone does not know is refused with the list of those it does. The starters
+read the file each time a tool starts, so a change counts from the next run.
+
+A compile that needs more memory than `sharpc` may use does not end with a table of the VM's objects: it says so, and gives the command
+(`hone config set sharpc.memory 1gb`). When hone itself runs out it cannot be asked to change its own settings, so it names the file and the
+line to put in it (`hone.memory = 1gb`). The starters (`sharp`, `sdb`, `sharpc`, `hone` in `bin`) belong to each version: `hone sharp use`
+puts the ones of that version in `bin`, so going back to an older version brings its starters back, and a setting that version does not know
+is ignored by it.
+
 ## Managing Sharp versions
 
 `hone sharp` keeps Sharp versions side by side: each one lives in its own folder (`versions\<version>` in the install folder), nothing is ever
@@ -152,7 +187,7 @@ replaced in place, and one of them is "in use" (what `sharp`, `sharpc` and `hone
 
 | Command | What it does |
 |---|---|
-| `hone sharp list [--offline]` | the versions installed here (the one in use marked `*`, development builds marked `dev` / `snapshot`), then the releases that are not installed, newest first, and `newest: <v>` or `up to date` |
+| `hone sharp list [--offline] [-v]` | a table of the versions installed here (the one in use marked `*` and `active`, development builds `dev` / `snapshot`), then the releases that are not installed, newest first, and `newest: <v>` or `up to date`. `-v` adds which machine and VM hone found |
 | `hone sharp install [version] [--use] [--platform <id>]` | download and install one (the newest that has a build for this machine when none is named); it does not switch unless you add `--use`; `--platform` takes the zip of another platform than the running VM's (see below) |
 | `hone sharp use <version>` | make an installed version the one in use |
 | `hone sharp update [--yes]` | install the newest release and switch to it (`already up to date` when you have it) |
@@ -164,19 +199,21 @@ float: a Raspberry Pi 2 and up), later `linux-x86`. (Not built: Windows 32-bit a
 hone takes the platform from the RUNNING VM, which knows what it was compiled for (`platform_info.platform_id()`), not from `uname -m` (a 32-bit
 Raspberry Pi OS often has a 64-bit kernel: `uname` says aarch64, only the 32-bit build runs). It downloads ONLY that platform's zip; no binary of
 another platform is ever unpacked or kept. A release that has no build for your platform is not offered, and naming it says
-`hone: Sharp <v> has no build for <platform> (it has: <list>)`. `hone sharp list` says which one it found in its first line, and when the VM is
+`hone: Sharp <v> has no build for <platform> (it has: <list>)`. `hone sharp list -v` says which one it found, and when the VM is
 a smaller build than the machine (a 32-bit VM on a 64-bit kernel) it adds a `note:` line. To move such a machine to a 64-bit system,
 `hone sharp install <v> --platform linux-arm64` takes the other platform's zip (a word that is not a platform id is an error listing them).
 The ARM zips ship without the GUI library until SDL2 for ARM is available (their VERSION.txt says `gui library: not included`).
 
 ```
 $ hone sharp list
-Sharp versions in C:\Users\me\AppData\Local\Sharp (this machine: x86-64 (kernel), Sharp VM: windows-x64):
-  0.7.1-dev  vm 4.0.44r19  2026-12-28  dev
-* 0.7.0  vm 4.0.43r19  2026-12-20
-available:
-  0.7.2  2026-12-30  61.9 MB
-newest: 0.7.2
+Installed
+    0.7.1-dev    2026-12-28   dev
+  * 0.7.0        2026-12-20   active
+
+Available
+    0.7.2    2026-12-30   61.9 MB
+
+newest: 0.7.2   (hone sharp install 0.7.2)
 ```
 
 An install shows what it does (`this installs Sharp 0.7.2 for windows-x64 (61.9 MB) into <folder>`), downloads over https, checks the download's SHA-256 against

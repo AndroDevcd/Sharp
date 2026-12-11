@@ -79,7 +79,15 @@ import (
 def main(args: string[]) : int {
     // (the code is handed to exit(): on a runtime built before 2026-11-15 what `main`
     //  returns did not become the exit code of the process - tests/suite/known_bugs)
-    code := compile_from_command_line(args);
+    say_it_when_out_of_memory("sharpc");
+    code : int = 0;
+    try {
+        code = compile_from_command_line(args);
+    } catch(none_left: out_of_memory_exception) {
+        say_out_of_memory("sharpc");
+        remove_earlier_output();
+        exit(1);
+    }
     if(code != 0) {
         remove_earlier_output();
         exit(code);

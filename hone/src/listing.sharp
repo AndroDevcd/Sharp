@@ -1,0 +1,98 @@
+mod hone;
+
+import ( std.io, std.util )
+
+/**
+ * one line of a package table: a package, the version, the size of its files, and what stands before its name
+ * (`prefix`, made of the branch lines of the tree; `columns` is how wide that is on the screen)
+ */
+class listed_package {
+    name : string;
+    version : string;
+    bytes : _int64;
+    prefix : string;
+    columns : _int64;
+
+    listed_package(name: string, version: string, bytes: _int64, prefix: string, columns: _int64) {
+        self->name = name;
+        self->version = version;
+        self->bytes = bytes;
+        self->prefix = prefix;
+        self->columns = columns;
+    }
+
+    /** a line with nothing before the name */
+    static def plain(name: string, version: string, bytes: _int64) : listed_package {
+        return new listed_package(name, version, bytes, "", 0);
+    }
+}
+
+/**
+ * THE TABLE OF PACKAGES, the same for `hone packages` and `hone list`:
+ *
+ *      my_shop  (4 packages)
+ *
+ *        PACKAGE                          VERSION   SIZE
+ *        github.com/acme/json-extras      1.2.0     84 KB
+ *        github.com/acme/retry            0.4.1     21 KB
+ *        ├─ github.com/acme/backoff       0.2.0     9 KB
+ *        │  └─ github.com/acme/jitter     1.0.0     4 KB
+ *        └─ github.com/acme/log-lite      2.1.0     12 KB
+ *
+ *        total 130 KB
+ *
+ * What a package needed sits under it, as deep as it goes. More than `many` packages at a console: it asks first
+ * ("my_shop has 143 packages. Show all? [y/N]"); a pipe or a file gets everything, with no question.
+ */
+class package_listing {
+    /** above this many packages a console is asked before they are printed */
+    static many : _int64 = 50;
+
+    static def count_text(count: _int64) : string {
+        return "" + count + (count == 1 ? " package" : " packages");
+    }
+
+    static def size_text(bytes: _int64) : string {
+        return data_size.of_bytes(bytes).to_string() ?: "";
+    }
+
+    private static def spaces(count: _int64) : string {
+        text : string = "";
+        for(i : _int64 = 0; i < count; i++) { text = text + " "; }
+        return text;
+    }
+
+    /** the lines of a tree: the branch of a child, and what its own children continue with (`last`: no more brothers below it) */
+    static def branch_of(continued: string, last: bool) : string {
+        return continued + (last ? "└─ " : "├─ ");
+    }
+
+    static def continued_for(continued: string, last: bool) : string {
+        return continued + (last ? "   " : "│  ");
+    }
+
+    /** every column takes the room of its longest line, three spaces between them; false when the person said no to the question */
+    static def show(context: hone_context, heading: string, subject: string, rows: list<listed_package>) : bool {
+        if(rows.size() > many && context.out.console) {
+            if(!context.ask(subject + " has " + count_text(rows.size()) + ". Show all?")) { return false; }
+        }
+        context.out.say(heading);
+        context.out.say("");
+        name_width : _int64 = "PACKAGE".size();
+        version_width : _int64 = "VERSION".size();
+        total : _int64 = 0;
+        foreach(row in rows) {
+            if(row.columns + row.name.size() > name_width) { name_width = row.columns + row.name.size(); }
+            if(row.version.size() > version_width) { version_width = row.version.size(); }
+            total = total + row.bytes;
+        }
+        context.out.say("  PACKAGE" + spaces(name_width - "PACKAGE".size() + 3) + "VERSION" + spaces(version_width - "VERSION".size() + 3) + "SIZE");
+        foreach(row in rows) {
+            context.out.say("  " + row.prefix + row.name + spaces(name_width - row.columns - row.name.size() + 3)
+                + row.version + spaces(version_width - row.version.size() + 3) + size_text(row.bytes));
+        }
+        context.out.say("");
+        context.out.say("  total " + size_text(total));
+        return true;
+    }
+}

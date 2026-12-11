@@ -1,0 +1,261 @@
+mod hone;
+
+import ( std.io, hone.versions )
+
+/** one setting hone knows: its key, what it does, what it is when nothing sets it, and the key it falls back to */
+class known_option {
+    key : string;
+    about : string;
+    built_in : string;
+    /** the key whose value this one takes when it is not set itself ("" : none) */
+    falls_back_to : string;
+
+    known_option(key: string, about: string, built_in: string, falls_back_to: string) {
+        self->key = key;
+        self->about = about;
+        self->built_in = built_in;
+        self->falls_back_to = falls_back_to;
+    }
+}
+
+/**
+ * THE OPTIONS FILE, `<install folder>/options`: settings of the Sharp tools that belong to the machine, not to a version
+ * (a version can be installed, replaced and removed without them being touched; only removing Sharp altogether removes it).
+ *
+ *      # my settings
+ *      memory        = 512mb      every tool
+ *      sharpc.memory = 1gb        one tool: this wins over `memory`
+ *      sdb.memory    = 2gb
+ *      hone.memory   = 256mb
+ *
+ * The starters in bin/ read it each time a tool starts (`sharpc`, `sdb`, `hone`). `hone config` is the way to change it:
+ *
+ *      hone config                          every setting, its value, and where the value comes from
+ *      hone config get sharpc.memory        the value in use, alone on a line
+ *      hone config set sharpc.memory 1gb    write it (only the line of that key changes; comments and the rest stay)
+ *      hone config unset sharpc.memory      take the line out
+ *
+ * A new setting is one more row of `known()`: no new command.
+ */
+class options_file {
+    path : string;
+
+    options_file(path: string) {
+        self->path = path;
+    }
+
+    /** every setting there is */
+    static def known() : list<known_option> {
+        found := new list<known_option>();
+        found.add(new known_option("memory", "the most memory a tool may use (sharpc, sdb, hone)", "512mb", ""));
+        found.add(new known_option("sharpc.memory", "the most memory the compiler may use", "512mb", "memory"));
+        found.add(new known_option("sdb.memory", "the most memory the debugger may use, for the program it debugs", "1gb", "memory"));
+        found.add(new known_option("hone.memory", "the most memory hone may use", "512mb", "memory"));
+        return found;
+    }
+
+    static def option_named(key: string) : known_option? {
+        foreach(item in known()) { if(item.key == key) { return item; } }
+        return null;
+    }
+
+    static def keys_text() : string {
+        keys := new list<string>();
+        foreach(item in known()) { keys.add(item.key); }
+        return io_strings.join(keys, ", ");
+    }
+
+    /** `512mb`, `1gb`, `300 mb`: a whole number and kb, mb, gb or tb; the text to store has no blank in it, in lower case */
+    static def clean_size(written: string, key: string) : string {
+        text : string = io_strings.join(written.trim().to_lower().split(" "), "");
+        digits : string = "";
+        index : _int64 = 0;
+        while(index < text.size() && text.substring(index, index + 1).is_digits()) {
+            digits = digits + text.substring(index, index + 1);
+            index++;
+        }
+        unit : string = text.substring(index);
+        if(digits.size() == 0 || digits.size() > 9 || !(unit == "kb" || unit == "mb" || unit == "gb" || unit == "tb")) {
+            throw new hone_error("`" + written + "` is not a size for " + key).with_help("write a whole number and kb, mb, gb or tb: 512mb, 2gb");
+        }
+        if(digits.to_int() == 0) { throw new hone_error(key + " cannot be 0"); }
+        return digits + unit;
+    }
+
+    // ---------------------------------------------------------------- reading
+
+    private def lines() : list<string> {
+        if(!new file(path).is_file()) { return new list<string>(); }
+        return new file(path).read_text().split("\n");
+    }
+
+    /** the key and value of a line `key = value  # comment`; null for a blank line, a comment, or anything else */
+    private static def parts_of(line: string) : list<string>? {
+        text : string = line.trim();
+        if(text.size() == 0 || text.starts_with("#")) { return null; }
+        equals : _int64 = text.index_of("=");
+        if(equals <= 0) { return null; }
+        key : string = text.substring(0, equals).trim();
+        rest : string = text.substring(equals + 1);
+        hash : _int64 = rest.index_of("#");
+        if(hash >= 0) { rest = rest.substring(0, hash); }
+        value : string = rest.trim();
+        if(key.size() == 0 || value.size() == 0) { return null; }
+        both := new list<string>();
+        both.add(key);
+        both.add(value);
+        return both;
+    }
+
+    /** the value written for a key (the last line that has it), or null */
+    def written(key: string) : string? {
+        found : string? = null;
+        foreach(line in lines()) {
+            parts := parts_of(line);
+            if(parts != null && parts!!.at(0) == key) { found = parts!!.at(1); }
+        }
+        return found;
+    }
+
+    /** the value the tools get: the key's own line, else its fallback's, else what is built in */
+    def value_of(item: known_option) : string {
+        own := written(item.key);
+        if(own != null) { return own!!; }
+        if(item.falls_back_to.size() > 0) {
+            other := written(item.falls_back_to);
+            if(other != null) { return other!!; }
+        }
+        return item.built_in;
+    }
+
+    /** where the value of a key comes from: `set`, `from memory`, `default` */
+    def source_of(item: known_option) : string {
+        if(written(item.key) != null) { return "set"; }
+        if(item.falls_back_to.size() > 0 && written(item.falls_back_to) != null) { return "from " + item.falls_back_to; }
+        return "default";
+    }
+
+    // ---------------------------------------------------------------- writing
+
+    private def save(all: list<string>) {
+        // the file ends with one line end; a file that would be only blank lines is not kept
+        while(all.size() > 0 && all.at(all.size() - 1).trim().size() == 0) { all.remove_at(all.size() - 1); }
+        if(all.size() == 0) {
+            if(new file(path).exists()) { new file(path).remove(); }
+            return;
+        }
+        file_utils.ensure_directory(new file(path).parent_path()!!);
+        temporary : string = temp_files.new_path_in(new file(path).parent_path()!!, ".options-", "");
+        file_utils.write_text(temporary, io_strings.join(all, "\n") + "\n");
+        if(new file(path).exists()) { new file(path).remove(); }
+        file_utils.move(temporary, path);
+    }
+
+    /** put `key = value` in the file: the line of the key is changed (a second one is dropped), or one is added at the end */
+    def put_line(key: string, value: string) {
+        result := new list<string>();
+        placed : bool = false;
+        foreach(line in lines()) {
+            parts := parts_of(line);
+            if(parts != null && parts!!.at(0) == key) {
+                if(!placed) { result.add(key + " = " + value); placed = true; }
+                continue;
+            }
+            result.add(line);
+        }
+        if(!placed) {
+            while(result.size() > 0 && result.at(result.size() - 1).trim().size() == 0) { result.remove_at(result.size() - 1); }
+            result.add(key + " = " + value);
+        }
+        save(result);
+    }
+
+    /** take the line of the key out; false when there was none */
+    def unset(key: string) : bool {
+        result := new list<string>();
+        removed : bool = false;
+        foreach(line in lines()) {
+            parts := parts_of(line);
+            if(parts != null && parts!!.at(0) == key) { removed = true; continue; }
+            result.add(line);
+        }
+        if(removed) { save(result); }
+        return removed;
+    }
+}
+
+/** `hone config ...`: the options file of this install, through hone's words */
+class config_commands {
+    private context : hone_context;
+
+    config_commands(context: hone_context) {
+        self->context = context;
+    }
+
+    private def say(line: string) {
+        context.out.say(line);
+    }
+
+    private def file() : options_file {
+        root := context.install_root;
+        if(root == null) {
+            throw new hone_error("no Sharp install was found")
+                .with_help("hone looks at SHARP_INSTALL_ROOT, SHARP_ROOT, HONE_HOME and then " + sharp_root.default_root() + "; set SHARP_INSTALL_ROOT to the folder Sharp is installed in");
+        }
+        return new options_file(root!! + "/options");
+    }
+
+    private def pad(text: string, width: _int64) : string {
+        padded : string = text;
+        while(padded.size() < width) { padded = padded + " "; }
+        return padded;
+    }
+
+    private def known(key: string) : known_option {
+        found := options_file.option_named(key);
+        if(found == null) {
+            throw new hone_error("`" + key + "` is not a setting hone knows").with_help("the settings are: " + options_file.keys_text());
+        }
+        return found!!;
+    }
+
+    /** `hone config`: every setting, the value the tools get, and where it comes from */
+    def list() {
+        options := file();
+        say("Settings  (" + options.path + (new file(options.path).is_file() ? ")" : ", not made yet: everything is its default)"));
+        say("");
+        key_width : _int64 = "KEY".size();
+        value_width : _int64 = "VALUE".size();
+        foreach(item in options_file.known()) {
+            if(item.key.size() > key_width) { key_width = item.key.size(); }
+            if(options.value_of(item).size() > value_width) { value_width = options.value_of(item).size(); }
+        }
+        say("  " + pad("KEY", key_width + 3) + pad("VALUE", value_width + 3) + "FROM");
+        foreach(item in options_file.known()) {
+            say("  " + pad(item.key, key_width + 3) + pad(options.value_of(item), value_width + 3) + options.source_of(item));
+        }
+    }
+
+    /** `hone config get <key>`: the value the tools get, and nothing else on the line */
+    def show_value(key: string) {
+        item := known(key);
+        say(file().value_of(item));
+    }
+
+    /** `hone config set <key> <value>` */
+    def write_value(key: string, value: string) {
+        item := known(key);
+        clean : string = options_file.clean_size(value, key);
+        options := file();
+        options.put_line(key, clean);
+        say(key + " = " + clean + "   (in " + options.path + "; the tools use it the next time they start)");
+    }
+
+    /** `hone config unset <key>` */
+    def unset(key: string) {
+        item := known(key);
+        options := file();
+        if(options.unset(key)) { say(key + " is not set any more: " + options.value_of(item) + " (" + options.source_of(item) + ")"); }
+        else { say(key + " was not set"); }
+    }
+}

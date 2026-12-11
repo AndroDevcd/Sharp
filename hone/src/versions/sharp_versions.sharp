@@ -143,6 +143,67 @@ class sharp_folders {
         return null;
     }
 
+    /** the name each starter a version carries (`<version>/starters/`) takes in bin/: `starter` is both `sharp` and `sdb` */
+    static def starter_places(windows: bool) : list<string> {
+        found := new list<string>();
+        if(windows) {
+            found.add("starter.exe=sharp.exe"); found.add("starter.exe=sdb.exe"); found.add("sharpc.cmd=sharpc.cmd"); found.add("hone.cmd=hone.cmd");
+        } else {
+            found.add("starter=sharp"); found.add("starter=sdb"); found.add("sharpc=sharpc"); found.add("hone=hone");
+        }
+        return found;
+    }
+
+    /**
+     * The starters in bin/ are the ones of the version in use: every version carries its own (a newer one may start things in a way
+     * an older one cannot), and they are copied over those in bin/ when it is made the version in use. A starter that is the same is
+     * left alone. A version with no `starters` folder (made before they were carried) changes nothing. The names of the ones replaced.
+     */
+    def refresh_starters(name: string, windows: bool) : list<string> {
+        changed := new list<string>();
+        carried : string = folder_of(name) + "/starters";
+        if(!new file(carried).is_directory()) { return changed; }
+        foreach(pair in starter_places(windows)) {
+            parts := pair.split("=");
+            source : string = carried + "/" + parts[0];
+            destination : string = root + "/bin/" + parts[1];
+            if(!new file(source).is_file()) { continue; }
+            bytes : _int8[] = new file(source).read_bytes() ?: new _int8[0];
+            if(new file(destination).is_file() && same_bytes(bytes, new file(destination).read_bytes() ?: new _int8[0])) { continue; }
+            put_starter(bytes, destination, windows);
+            changed.add(parts[1]);
+        }
+        return changed;
+    }
+
+    private def same_bytes(first: _int8[], second: _int8[]) : bool {
+        if(sizeof(first) != sizeof(second)) { return false; }
+        for(i : _int64 = 0; i < sizeof(first); i++) { if(first[i] != second[i]) { return false; } }
+        return true;
+    }
+
+    /**
+     * a starter written beside its place, then put in it. On Windows a starter that is running (a .cmd is read line by line while it
+     * runs) is renamed out of the way and not deleted or overwritten: the one that runs goes on with its own file.
+     */
+    private def put_starter(bytes: _int8[], destination: string, windows: bool) {
+        file_utils.ensure_directory(root + "/bin");
+        fresh : string = destination + ".new";
+        if(new file(fresh).exists()) { new file(fresh).remove(); }
+        new file(fresh).write_bytes(bytes);
+        if(!windows) { new file(fresh).set_executable(true); }
+        if(new file(destination).exists()) {
+            if(windows) {
+                aside : string = destination + ".old";
+                if(new file(aside).exists()) { new file(aside).remove(); }
+                file_utils.move(destination, aside);
+            } else {
+                new file(destination).remove();
+            }
+        }
+        file_utils.move(fresh, destination);
+    }
+
     /** make `name` the version in use: a temporary file, then it takes the place of `current` */
     def switch_to(name: string) {
         file_utils.ensure_directory(root);

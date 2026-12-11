@@ -70,12 +70,13 @@ class sharp_commands {
         where := folders();
         current : string = where.current() ?: "";
         have := where.installed();
-        this_machine : string = " (this machine: " + platform() + (context.here.found_by == "the system" ? ", from the system: the VM could not say" : "") + ")";
-        if(context.here.hardware.size() > 0) {
-            this_machine = " (this machine: " + context.here.hardware + " (kernel), Sharp VM: " + platform() + ")";
+        if(context.verbose) {
+            this_machine : string = "this machine: " + platform() + (context.here.found_by == "the system" ? ", from the system: the VM could not say" : "");
+            if(context.here.hardware.size() > 0) {
+                this_machine = "this machine: " + context.here.hardware + " (kernel), Sharp VM: " + platform();
+            }
+            say("Sharp is installed in " + where.root + "  (" + this_machine + ")");
         }
-        if(have.size() == 0) { say("no Sharp version is installed in " + where.root + this_machine); }
-        else { say("Sharp versions in " + where.root + this_machine + ":"); }
         if(context.here.vm_differs_from_machine()) {
             vm_bits : _int64 = machine.bits_of(context.here.name);
             machine_bits : _int64 = machine.bits_of(context.here.hardware);
@@ -86,13 +87,23 @@ class sharp_commands {
                 say("note: this VM is for " + context.here.platform + ", but the machine is " + context.here.hardware);
             }
         }
-        foreach(item in have) {
-            marker : string = item.name == current ? "* " : "  ";
-            line : string = marker + item.name;
-            if(item.vm().size() > 0) { line = line + "  vm " + item.vm(); }
-            if(item.date().size() > 0) { line = line + "  " + item.date(); }
-            if(!item.is_release()) { line = line + "  " + item.kind; }
-            say(line);
+        if(have.size() == 0) {
+            say("no Sharp version is installed in " + where.root);
+        } else {
+            say("Installed");
+            name_width : _int64 = 0;
+            date_width : _int64 = 0;
+            foreach(item in have) {
+                if(item.name.size() > name_width) { name_width = item.name.size(); }
+                if(item.date().size() > date_width) { date_width = item.date().size(); }
+            }
+            foreach(item in have) {
+                marker : string = item.name == current ? "* " : "  ";
+                status : string = item.name == current ? "active" : "";
+                if(!item.is_release()) { status = (status.size() > 0 ? status + ", " : "") + item.kind; }
+                line : string = "  " + marker + pad(item.name, name_width + 3) + (status.size() > 0 ? pad(item.date(), date_width + 3) + status : item.date());
+                say(line);
+            }
         }
         if(context.offline) { return; }
         releases : list<sharp_release>? = null;
@@ -108,8 +119,8 @@ class sharp_commands {
             download := item.download_for(platform());
             if(download == null) { without.add(item.version.text()); continue; }
             if(where.find(item.version.text()) != null) { continue; }
-            if(first) { say("available:"); first = false; }
-            say("  " + item.version.text() + "  " + item.released + "  " + size_text(download!!.size));
+            if(first) { say(""); say("Available"); first = false; }
+            say("    " + pad(item.version.text(), 9) + pad(item.released, 13) + size_text(download!!.size));
         }
         if(without.size() > 0) { say("no build for " + platform() + ": " + io_strings.join(without, ", ")); }
         newest := newest_of(for_this_machine(releases!!));
@@ -117,8 +128,16 @@ class sharp_commands {
         installed_newest := where.find(newest!!.version.text()) != null;
         newer_than_have : bool = true;
         foreach(item in have) { if(item.is_release() && !newest!!.version.is_newer_than(item.number)) { newer_than_have = false; } }
+        say("");
         if(installed_newest || !newer_than_have) { say("up to date"); }
-        else { say("newest: " + newest!!.version.text()); }
+        else { say("newest: " + newest!!.version.text() + "   (hone sharp install " + newest!!.version.text() + ")"); }
+    }
+
+    /** `text` padded with spaces on the right to `width` columns (longer text is left as it is) */
+    private def pad(text: string, width: _int64) : string {
+        padded : string = text;
+        while(padded.size() < width) { padded = padded + " "; }
+        return padded;
     }
 
     // ================================================================ install
@@ -193,7 +212,9 @@ class sharp_commands {
         else { throw new hone_error("this release has no build for " + platform()); }
         left_out := new list<string>();
         left_out.add("win-install.cmd"); left_out.add("win-uninstall.cmd"); left_out.add("unix-install.sh"); left_out.add("unix-uninstall.sh");
-        left_out.add("sharpc.cmd"); left_out.add("sharpc"); left_out.add("hone.cmd"); left_out.add("hone");
+        // the starters of the part are kept, in the version's `starters` folder: they go into bin/ when the version is made the one in use
+        carried := new list<string>();
+        carried.add("starter"); carried.add("starter.exe"); carried.add("sharpc"); carried.add("sharpc.cmd"); carried.add("hone"); carried.add("hone.cmd");
 
         file_utils.ensure_directory(into);
         written : _int64 = 0;
@@ -210,6 +231,7 @@ class sharp_commands {
             else if(relative.starts_with(part + "/")) {
                 destination = relative.substring(part.size() + 1);
                 if(!destination.contains("/") && left_out.contains(destination)) { continue; }
+                if(!destination.contains("/") && carried.contains(destination)) { destination = "starters/" + destination; }
             }
             else if(relative == "VERSION.txt") { destination = relative; }
             else { continue; }
@@ -218,7 +240,7 @@ class sharp_commands {
             file_utils.ensure_directory(new file(target).parent_path()!!);
             new file(target).write_bytes(item.data());
             written++;
-            if(!platform_executable_not_needed() && !destination.contains("/") && (destination == "sharp" || destination == "sdb")) {
+            if(!platform_executable_not_needed() && ((!destination.contains("/") && (destination == "sharp" || destination == "sdb")) || destination.starts_with("starters/"))) {
                 new file(target).set_executable(true);
             }
         }
@@ -299,6 +321,8 @@ class sharp_commands {
     private def switch_to(where: sharp_folders, name: string) {
         where.switch_to(name);
         say("now using Sharp " + name + "; open a new terminal if a program still runs the old one");
+        replaced := where.refresh_starters(name, platform().starts_with("windows-"));
+        if(replaced.size() > 0) { say("the starters of Sharp " + name + " are in bin now: " + io_strings.join(replaced, ", ")); }
     }
 
     // ================================================================ update
