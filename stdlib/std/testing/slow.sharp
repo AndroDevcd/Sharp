@@ -1,0 +1,28 @@
+mod std.testing;
+
+/**
+ * SLOW TESTS - a test, or a whole group, that takes seconds (password hashing, a big
+ * key to generate, a real sleep) and is left out of a FAST run:
+ *
+ *      @slow("generates a 4096-bit key")
+ *      test "a 4096-bit key signs and verifies" { ... }
+ *
+ *      @slow("hashes with a real work factor")
+ *      tests "passwords" { ... }               // every test in it, and the groups inside it
+ *
+ * A normal run runs them like any test. A FAST run - the environment variable
+ * SHARP_TEST_FAST=1, or the argument `-test-fast` - leaves them out and SAYS so:
+ * each one shows as
+ *
+ *      skip  a 4096-bit key signs and verifies   (skipped (slow): generates a 4096-bit key)
+ *
+ * and the last line counts them (`all 812 tests passed, 31 skipped as slow`). A
+ * @slow group is left out whole, without running its lines; its tests are counted
+ * as the ones the program declares (a test whose name is made as the program runs is
+ * not known beforehand and is not counted).
+ *
+ * Tag a test by TIME, not by subject: SHARP_TEST_TIMES=1 (or `-test-times`) prints the
+ * slowest tests of a run. About 1.5 seconds or more is slow. `why` is the reason, for
+ * the person who reads the skip line.
+ */
+annotation slow(why: string = "")

@@ -649,6 +649,7 @@ tests "suite.library.observability.trace_spans" {
     }
 
     tests "batching" {
+        @slow("1.5 s: a really slow exporter")
         test "ending spans does not wait for a slow exporter" {
             sink := new slow_exporter(300);
             t := new tracer("x");

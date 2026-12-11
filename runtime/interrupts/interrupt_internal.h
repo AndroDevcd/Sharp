@@ -149,6 +149,8 @@ void op_nop(Int interrupt);
 void op_system(Int interrupt);
 void op_exit(Int interrupt);
 void op_os_name(Int interrupt);
+void op_platform_id(Int interrupt);
+void op_machine_id(Int interrupt);
 void op_signal_watch(Int interrupt);
 void op_signal_take(Int interrupt);
 void op_program_path(Int interrupt);

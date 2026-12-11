@@ -9,6 +9,7 @@ import ( std.testing, suite.helpers )
  * Here they are one test.
  */
 tests "suite.library.io.print_is_seen" {
+    @slow("3 s: starts a program of its own and waits for it")
     test "the tests of printed output pass, in a process of their own" {
         ran := run_isolated("print_is_seen");
         expect(ran.code).named("isolated_print_is_seen said:\n" + ran.said).should_be(0);

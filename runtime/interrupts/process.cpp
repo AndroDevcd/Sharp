@@ -19,6 +19,7 @@
 #include <climits>
 #else
 #include <unistd.h>
+#include <sys/utsname.h>
 #include <climits>
 #endif
 
@@ -91,6 +92,88 @@ void op_os_name(Int interrupt) {
     string name = "posix";
 #endif
     copy_object(&push_stack_object, create_string(name));
+}
+
+//
+// platform_id(): push the platform THIS VM WAS COMPILED FOR, from the compiler's own macros (what `uname -m` says is the
+// machine's business, and a 32-bit Raspberry Pi OS often runs a 64-bit kernel: only the binary knows what it is).
+//      push "windows-x64" | "linux-x64" | "linux-arm64" | "linux-arm32" | "linux-x86" | "unknown-<os>-<cpu>"
+//      ebx: the bits of a pointer (32 / 64);  ecx: the processor family, 1 x86, 2 arm, 0 any other
+// The words are the ones of the release zips (sharp-<version>-<platform>.zip).
+//
+void op_platform_id(Int interrupt) {
+    auto task = thread_self->task;
+#if defined(_WIN32)
+    const char *os = "windows";
+#elif defined(__linux__)
+    const char *os = "linux";
+#elif defined(__APPLE__)
+    const char *os = "mac";
+#else
+    const char *os = "other";
+#endif
+#if defined(__x86_64__) || defined(_M_X64)
+    const char *cpu = "x64"; Int family = 1;
+#elif defined(__i386__) || defined(_M_IX86)
+    const char *cpu = "x86"; Int family = 1;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    const char *cpu = "arm64"; Int family = 2;
+#elif defined(__arm__) || defined(_M_ARM)
+    const char *cpu = "arm32"; Int family = 2;
+#else
+    const char *cpu = "other"; Int family = 0;
+#endif
+    string id = string(os) + "-" + cpu;
+    bool known = id == "windows-x64" || id == "linux-x64" || id == "linux-arm64" || id == "linux-arm32" || id == "linux-x86";
+    if(!known) id = string("unknown-") + os + "-" + cpu;
+    registers[EBX].i = (Int)(sizeof(void *) * 8);
+    registers[ECX].i = family;
+    copy_object(&push_stack_object, create_string(id));
+}
+
+//
+// machine_id(): push what the MACHINE is - the hardware as the system reports it, not what this VM was compiled for (a 32-bit
+// VM on a 64-bit kernel or a 64-bit Windows says the 64-bit machine). No process is started.
+//      "x86-64" | "x86-32" | "arm64" | "arm32" | "unknown"      (the cpu words of the platform ids: x64 is x86-64 here)
+//   Windows: IsWow64Process2 (the native machine, also under emulation) when the system has it, else GetNativeSystemInfo.
+//   POSIX:   the machine field of uname(2): x86_64, i386..i686, aarch64 / arm64, armv7l, armv8l, arm...
+//
+static const char *machine_word_of_uname(const std::string &machine) {
+    if(machine == "x86_64" || machine == "amd64") return "x86-64";
+    if(machine == "i386" || machine == "i486" || machine == "i586" || machine == "i686" || machine == "x86") return "x86-32";
+    if(machine == "aarch64" || machine == "arm64" || machine == "aarch64_be") return "arm64";
+    if(machine.compare(0, 3, "arm") == 0) return "arm32";
+    return "unknown";
+}
+
+void op_machine_id(Int interrupt) {
+    auto task = thread_self->task;
+    const char *word = "unknown";
+#ifdef _WIN32
+    typedef BOOL (WINAPI *wow64_2_fn)(HANDLE, USHORT *, USHORT *);
+    wow64_2_fn wow64_2 = (wow64_2_fn)GetProcAddress(GetModuleHandleA("kernel32.dll"), "IsWow64Process2");
+    USHORT process_machine = 0, native_machine = 0;
+    if(wow64_2 && wow64_2(GetCurrentProcess(), &process_machine, &native_machine) && native_machine != 0) {
+        if(native_machine == 0x8664) word = "x86-64";
+        else if(native_machine == 0x014c) word = "x86-32";
+        else if(native_machine == 0xAA64) word = "arm64";
+        else if(native_machine == 0x01c4 || native_machine == 0x01c0) word = "arm32";
+    } else {
+        SYSTEM_INFO info;
+        GetNativeSystemInfo(&info);
+        switch(info.wProcessorArchitecture) {
+            case 9: word = "x86-64"; break;     // PROCESSOR_ARCHITECTURE_AMD64
+            case 0: word = "x86-32"; break;     // INTEL
+            case 12: word = "arm64"; break;     // ARM64
+            case 5: word = "arm32"; break;      // ARM
+            default: break;
+        }
+    }
+#else
+    struct utsname name;
+    if(uname(&name) == 0) word = machine_word_of_uname(name.machine);
+#endif
+    copy_object(&push_stack_object, create_string(word));
 }
 
 //

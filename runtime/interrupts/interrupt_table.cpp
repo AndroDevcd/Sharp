@@ -133,6 +133,8 @@ static const interrupt_row interrupt_rows[] = {
     { OP_SYSTEM_EXE,            "system",               op_system },
     { OP_EXIT,                  "exit",                 op_exit },
     { OP_OS_NAME,               "os_name",              op_os_name },
+    { OP_PLATFORM_ID,           "platform_id",          op_platform_id },
+    { OP_MACHINE_ID,            "machine_id",           op_machine_id },
     { OP_SIGNAL_WATCH,          "signal_watch",         op_signal_watch },
     { OP_SIGNAL_TAKE,           "signal_take",          op_signal_take },
     { OP_PROGRAM_PATH,          "program_path",         op_program_path },

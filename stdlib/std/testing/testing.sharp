@@ -1,6 +1,6 @@
 mod std.testing;
 
-import ( std.di, std.reflect, std.io.coroutines, platform )
+import ( std.di, std.reflect, std.io.coroutines, std.system, platform )
 
 /**
  * TESTING - small programs that check that your code does what you meant.
@@ -183,6 +183,15 @@ stable class test_run {
     private static flaky_failed : _int64 = 0;                           // those that failed: said, and no failure of the run
     private static flaky_names : list<string> = new list<string>();     // "group > test" of each of them
 
+    // timing (SHARP_TEST_TIMES=1, -test-times [n]): how many of the slowest tests to print at the end; 0: no report
+    private static times_wanted : _int64 = 0;
+    private static time_names : list<string> = new list<string>();      // "group > test" of every test that ran ...
+    private static time_millis : list<_int64> = new list<_int64>();     // ... and how long it took (same position)
+
+    // fast mode (SHARP_TEST_FAST=1, -test-fast): a test or group with `@slow` is left out and counted
+    private static fast : _int64 = 0;
+    private static slow_skipped : _int64 = 0;
+
     // -test-only: what to run ("group", "group.inner", or "group > test"); empty: everything
     private static only : list<string> = new list<string>();
     private static only_read : _int64 = 0;
@@ -303,6 +312,23 @@ stable class test_run {
         level.info = known_groups.at(full);
         if(level.info == null) { level.info = remember_group(name, full, file, line, group_notes); }
         if(levels.size() > 0) { level.after_parent_lines = levels.last().lines_done; }
+        // FAST mode (-test-fast): a `@slow` group is left out whole - its lines do not run - said, and its declared tests counted (slow.sharp)
+        if(fast == 1 && wanted != 0 && level.info != null) {
+            group_slow : slow? = level.info!!.find<slow>();
+            if(group_slow != null) {
+                level.wanted = 0;
+                wanted = 0;
+                how_many : _int64 = declared_tests(level.info!!);
+                if(how_many < 1) { how_many = 1; }
+                slow_skipped = slow_skipped + how_many;
+                why_group : string = "skipped (slow)";
+                if(group_slow!!.why.size() > 0) { why_group = "skipped (slow: " + group_slow!!.why + ")"; }
+                if(!to_editor() && quiet == 0) {
+                    announce_groups();
+                    println(moved_in(levels.size()) + "  " + painted("skip", yellow) + "  group " + name + "   (" + why_group + "; its " + how_many + " tests are counted)");
+                }
+            }
+        }
         if(wanted != 0 && to_editor()) {
             if(line >= 0) { level.place = location_hint(file, line); }
             else { level.place = written_at(); }
@@ -860,6 +886,22 @@ stable class test_run {
         must_be_in_group("test \"" + name + "\" { }");
         if(levels.last().wanted == 0) { return; }
         if(!test_wanted(group_name, name)) { return; }
+        // FAST mode (-test-fast): a `@slow` test is left out, said and counted (slow.sharp)
+        if(fast == 1) {
+            slow_why : string? = why_slow(info);
+            if(slow_why != null) {
+                slow_skipped = slow_skipped + 1;
+                if(to_editor()) {
+                    tell_editor("testStarted name='" + escaped(name) + "'");
+                    tell_editor("testIgnored name='" + escaped(name) + "' message='" + escaped("skipped (" + slow_why!! + ")") + "'");
+                    tell_editor("testFinished name='" + escaped(name) + "' duration='0'");
+                } else if(quiet == 0) {
+                    announce_groups();
+                    println(moved_in(levels.size() - 1) + "  " + painted("skip", yellow) + "  " + name + "   (skipped (" + slow_why!! + "))");
+                }
+                return;
+            }
+        }
         run_due_before_alls();
         announce_groups();
         place : string = "";
@@ -890,6 +932,8 @@ stable class test_run {
         }
 
         inside_test = 1;
+        test_began : _int64 = 0;
+        if(times_wanted > 0) { test_began = real_millis(); }
         notes.clear();
         running = name;
         running_info = info;
@@ -1015,6 +1059,10 @@ stable class test_run {
         }
         inside_test = 0;
         running_info = null;
+        if(times_wanted > 0) {
+            time_names.add(group_name + " > " + name);
+            time_millis.add(real_millis() - test_began);
+        }
         replacements.clear();                   // the stand-ins a test provided end with it (mock.sharp)
         subject_parts.forget();                 // ... and so do its subjects (subject.sharp)
 
@@ -1131,7 +1179,124 @@ stable class test_run {
         for(i : _int64 = 0; i < sizeof(given); i++) {
             if(given[i] == "-test-only" && i + 1 < sizeof(given)) { only.add(given[i + 1]); }
             if(given[i] == "-only-failures") { quiet = 1; }
+            if(given[i] == "-test-fast") { fast = 1; }
+            if(given[i] == "-test-times") {
+                times_wanted = 40;
+                if(i + 1 < sizeof(given) && number_of(given[i + 1]) > 0) { times_wanted = number_of(given[i + 1]); }
+            }
         }
+        real_environment := new environment_hal();
+        fast_said : string? = real_environment.value("SHARP_TEST_FAST");
+        if(fast_said != null && fast_said!! != "0") { fast = 1; }
+        times_said : string? = real_environment.value("SHARP_TEST_TIMES");
+        if(times_said != null && times_said!! != "0") {
+            times_wanted = 40;
+            if(number_of(times_said!!) > 1) { times_wanted = number_of(times_said!!); }
+        }
+    }
+
+    /** a text of digits as a number; 0 for anything else */
+    private static def number_of(text: string) : _int64 {
+        if(text.size() == 0) { return 0; }
+        found : _int64 = 0;
+        for(i : _int64 = 0; i < text.size(); i++) {
+            c : _int64 = text.at(i).value;
+            if(c < 48 || c > 57) { return 0; }
+            found = found * 10 + (c - 48);
+        }
+        return found;
+    }
+
+    /** the reason the test (or a group around it) is `@slow`, "slow" alone when it gives none; null when it is no slow test */
+    private static def why_slow(info: test_info) : string? {
+        note : slow? = info.find<slow>();
+        for(g : _int64 = levels.size() - 1; note == null && g >= 0; g--) {
+            if(levels.at(g).info != null) { note = levels.at(g).info!!.find<slow>(); }
+        }
+        if(note == null) { return null; }
+        if(note!!.why.size() == 0) { return "slow"; }
+        return "slow: " + note!!.why;
+    }
+
+    /** how many tests a group declares, the groups inside it too (at least 1: the group itself was left out) */
+    private static def declared_tests(group: group_info) : _int64 {
+        total : _int64 = group.tests().size();
+        inner : list<group_info> = group.groups();
+        for(i : _int64 = 0; i < inner.size(); i++) { total = total + declared_tests(inner.at(i)); }
+        return total;
+    }
+
+    /** the report of SHARP_TEST_TIMES: the slowest tests, and how long each group took */
+    private static def print_times() {
+        if(times_wanted == 0) { return; }
+        println("");
+        println("the " + times_wanted + " slowest tests (seconds, full name):");
+        taken : list<_int64> = new list<_int64>();
+        shown : _int64 = 0;
+        while(shown < times_wanted && shown < time_names.size()) {
+            best : _int64 = 0 - 1;
+            for(i : _int64 = 0; i < time_names.size(); i++) {
+                if(taken_has(taken, i)) { continue; }
+                if(best < 0 || time_millis.at(i) > time_millis.at(best)) { best = i; }
+            }
+            if(best < 0) { break; }
+            taken.add(best);
+            println("  " + seconds_text(time_millis.at(best)) + "  " + time_names.at(best));
+            shown = shown + 1;
+        }
+        // the groups, by their first two (suite.library) and first three (suite.library.net) names
+        total_millis : list<_int64> = new list<_int64>();
+        keys : list<string> = new list<string>();
+        all_millis : _int64 = 0;
+        for(i : _int64 = 0; i < time_names.size(); i++) {
+            named : string = time_names.at(i);
+            all_millis = all_millis + time_millis.at(i);
+            // the test's group is what stands before " > "; the test counts for the group's first two and first three names
+            group_end : _int64 = index_of(named, " > ");
+            if(group_end < 0) { continue; }
+            dots : _int64 = 0;
+            for(c : _int64 = 0; c <= group_end; c++) {
+                if(c < group_end && named.at(c).value != '.') { continue; }
+                dots = dots + 1;
+                if(dots != 2 && dots != 3) { continue; }
+                prefix : string = part(named, 0, c);
+                found : _int64 = 0 - 1;
+                for(k : _int64 = 0; k < keys.size(); k++) { if(keys.at(k) == prefix) { found = k; break; } }
+                if(found < 0) { keys.add(prefix); total_millis.add(time_millis.at(i)); }
+                else { total_millis.put(found, total_millis.at(found) + time_millis.at(i)); }
+            }
+        }
+        println("");
+        println("all tests together: " + seconds_text(all_millis) + " s");
+        println("time per group (seconds, the time of the tests in it, the groups inside included):");
+        done : list<_int64> = new list<_int64>();
+        for(shown_groups : _int64 = 0; shown_groups < 300 && shown_groups < keys.size(); shown_groups++) {
+            best : _int64 = 0 - 1;
+            for(i : _int64 = 0; i < keys.size(); i++) {
+                if(taken_has(done, i)) { continue; }
+                if(best < 0 || total_millis.at(i) > total_millis.at(best)) { best = i; }
+            }
+            if(best < 0) { break; }
+            done.add(best);
+            println("  " + seconds_text(total_millis.at(best)) + "  " + keys.at(best));
+        }
+        println("");
+    }
+
+    private static def taken_has(taken: list<_int64>, index: _int64) : bool {
+        for(i : _int64 = 0; i < taken.size(); i++) { if(taken.at(i) == index) { return true; } }
+        return false;
+    }
+
+    /** milliseconds as "  12.345" */
+    private static def seconds_text(millis: _int64) : string {
+        if(millis < 0) { millis = 0; }
+        rest : _int64 = millis % 1000;
+        tail : string = "" + rest;
+        while(tail.size() < 3) { tail = "0" + tail; }
+        whole : string = "" + (millis / 1000);
+        while(whole.size() < 6) { whole = " " + whole; }
+        return whole + "." + tail;
     }
 
     /** the group of a `-test-only` name: all of it, or what stands before " > " (a group's name holds no " > ") */
@@ -1687,8 +1852,10 @@ stable class test_run {
     }
 
     private static def and_skipped() : string {
-        if(skipped == 0) { return ""; }
-        return ", " + skipped + " skipped";
+        result : string = "";
+        if(skipped > 0) { result = ", " + skipped + " skipped"; }
+        if(slow_skipped > 0) { result = result + ", " + slow_skipped + " skipped as slow"; }
+        return result;
     }
 
     private static def and_flaky() : string {
@@ -1740,6 +1907,10 @@ stable class test_run {
         if(only.size() > 0) {
             println("only a part of the tests was run (-test-only)");
         }
+        if(slow_skipped > 0) {
+            println("FAST run (-test-fast): " + slow_skipped + " tests marked @slow were left out");
+        }
+        print_times();
         if(flaky_failed > 0) {
             println("flaky tests that failed (not counted as failures):");
             for(i : _int64 = 0; i < flaky_names.size(); i++) {

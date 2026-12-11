@@ -29,6 +29,7 @@ WHAT DEPENDS ON THE CPU: the machine-code compiler (the JIT). It exists for
     64-bit x86          runtime/jit/x64             with the AsmJit library
     64-bit ARM          runtime/jit/arm, arm64/     with the AsmJit library
     32-bit ARM          runtime/jit/arm, arm32/     (hard float, a Raspberry Pi's system; no library)
+    32-bit x86          none (CXX='g++ -m32', platform linux-x86): the interpreter runs everything
 On every other CPU those files are left out and the interpreter runs everything.
 
 THE DEBUGGER is the VM's own sources with debugger/ compiled in and -DSHARP_DEBUGGER_ set
@@ -41,6 +42,7 @@ sanitizer, which stops at the first write outside a block and says where it was 
     OUT=build/linux-vm-asan LDFLAGS=-fsanitize=address python3 build-scripts/build.py vm -fsanitize=address -fno-omit-frame-pointer -g -O1
 """
 import os
+import shlex
 import shutil
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -72,10 +74,38 @@ ASSEMBLER_LIBRARY = ["runtime/jit/asmjit/src/asmjit/core/*.cpp", "runtime/jit/as
 
 def build_vm(sources=None, out=None, flags=(), jobs=None):
     """Builds `sharp`. Default: straight from the repository into build/linux-vm (Windows: cmake-build-windows-vm)."""
+    by_default = out is None
     if out is None:
         out = places.WINDOWS_VM.parent if places.ON_WINDOWS else places.REPO / "build" / "linux-vm"
-    return _build("sharp", "runtime/entry/main.cpp", [], bool(os.environ.get("SHARP_NO_JIT")),
-                  Path(sources or places.REPO), Path(out), list(flags), jobs)
+    built = _build("sharp", "runtime/entry/main.cpp", [], bool(os.environ.get("SHARP_NO_JIT")),
+                   Path(sources or places.REPO), Path(out), list(flags), jobs)
+    # the Windows starter (bin\sharp.exe of an install) is built wherever the Windows VM is: a few seconds
+    if built and by_default and places.ON_WINDOWS and build_shim() is None:
+        return None
+    return built
+
+
+SHIM_SOURCE = places.ZIP_CONTENTS / "windows" / "shim" / "sharp_shim.c"
+
+
+def build_shim(target=None):
+    """
+    Windows: the starter, build-scripts/zip-contents/windows/shim/sharp_shim.c, as cmake-build-windows-vm/starter.exe
+    (a few KB, no C library: it only reads `current` and starts versions\\<version>\\sharp.exe). Installed as
+    bin\\sharp.exe and as bin\\sdb.exe. Returns its path, or None after saying what went wrong.
+    """
+    crt = mingw.use()
+    target = Path(target or places.WINDOWS_SHIM)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.unlink(missing_ok=True)
+    # (-nostdlib: only kernel32; the C library flags of mingw.use() matter to nothing linked here)
+    said = output_of(["g++", "-x", "c", "-Os", "-s", "-Wall", "-nostdlib", "-ffreestanding", "-mconsole", "-e", "shim_start",
+                      SHIM_SOURCE, "-o", target, "-lkernel32"])
+    if not target.exists():
+        say("the starter (sharp_shim.c) did not build:", *said.text.splitlines()[:10])
+        return None
+    say("built: %s   (%d bytes)" % (target, target.stat().st_size))
+    return target
 
 
 def build_sdb(sources=None, out=None, flags=(), jobs=None):
@@ -134,7 +164,7 @@ def _build(program, main, more_sources, without_jit, sources, out, flags, jobs):
         if up_to_date:
             return
         how = [*C_FLAGS, *machine.c_flags] if file.endswith(".c") else compile_flags
-        said = output_of([machine.cxx, *how, "-c", file, "-o", target], cwd=sources)
+        said = output_of([*machine.cxx_cmd, *how, "-c", file, "-o", target], cwd=sources)
         Path(str(target) + ".err").write_text(said.text, encoding="utf-8")
         if not said.ok:
             target.unlink(missing_ok=True)
@@ -158,7 +188,7 @@ def _build(program, main, more_sources, without_jit, sources, out, flags, jobs):
     # the objects go in a response file: with some hundreds of them the command line is longer than Windows allows
     response = out / "link_objects.rsp"
     response.write_text("\n".join('"%s"' % Path(obj).as_posix() for obj in sorted(built)) + "\n")
-    linked = output_of([machine.cxx, *machine.link_first, "-o", target, "@" + response.as_posix(), *more_to_link, *machine.link_last])
+    linked = output_of([*machine.cxx_cmd, *machine.link_first, "-o", target, "@" + response.as_posix(), *more_to_link, *machine.link_last])
     for line in [line for line in linked.text.splitlines() if "warning" not in line][:20]:
         print(line)
     if not target.exists():
@@ -197,16 +227,27 @@ class _Machine:
             self._linux(without_jit)
 
     def _linux(self, without_jit):
+        # CXX may be a compiler and flags: CXX='g++ -m32' builds the 32-bit x86 VM
         self.cxx = os.environ.get("CXX") or "g++"
-        if not has(self.cxx):
+        self.cxx_cmd = shlex.split(self.cxx)
+        if not has(self.cxx_cmd[0]):
             self.problem = "no C++ compiler `%s`:  sudo apt install g++" % self.cxx
             return
         # what the compiler builds FOR: x86_64-linux-gnu, arm-linux-gnueabihf ...
-        self.name = output_of([self.cxx, "-dumpmachine"]).first_line()
+        self.name = output_of([*self.cxx_cmd, "-dumpmachine"]).first_line()
+        if "-m32" in self.cxx_cmd and self.name.startswith("x86_64"):
+            self.name = "i686-linux-gnu"        # (g++ -m32 still says x86_64: it builds the 32-bit mode of the same CPU)
         self.program_ending = ""
         self._choose_jit(without_jit)
-        self.compile_flags = ["-std=c++17", "-O2", "-w", "-pthread", *self.jit_flags]
-        self.c_flags = ["-pthread"]
+        # runtime/glibc_compat.h in every compile: the program runs on glibc 2.35 (Ubuntu 22.04) and newer
+        # although it is built on a newer one (why and how to check: the top of that header)
+        compat = ["-include", "runtime/glibc_compat.h"]
+        # 32-bit systems (x86 and ARM): 64-bit file offsets and inode numbers (without them stat() fails with EOVERFLOW on a
+        # file system whose inode numbers do not fit in 32 bits - WSL's /mnt/c, many network disks - and a file over 2 GB
+        # cannot be opened)
+        large_files = ["-D_FILE_OFFSET_BITS=64"] if self.name.startswith(("i686", "arm")) else []
+        self.compile_flags = ["-std=c++17", "-O2", "-w", "-pthread", *compat, *large_files, *self.jit_flags]
+        self.c_flags = ["-pthread", *compat, *large_files]
         self.link_first = []
         self.link_last = ["-pthread", "-ldl", "-lrt", "-lm", *os.environ.get("LDFLAGS", "").split()]
         # 64-bit numbers shared between threads need a helper library on 32-bit CPUs
@@ -219,6 +260,7 @@ class _Machine:
     def _windows(self, without_jit):
         crt = mingw.use()
         self.cxx = "g++"
+        self.cxx_cmd = ["g++"]
         self.name = "Windows x64"
         self.program_ending = ".exe"
         self._choose_jit(without_jit, machine="x86_64")

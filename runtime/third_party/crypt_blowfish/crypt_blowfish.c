@@ -54,7 +54,7 @@
 #include "crypt_blowfish.h"
 
 #ifdef __i386__
-#define BF_ASM				1
+#define BF_ASM				0	/* Sharp: the x86.S assembler file is not part of the build, so 32-bit x86 uses the C code */
 #define BF_SCALE			1
 #elif defined(__x86_64__) || defined(__alpha__) || defined(__hppa__)
 #define BF_ASM				0

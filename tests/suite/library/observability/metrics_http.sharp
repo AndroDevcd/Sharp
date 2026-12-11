@@ -287,6 +287,7 @@ tests "suite.library.observability.metrics_http" {
             expect_true(up_later.at(0).value > up_first.at(0).value);
         }
         test "CPU time of the process grows when it computes" {
+            if(environment.has("SHARP_UNDER_EMULATION")) { skip_test("under qemu-user the CPU time of the process is not the program's own"); }
             first : decimal = process_metrics.cpu_seconds();
             if(first >= 0) {
                 // (the system counts CPU time in steps of about 16 milliseconds: compute until it notices)

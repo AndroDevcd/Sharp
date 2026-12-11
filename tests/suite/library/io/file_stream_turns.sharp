@@ -305,6 +305,8 @@ tests "suite.library.io.file_stream_turns" {
     tests "in_memory" {
         for(i : _int64 = 0; i < cases.size(); i++) {
             body := cases.at(i);
+            // (the test is made as the program runs: its annotation is handed over the way a library's own word does it)
+            if(names.at(i).starts_with("a random walk")) { test_run.annotated(new slow("2.6 s: thousands of random reads and writes")); }
             test "${names.at(i)}" {
                 files := test_files();
                 body("stream.txt");

@@ -6,6 +6,7 @@
 #define SHARP_SHARP_THREAD_H
 
 #include "../../stdimports.h"
+#include <condition_variable>
 #include "../scheduler/scheduler.h"
 #include "../../memory/sharp_object.h"
 #include "../../memory/heap.h"
@@ -35,6 +36,9 @@ struct sharp_thread {
     fiber *task;
     atomic<Int> boundFibers;
     recursive_mutex mut;
+    // Told when `exited` becomes true: join_thread waits on it (POSIX threads are created detached, so that the
+    // system frees a thread's stack the moment it ends; there is no pthread_join to wait with).
+    condition_variable_any exitSignal;
     Int id;
     Int stackSize;
     // The lowest address of this thread's MACHINE stack that code may still

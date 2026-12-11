@@ -1021,6 +1021,7 @@ tests "suite.library.net.rate_backends" {
         }
         test "a sliding long window filled to the limit is refused too" {
             for(kind : _int64 = 0; kind < 3; kind++) {
+                if(!kind_usable(kind)) { continue; }
                 store := store_of_kind(kind);
                 rule := rule_of(5, 60000, 0, 0);
                 rule.sliding = true;

@@ -425,9 +425,11 @@ uInt join_thread(sharp_thread* thread) {
         return RESULT_OK;
 #endif
 #ifdef POSIX_
-        if(pthread_join(thread->thread, NULL) != 0)
-            return RESULT_THREAD_JOIN_FAILED;
-        else return RESULT_OK;
+        // The thread is detached (start_thread): there is no pthread_join, and its stack is free the moment it ends.
+        // The caller holds the struct (hold_thread), so it stays until this returns.
+        std::unique_lock<std::recursive_mutex> ending(thread->mut);
+        thread->exitSignal.wait(ending, [&] { return thread->exited || thread->state == THREAD_KILLED; });
+        return RESULT_OK;
 #endif
     }
 
@@ -633,7 +635,14 @@ uInt start_thread(sharp_thread* thread, size_t stackSize) {
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr,thread->stackSize + STACK_OVERFLOW_BUF);
-    if(pthread_create( &thread->thread, &attr, vm_thread_entry, (void*) thread))
+    // DETACHED: a joinable thread that nobody joins keeps its whole stack mapped after it ended (glibc frees it only
+    // in pthread_join). A program that starts thousands of threads without joining them - a server that makes
+    // workers for every start - ran out of address space on 32-bit systems (about 1500 threads of 2 MB). join()
+    // waits on thread->exitSignal instead (join_thread).
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    int created = pthread_create( &thread->thread, &attr, vm_thread_entry, (void*) thread);
+    pthread_attr_destroy(&attr);
+    if(created)
         return RESULT_THREAD_NOT_STARTED; // thread was not started
     else {
         return wait_for_thread_start(thread);
@@ -793,6 +802,8 @@ void shutdown_thread(sharp_thread* thread) {
         thread->signal = tsig_empty;
         thread->exited = true;
     }
+    // (whoever joins waits for this; the struct is still there: THREAD_KILLED is not published yet)
+    thread->exitSignal.notify_all();
 
     // Publishing THREAD_KILLED must be the very last thing this function does,
     // with no lock of the thread held: the scheduler monitor frees the thread

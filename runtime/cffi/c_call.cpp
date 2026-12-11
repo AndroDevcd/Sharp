@@ -8,6 +8,8 @@
 //             Linux x64       6 whole-number + 8 floating point registers; small structs are cut into 8-byte parts
 //             ARM64           8 + 8 registers; a struct of 1-4 equal floats gets a register for each
 //             ARM32           4 + 8 (16 single) registers; a struct may be half in registers, half on the stack
+//             x86 32-bit      cdecl (Linux): every argument on the stack, a struct result through a hidden pointer, a
+//                             float or double result in st0
 //      3. THE CALL: the registers and the stack are filled from the plan, then one of a handful of
 //         C++ function types is called that carries every register
 //
@@ -25,6 +27,8 @@
 #define C_ABI_ARM64 1
 #elif defined(__arm__) && defined(__ARM_PCS_VFP)
 #define C_ABI_ARM32 1
+#elif defined(__i386__) && !defined(_WIN32)
+#define C_ABI_X86 1
 #else
 #define C_ABI_NONE 1
 #endif
@@ -45,6 +49,8 @@ const char *c_convention() {
     return "ARM64";
 #elif defined(C_ABI_ARM32)
     return "ARM32 (hard float)";
+#elif defined(C_ABI_X86)
+    return "x86 32-bit (cdecl)";
 #else
     return "";
 #endif
@@ -536,10 +542,36 @@ static bool plan(c_signature &s, std::string &why) {
     return true;
 }
 
+#elif defined(C_ABI_X86)
+
+// Result shapes: 0 eax:edx, 1 st0 (a float or a double), 2 a struct, written where a hidden pointer says
+// (Linux x86 returns every struct that way; the C++ compiler hands the pointer over, as on ARM64)
+static bool plan(c_signature &s, std::string &why) {
+    const c_type &r = s.result;
+    if(r.kind == C_STRUCT) {
+        s.shape = 2;
+        s.result_in_memory = true;
+    } else if(is_float(r.kind)) {
+        s.shape = 1;
+        add_piece(s, C_IN_FP, 0, 0, r.size);
+    } else if(r.kind != C_VOID) {
+        add_piece(s, C_IN_INT, 0, 0, r.size);
+    }
+    // every argument is a whole number of 4-byte words on the stack, in order (a number of 8 bytes is two); a struct by value too
+    for(size_t a = 0; a < s.args.size(); a++) {
+        const c_type &t = s.args[a];
+        uint32_t bytes = t.kind == C_STRUCT ? t.size : (t.size <= 4 ? 4 : 8);
+        uint32_t at;
+        if(!stack_room(s, bytes, 4, at, why)) return false;
+        add_move(s, a, C_FROM_VALUE, C_IN_STACK, 0, at, bytes);
+    }
+    return true;
+}
+
 #else
 
 static bool plan(c_signature &s, std::string &why) {
-    why = "calling C is not available on this processor yet (it is on x64 Windows and Linux, ARM64 and ARM32 with hard float)";
+    why = "calling C is not available on this processor yet (it is on x64 Windows and Linux, ARM64, ARM32 with hard float and x86 32-bit Linux)";
     return false;
 }
 
@@ -722,6 +754,41 @@ static void call(const c_signature &sig, void *fn, const uint8_t *ints, const ui
     if(sig.shape == 1) { ret_d4 result = go<ret_d4>(fn, r, f, s, words); memcpy(fp_result, &result, 32); }
     else { uint64_t result = go<uint64_t>(fn, r, f, s, words); memcpy(int_result, &result, 8); }
 #endif
+}
+
+#elif defined(C_ABI_X86)
+
+// cdecl: every argument is a word on the stack, so one function type per number of words carries them all, and the
+// C++ compiler puts them where the convention wants them (a double result comes back in st0, a struct through a pointer)
+template<class R> static R go(void *fn, const word_t *s, uint32_t words) {
+    if(words == 0) return ((R (*)()) fn)();
+    if(words <= 8) return ((R (*)(TYPE8(word_t))) fn)(LIST8(s, 0));
+    if(words <= 32) return ((R (*)(TYPE32(word_t))) fn)(LIST32(s, 0));
+    return ((R (*)(TYPE128(word_t))) fn)(LIST128(s));
+}
+
+template<int N> struct ret_big { char bytes[N]; };
+
+static void call(const c_signature &sig, void *fn, const uint8_t *ints, const uint8_t *fps, const uint8_t *stack,
+                 uint8_t *int_result, uint8_t *fp_result, void *memory) {
+    const word_t *s = (const word_t*) stack;
+    uint32_t words = sig.stack_bytes / WORD;
+    switch(sig.shape) {
+        case 1: {
+            double result = go<double>(fn, s, words);        // (a float comes back in st0 as exactly the double of it)
+            if(sig.result.kind == C_F32) { float narrow = (float) result; memcpy(fp_result, &narrow, 4); }
+            else memcpy(fp_result, &result, 8);
+            break;
+        }
+        case 2: {
+            uint32_t size = sig.result.size;
+            if(size <= 64) { ret_big<64> result = go<ret_big<64> >(fn, s, words); memcpy(memory, &result, size); }
+            else if(size <= 512) { ret_big<512> result = go<ret_big<512> >(fn, s, words); memcpy(memory, &result, size); }
+            else { ret_big<4096> result = go<ret_big<4096> >(fn, s, words); memcpy(memory, &result, size); }
+            break;
+        }
+        default: { uint64_t result = go<uint64_t>(fn, s, words); memcpy(int_result, &result, 8); break; }
+    }
 }
 
 #else

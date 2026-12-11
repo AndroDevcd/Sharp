@@ -385,6 +385,7 @@ tests "suite.library.net.http_server" {
         }
         after_each { slow!!.stop(); }
 
+        @slow("3 s: handlers that really wait")
         test "four handlers that wait, two workers: the other connections are answered meanwhile, not after" {
             open : list<tcp_socket> = owned_connections(at, hello);
             for(i : _int64 = 0; i < 4; i++) { open.at(i).write_text("GET /wait HTTP/1.1\r\nHost: x\r\n\r\n"); }
@@ -399,6 +400,7 @@ tests "suite.library.net.http_server" {
             for(i : _int64 = 0; i < 4; i++) { expect_true(answer_of(open.at(i)).contains("waited")); }
             for(i : _int64 = 0; i < open.size(); i++) { open.at(i).close(); }
         }
+        @slow("3 s: handlers that really compute for seconds")
         test "handlers that compute for long, on both workers: the other connections are answered meanwhile" {
             open : list<tcp_socket> = owned_connections(at, hello);
             for(i : _int64 = 0; i < 3; i++) { open.at(i).write_text("GET /spin HTTP/1.1\r\nHost: x\r\n\r\n"); }

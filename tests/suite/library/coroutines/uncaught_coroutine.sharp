@@ -9,6 +9,7 @@ import ( std.testing, suite.helpers )
  * (isolated/uncaught_coroutine.sharp). Here they are one test.
  */
 tests "suite.library.coroutines.uncaught_coroutine" {
+    @slow("1.4 s: starts a program of its own and waits for it")
     test "the tests of the printed report pass, in a process of their own" {
         ran := run_isolated("uncaught_coroutine");
         expect(ran.code).named("isolated_uncaught_coroutine said:\n" + ran.said).should_be(0);

@@ -127,6 +127,8 @@ enum interrupt_flag
     OP_TIMED_ENTER = 0x7b,           // ebx: the address of a timed function that begins (timings.cpp)
     OP_TIMED_LEAVE = 0x7c,           // ebx: the address of the timed function (or the number of the name) that ends
     OP_TIMINGS = 0x7d,               // ebx: what is asked about the timings - a block under a name begins, the table, forget ... (timings.cpp)
+    OP_MACHINE_ID = 0x80,            // push: what the MACHINE is, whatever this VM is: "x86-64", "x86-32", "arm64", "arm32" or "unknown" (process.cpp)
+    OP_PLATFORM_ID = 0x7f,           // push: the platform the VM was compiled for ("windows-x64", "linux-arm64" ...); ebx: its bits (32 / 64), ecx: its processor (1 x86, 2 arm, 0 other) (process.cpp)
     OP_IDENTITY = 0x7e,              // pop: an object; ebx: where it is in memory - its identity while it lives (0 for null; reflection.cpp)
 };
 
