@@ -650,6 +650,7 @@ not know the language: what can be done now, or what behaves differently.
         * `https.redirect_server(port)` (plain http that answers 308 to https) and `https.hsts(server, seconds)`.
         * `http_line.set_deadline()` / `set_longest_line()`: a deadline for everything read, and the longest line, for the HTTP server's limits.
         * Fixed: `tls_socket` on Windows (SChannel) returned the server's close_notify record as 31 bytes of data at the end of a stream read to its end.
+        * Fixed: on the 32-bit platforms (ARM32, x86) a decompression with no limit (`gzip.decompress(data, -1)`, zstd the same) threw "more than -1 bytes": the native library read the limit as a 32-bit size and 4 GiB became 0.
         * NEW PACKAGE std.pki (manual: doc/PKI.md): certificates, chains and tokens, all in Sharp on std.crypto. PEM files (`pem_codec`: strict and lenient reading,
           bundles, encrypted PEM refused with a message) and ASN.1 values (`asn1`: booleans, signed integers, bit strings with unused bits, every character string
           type, UTCTime and GeneralizedTime; `asn1_tree`: a strict DER tree with a depth limit).

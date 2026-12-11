@@ -92,6 +92,13 @@ void push_nothing() {
     copy_object(&push_stack_object, (sharp_object*) nullptr);
 }
 
+/** a limit on output as a size: a number too big for the machine's size_t (32 bits on ARM32 and x86) means "as much as fits", not a wrapped-around small one */
+size_t limit_of(Int value) {
+    if(value < 0) return (size_t) -1;
+    if((unsigned long long) value > (unsigned long long) (size_t) -1) return (size_t) -1;
+    return (size_t) value;
+}
+
 /** the two halves of a number: `from` in the low 32 bits, a length in the high 32 */
 void halves(Int packed, size_t &low, size_t &high) {
     low = (size_t)(packed & 0xFFFFFFFFll);
@@ -185,7 +192,7 @@ void zstd_decompress_whole() {
     size_t count, dict_count;
     const uint8_t *data = bytes_of(pop_stack_object.o, count);
     const uint8_t *dict = bytes_of(pop_stack_object.o, dict_count);
-    const size_t most = (size_t) registers[ECX].i;
+    const size_t most = limit_of(registers[ECX].i);
     const int window_log = (int) registers[EGX].i;
     ZSTD_DCtx *dctx = ZSTD_createDCtx();
     if(dctx == nullptr) throw vm_exception(vm.ill_state_except, "no memory to decompress into");
@@ -278,7 +285,7 @@ void zstd_decompress_some() {
     size_t count, whole;
     const uint8_t *data = bytes_of(pop_stack_object.o, count);
     ws_header *h = workspace_of(pop_stack_object.o, WS_ZSTD_D, whole);
-    const size_t from = (size_t) registers[ECX].i, most = (size_t) registers[EGX].i;
+    const size_t from = (size_t) registers[ECX].i, most = limit_of(registers[EGX].i);
     check_part(from, 0, count);
     ZSTD_DCtx *dctx = (ZSTD_DCtx*) at_offset(h, h->context);
     std::vector<uint8_t> out(most);
@@ -491,7 +498,7 @@ void bz_decompress_some() {
     size_t count, whole;
     const uint8_t *data = bytes_of(pop_stack_object.o, count);
     ws_header *h = workspace_of(pop_stack_object.o, WS_BZ_D, whole);
-    const size_t from = (size_t) registers[ECX].i, most = (size_t) registers[EGX].i;
+    const size_t from = (size_t) registers[ECX].i, most = limit_of(registers[EGX].i);
     check_part(from, 0, count);
     bz_stream *s = &h->bz;
     std::vector<uint8_t> out(most);
@@ -675,7 +682,7 @@ void inflate_part() {
     size_t count, dict_count;
     const uint8_t *data = bytes_of(pop_stack_object.o, count);
     const uint8_t *dict = bytes_of(pop_stack_object.o, dict_count);
-    const size_t start_bit = (size_t) registers[ECX].i, most = (size_t) registers[EGX].i;
+    const size_t start_bit = (size_t) registers[ECX].i, most = limit_of(registers[EGX].i);
     if(dict_count > 32768) throw vm_exception(vm.ill_state_except, "the history of a DEFLATE stream is at most 32768 bytes");
     if(start_bit > count * 8) throw vm_exception(vm.ill_state_except, "the stream begins past the end of the data");
     // memory for the result grows until it holds it (or the limit is met)

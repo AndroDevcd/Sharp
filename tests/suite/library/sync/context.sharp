@@ -352,6 +352,8 @@ tests "suite.library.sync.context" {
                 if(!all[i].wait_done(10000)) { s.wrong.increment(); }
             }
             expect(s.wrong.read()).should_be(0);
+            // (done() fires first and the hooks run after it, on the timer's fiber: the last one can still be on its way)
+            for(waited : decimal = 0; s.count.read() < 300 && waited < 5000; waited += 5) { delay(5); }
             expect(s.count.read()).should_be(300);
             delay(100);
             expect_true(global_scope.active_count() <= baseline + 1);

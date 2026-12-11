@@ -99,9 +99,9 @@ tests "suite.library.misc2.benchmarks" {
     tests "allocation" {
         test "bytes per run are counted when the VM can tell" {
             result := new benchmark("allocate", { -> keep(new _int8[1000]); }).warmup(0).sample(5).max_samples(6).measure();
-            // (the heap counts in pieces of 4 KB: with only a few runs to count over - a collector made to run after every 40 objects
-            // makes each run slow - the number is too coarse to say anything)
-            expect_true(result.bytes_per_op == -1 || result.bytes_per_op >= 1000 || result.runs_per_sample < 200);
+            // (the heap counts in pieces of 4 KB, so the number is only near 1000 - with a collector made to run after every
+            // 40 objects it was 945 and 1260: half of it is enough to tell it from "allocates nothing", which is under 100)
+            expect_true(result.bytes_per_op == -1 || result.bytes_per_op >= 500 || result.runs_per_sample < 200);
         }
         test "code that allocates nothing counts few bytes" {
             result := new benchmark("nothing", { -> }).warmup(0).sample(5).max_samples(6).measure();
