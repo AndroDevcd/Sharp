@@ -17,7 +17,7 @@
 ---
 
 Sharp ships with the tools most projects have to piece together from third-party libraries.
-Programs compile with `sharpc` and run on the Sharp VM, on Windows and Linux.
+Programs compile with `sharpc` and run on the Sharp VM: on Windows (x86-64) and on Linux (x86-64, ARM64, ARM32 and 32-bit x86).
 
 This repository contains the compiler, the VM, the standard library, and the documentation.
 
@@ -37,17 +37,23 @@ This repository contains the compiler, the VM, the standard library, and the doc
 - **GUI apps in about 30 lines:** `std.guikit` is ready when you are. Change the state and the screen follows.
 - **Concurrency that scales:** Coroutines and channels run thousands of tasks on just a few threads.
 - **Modern by default:** Null safety, generics, closures and type inference from line one.
+- **Packages from GitHub:** `hone install github.com/owner/repo` adds a library to your project, locked by hash. No registry, no account.
+- **Versions side by side:** `hone sharp install 0.7.0`, `hone sharp use`, `hone sharp update`: more than one Sharp on a machine, and a switch between them.
+- **A standard library with the batteries in:** cryptography, TLS and HTTPS servers, SQL drivers and a Room-style SQLite layer, compression, structured logging, time zones, images, IPC and more ([the manuals](#documentation)).
 
 ## Install
 
-Download `sharp-<version>.zip` from the [latest release](https://github.com/AndroDevcd/Sharp/releases/latest) and unpack the whole archive, then run the installer for your system:
+Download the archive for your system from the [latest release](https://github.com/AndroDevcd/Sharp/releases/latest) and unpack the whole of it, then run the installer:
 
-| System | Command |
-|---|---|
-| **Windows** | Double-click `windows\win-install.cmd` |
-| **Linux (64-bit x86)** | `bash linux/unix-install.sh` |
+| System | Archive | Command |
+|---|---|---|
+| **Windows** (x86-64) | `sharp-<version>-windows-x64.zip` | Double-click `windows\win-install.cmd` |
+| **Linux** (x86-64) | `sharp-<version>-linux-x64.tar.gz` | `tar xzf` it, then `bash linux/unix-install.sh` |
+| **Raspberry Pi**, 64-bit OS (ARM64) | `sharp-<version>-linux-arm64.tar.gz` | the same |
+| **Raspberry Pi**, 32-bit OS (ARMv7 and newer) | `sharp-<version>-linux-arm32.tar.gz` | the same |
+| **Linux**, 32-bit x86 | `sharp-<version>-linux-x86.tar.gz` | the same (interpreter only, no GUI library) |
 
-On a Raspberry Pi or any other Linux system, build the VM on the machine itself:
+A Linux archive needs glibc 2.35 or newer (Ubuntu 22.04, Raspberry Pi OS Bookworm). On any other system, build the VM on the machine itself:
 
 ```
 git clone https://github.com/AndroDevcd/Sharp.git
@@ -55,7 +61,7 @@ cd Sharp
 python3 build-scripts/install_from_source.py
 ```
 
-The installer doesn't need administrator rights. Once it finishes, open a new terminal so that `sharp` and `sharpc` are on your `PATH`.
+The installer doesn't need administrator rights. Once it finishes, open a new terminal so that `sharp`, `sharpc`, `sdb` and `hone` are on your `PATH`. Each version lives in its own folder, so a second install never replaces the first: `hone sharp list` shows them, `hone sharp use <version>` switches, `hone sharp update` installs the newest ([hone](doc/HONE.md)).
 
 ## Hello, world
 
@@ -157,19 +163,20 @@ Most languages make you redesign your code before you can test it: an interface 
 ```javascript
 mod app;
 
-import ( std.testing, std.io, std.net, std.time )
+import ( std.testing, std.io, std.json, std.net, std.net.api, std.time )
 
+@json
 class rate { value : decimal = 0; }
 
 // ---- the program: it reads the network, the clock and the disk. Nothing in it knows about tests.
-class exchange_rates base http_service {
-    exchange_rates() { base_url("https://api.rates.example"); }
-
-    def euro() : decimal { return GET<rate>("/latest/{code}") { path("code", "EUR"); }.value; }
+@api(base_url: "https://api.rates.example")
+interface rates {
+    @GET("/latest/{code}")
+    def latest(code: string) : rate;
 }
 
 def save_report() {
-    line := "EUR " + new exchange_rates().euro() + " at " + utc_mills();
+    line := "EUR " + new rates_api().latest("EUR").value + " at " + utc_mills();
     new file("report.txt").write_text(line);
 }
 
@@ -638,6 +645,13 @@ On input the processor cannot guess, a jump costs C about 7 ns too, and Sharp 7 
 | [The debugger, sdb](debugger/doc/sdb.md) | Breakpoints, stepping, variables, threads and coroutines; `sdb.json`; code coverage; the profile |
 | [Calling C](compiler/doc/extern.md) | `extern` blocks: C functions and structs straight from Sharp |
 | [Change list](doc/CHANGELIST.md) | What changed in each version, and what is in development |
+| [Packages and versions: hone](doc/HONE.md) | `hone install`, the lock file, `native` blocks, logging in to GitHub, and `hone sharp` for Sharp versions |
+| [Keystone](doc/KEYSTONE.md) | A Room-style SQLite layer: entities, DAOs, queries checked while compiling, migrations |
+| [Databases](doc/SQL.md) | `std.sql`: a generic layer, a pool, SQLite, PostgreSQL and MySQL / MariaDB |
+| [Servers and networking](doc/HTTPS.md) | HTTPS servers and their limits; [middleware and extras](doc/NET_EXTRAS.md), [rate limits](doc/RATE_LIMIT.md), [IPC](doc/IPC.md) |
+| [Cryptography and certificates](doc/CRYPTO.md) | `std.crypto`; [certificates and tokens](doc/PKI.md) |
+| [More of the library](doc) | [compression](doc/COMPRESSION.md), [formats](doc/FORMATS.md), [images](doc/IMAGES.md), [logging](doc/LOGGING.md), [observability](doc/OBSERVABILITY.md), [sync](doc/SYNC.md), [time zones](doc/TIME_ZONES.md), [Unicode](doc/UNICODE.md), [I/O](doc/IO_AND_RESILIENCE.md) |
+| [Testing Sharp](doc/TESTING.md) | Which test command to run, and when: a file, a group, `check`, `nightly` |
 | [Building Sharp](build-scripts/README.md) | How to build, test and release Sharp |
 | [CLion / IntelliJ plugin](tools/clion-plugin) | Editor support for Sharp |
 
@@ -651,8 +665,9 @@ python3 build-scripts/build.py
 python3 test.py
 ```
 
-`python3 test.py help` lists what can be tested: everything or one part (`compiler`, `library`, `vm`,
-`debugger`, `tools`, `programs`), quick or `full`.
+`python3 test.py help` lists what can be tested. For day-to-day work run `python3 test.py check`: it looks at what you
+changed and runs only the tests that can be affected (minutes, not hours). [Testing Sharp](doc/TESTING.md) says which
+command to run when, up to `nightly`, the whole thing for overnight. Every run ends with how long it took.
 
 The compiler is written in Sharp and is built by its own last good build. See [Building Sharp](build-scripts/README.md) for the full guide, including how to make a release.
 
@@ -664,12 +679,14 @@ The compiler is written in Sharp and is built by its own last good build. See [B
 | Compiler | Sharp | [`compiler`](compiler) |
 | Debugger (`sdb`) | C++ | [`debugger`](debugger): the VM's sources with the debugger compiled in |
 | Standard library | Sharp | [`stdlib`](stdlib) |
+| Package manager (`hone`) | Sharp | [`hone`](hone) |
 | GUI native layer | C++ | [`stdlib/std/guikit/platform/native`](stdlib/std/guikit/platform/native) |
 | CLion / IntelliJ plugin | Kotlin | [`tools/clion-plugin`](tools/clion-plugin) |
 | Tests | Sharp, shell | [`tests`](tests), run by [`test.py`](test.py) |
 | Examples | Sharp | [`examples`](examples) |
 | Benchmarks | many | [`benchmark`](benchmark) |
 | Build scripts | Python | [`build-scripts`](build-scripts) |
+| Documentation | Markdown | [`doc`](doc) |
 
 ## License
 

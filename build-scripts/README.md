@@ -272,7 +272,8 @@ So a release usually takes the numbers the sources already say.
    ```
 
    It builds both systems' halves (the VM, the debugger, the GUI library) and the CLion plugin,
-   runs the short tests, packs `releases/<version>/sharp-<version>.zip` and installs it on this PC. It
+   runs the short tests, and packs one archive per platform into `releases/<version>/`: `sharp-<version>-windows-x64.zip`
+   and `sharp-<version>-linux-x64|linux-arm64|linux-arm32|linux-x86.tar.gz` (a release is the first four; x86 is optional). It
    stops at the first step that fails and says which. Its top lists the steps; each is a word of
    `build.py` and also runs alone.
 
@@ -283,11 +284,11 @@ So a release usually takes the numbers the sources already say.
 3. **Open a new terminal** and try it: `sharp -V`, `sharpc -V`, `sdb -V`.
 
 4. **Commit and push** (the release moved the pin, `build-scripts/seed.txt`, to itself: that
-   belongs in the commit), and publish the zip on the GitHub Releases page. The `releases/` folder
-   and every zip are not in the repository. The script never does any of that for you.
+   belongs in the commit), and publish the archives on the GitHub Releases page BEFORE the site (its `versions.json`
+   points at them). The `releases/` folder and every archive are not in the repository. The script never does any of that for you.
 
-The zip has an installer for each system (`windows\win-install.cmd`, `linux/unix-install.sh`).
-A Raspberry Pi builds its own VM instead: `python3 build-scripts/install_from_source.py`.
+Each archive has the installer for its system (`windows\win-install.cmd`, `linux/unix-install.sh`). A machine none of the
+platforms fits builds its own VM instead: `python3 build-scripts/install_from_source.py`.
 
 ## When something goes wrong
 

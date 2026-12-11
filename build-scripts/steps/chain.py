@@ -29,6 +29,7 @@ import json
 import re
 import shutil
 import urllib.request
+import tarfile
 import zipfile
 
 from . import compiler, places, sources
@@ -60,14 +61,19 @@ class Pin:
 LATEST_SNAPSHOT = places.SNAPSHOTS / "latest" / "sharp-snapshot.zip"
 
 
+def archive_extension(platform):
+    """.zip for a Windows platform, .tar.gz for every other one (a tar keeps what a zip loses: the "can be run" bit, and every tool of Unix reads it)"""
+    return ".zip" if platform.startswith("windows-") else ".tar.gz"
+
+
 def zip_of(kind, version, platform=None):
     """
-    Where the zip of a release or a snapshot belongs in the repository's folder. A release is one zip per PLATFORM
-    (sharp-<version>-<platform>.zip: places.PLATFORMS); without a platform the name is the old all-in-one release's.
-    Every release has a folder of its own: releases/<version>/.
+    Where the archive of a release or a snapshot belongs in the repository's folder. A release is one archive per PLATFORM
+    (sharp-<version>-<platform>.zip for Windows, .tar.gz for the others: places.PLATFORMS); without a platform the name is
+    the old all-in-one release's zip. Every release has a folder of its own: releases/<version>/.
     """
     if kind == "release":
-        return places.RELEASES / version / (("sharp-%s-%s.zip" % (version, platform)) if platform else ("sharp-%s.zip" % version))
+        return places.RELEASES / version / (("sharp-%s-%s%s" % (version, platform, archive_extension(platform))) if platform else ("sharp-%s.zip" % version))
     if kind == "snapshot":
         return places.SNAPSHOTS / ("sharp-snapshot-%s.zip" % version)
     return None
@@ -169,8 +175,8 @@ def linux_release_zip(version=None):
     old all-in-one zip. `version`: that release's; None: the newest on this machine. None when there is none.
     """
     found = []
-    for path in places.RELEASES.glob("*/sharp-*.zip"):
-        match = re.fullmatch(r"sharp-(\d+(?:\.\d+)*)(?:-(linux-[a-z0-9]+))?\.zip", path.name)
+    for path in list(places.RELEASES.glob("*/sharp-*.zip")) + list(places.RELEASES.glob("*/sharp-*.tar.gz")):
+        match = re.fullmatch(r"sharp-(\d+(?:\.\d+)*)(?:-(linux-[a-z0-9]+))?(?:\.zip|\.tar\.gz)", path.name)
         if match and (version is None or match.group(1) == version):
             found.append((tuple(int(n) for n in match.group(1).split(".")), 0 if match.group(2) == "linux-x64" else (1 if match.group(2) else 2), path))
     if not found:
@@ -187,7 +193,7 @@ def fetch_newest_release():
     project's GitHub Releases page into releases/. Returns its path; stops, having said what to do
     by hand, when it cannot.
     """
-    by_hand = "download sharp-<version>-linux-x64.zip from %s/latest into %s/<version>/ by hand, then run this again" % (PROJECT_RELEASES, places.RELEASES)
+    by_hand = "download sharp-<version>-linux-x64.tar.gz from %s/latest into %s/<version>/ by hand, then run this again" % (PROJECT_RELEASES, places.RELEASES)
     try:
         with urllib.request.urlopen(NEWEST_RELEASE, timeout=60) as answer:
             files = json.load(answer).get("assets", [])
@@ -195,7 +201,7 @@ def fetch_newest_release():
         files = []
     # (a release is one zip per platform: the Linux x86-64 one is taken - only its compiler and library are used)
     urls = [file["browser_download_url"] for file in files
-            if re.fullmatch(r"sharp-\d+(?:\.\d+)*(?:-linux-x64)?\.zip", file.get("name", ""))]
+            if re.fullmatch(r"sharp-\d+(?:\.\d+)*(?:-linux-x64\.tar\.gz|\.zip)", file.get("name", ""))]
     if not urls:
         fail("NO COMPILER TO START FROM, and the newest release could not be found (no network, or GitHub did not answer): " + by_hand)
     name = urls[0].rsplit("/", 1)[1]
@@ -210,6 +216,16 @@ def fetch_newest_release():
 # toolchains: releases and snapshots unpacked, ready to run
 # ---------------------------------------------------------------------------------------------
 
+def extract(archive, into):
+    """Unpacks a .zip or a .tar.gz (what a release is) into a folder; a tar keeps the "can be run" bit."""
+    if str(archive).endswith(".tar.gz"):
+        with tarfile.open(archive, "r:gz") as file:
+            file.extractall(into, filter="data") if hasattr(tarfile, "data_filter") else file.extractall(into)
+    else:
+        with zipfile.ZipFile(archive) as file:
+            file.extractall(into)
+
+
 def unpack_toolchain(archive, name):
     """
     A release or snapshot unpacked, ready to run, in build/toolchains/<name>/ (linux/sharp,
@@ -223,9 +239,8 @@ def unpack_toolchain(archive, name):
         unpacking = folder.with_name(name + ".unpacking")
         shutil.rmtree(folder, ignore_errors=True)
         shutil.rmtree(unpacking, ignore_errors=True)
-        with zipfile.ZipFile(archive) as file:
-            file.extractall(unpacking)
-        # the zip holds one folder, sharp-<version>/: its contents are the toolchain
+        extract(archive, unpacking)
+        # the archive holds one folder, sharp-<version>/: its contents are the toolchain
         inside = [entry for entry in unpacking.iterdir() if entry.is_dir()]
         if len(inside) != 1:
             fail("could not unpack %s: it does not hold one folder" % archive)
@@ -239,9 +254,10 @@ def unpack_toolchain(archive, name):
 
 def unpack_every_toolchain():
     """Every release and snapshot that is on this machine, unpacked into build/toolchains/."""
-    archives = sorted(places.RELEASES.glob("*/sharp-*.zip")) + sorted(places.SNAPSHOTS.glob("sharp-snapshot-*.zip"))
+    archives = (sorted(places.RELEASES.glob("*/sharp-*.zip")) + sorted(places.RELEASES.glob("*/sharp-*.tar.gz"))
+                + sorted(places.SNAPSHOTS.glob("sharp-snapshot-*.zip")))
     for archive in archives:
-        name = archive.stem[len("sharp-"):]
+        name = archive.name[len("sharp-"):].removesuffix(".tar.gz").removesuffix(".zip")
         if not name.startswith("snapshot-"):
             name = "release-" + name
         say("%s   %s" % (name, unpack_toolchain(archive, name)))

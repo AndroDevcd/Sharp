@@ -1,8 +1,8 @@
 # What is left before the next release
 
-Brought up to date 2026-12-01. The last release is 0.5.14 (VM 4.0.14r19, 2026-11-25); the sources
-on `develop` say 0.5.44 (VM 4.0.19r19). Everything since is under "Current development" in
-`doc/CHANGELIST.md`. Tick a line off by deleting it.
+Brought up to date 2026-12-10. The last published release is 0.6.10; 0.7.0 (VM 4.1.0r19, plugin 0.5.20) is built
+(`releases/0.7.0/`: a `.zip` for Windows, a `.tar.gz` for each Linux platform) and waits for the nightly run, the tag and the
+upload. Anything after it is under "Current development" in `doc/CHANGELIST.md`. Tick a line off by deleting it.
 
 ## Done since this list was first written (kept for one release, so it is clear what was decided)
 
@@ -53,8 +53,8 @@ on `develop` say 0.5.44 (VM 4.0.19r19). Everything since is under "Current devel
 
 ## Only Braxton can do
 
-1. Publish on GitHub Releases. A release is FOUR ZIPS, one per platform, which `release.py` makes in `releases/<version>/` (every release has a folder of its own):
-   `sharp-<version>-windows-x64.zip`, `-linux-x64.zip`, `-linux-arm64.zip`, `-linux-arm32.zip` (and, optional, `-linux-x86`). Build all
+1. Publish on GitHub Releases. A release is FOUR ARCHIVES, one per platform (a .zip for Windows, a .tar.gz for the Linux ones), which `release.py` makes in `releases/<version>/` (every release has a folder of its own):
+   `sharp-<version>-windows-x64.zip`, `-linux-x64.tar.gz`, `-linux-arm64.tar.gz`, `-linux-arm32.tar.gz` (and, optional, `-linux-x86.tar.gz`). Build all
    four (release.py builds the ARM ones by cross compilers and the linux-x86 one with `g++ -m32`: see "What WSL needs" below; a
    platform it could not build is SKIPPED, loudly, and its last lines say `INCOMPLETE ... NO ZIP FOR ...`; linux-x86 is never
    required). Tag it `v<version>`, attach all the zips (these file names are the asset names), and do NOT tick "pre-release": the
@@ -63,7 +63,7 @@ on `develop` say 0.5.44 (VM 4.0.19r19). Everything since is under "Current devel
    (it is the interpreter alone, no machine-code compiler).
 1b. After packing, run `python3 tools/site/versions_json.py` to preview the manifest `hone sharp` reads (format 2: the new version must be
    first, with a `downloads` entry for each of the four platforms and the right size and sha256 each). The site build publishes it as
-   `versions.json` with the rest. Upload the four `releases/<version>/sharp-<version>-<platform>.zip` to the GitHub release `v<version>` BEFORE
+   `versions.json` with the rest. Upload the four archives `releases/<version>/sharp-<version>-<platform>.zip|.tar.gz` to the GitHub release `v<version>` BEFORE
    publishing the site, because `versions.json` points at them. When old zips are removed from `releases/`, first copy their entry into
    `tools/site/released_versions.json` (`{version, released, vm, notes, downloads: {<platform>: {size, sha256}}}`).
 1a. Snapshots (`snapshots/`) are not published: back up the zip that `build-scripts/seed.txt` names

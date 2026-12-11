@@ -1,6 +1,6 @@
-mod hone;
+mod hone.versions;
 
-import ( std.io, std.compress, std.crypto, std.util )
+import ( std.io, std.compress, std.crypto, std.util, hone, hone.packages )
 
 /**
  * `hone sharp ...`: the installed Sharp versions, side by side (doc/HONE.md).
@@ -14,9 +14,9 @@ import ( std.io, std.compress, std.crypto, std.util )
  *
  * Nothing is replaced in place: a version is unpacked into `versions/<v>.part` and renamed when whole, `use` only rewrites `current`.
  *
- * ONE ZIP PER PLATFORM: a release has a zip for each of `windows-x64`, `linux-x64`, `linux-arm64`, `linux-arm32` ...; this machine's
- * platform is what the running VM says it was compiled for (machine.this_one). Only that zip is downloaded and unpacked, and
- * only the releases that have it are offered.
+ * ONE ARCHIVE PER PLATFORM: a release has one for each of `windows-x64` (a .zip), `linux-x64`, `linux-arm64`, `linux-arm32` ... (a
+ * .tar.gz each); this machine's platform is what the running VM says it was compiled for (machine.this_one). Only that archive is
+ * downloaded and unpacked, and only the releases that have it are offered.
  */
 class sharp_commands {
     private context : hone_context;
@@ -156,7 +156,7 @@ class sharp_commands {
         final : string = where.folder_of(name);
         say("this installs Sharp " + name + " for " + platform() + " (" + size_text(target.size) + ") into " + final);
         file_utils.ensure_directory(where.root);
-        incoming : string = temp_files.new_path_in(where.root, ".incoming-", ".zip");
+        incoming : string = temp_files.new_path_in(where.root, ".incoming-", target.url.ends_with(".tar.gz") ? ".tar.gz" : ".zip");
         part : string = final + ".part";
         try {
             context.sharp_source.fetch(target, incoming);
@@ -181,12 +181,12 @@ class sharp_commands {
     }
 
     /**
-     * The release zip of a platform has the parts windows/ or linux/ (the one system it is for) and shared/ (inside a folder
-     * sharp-<version>-<platform>/). Into `into` go the content of shared/ and the part for this machine, flattened, and
-     * VERSION.txt: the installers and the starters are left out. Nothing in the archive is run.
+     * The release archive of a platform (.zip for Windows, .tar.gz for the others) has the parts windows/ or linux/ (the one system
+     * it is for) and shared/ (inside a folder sharp-<version>-<platform>/). Into `into` go the content of shared/ and the part for this
+     * machine, flattened, and VERSION.txt: the installers and the starters are left out. Nothing in the archive is run.
      */
-    private def unpack(zip: string, into: string, name: string) {
-        archive := zip_archive.of_bytes(new file(zip).read_bytes());
+    private def unpack(archive_path: string, into: string, name: string) {
+        items : list<unpack_item> = archive_path.ends_with(".tar.gz") ? items_of_tar(archive_path) : items_of_zip(archive_path);
         part : string = "";
         if(platform().starts_with("windows-")) { part = "windows"; }
         else if(platform().starts_with("linux-")) { part = "linux"; }
@@ -197,11 +197,10 @@ class sharp_commands {
 
         file_utils.ensure_directory(into);
         written : _int64 = 0;
-        top : string = top_folder(archive);
-        for(i : _int64 = 0; i < archive.size(); i++) {
-            entry := archive.entry_at(i);
-            if(entry.is_folder) { continue; }
-            relative : string = entry.name.replace_char('\\', '/');
+        top : string = top_folder(items);
+        foreach(item in items) {
+            if(item.is_folder) { continue; }
+            relative : string = item.name.replace_char('\\', '/');
             if(top.size() > 0) {
                 if(!relative.starts_with(top + "/")) { continue; }
                 relative = relative.substring(top.size() + 1);
@@ -214,10 +213,10 @@ class sharp_commands {
             }
             else if(relative == "VERSION.txt") { destination = relative; }
             else { continue; }
-            check_place(destination, entry.name);
+            check_place(destination, item.name);
             target : string = into + "/" + destination;
             file_utils.ensure_directory(new file(target).parent_path()!!);
-            new file(target).write_bytes(archive.read_entry(entry));
+            new file(target).write_bytes(item.data());
             written++;
             if(!platform_executable_not_needed() && !destination.contains("/") && (destination == "sharp" || destination == "sdb")) {
                 new file(target).set_executable(true);
@@ -226,7 +225,28 @@ class sharp_commands {
         if(written == 0) { throw new hone_error("the archive holds nothing for this system"); }
     }
 
-    /** the VERSION.txt of what was unpacked says which platform it is for (a zip made before platforms has no such line): it must be this one */
+    private def items_of_zip(path: string) : list<unpack_item> {
+        archive := zip_archive.of_bytes(new file(path).read_bytes());
+        found := new list<unpack_item>();
+        for(i : _int64 = 0; i < archive.size(); i++) {
+            entry := archive.entry_at(i);
+            found.add(new unpack_item(entry.name, entry.is_folder, archive, entry, null));
+        }
+        return found;
+    }
+
+    /** a .tar.gz (read whole: the files are in memory once, the same as a zip's bytes are) */
+    private def items_of_tar(path: string) : list<unpack_item> {
+        found := new list<unpack_item>();
+        foreach(one in tar.read_compressed(new file(path).read_bytes())) {
+            if(one.entry.is_directory()) { found.add(new unpack_item(one.entry.name, true, null, null, null)); }
+            else if(one.entry.is_file()) { found.add(new unpack_item(one.entry.name, false, null, null, one.content)); }
+            else { throw new hone_error("the archive has an entry that is neither a file nor a folder: `" + one.entry.name + "`"); }
+        }
+        return found;
+    }
+
+    /** the VERSION.txt of what was unpacked says which platform it is for (an archive made before platforms has no such line): it must be this one */
     private def check_platform(unpacked: string, name: string) {
         listing := new file(unpacked + "/VERSION.txt");
         if(!listing.is_file()) { return; }
@@ -245,10 +265,10 @@ class sharp_commands {
     }
 
     /** the one folder every entry is in (`sharp-0.7.0`), or "" when they are at the top */
-    private def top_folder(archive: zip_archive) : string {
+    private def top_folder(items: list<unpack_item>) : string {
         top : string = "";
-        for(i : _int64 = 0; i < archive.size(); i++) {
-            first : string = archive.entry_at(i).name.replace_char('\\', '/').split("/")[0];
+        foreach(item in items) {
+            first : string = item.name.replace_char('\\', '/').split("/")[0];
             if(first == "shared" || first == "linux" || first == "windows") { return ""; }
             if(top == "") { top = first; }
             else if(top != first) { return ""; }
@@ -378,5 +398,27 @@ class sharp_commands {
         if(problems.size() > 0) {
             throw new hone_error("" + problems.size() + " could not be removed:\n  - " + io_strings.join(problems, "\n  - "));
         }
+    }
+}
+
+/** one file or folder of a release archive, a zip's (read when asked for) or a tar's (already read) */
+class unpack_item {
+    name : string;
+    is_folder : bool;
+    private zipped : zip_archive?;
+    private zip_entry_of : zip_entry?;
+    private bytes : _int8[]?;
+
+    unpack_item(name: string, is_folder: bool, zipped: zip_archive?, zip_entry_of: zip_entry?, bytes: _int8[]?) {
+        self->name = name;
+        self->is_folder = is_folder;
+        self->zipped = zipped;
+        self->zip_entry_of = zip_entry_of;
+        self->bytes = bytes;
+    }
+
+    def data() : _int8[] {
+        if(bytes != null) { return bytes!!; }
+        return zipped!!.read_entry(zip_entry_of!!);
     }
 }

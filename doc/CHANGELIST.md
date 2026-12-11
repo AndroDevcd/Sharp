@@ -1099,6 +1099,7 @@ not know the language: what can be done now, or what behaves differently.
         * Linux build scripts: `CXX` may hold a compiler with flags (`CXX='g++ -m32'`); 32-bit x86 builds use 64-bit file offsets (`-D_FILE_OFFSET_BITS=64`), so files on file systems with large inode numbers (WSL's /mnt/c) and files over 2 GB work
 
         * Every `test.py` run, whatever it ran (`check`, a group, a part, `nightly`), ends with its total time as the very last line: `took 7 min 32 s`
+        * A release's archives: `.zip` for Windows, `.tar.gz` for every other platform (linux-x64, linux-arm64, linux-arm32, linux-x86); `hone sharp install`, `versions.json`, the site's download button and the install-from-source script read both
         * `releases/` has a folder for every version (`releases/0.7.0/sharp-0.7.0-linux-x64.zip`, ...): `release.py` makes it, and `versions.json`, the site and the chain read it
     # Not compatible with 0.6.10
         * The `native` setting of settings.json is one flat block (`sources`, `flags`, `libraries`, and blocks per system and

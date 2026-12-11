@@ -8,7 +8,7 @@ no ready-made VM for (a Raspberry Pi, any ARM or 32-bit Linux).
 What it does:
   1. builds the VM here                       (-> build/linux-vm/sharp)
   2. takes the compiler and the standard library from the release of the version the sources say
-     (releases/<version>/sharp-<version>-linux-x64.zip: a release is one zip per platform), or the newest release when that one is not there (they are
+     (releases/<version>/sharp-<version>-linux-x64.tar.gz: a release is one archive per platform), or the newest release when that one is not there (they are
      Sharp programs and Sharp files: the same on every machine - only the VM is built).
      releases/ is not in the repository: after a fresh clone the newest release's zip is
      downloaded into it from the project's GitHub Releases page first (and it says so)
@@ -27,7 +27,6 @@ Needs: g++ (C++17), and python3 - which runs this. What is missing is said befor
 import os
 import shutil
 import sys
-import zipfile
 
 from steps import chain, gui_library, package, places, vm
 from steps.shell import fail, has, need_tools, newest, run, say
@@ -48,8 +47,7 @@ def main(compiler_flags):
         return 1
     unpacked = places.REPO / "build" / "install-from-source"
     shutil.rmtree(unpacked, ignore_errors=True)
-    with zipfile.ZipFile(release) as archive:
-        archive.extractall(unpacked)
+    chain.extract(release, unpacked)
     folder = next(unpacked.glob("sharp-*"), None)
     if folder is None:
         fail("could not unpack %s" % release)

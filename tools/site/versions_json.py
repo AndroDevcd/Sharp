@@ -6,7 +6,7 @@ versions_json.py  -  makes versions.json, the list of Sharp releases that `hone 
     python3 tools/site/versions_json.py <file>          writes it there
     (build_site.py calls make() and writes it as <site>/versions.json)
 
-ONE ZIP PER PLATFORM (format 2): releases/<version>/sharp-<version>-<platform>.zip, platform = windows-x64, linux-x64, linux-arm64,
+ONE ARCHIVE PER PLATFORM (format 2): releases/<version>/sharp-<version>-<platform>.zip (Windows) or .tar.gz (Linux), platform = windows-x64, linux-x64, linux-arm64,
 linux-arm32 (later linux-x86). A release lists the platforms it has a zip for under "downloads"; a machine takes its own.
 The `platform:` line of the zip's VERSION.txt must be the platform of the file name, else that zip is left out (and said).
 Old zips named sharp-<version>.zip (no platform) are the historical all-in-one: never listed.
@@ -18,7 +18,7 @@ WHERE EACH THING COMES FROM
     released                the date in the heading of doc/CHANGELIST.md ("##### Version 0.6.10 (December 4, 2026)"),
                             else the "built:" line of the zip's VERSION.txt
     notes                   the GitHub release page of the tag v<version> (the site has no page of its own per version)
-    downloads.<platform>.url   https://github.com/AndroDevcd/Sharp/releases/download/v<version>/sharp-<version>-<platform>.zip
+    downloads.<platform>.url   https://github.com/AndroDevcd/Sharp/releases/download/v<version>/sharp-<version>-<platform>.zip | .tar.gz
 
 tools/site/managed_since.txt     one line: the first release that contains hone. Older versions are never listed.
                                  Without the file NOTHING is listed (and it is said loudly).
@@ -31,6 +31,7 @@ import json
 import os
 import re
 import sys
+import tarfile
 import zipfile
 from datetime import datetime
 
@@ -42,7 +43,12 @@ MANAGED_FILE = os.path.join(HERE, "managed_since.txt")
 RELEASED_FILE = os.path.join(HERE, "released_versions.json")
 NOT_MANAGED = ("no versions are managed yet: write the first release that contains hone "
                "into tools/site/managed_since.txt")
-ZIP_NAME = re.compile(r"^sharp-(\d+(?:\.\d+)*)-((?:windows|linux|mac)-[a-z0-9]+)\.zip$")
+# an archive is a .zip for Windows and a .tar.gz for every other platform
+ZIP_NAME = re.compile(r"^sharp-(\d+(?:\.\d+)*)-((?:windows|linux|mac)-[a-z0-9]+)\.(zip|tar\.gz)$")
+
+
+def extension(platform):
+    return "zip" if platform.startswith("windows-") else "tar.gz"
 # the order the platforms are written in (any other platform comes after these, by name)
 PLATFORMS = ["windows-x64", "linux-x64", "linux-arm64", "linux-arm32", "linux-x86"]
 VERSION = re.compile(r"^\d+(?:\.\d+)*$")
@@ -79,13 +85,19 @@ def sha256_and_size(path):
 
 
 def version_file(path):
-    """the text of VERSION.txt inside the zip (sharp-<v>/VERSION.txt), or ''"""
+    """the text of VERSION.txt inside the archive (sharp-<v>/VERSION.txt), or ''"""
     try:
+        if path.endswith(".tar.gz"):
+            with tarfile.open(path, "r:gz") as archive:
+                for name in archive.getnames():
+                    if name.endswith("VERSION.txt") and name.count("/") <= 1:
+                        return archive.extractfile(name).read().decode("utf-8", errors="replace")
+            return ""
         with zipfile.ZipFile(path) as archive:
             for name in archive.namelist():
                 if name.endswith("VERSION.txt") and name.count("/") <= 1:
                     return archive.read(name).decode("utf-8", errors="replace")
-    except (OSError, zipfile.BadZipFile):
+    except (OSError, zipfile.BadZipFile, tarfile.TarError, EOFError):
         pass
     return ""
 
@@ -113,7 +125,7 @@ def platform_order(platform):
 
 def download_entry(version, platform, size, sha256):
     return {
-        "url": "%s/releases/download/v%s/sharp-%s-%s.zip" % (GITHUB, version, version, platform),
+        "url": "%s/releases/download/v%s/sharp-%s-%s.%s" % (GITHUB, version, version, platform, extension(platform)),
         "size": size,
         "sha256": sha256,
     }
@@ -203,7 +215,7 @@ def make(releases=None, changelist=None, managed=None, history=None):
                 continue
             for name in sorted(os.listdir(os.path.join(releases, folder))):
                 match = ZIP_NAME.match(name)
-                if match:
+                if match and match.group(3) == extension(match.group(2)):     # (a .tar.gz for Windows or a .zip for Linux is not a release file)
                     zips.setdefault(match.group(1), {})[match.group(2)] = os.path.join(releases, folder, name)
         for version, paths in zips.items():
             entry = from_zips(version, paths, dates, problems)

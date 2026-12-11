@@ -5,6 +5,8 @@ import os
 import sys
 import tempfile
 import unittest
+import io
+import tarfile
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -21,16 +23,27 @@ CHANGELIST = """##### Current development (not released)
 
 
 def fake_zip(folder, version, vm, platform="linux-x64", built="2026-12-01", name=None, says=None):
-    """a release zip of one platform; `says`: the platform VERSION.txt claims (default: the real one; "" none)"""
+    """a release archive of one platform (.zip for Windows, .tar.gz for the others); `says`: the platform VERSION.txt claims (default: the real one; "" none)"""
     os.makedirs(os.path.join(folder, version), exist_ok=True)         # every release has a folder of its own
-    path = os.path.join(folder, version, name or "sharp-%s-%s.zip" % (version, platform))
+    if name is None:
+        name = "sharp-%s-%s.%s" % (version, platform, "zip" if platform.startswith("windows-") else "tar.gz")
+    path = os.path.join(folder, version, name)
     said = platform if says is None else says
     line = "platform: %s\r\n" % said if said else ""
-    with zipfile.ZipFile(path, "w") as z:
-        z.writestr("sharp-%s-%s/VERSION.txt" % (version, platform),
-                   "Sharp %s\r\n\r\n%slanguage: %s\r\nvirtual machine:                          %s\r\nbuilt:                                    %s\r\n"
-                   % (version, line, version, vm, built))
-        z.writestr("sharp-%s-%s/readme" % (version, platform), "hi " + platform)
+    top = "sharp-%s-%s" % (version, platform)
+    version_text = ("Sharp %s\r\n\r\n%slanguage: %s\r\nvirtual machine:                          %s\r\nbuilt:                                    %s\r\n"
+                    % (version, line, version, vm, built))
+    if name.endswith(".tar.gz"):
+        with tarfile.open(path, "w:gz") as z:
+            for member, text in (("VERSION.txt", version_text), ("readme", "hi " + platform)):
+                data = text.encode("utf-8")
+                info = tarfile.TarInfo("%s/%s" % (top, member))
+                info.size = len(data)
+                z.addfile(info, io.BytesIO(data))
+    else:
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("%s/VERSION.txt" % top, version_text)
+            z.writestr("%s/readme" % top, "hi " + platform)
     return path
 
 
@@ -80,7 +93,7 @@ class VersionsJson(unittest.TestCase):
         self.assertEqual(top["vm"], "4.0.43r19")
         self.assertEqual(top["notes"], "https://github.com/AndroDevcd/Sharp/releases/tag/v0.7.0")
         one = top["downloads"]["linux-x64"]
-        self.assertEqual(one["url"], "https://github.com/AndroDevcd/Sharp/releases/download/v0.7.0/sharp-0.7.0-linux-x64.zip")
+        self.assertEqual(one["url"], "https://github.com/AndroDevcd/Sharp/releases/download/v0.7.0/sharp-0.7.0-linux-x64.tar.gz")
         self.assertEqual(one["size"], os.path.getsize(b))
         self.assertEqual(one["sha256"], sha(b))
         self.assertEqual(data["releases"][1]["downloads"]["linux-x64"]["size"], os.path.getsize(a))
@@ -99,7 +112,7 @@ class VersionsJson(unittest.TestCase):
         for platform, path in paths.items():
             self.assertEqual(downloads[platform]["sha256"], sha(path))
             self.assertEqual(downloads[platform]["size"], os.path.getsize(path))
-            self.assertTrue(downloads[platform]["url"].endswith("/sharp-0.7.0-%s.zip" % platform))
+            self.assertTrue(downloads[platform]["url"].endswith("/sharp-0.7.0-%s.%s" % (platform, "zip" if platform.startswith("windows-") else "tar.gz")))
 
     def test_a_release_with_fewer_platforms_lists_only_those(self):
         fake_zip(self.rel, "0.7.0", "4.0.43r19", platform="windows-x64")
@@ -118,9 +131,9 @@ class VersionsJson(unittest.TestCase):
         data, _, count, notice = self.make()
         self.assertEqual(count, 1)
         self.assertEqual(list(data["releases"][0]["downloads"]), ["linux-x64"])
-        self.assertIn("sharp-0.7.0-linux-arm64.zip is left out", notice)
+        self.assertIn("sharp-0.7.0-linux-arm64.tar.gz is left out", notice)
         self.assertIn("platform: linux-x64", notice)
-        self.assertIn("sharp-0.7.0-linux-arm32.zip is left out", notice)
+        self.assertIn("sharp-0.7.0-linux-arm32.tar.gz is left out", notice)
         self.assertIn("no platform line", notice)
 
     def test_a_release_with_no_usable_zip_is_not_listed(self):

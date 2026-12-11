@@ -159,7 +159,7 @@ replaced in place, and one of them is "in use" (what `sharp`, `sharpc` and `hone
 | `hone sharp uninstall <version> [--yes]` | remove one (the version in use is refused: switch first) |
 | `hone sharp prune [--yes]` | remove every release except the one in use: lists them and the space freed, asks first |
 
-**One zip per platform.** A release has a zip for each platform: `windows-x64`, `linux-x64`, `linux-arm64`, `linux-arm32` (ARMv7 and newer, hard
+**One archive per platform** (a `.zip` for Windows, a `.tar.gz` for the Linux ones). A release has one for each platform: `windows-x64`, `linux-x64`, `linux-arm64`, `linux-arm32` (ARMv7 and newer, hard
 float: a Raspberry Pi 2 and up), later `linux-x86`. (Not built: Windows 32-bit and ARMv6, a Pi Zero or 1: build those from the repository.)
 hone takes the platform from the RUNNING VM, which knows what it was compiled for (`platform_info.platform_id()`), not from `uname -m` (a 32-bit
 Raspberry Pi OS often has a 64-bit kernel: `uname` says aarch64, only the 32-bit build runs). It downloads ONLY that platform's zip; no binary of

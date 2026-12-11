@@ -19,20 +19,23 @@ From nothing to a running program, a passing test and a window.
 
 ## 1. Install
 
-Download `sharp-<version>.zip` from the
+Download the archive for your system from the
 [latest release](https://github.com/AndroDevcd/Sharp/releases/latest) and unpack
-the WHOLE archive (the installers need the folders next to them). `START-HERE.txt` inside
+the WHOLE of it (the installers need the folders next to them). `START-HERE.txt` inside
 says the same as below.
 
-**Windows** - open the `windows` folder and double-click `win-install.cmd` (or run it in a terminal).
+**Windows** (`sharp-<version>-windows-x64.zip`) - open the `windows` folder and double-click `win-install.cmd` (or run it in a terminal).
 
-**Linux (64-bit x86)** - in a terminal, inside the unpacked folder:
+**Linux** (`sharp-<version>-linux-x64.tar.gz`, and `-linux-arm64`, `-linux-arm32` for a Raspberry Pi with a 64- or 32-bit OS, `-linux-x86` for 32-bit x86) -
+unpack it with `tar xzf <archive>`, then in a terminal, inside the unpacked folder:
 
 ```
 bash linux/unix-install.sh
 ```
 
-**Raspberry Pi, or any other Linux** - the VM is built on the machine itself:
+The Linux archives need glibc 2.35 or newer (Ubuntu 22.04, Raspberry Pi OS Bookworm).
+
+**Any other system** - the VM is built on the machine itself:
 
 ```
 git clone https://github.com/AndroDevcd/Sharp.git
@@ -44,8 +47,12 @@ The installer needs no administrator rights. It copies Sharp into your user fold
 (Windows: `%LOCALAPPDATA%\Sharp`, Linux: `~/.sharp`), adds it to your PATH, and then
 compiles and runs a small program to show that everything works.
 
-It installs three commands: `sharpc` (the compiler), `sharp` (runs a program) and `sdb` (the
-debugger). The zip also holds the CLion plugin, in `clion-plugin`.
+It installs four commands: `sharpc` (the compiler), `sharp` (runs a program), `sdb` (the
+debugger) and `hone` (packages, and the Sharp versions themselves). The archive also holds the CLion plugin, in `clion-plugin`.
+
+Every version goes in its own folder, so installing another never replaces the first.
+`hone sharp list` shows what is installed and what is available, `hone sharp use <version>`
+switches, `hone sharp update` installs the newest.
 
 **Open a NEW terminal afterwards** - a terminal that was already open does not see the new
 PATH. (A terminal inside an IDE sees it once the IDE itself is restarted.)
@@ -1106,7 +1113,9 @@ the compiler says so. `@keep` in front of it keeps it.
 - [The GUI guide](doc/gui_guide.md) goes through screens, layout, widgets, view models and
   UI tests; [the sdb guide](debugger/doc/sdb.md) covers the debugger, code coverage and the
   profiler.
-- [The change list](doc/CHANGELIST.md) says what changed in each version.
+- [hone](doc/HONE.md) adds other people's libraries to a project (`hone install github.com/owner/repo`) and manages Sharp versions.
+- [The change list](doc/CHANGELIST.md) says what changed in each version. The library's manuals are in [`doc`](doc):
+  databases and Keystone, HTTPS and networking, cryptography, compression, logging and more.
 - [`examples`](examples) has sample programs; [`examples/gui`](examples/gui) goes from a
   to-do list to a full task manager, and to a 3D game.
 - [`tests/suite`](tests/suite) has the language's own tests: a small, commented file per language

@@ -18,7 +18,7 @@ A release, a snapshot and a development build all have the same shape, so the sa
 
     lay_out_development_build(...)   a development build or a snapshot, in build/install-dev/
     pack_snapshot()                  ... packed as snapshots/sharp-snapshot-<version>.zip; moves the pin
-    pack_release()                   releases/<version>/sharp-<version>-<platform>.zip, ONE ZIP PER PLATFORM (platforms.py), from what the release's steps built
+    pack_release()                   releases/<version>/sharp-<version>-<platform>.zip (Windows) or .tar.gz (the others), one per platform (platforms.py)
 
 THE INSTALLERS put what is in a zip on a machine SIDE BY SIDE with the other versions of Sharp:
 
@@ -37,6 +37,8 @@ import json
 import os
 import shlex
 import shutil
+import gzip
+import tarfile
 import zipfile
 
 from . import chain, compiler, gui_library, places, platforms, plugin, sources, vm
@@ -91,9 +93,32 @@ def _write_version_file(folder, lines):
         file.write("\n".join(lines) + "\n")
 
 
+def _tar_gz(stage, top, target):
+    """
+    Packs stage/<top>/ as the .tar.gz `target`: the archive of every platform but Windows. Written on Linux, so the files
+    keep their "can be run" bit; sorted, owner "root", and no time in the gzip header, so the same files give the same archive
+    on every machine. Returns the number of files.
+    """
+    count = 0
+    with open(target, "wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, compresslevel=9, mtime=0) as zipped:
+        with tarfile.open(fileobj=zipped, mode="w", format=tarfile.PAX_FORMAT) as archive:
+            for folder, folders, files in os.walk(stage / top):
+                folders.sort()
+                for name in sorted(files):
+                    path = os.path.join(folder, name)
+                    os.chmod(path, os.stat(path).st_mode & 0o755)
+                    item = archive.gettarinfo(path, os.path.relpath(path, stage).replace(os.sep, "/"))
+                    item.uid = item.gid = 0
+                    item.uname = item.gname = "root"
+                    with open(path, "rb") as content:
+                        archive.addfile(item, content)
+                    count += 1
+    return count
+
+
 def _zip(stage, top, target):
     """
-    Packs stage/<top>/ as the zip `target`. Written on Linux, so the Unix files keep their
+    Packs stage/<top>/ as the zip `target` (the archive of Windows). Written on Linux, so the Unix files keep their
     "can be run" bit; sorted, so the same files give the same zip on every machine.
     """
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
@@ -399,7 +424,7 @@ def _pack_platform(platform, common, stage, version, vm_version, plugin_version)
     target = chain.zip_of("release", version, platform)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.unlink(missing_ok=True)
-    count = _zip(stage, folder.name, target)
+    count = _zip(stage, folder.name, target) if target.name.endswith(".zip") else _tar_gz(stage, folder.name, target)
     say("%s: %s   (%d files, %d bytes; language %s, VM %s%s)" % (platform, target, count, target.stat().st_size, version, vm_version,
                                                                   "" if has_gui else "; no GUI library"))
     return target
@@ -407,7 +432,7 @@ def _pack_platform(platform, common, stage, version, vm_version, plugin_version)
 
 def pack_release():
     """
-    Packs ONE ZIP FOR EACH PLATFORM (places.PLATFORMS): releases/<version>/sharp-<version>-<platform>.zip, from what the steps of a
+    Packs ONE ARCHIVE FOR EACH PLATFORM (places.PLATFORMS): releases/<version>/sharp-<version>-<platform>.zip (Windows) or .tar.gz, from what the steps of a
     release before it built. A platform whose programs are not there is SKIPPED, loudly, with the commands that build what
     is missing; the last lines say which of the four required platforms (places.REQUIRED_PLATFORMS) have no zip.
     Returns the zips packed.

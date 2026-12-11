@@ -1,10 +1,10 @@
 mod hone_tests;
 
-import ( std.io, std.data, std.compress, std.crypto, std.system, std.testing, hone )
+import ( std.io, std.data, std.compress, std.crypto, std.system, std.testing, hone, hone.hosts, hone.packages, hone.versions )
 
 /**
- * A WORLD FOR `hone sharp`: a temporary install root, and a folder that plays the Sharp site (versions.json and the zips it names:
- * ONE ZIP PER PLATFORM). The user's own Sharp is never touched.
+ * A WORLD FOR `hone sharp`: a temporary install root, and a folder that plays the Sharp site (versions.json and the archives it names:
+ * ONE ARCHIVE PER PLATFORM: a .zip for Windows, a .tar.gz for the others). The user's own Sharp is never touched.
  */
 class sharp_world {
     root : string;
@@ -41,31 +41,52 @@ class sharp_world {
      */
     def release_zip(version: string, vm: string, platform: string, said: string) : _int8[] {
         top : string = "sharp-" + version + "-" + platform + "/";
-        made := new zip_builder();
-        made.add(top + "START-HERE.txt", "read me");
-        made.add(top + "VERSION.txt", "Sharp " + version + "\n\nplatform: " + (said == "" ? platform : said) + "\nlanguage (compiler and standard library): " + version
+        names := new list<string>();
+        contents := new list<string>();
+        put(names, contents, top + "START-HERE.txt", "read me");
+        put(names, contents, top + "VERSION.txt", "Sharp " + version + "\n\nplatform: " + (said == "" ? platform : said) + "\nlanguage (compiler and standard library): " + version
             + "\nvirtual machine:                          " + vm + "\nreleased: 2026-12-20\n");
-        made.add(top + "shared/lib/std/io.sharp", "mod std.io;");
-        made.add(top + "shared/compiler/sharpc-v" + version, "compiler");
-        made.add(top + "shared/examples/hello.sharp", "mod app;");
-        made.add(top + "shared/hone/hone-v0.1.0", "hone");
+        put(names, contents, top + "shared/lib/std/io.sharp", "mod std.io;");
+        put(names, contents, top + "shared/compiler/sharpc-v" + version, "compiler");
+        put(names, contents, top + "shared/examples/hello.sharp", "mod app;");
+        put(names, contents, top + "shared/hone/hone-v0.1.0", "hone");
         if(platform.starts_with("linux-")) {
-            made.add(top + "linux/sharp", platform + " vm");
-            made.add(top + "linux/sdb", platform + " sdb");
-            if(platform == "linux-x64") { made.add(top + "linux/sharpgui.so", "gui"); }     // (the ARM zips have no GUI library yet)
-            made.add(top + "linux/sharpc", "starter");
-            made.add(top + "linux/hone", "starter");
-            made.add(top + "linux/unix-install.sh", "installer");
+            put(names, contents, top + "linux/sharp", platform + " vm");
+            put(names, contents, top + "linux/sdb", platform + " sdb");
+            if(platform == "linux-x64") { put(names, contents, top + "linux/sharpgui.so", "gui"); }     // (the ARM zips have no GUI library yet)
+            put(names, contents, top + "linux/sharpc", "starter");
+            put(names, contents, top + "linux/hone", "starter");
+            put(names, contents, top + "linux/unix-install.sh", "installer");
         } else {
-            made.add(top + "windows/sharp.exe", "windows vm");
-            made.add(top + "windows/sdb.exe", "windows sdb");
-            made.add(top + "windows/sharpgui.dll", "gui");
-            made.add(top + "windows/sharpc.cmd", "starter");
-            made.add(top + "windows/hone.cmd", "starter");
-            made.add(top + "windows/win-install.cmd", "installer");
+            put(names, contents, top + "windows/sharp.exe", "windows vm");
+            put(names, contents, top + "windows/sdb.exe", "windows sdb");
+            put(names, contents, top + "windows/sharpgui.dll", "gui");
+            put(names, contents, top + "windows/sharpc.cmd", "starter");
+            put(names, contents, top + "windows/hone.cmd", "starter");
+            put(names, contents, top + "windows/win-install.cmd", "installer");
         }
-        return made.bytes();
+        return pack(platform, names, contents);
     }
+
+    def put(names: list<string>, contents: list<string>, name: string, content: string) {
+        names.add(name);
+        contents.add(content);
+    }
+
+    /** the archive of one platform made of these files: a zip for Windows, a .tar.gz for the others */
+    def pack(platform: string, names: list<string>, contents: list<string>) : _int8[] {
+        if(platform.starts_with("windows-")) {
+            made := new zip_builder();
+            for(i : _int64 = 0; i < names.size(); i++) { made.add(names.at(i), contents.at(i)); }
+            return made.bytes();
+        }
+        writer := new tar_writer();
+        whole : _int8[] = new _int8[0];
+        for(i : _int64 = 0; i < names.size(); i++) { whole = compress_bytes.join(whole, writer.add_file(names.at(i), contents.at(i).data!!)); }
+        return gzip.compress(compress_bytes.join(whole, writer.finish()));
+    }
+
+    def extension_of(platform: string) : string { return platform.starts_with("windows-") ? ".zip" : ".tar.gz"; }
 
     /** every platform a release has */
     def all_platforms() : list<string> {
@@ -100,9 +121,9 @@ class sharp_world {
 
     private def download_line(version: string, platform: string, bytes: _int8[], sha: string) : string {
         file_utils.ensure_directory(site);
-        new file(site + "/sharp-" + version + "-" + platform + ".zip").write_bytes(bytes);
+        new file(site + "/sharp-" + version + "-" + platform + extension_of(platform)).write_bytes(bytes);
         fingerprint : string = sha == "" ? sha256.hex_of(bytes) : sha;
-        return "\"" + platform + "\": { \"url\": \"sharp-" + version + "-" + platform + ".zip\", \"size\": " + sizeof(bytes) + ", \"sha256\": \"" + fingerprint + "\" }";
+        return "\"" + platform + "\": { \"url\": \"sharp-" + version + "-" + platform + extension_of(platform) + "\", \"size\": " + sizeof(bytes) + ", \"sha256\": \"" + fingerprint + "\" }";
     }
 
     private def add_entry(version: string, downloads: list<string>) {
@@ -317,10 +338,11 @@ tests "hone.sharp" {
 
     test "a zip with a file that would leave its folder installs nothing" {
         w := new sharp_world();
-        made := new zip_builder();
-        made.add("sharp-0.7.0/shared/../../escape.txt", "no");
-        made.add("sharp-0.7.0/shared/lib/x.sharp", "mod x;");
-        w.publish_bytes("0.7.0", made.bytes(), "");
+        names := new list<string>();
+        contents := new list<string>();
+        w.put(names, contents, "sharp-0.7.0/shared/../../escape.txt", "no");
+        w.put(names, contents, "sharp-0.7.0/shared/lib/x.sharp", "mod x;");
+        w.publish_bytes("0.7.0", w.pack(w.context.here.platform, names, contents), "");
         said := fixture.error_of() { w.manager().install(null, false); };
         expect(said).should_contain("outside");
         expect_false(w.installed("0.7.0"));
@@ -397,7 +419,7 @@ tests "hone.sharp" {
             w.publish("0.7.1");
             w.manager().install(null, false);
             expect(w.asked_for().size()).should_be(1);
-            expect(w.asked_for().at(0)).should_be("sharp-0.7.1-" + there.platform + ".zip");
+            expect(w.asked_for().at(0)).should_be("sharp-0.7.1-" + there.platform + w.extension_of(there.platform));
             folder := w.folder_of("0.7.1");
             expect(file_utils.read_text(folder + "/VERSION.txt")).should_contain("platform: " + there.platform);
             // nothing of another platform is anywhere: not in the folder, not beside it
@@ -449,7 +471,7 @@ tests "hone.sharp" {
         w.manager().install(null, false);
         expect_true(w.installed("0.7.0"));
         expect_false(w.installed("0.7.1"));
-        expect(w.asked_for().at(0)).should_be("sharp-0.7.0-linux-arm32.zip");
+        expect(w.asked_for().at(0)).should_be("sharp-0.7.0-linux-arm32.tar.gz");
     }
 
     test "list offers only the releases that have a build for this platform, and names the ones that do not" {
@@ -522,14 +544,14 @@ tests "hone.sharp" {
         w.context.here.hardware = "arm64";
         w.publish("0.7.0");
         w.manager().install(null, false);
-        expect(w.asked_for().at(0)).should_be("sharp-0.7.0-linux-arm32.zip");
+        expect(w.asked_for().at(0)).should_be("sharp-0.7.0-linux-arm32.tar.gz");
         // moving a machine to a 64-bit system: the other platform's zip, by hand
         w2 := new sharp_world();
         w2.context.here = new machine("linux", "arm", "arm32");
         w2.publish("0.7.0");
         expect(hone_cli.run(new string[] { "sharp", "install", "0.7.0", "--platform", "linux-arm64" }, w2.context)).should_be(0);
         expect(w2.asked_for().size()).should_be(1);
-        expect(w2.asked_for().at(0)).should_be("sharp-0.7.0-linux-arm64.zip");
+        expect(w2.asked_for().at(0)).should_be("sharp-0.7.0-linux-arm64.tar.gz");
         expect(file_utils.read_text(w2.folder_of("0.7.0") + "/sharp")).should_be("linux-arm64 vm");
     }
 

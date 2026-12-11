@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-THE WHOLE RELEASE, one command: builds everything, checks it, and packs ONE ZIP PER PLATFORM:
-releases/<version>/sharp-<version>-<platform>.zip for windows-x64, linux-x64, linux-arm64 and linux-arm32
+THE WHOLE RELEASE, one command: builds everything, checks it, and packs ONE ARCHIVE PER PLATFORM:
+releases/<version>/sharp-<version>-<platform>.zip (windows-x64) or .tar.gz (linux-x64, linux-arm64 and linux-arm32)
 (later linux-x86), all with the same version number.   (Windows, on a PC that has WSL)
 
     python build-scripts\\release.py 0.7.1             release version 0.7.1 - about 25 minutes
@@ -23,7 +23,7 @@ THE PIN DOES NOT MOVE with a release. build-scripts/seed.txt names a SNAPSHOT (R
 VMs and the compiler in one zip, which a release - one zip per platform - no longer does.
 
 A PLATFORM WHOSE PROGRAMS ARE MISSING IS SKIPPED, LOUDLY (step 11 lists what to build), and the last lines of the run say how
-many of the four required platforms have a zip. A release is the four zips; upload all four to the GitHub release.
+many of the four required platforms have a zip. A release is the four archives; upload all four to the GitHub release.
 The ARM platforms are built here by cross compilers (step 6: g++-aarch64-linux-gnu, g++-arm-linux-gnueabihf) with their GUI
 library when SDL2 for that CPU is installed (multiarch: doc/RELEASE_CHECKLIST.md; else VERSION.txt says `gui library: not
 included`). Step 6 builds linux-x86 too (`g++ -m32`, interpreter only, no GUI library): optional, a release never waits for it.
@@ -47,7 +47,7 @@ Windows half here. THE STEPS, each of which also runs alone (the command is besi
      8  Windows  build.py gui                     sharpgui.dll
      9  Windows  build.py sdb                     sdb.exe
     10  Windows  build.py plugin                  the CLion / IntelliJ plugin (its own version: tools/clion-plugin/gradle.properties)
-    11  WSL      build.py pack-release            the zips, one per platform whose programs are there
+    11  WSL      build.py pack-release            the archives (.zip Windows, .tar.gz Linux), one per platform whose programs are there
 
 It stops at the first step that fails; fix the cause and run it again (every step only redoes what
 changed, so a second run is quick up to the point of failure).
@@ -115,12 +115,12 @@ def main(words):
         development.install_release()
     have = [platform for platform in places.REQUIRED_PLATFORMS if chain.zip_of("release", version, platform).exists()]
     lacking = [platform for platform in places.REQUIRED_PLATFORMS if platform not in have]
-    say("", "RELEASE DONE. Not done for you: the commit and the push; the zips go to the GitHub release v%s (all of them, BEFORE the site is published)." % version)
+    say("", "RELEASE DONE. Not done for you: the commit and the push; the archives go to the GitHub release v%s (all of them, BEFORE the site is published)." % version)
     for platform in have:
         say("    releases/%s/%s" % (version, chain.zip_of("release", version, platform).name))
     if lacking:
         say("", "INCOMPLETE: %d of the %d required platforms have a zip. NO ZIP FOR: %s" % (len(have), len(places.REQUIRED_PLATFORMS), ", ".join(lacking)),
-            "A release is the four zips: build what step 11 listed, and run  python3 build-scripts/build.py pack-release  in WSL again.")
+            "A release is the four archives: build what step 11 listed, and run  python3 build-scripts/build.py pack-release  in WSL again.")
     return 0
 
 

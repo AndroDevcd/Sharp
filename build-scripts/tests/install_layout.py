@@ -362,8 +362,8 @@ def test_everything(work, r1, r2, r3, probe, vm, argv):
         zip5 = per_platform("9.9.13", other)
         r = install(zip5, work / "wrong platform root")
         check("Linux: a zip for another platform is warned about (and the proof decides: the VM in this fake zip is this machine's, so it works)",
-              "WARNING: this zip is for %s, but this machine looks like %s" % (other, mine) in r.stdout, r.stdout)
-        check("... and says which zip is the right one", "sharp-9.9.13-%s.zip" % mine in r.stdout, r.stdout)
+              "WARNING: this archive is for %s, but this machine looks like %s" % (other, mine) in r.stdout, r.stdout)
+        check("... and says which zip is the right one", "sharp-9.9.13-%s.tar.gz" % mine in r.stdout, r.stdout)
 
     if "--timing" in argv:
         timing(work, envroot, vm, probe_out)

@@ -48,10 +48,10 @@ if [ -f "$HERE/../VERSION.txt" ]; then
     [ -n "$SECOND" ] && VERSION=$SECOND
 fi
 case "$VERSION" in
-    ""|*[!A-Za-z0-9._+-]*|.*) echo "This script must stay inside the unzipped sharp-@VERSION@ folder: VERSION.txt is not readable there."; exit 1 ;;
+    ""|*[!A-Za-z0-9._+-]*|.*) echo "This script must stay inside the unpacked sharp-@VERSION@ folder: VERSION.txt is not readable there."; exit 1 ;;
 esac
 
-# the platform this zip is for (VERSION.txt: `platform: linux-arm64`) against what this machine looks like. A zip made for
+# the platform this archive is for (VERSION.txt: `platform: linux-arm64`) against what this machine looks like. A zip made for
 # another platform has a VM that cannot run here; only a warning is given (the proof at the end is the real check), because
 # `uname -m` can be wrong in the other direction (a 64-bit kernel under a 32-bit Raspberry Pi OS says aarch64: the
 # userland's pointer size, `getconf LONG_BIT`, is what counts)
@@ -70,14 +70,14 @@ if [ -n "$PLATFORM" ]; then
         aarch64:32|armv7*:*|armv8l:*|armhf:*) HERE_IS=linux-arm32 ;;
     esac
     if [ -n "$HERE_IS" ] && [ "$HERE_IS" != "$PLATFORM" ]; then
-        echo "WARNING: this zip is for $PLATFORM, but this machine looks like $HERE_IS ($MACHINE, $BITS-bit userland)."
-        echo "         Its VM probably does not run here: the right zip is sharp-$VERSION-$HERE_IS.zip. Going on; the test program at the end tells."
+        echo "WARNING: this archive is for $PLATFORM, but this machine looks like $HERE_IS ($MACHINE, $BITS-bit userland)."
+        echo "         Its VM probably does not run here: the right archive is sharp-$VERSION-$HERE_IS.tar.gz. Going on; the test program at the end tells."
     fi
 fi
 
 if [ ! -f "$HERE/sharp" ] || [ ! -f "$HERE/starter" ] || [ ! -d "$SHARED/lib" ] || [ ! -d "$SHARED/compiler" ]; then
-    echo "This script must stay inside the unzipped sharp-@VERSION@ folder: it needs the"
-    echo "'shared' folder next to the 'linux' folder. Unzip the whole archive and run it from there."
+    echo "This script must stay inside the unpacked sharp-@VERSION@ folder: it needs the"
+    echo "'shared' folder next to the 'linux' folder. Unpack the whole archive and run it from there."
     exit 1
 fi
 
@@ -180,7 +180,7 @@ else
     echo ""
     echo "Sharp was copied to $DEST, but the test program did not run. What it said:"
     if [ -n "$HERE_IS" ] && [ "$HERE_IS" != "$PLATFORM" ]; then
-        echo "(this zip is for $PLATFORM and this machine is $HERE_IS: that is the likely cause)"
+        echo "(this archive is for $PLATFORM and this machine is $HERE_IS: that is the likely cause)"
     fi
     tail -15 "$WORK/compile.txt" 2>/dev/null
     tail -5 "$WORK/run.txt" 2>/dev/null
