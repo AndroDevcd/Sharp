@@ -8,8 +8,7 @@ surprises at run time.
 
 The name: a keystone is the stone that locks an arch together. The database class is the one declaration that locks
 every entity and DAO into place. The model is Android's Room (entities, DAOs, queries checked while compiling,
-migrations); the design and what was learned from Room's source are in `doc/ideas/keystone.md` and
-`doc/ideas/keystone_room_source_notes.md`.
+migrations).
 
 It runs on SQLite (`std.data#sqlite`: `libsqlite3` on Linux, `winsqlite3.dll` on Windows). Without the library on the
 build machine the checks are skipped with a warning and the program is written as it is.

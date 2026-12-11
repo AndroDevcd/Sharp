@@ -87,7 +87,7 @@ explains how the pieces fit and why.
   several channels and be woken by the first. `select_channel<t>` is a full channel (same two interfaces, same semantics,
   plus `receive_for` / `send_for`, no conflated mode) whose queues hold both kinds of waiter. The cheap path (no select
   involved) never touches the extra machinery. If the standard channel is ever given the same queue, `select_channel` can go;
-  the shape of the change is in `doc/changes_pending/sync.md`.
+  (the change is described in the 0.7.0 changelist).
 * **How a select claims.** One `select_ticket` per `select()` call; its state (open / case n won / gave up) changes only under
   one private global lock, so "claim my ticket *and* the ticket of the select waiting on the other side" is one step (two
   selects meeting in a channel can never both end up without a partner). Lock order: one channel's lock, then the gate;

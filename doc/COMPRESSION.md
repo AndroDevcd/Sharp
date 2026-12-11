@@ -102,7 +102,7 @@ Considered and not taken: zstd's decompression-only amalgamation (the user asked
 
 Every vendored folder has its `LICENSE` and a `VERSION.txt` (source URL, version, SHA-256 of the archive, what was kept, what was
 changed). The only change to upstream is one line in zstd's `common/portability_macros.h` (`#define ZSTD_DISABLE_ASM 1`).
-The licence texts for `doc/THIRD_PARTY_LICENSES.txt` are in `doc/changes_pending/compress.md`.
+The licence texts are in `doc/THIRD_PARTY_LICENSES.txt`.
 
 ## Numbers (Windows x64, this machine, 32 MB of text-like data, one thread)
 

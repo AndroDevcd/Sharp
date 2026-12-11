@@ -128,7 +128,7 @@ middleware (compression, security headers) in the order you want them to run.
 * **`request_limits`** - path length (414), header count and size (431), body size by path prefix (413), allowed methods (405 + `Allow`). Request ids and access logs are **not** here: `std.log`'s `access_log` has them.
 * **`http_cookie`** - `Set-Cookie` / `Cookie` writing and reading with injection checks, `SameSite=None` needs `Secure`, `__Host-` / `__Secure-` rules.
 
-Known limit of all after-hook middleware: `http_server.dispatch` skips the after hooks when a handler throws (`http_error`, 500), so those answers carry no CORS, security or compression treatment - see `changes_pending/net.md`.
+After-hook middleware also treats the answers of a handler that throws (`http_error`, 500): `http_server.dispatch` runs the after hooks after a throw too.
 Another: the server reads the whole request body before any hook, so `request_limits` answers for a body but does not save the memory of reading it.
 
 ## 5. HTTP client additions
