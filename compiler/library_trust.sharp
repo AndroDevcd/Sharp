@@ -36,6 +36,22 @@ def leaves_library_for_later() : bool {
     return true;
 }
 
+/**
+ * The build of the program AROUND the program's generators (`-main-module`,
+ * backend/written/generators): everything but the file with that module's
+ * `main` is left for later, as a trusted library is. What the generators and
+ * their `main` reach is analysed; a function beside them that nobody there
+ * calls - and that may well call what a generator is about to write - is not.
+ */
+def mark_all_but_the_entry_on_demand(prog: sharp_program, units: list<source_unit>) {
+    prog.library_on_demand = 1;
+    for(i : _int64 = 0; i < units.size(); i++) {
+        unit := units.at(i);
+        if(unit.file.ends_with("generators_main.sharp") || unit.written_by_compiler == 1) { continue; }
+        unit.on_demand = 1;
+    }
+}
+
 /** mark the program, and every file of the standard library that no editor has open */
 def mark_library_on_demand(prog: sharp_program, units: list<source_unit>) {
     prog.library_on_demand = 1;

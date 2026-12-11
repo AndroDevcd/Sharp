@@ -37,6 +37,17 @@ stable class _object_ : printable, unique {
         return 1;
     }
 
+    /**
+     * A number that is this object's alone while it lives: where it is in memory (objects never
+     * move). Two objects that are alive at the same time never share it; one made after another
+     * is gone may get the old one's. Not a hash of what it holds: two equal objects have two
+     * numbers. (Java: System.identityHashCode; what `point@1b6d3586` is made of.)
+     */
+    def identity_hash() : _int64 {
+        return identity_hash_of(self);      // (the VM is asked in platform/kernel/memory/object.sharp)
+    }
+
+
     override def guid() : int {
         return global_guid.increment() - 1;
     }

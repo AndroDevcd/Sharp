@@ -248,6 +248,22 @@ def read_command_line(args: string[]) {
         else if(arg == "-analysis-stats") {
             options.show_analysis_stats = true; // print how much was analysed and what later stages still build
         }
+        else if(arg == "-nogenerators") {
+            options.run_generators = false;
+        }
+        else if(arg == "-main-module") {
+            if(i + 1 < sizeof(args)) {
+                i++;
+                options.main_module = args[i];
+            }
+        }
+        else if(arg == "-annotated") {
+            // print where the annotation named next stands (its module in front: std#deprecated)
+            if(i + 1 < sizeof(args)) {
+                i++;
+                options.show_annotated = args[i];
+            }
+        }
         else if(arg == "-ide") {
             // also write the errors and an index of the program into this folder, as files
             // an editor plugin reads (backend/ide)
@@ -290,12 +306,17 @@ def read_command_line(args: string[]) {
             i++;
         }
         else if(arg == "-profile") {
-            options.profile = true;             // build, run, and report where the time and the instructions went
-        }
-        else if(arg == "-profile-out") {
+            // the program measures itself and writes the tables when it ends: `-profile`, `-profile all`
+            // times every function and watches every lock; `-profile marked` times only what `@profile`
+            // stands in front of; `-profile locks` watches the locks; `-profile marked,locks` both
             options.profile = true;
-            options.profile_folder = value_after(args, i, "the folder the profile report goes to");
-            i++;
+            options.profile_time = true;
+            options.profile_all = true;
+            options.profile_locks = true;
+            at : _int64 = i.value;
+            if(at + 1 < sizeof(args) && take_profile_words(args[at + 1])) {
+                i++;
+            }
         }
         else if(arg == "-nolazylib" || arg == "-nlzb") {
             options.library_on_demand = false;  // analyse every body of the standard library, also what the program never uses
@@ -348,25 +369,24 @@ def read_command_line(args: string[]) {
         set_standard_library(options.installed_library, false);
     }
 
-    // -run, -coverage and -profile each run the program, in three different ways: with two of them
-    // on the line there is no telling which run was meant, so nothing is built
-    // (-coverage-min / -coverage-out ask for the coverage run, -profile-out for the profile)
-    given := "";
-    amount : _int64 = 0;
-    if(options.run_source) { given = "`-run`"; amount++; }
-    if(options.coverage)   { given = amount == 0 ? "`-coverage`" : given + " and `-coverage`"; amount++; }
-    if(options.profile)    { given = amount == 0 ? "`-profile`" : given + " and `-profile`"; amount++; }
-    if(amount > 1) {
-        error_with_help("$given were given together: each of them runs the program in its own way, and only one run can be asked for",
-                        "`-run` runs it, `-coverage` runs it and reports the lines that ran, `-profile` runs it and reports where the time went");
+    // -run and -coverage each run the program, in two different ways: with both on the line
+    // there is no telling which run was meant, so nothing is built
+    // (-coverage-min / -coverage-out ask for the coverage run)
+    if(options.run_source && options.coverage) {
+        error_with_help("`-run` and `-coverage` were given together: each of them runs the program in its own way, and only one run can be asked for",
+                        "`-run` runs it, `-coverage` runs it and reports the lines that ran");
+    }
+    // -profile times the program as it really runs; -coverage runs it on the debugger, where no time is real
+    if(options.profile && (options.coverage || options.coverage_build)) {
+        error_with_help("`-profile` and `-coverage` were given together: a coverage run is on the debugger, and what it would time is not the speed of the program",
+                        "`-profile -run` for where the time goes, `-coverage` for the lines that ran");
     }
 
     // -watch builds again on every save, and with -run runs the program after each build; a
     // report after every save is not what it is for
-    if(options.watch && (options.coverage || options.profile)) {
-        report := options.coverage ? "-coverage" : "-profile";
-        error_with_help("`-watch` and `$report` were given together: `-watch` builds again whenever a file is saved, and goes with `-run` alone",
-                        "`-watch -run` runs the program after every build; `$report` without `-watch` gives the report once");
+    if(options.watch && options.coverage) {
+        error_with_help("`-watch` and `-coverage` were given together: `-watch` builds again whenever a file is saved, and goes with `-run` alone",
+                        "`-watch -run` runs the program after every build; `-coverage` without `-watch` gives the report once");
     }
 
     // an option that stops before a program is written leaves nothing to run (or to run later)
@@ -378,8 +398,8 @@ def read_command_line(args: string[]) {
     runs := "";
     if(options.run_source)          { runs = "-run"; }
     else if(options.coverage)       { runs = "-coverage"; }
-    else if(options.profile)        { runs = "-profile"; }
     else if(options.coverage_build) { runs = "-coverage-build"; }
+    else if(options.profile)        { runs = "-profile"; }
     if(stops != "" && runs != "") {
         error_with_help("`$stops` and `$runs` were given together: `$stops` writes no program, and `$runs` needs the program",
                         "take one of the two away");
@@ -392,8 +412,8 @@ def read_command_line(args: string[]) {
     }
 
     // the program's arguments have nowhere to go when nothing runs the program
-    if(options.program_arguments != "" && !options.run_source && !options.coverage && !options.profile) {
-        error_with_help("`-args` was given without `-run`, `-coverage` or `-profile`: nothing starts the program, so nothing takes its arguments",
+    if(options.program_arguments != "" && !options.run_source && !options.coverage) {
+        error_with_help("`-args` was given without `-run` or `-coverage`: nothing starts the program, so nothing takes its arguments",
                         "add the one that should run it: sharpc main.sharp -run -args \"notes.json 100\"");
     }
 }
@@ -401,7 +421,8 @@ def read_command_line(args: string[]) {
 /**
  * `-files <list>`: every line of the text file `list` is the path of a source
  * file, exactly as if it had been written on the command line (spaces and a
- * `` around a line are not part of the path; an empty line is skipped).
+ * `
+` around a line are not part of the path; an empty line is skipped).
  *
  * WHY IT EXISTS. A command line has a length limit - 32,767 characters on
  * Windows - and a program of a few hundred files with long paths passes it.
@@ -508,7 +529,7 @@ def help() {
     println(              "    -o <file>         set the output file (default: out; in a project: build/outputs/<output>)" );
     println(              "    -c                compile only and do not generate exe"                      );
     println(              "    -run              run the program after a successful compile (with `sharp` from the PATH)" );
-    println(              "    -args \"<text>\"    the arguments of the program that -run, -coverage or -profile starts: -args \"notes.json 100\"" );
+    println(              "    -args \"<text>\"    the arguments of the program that -run or -coverage starts: -args \"notes.json 100\"" );
     println(              "    -watch            build, then build again whenever a file of the program is saved (Ctrl+C stops)" );
     println(              "    -a                show every error (this compiler always does; accepted for scripts)" );
     println(              "    -L <path>         one more library: every .sharp file in the folder and below" );
@@ -523,8 +544,9 @@ def help() {
     println(              "    -coverage-min <n> ... and fail when less than n percent of them ran (80 or 80%)" );
     println(              "    -coverage-out <dir> where the report goes (default: coverage; in a project: build/coverage)" );
     println(              "    -coverage-build   only build for a coverage run; run it later with  sdb -coverage <program>" );
-    println(              "    -profile          build, run, and report where the time went: functions, call tree, flame graph, lines" );
-    println(              "    -profile-out <dir> where the report goes (default: profile; in a project: build/profile)" );
+    println(              "    -profile          time every function and watch every lock: the program writes what it found when it ends (also: -profile all)" );
+    println(              "    -profile marked   time only what `@profile` stands in front of" );
+    println(              "    -profile locks    watch the locks only: who waited and for how long, who holds what (also with marked: -profile marked,locks)" );
     println(              "    -obf              obfuscate the names in the executable (map: <output>.names)" );
     println(              "    -O                optimize the generated code (every optimization; -O1 .. -O3 mean the same)" );
     println(              "    -O0               do not optimize (the default)"                             );
@@ -549,7 +571,7 @@ def help() {
     println(              "                      files named; the compiler writes the entry: build/outputs/<name>_tests" );
     println(              "    -test-only <name> with -tests -run: run only this group, or \"group > test\" (may be repeated)" );
     println(              "    --new-project <name> create a new sharp project"                             );
-    println(              "    --clean           flush the build cache and compile the project fresh"       );
+    println(              "    --clean           flush the build cache and the generators' saved output, and compile the project fresh");
     println(              "    -cache <folder>   folder for the build cache (default: <project>/build/cache)" );
     println(              "    -cacheoff         do not use the build cache"                                );
     println(              "    -sni <folder>     write the C++ files of the `native` functions there (sni.h, <group>_sni.h/.cpp);" );

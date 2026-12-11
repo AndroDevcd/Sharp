@@ -155,6 +155,16 @@ const N_TEST            : _int64 = 137; // test "t" { }     like N_TESTS
 const N_TEST_HOOK       : _int64 = 138; // before_all / before_each / after_each / after_all { }
                                         //   token: the word. children: N_LAMBDA
 
+// ---- annotations (parse_annotations.sharp) -----------------------------------
+const N_ANNOTATION_DECL   : _int64 = 139; // annotation json(name: string = "") on field    token: the name.
+                                          //   children: [N_PARAMETERS] [N_ANNOTATION_PLACES]; an N_PARAMETER here may end in an N_INITIALIZER
+const N_ANNOTATION_PLACES : _int64 = 140; // on class, field    children: N_NAME...
+const N_ANNOTATIONS       : _int64 = 141; // the annotations in front of a declaration: a child of its N_CLASS, N_FUNCTION, N_VARIABLE ...
+                                          //   children: N_ANNOTATION...
+const N_ANNOTATION        : _int64 = 142; // @std.net#route("/users")    token: the `@`.   children: N_TYPE_NAME [N_ARGUMENTS]
+                                          //   (the arguments: expressions, or N_ANNOTATION_VALUE when the values are named)
+const N_ANNOTATION_VALUE  : _int64 = 143; // path: "/users"    token: the name.   children: the expression
+
 /**
  * Is `node` part of a test written as a declaration (`tests` / `test` / set-up)? A build that does
  * not run tests leaves those out whole: nothing in them is declared, checked or compiled.
@@ -285,6 +295,11 @@ def node_kind_name(kind: _int64) : string {
     if(kind == N_TESTS) { return "tests"; }
     if(kind == N_TEST) { return "test"; }
     if(kind == N_TEST_HOOK) { return "test_hook"; }
+    if(kind == N_ANNOTATION_DECL) { return "annotation_declaration"; }
+    if(kind == N_ANNOTATION_PLACES) { return "annotation_places"; }
+    if(kind == N_ANNOTATIONS) { return "annotations"; }
+    if(kind == N_ANNOTATION) { return "annotation"; }
+    if(kind == N_ANNOTATION_VALUE) { return "annotation_value"; }
     if(kind == N_ERROR) { return "error"; }
     return "?";
 }

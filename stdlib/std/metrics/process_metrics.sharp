@@ -1,0 +1,148 @@
+mod std.metrics;
+
+import ( std.io, std.system, std.time, std.c, platform, platform.kernel )
+
+/**
+ * THE PROCESS AND THE RUNTIME as metrics: what a dashboard of any server wants beside its own numbers - how long it has run, how
+ * much CPU and memory it used, what the garbage collector did.
+ *
+ *      process_metrics.install(registry.shared());          // once; every scrape then asks the runtime
+ *
+ *      process_start_time_seconds                  seconds since 1970 when std.metrics was first used (the program's start, unless this runs late)
+ *      process_uptime_seconds                      seconds since then
+ *      process_cpu_seconds_total                   CPU time of the process (user + system)           Windows (GetProcessTimes), Linux (/proc/self/stat)
+ *      process_resident_memory_bytes               memory the system gave the process                 Linux
+ *      process_threads                             operating system threads                           Linux
+ *      process_open_fds                            open files and sockets                              Linux
+ *      sharp_memory_in_use_bytes                   bytes the program's objects take (the VM's memory_in_use)
+ *      sharp_memory_limit_bytes                    the most they may take (`sharp -mem`)
+ *      sharp_memory_pressure_ratio                 in use / limit: 0 empty, 1 out of memory
+ *      sharp_gc_collections_total{kind}            collections since the start: "young" and "full"
+ *      sharp_gc_pause_seconds_total                time the program was stopped by collections, all together
+ *      sharp_gc_pause_seconds_max                  the longest single pause
+ *      sharp_gc_pause_seconds_last                 the last pause
+ *      sharp_gc_allocated_since_collection_bytes   new objects since the last collection
+ *      sharp_gc_manual                             1 while the collector is in manual mode
+ *      sharp_hardware_threads                      processors the machine has
+ *
+ * WHAT IS NOT THERE, and why: the VM keeps no list of its fibers and threads that a program can ask for (so there is no fiber
+ * count - the Linux thread count is the system's), and the telemetry of runtime/telemetry is a build option of the VM that
+ * writes a file when the program ends. On a system a figure is "Linux" or "Windows" only, the metric is left out, not
+ * written as 0 - a missing series is honest, a 0 is a lie. Reading /proc is done on every scrape (a few small files).
+ *
+ *      Go comparison: collectors.NewProcessCollector and NewGoCollector.
+ */
+class process_metrics {
+    extern "windows:kernel32" {
+        private static def GetCurrentProcess() : pointer;
+        private static def GetProcessTimes(process: pointer, created: _int64[], exited: _int64[], kernel: _int64[], user: _int64[]) : c_int;
+    }
+
+    /** nanoseconds since 1970 when this class was first used */
+    private static started : _int64 = nano_time().value;
+
+    /** put the metrics above into `target` (a second call, for the same registry, does nothing) */
+    static def install(target: registry) {
+        if(target.find("process_start_time_seconds") != null) { return; }
+        begun : _int64 = started;
+        target.gauge_func("process_start_time_seconds", "Start of the process, in seconds since 1970.", { -> begun / 1000000000.0 });
+        target.gauge_func("process_uptime_seconds", "Seconds the process has been running.", { -> (nano_time().value - begun) / 1000000000.0 });
+        optional(target, "counter", "process_cpu_seconds_total", "CPU time of the process, user and system.", { -> cpu_seconds() });
+        optional(target, "gauge", "process_resident_memory_bytes", "Memory the system gave the process.", { -> proc_status_bytes("VmRSS:") });
+        optional(target, "gauge", "process_threads", "Operating system threads of the process.", { -> proc_status_number("Threads:") });
+        optional(target, "gauge", "process_open_fds", "Open file descriptors.", { -> open_files() });
+        target.gauge_func("sharp_memory_in_use_bytes", "Bytes the objects of the program take.", { -> gc.memory_in_use() });
+        target.gauge_func("sharp_memory_limit_bytes", "The most bytes the objects may take.", { -> gc.memory_limit() });
+        target.gauge_func("sharp_memory_pressure_ratio", "Memory in use divided by the limit.", { -> gc.pressure() });
+        names := new list<string>();
+        names.add("kind");
+        target.custom("sharp_gc_collections_total", "Collections since the start.", "counter", names, { into: list<metric_sample> ->
+            into.add(new metric_sample("", gc.collections() - gc.full_collections()).label("kind", "young"));
+            into.add(new metric_sample("", gc.full_collections()).label("kind", "full"));
+        });
+        target.counter_func("sharp_gc_pause_seconds_total", "Time the program was stopped by collections.", { -> gc.total_pause() / 1000.0 });
+        target.gauge_func("sharp_gc_pause_seconds_max", "The longest pause of a collection.", { -> gc.longest_pause() / 1000.0 });
+        target.gauge_func("sharp_gc_pause_seconds_last", "The last pause of a collection.", { -> gc.last_pause() / 1000.0 });
+        target.gauge_func("sharp_gc_allocated_since_collection_bytes", "Bytes of new objects since the last collection.", { -> gc.allocated_since_collection() });
+        target.gauge_func("sharp_gc_manual", "1 while the collector is in manual mode.", { -> gc.mode() == gc_mode.manual ? 1 : 0 });
+        target.gauge_func("sharp_hardware_threads", "Processors of the machine.", { -> vm.hardware_concurrency().value });
+    }
+
+    /** a metric whose figure may be unknown (-1): then it writes nothing */
+    private static def optional(target: registry, kind: string, name: string, help: string, read: ()(decimal)) {
+        target.custom(name, help, kind, { into: list<metric_sample> ->
+            value : decimal = read();
+            if(value >= 0) { into.add(new metric_sample("", value)); }
+        });
+    }
+
+    /** CPU seconds of the process (user + system); -1 where the system gives no answer */
+    static def cpu_seconds() : decimal {
+        try {
+            if(build.is_windows()) {
+                made := new _int64[1];
+                gone := new _int64[1];
+                kernel := new _int64[1];
+                user := new _int64[1];
+                if(GetProcessTimes(GetCurrentProcess(), made, gone, kernel, user) == 0) { return 0 - 1; }
+                return (kernel[0] + user[0]) / 10000000.0;          // 100 nanosecond steps
+            }
+            // Linux: /proc/self/stat, fields 14 and 15 (utime, stime) in clock ticks - 100 a second on every Linux that Sharp runs on. (The fields
+            // are counted after the last ')': the process's name, field 2, may hold spaces and brackets.)
+            reading := file_stream.open("/proc/self/stat", "r");
+            text : string = reading.read_text(4096);
+            reading.close();
+            close : _int64 = io_strings.last_index_of(text, ')') as _int64;
+            if(close < 0) { return 0 - 1; }
+            fields := io_strings.split(io_strings.trim(io_strings.slice_from(text, close + 1)), ' ');
+            // fields.at(0) is field 3 (the state), so field 14 is at 11 and field 15 at 12
+            if(fields.size() < 13 || !io_strings.is_int(fields.at(11)) || !io_strings.is_int(fields.at(12))) { return 0 - 1; }
+            return (io_strings.parse_int(fields.at(11)) + io_strings.parse_int(fields.at(12))) / 100.0;
+        } catch(unknown: throwable) {
+            return 0 - 1;
+        }
+        return 0 - 1;
+    }
+
+    /** the number after `key` in /proc/self/status (Linux); -1 when there is none */
+    private static def proc_status_number(key: string) : decimal {
+        try {
+            if(build.is_windows()) { return 0 - 1; }
+            // (a file of /proc says it has no size, so it is read as a stream, not with file.read_text())
+            reading := file_stream.open("/proc/self/status", "r");
+            text : string = reading.read_text(16384);
+            reading.close();
+            foreach(line in io_strings.split_lines(text)) {
+                if(line.starts_with(key)) {
+                    rest : string = io_strings.trim(line.substring(key.size(), line.size()));
+                    space : _int64 = io_strings.index_of(rest, ' ') as _int64;
+                    if(space > 0) { rest = rest.substring(0, space); }
+                    if(io_strings.is_int(rest)) { return io_strings.parse_int(rest); }
+                }
+            }
+        } catch(unknown: throwable) {
+            return 0 - 1;
+        }
+        return 0 - 1;
+    }
+
+    /** the number after `key` in /proc/self/status, which is in kB */
+    private static def proc_status_bytes(key: string) : decimal {
+        kilo : decimal = proc_status_number(key);
+        if(kilo < 0) { return kilo; }
+        return kilo * 1024;
+    }
+
+    /** how many files and sockets the process has open (Linux); -1 elsewhere */
+    static def open_files() : decimal {
+        try {
+            if(build.is_windows()) { return 0 - 1; }
+            folder := new file("/proc/self/fd");
+            if(!folder.exists()) { return 0 - 1; }
+            return folder.list_files().size();
+        } catch(unknown: throwable) {
+            return 0 - 1;
+        }
+        return 0 - 1;
+    }
+}

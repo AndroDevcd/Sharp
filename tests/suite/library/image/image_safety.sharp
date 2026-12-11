@@ -1,0 +1,406 @@
+mod suite.library.image_safety;
+
+import ( std.testing, std.image, std.io, std.compress, std.util )
+
+/**
+ * Hostile and broken input: decompression bombs (a header that claims 65535 x 65535 pixels; a stream that expands to far more than its
+ * picture), zero sizes, truncated and corrupted files, garbage with a valid beginning, the limits, and many threads at once.
+ * The rule: either a picture of the size the header promised, or image_exception - never anything else, never a crash.
+ */
+
+def put32(out: list<_int64>, v: _int64) {
+    out.add((v >> 24) & 255); out.add((v >> 16) & 255); out.add((v >> 8) & 255); out.add(v & 255);
+}
+
+def to_bytes(values: list<_int64>) : _int8[] {
+    out := new _int8[values.size()];
+    for(i : _int64 = 0; i < values.size(); i++) { out[i] = values.at(i); }
+    return out;
+}
+
+def ascii(text: string, into: list<_int64>) {
+    for(i : _int64 = 0; i < text.size(); i++) { into.add(text.data[i] & 0xff); }
+}
+
+def png_chunk(kind: string, data: list<_int64>, into: list<_int64>) {
+    body := new list<_int64>();
+    ascii(kind, body);
+    for(i : _int64 = 0; i < data.size(); i++) { body.add(data.at(i)); }
+    put32(into, data.size());
+    for(i : _int64 = 0; i < body.size(); i++) { into.add(body.at(i)); }
+    put32(into, hashing.crc32(to_bytes(body)));
+}
+
+/** a PNG whose header says w x h pixels of the given colour type and depth, with the given zlib stream as its data */
+def png_with(w: _int64, h: _int64, ctype: _int64, depth: _int64, zlib: _int8[]?) : _int8[] {
+    out := new list<_int64>();
+    sig := new _int64[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+    for(i : _int64 = 0; i < 8; i++) { out.add(sig[i]); }
+    head := new list<_int64>();
+    put32(head, w); put32(head, h);
+    head.add(depth); head.add(ctype); head.add(0); head.add(0); head.add(0);
+    png_chunk("IHDR", head, out);
+    if(zlib != null) {
+        data := new list<_int64>();
+        for(i : _int64 = 0; i < sizeof(zlib!!); i++) { data.add(zlib!![i] & 0xff); }
+        png_chunk("IDAT", data, out);
+    }
+    png_chunk("IEND", new list<_int64>(), out);
+    return to_bytes(out);
+}
+
+def zlib_of(raw: _int8[]) : _int8[] {
+    packed := deflate.compress(raw);
+    out := new _int8[sizeof(packed) + 6];
+    out[0] = 0x78;
+    out[1] = 0x9C;
+    for(i : _int64 = 0; i < sizeof(packed); i++) { out[2 + i] = packed[i]; }
+    a := hashing.adler32(raw);
+    out[sizeof(packed) + 2] = (a >> 24) & 255;
+    out[sizeof(packed) + 3] = (a >> 16) & 255;
+    out[sizeof(packed) + 4] = (a >> 8) & 255;
+    out[sizeof(packed) + 5] = a & 255;
+    return out;
+}
+
+def jpeg_header(w: _int64, h: _int64) : _int8[] {
+    out := new list<_int64>();
+    out.add(0xFF); out.add(0xD8);
+    out.add(0xFF); out.add(0xC0); out.add(0); out.add(17); out.add(8);
+    out.add(h >> 8); out.add(h & 255); out.add(w >> 8); out.add(w & 255);
+    out.add(3);
+    for(c : _int64 = 1; c <= 3; c++) { out.add(c); out.add(0x11); out.add(0); }
+    out.add(0xFF); out.add(0xD9);
+    return to_bytes(out);
+}
+
+def gif_header(w: _int64, h: _int64, frames: _int64) : _int8[] {
+    out := new list<_int64>();
+    ascii("GIF89a", out);
+    out.add(w & 255); out.add(w >> 8); out.add(h & 255); out.add(h >> 8);
+    out.add(0); out.add(0); out.add(0);
+    for(f : _int64 = 0; f < frames; f++) {
+        out.add(0x2C);
+        out.add(0); out.add(0); out.add(0); out.add(0);
+        out.add(w & 255); out.add(w >> 8); out.add(h & 255); out.add(h >> 8);
+        out.add(0);
+        out.add(2);
+        out.add(0);
+    }
+    out.add(0x3B);
+    return to_bytes(out);
+}
+
+def bmp_header(w: _int64, h: _int64) : _int8[] {
+    out := new list<_int64>();
+    ascii("BM", out);
+    for(i : _int64 = 0; i < 12; i++) { out.add(0); }
+    out.add(40); out.add(0); out.add(0); out.add(0);
+    out.add(w & 255); out.add((w >> 8) & 255); out.add((w >> 16) & 255); out.add((w >> 24) & 255);
+    out.add(h & 255); out.add((h >> 8) & 255); out.add((h >> 16) & 255); out.add((h >> 24) & 255);
+    out.add(1); out.add(0); out.add(24); out.add(0);
+    for(i : _int64 = 0; i < 24; i++) { out.add(0); }
+    return to_bytes(out);
+}
+
+/** `png` with a chunk of this kind and data put after its IHDR */
+def with_chunk(png: _int8[], kind: string, data: _int8[]) : _int8[] {
+    chunk := new list<_int64>();
+    values := new list<_int64>();
+    for(i : _int64 = 0; i < sizeof(data); i++) { values.add(data[i] & 0xff); }
+    png_chunk(kind, values, chunk);
+    out := new _int8[sizeof(png) + chunk.size()];
+    for(i : _int64 = 0; i < 33; i++) { out[i] = png[i]; }
+    for(i : _int64 = 0; i < chunk.size(); i++) { out[33 + i] = chunk.at(i); }
+    for(i : _int64 = 33; i < sizeof(png); i++) { out[chunk.size() + i] = png[i]; }
+    return out;
+}
+
+/** decodes `bytes`: "ok WxH", "limit", "image" for the two exceptions of the library; anything else is not caught here (the test fails) */
+def outcome(bytes: _int8[]?) : string {
+    try {
+        pic := image.decode(bytes);
+        return "ok " + pic.width + "x" + pic.height;
+    } catch(e: image_limit_exception) {
+        return "limit";
+    } catch(e: image_exception) {
+        return "image";
+    }
+}
+
+tests "suite.library.image.safety" {
+    tests "bombs" {
+        test "a header that claims 65535 x 65535 is refused as a limit, in every format" {
+            expect(outcome(png_with(65535, 65535, 6, 8, null))).named("png").should_be("limit");
+            expect(outcome(jpeg_header(65535, 65535))).named("jpeg").should_be("limit");
+            expect(outcome(gif_header(65535, 65535, 1))).named("gif").should_be("limit");
+            expect(outcome(bmp_header(65535, 65535))).named("bmp").should_be("limit");
+        }
+        test "a header of 2 billion by 2 billion is refused too, and costs nothing" {
+            expect(outcome(png_with(2147483647, 2147483647, 6, 8, null))).should_be("limit");
+            expect(outcome(png_with(4294967295, 4294967295, 6, 8, null))).should_be("image");
+        }
+        test "refusing takes no time: a thousand bombs" {
+            bomb := png_with(65535, 65535, 6, 8, null);
+            for(i : _int64 = 0; i < 1000; i++) { expect(outcome(bomb)).should_be("limit"); }
+        }
+        test "a long and thin picture over the limit is refused as well" {
+            expect(outcome(png_with(2000000000, 1, 6, 8, null))).should_be("limit");
+        }
+        test "a PNG whose stream expands to far more than its header says is refused, not allocated" {
+            // 1 x 1 gray: the data should be 2 bytes; the stream makes 20 MB of zeros
+            raw := new _int8[20000000];
+            bytes := png_with(1, 1, 0, 8, zlib_of(raw));
+            expect(sizeof(bytes) < 100000);
+            expect(outcome(bytes)).should_be("image");
+        }
+        test "a PNG with the right amount of data in a stream with many repeats is fine" {
+            raw := new _int8[(256 * 3 + 1) * 256];
+            bytes := png_with(256, 256, 2, 8, zlib_of(raw));
+            expect(outcome(bytes)).should_be("ok 256x256");
+        }
+        test "a header that fits the limit but has no data fails as an image error" {
+            expect(outcome(png_with(1000, 1000, 6, 8, null))).should_be("image");
+            expect(outcome(png_with(1000, 1000, 6, 8, zlib_of(new _int8[10])))).should_be("image");
+        }
+        test "the limit is a number you set: exactly at it is fine, one pixel over is not" {
+            old := image_limits.max_pixels;
+            image_limits.max_pixels = 100;
+            ok := outcome(new image(10, 10).to_png());
+            over := outcome(new image(11, 10).to_png());
+            wide := outcome(new image(101, 1).to_png());
+            image_limits.max_pixels = old;
+            expect(ok).should_be("ok 10x10");
+            expect(over).should_be("limit");
+            expect(wide).should_be("limit");
+            expect(image_limits.max_pixels).should_be(50000000);
+        }
+        test "the limit applies to JPEG, GIF and BMP files too" {
+            pic := new image(20, 20);
+            pic.fill(image.rgba(1, 2, 3, 255));
+                        old := image_limits.max_pixels;
+            image_limits.max_pixels = 399;
+            first := outcome(pic.to_jpeg());
+            second := outcome(pic.to_gif());
+            third := outcome(pic.to_bmp());
+            image_limits.max_pixels = old;
+            expect(first).should_be("limit");
+            expect(second).should_be("limit");
+            expect(third).should_be("limit");
+        }
+        test "too many frames in a GIF is a limit, before any frame is decoded" {
+            bytes := gif_header(4, 4, 5);
+            old := image_limits.max_frames;
+            image_limits.max_frames = 3;
+            seen := "";
+            try { animated_image.decode(bytes); } catch(e: image_limit_exception) { seen = "limit"; } catch(e: image_exception) { seen = "image"; }
+            image_limits.max_frames = old;
+            expect(seen).should_be("limit");
+            expect(image_info.of(bytes).frames).should_be(5);
+        }
+        test "too many pixels in all the frames of a GIF together is a limit" {
+            movie := new animated_image();
+            for(i : _int64 = 0; i < 10; i++) { movie.add_frame(new image(10, 10), 10); }
+            bytes := movie.to_gif();
+            old := image_limits.max_animation_pixels;
+            image_limits.max_animation_pixels = 999;
+            seen := "";
+            try { animated_image.decode(bytes); } catch(e: image_limit_exception) { seen = "limit"; } catch(e: image_exception) { seen = "image"; }
+            image_limits.max_animation_pixels = old;
+            expect(seen).should_be("limit");
+            image_limits.max_animation_pixels = 1000;
+            back := animated_image.decode(bytes);
+            image_limits.max_animation_pixels = old;
+            expect(back.frame_count()).should_be(10);
+        }
+        test "a picture of your own larger than an array can hold is a limit exception" {
+            expect_throws<image_limit_exception>() { new image(30000, 30000); };
+            expect_throws<image_limit_exception>() { new image(2147483647, 2147483647); };
+            expect_throws<image_limit_exception>() { new image(1, 1).resize(30000, 30000); };
+        }
+    }
+
+    tests "broken_files" {
+        test "nothing, null and text are not pictures" {
+            expect(outcome(null)).should_be("image");
+            expect(outcome(new _int8[0])).should_be("image");
+            expect(outcome(new _int8[] { 1 })).should_be("image");
+            expect(outcome("this is not a picture at all, it is a sentence".data)).should_be("image");
+            expect_throws<image_exception>() { image_info.of(null); };
+            expect_throws<image_exception>() { image_info.of(new _int8[0]); };
+            expect_throws<image_exception>() { animated_image.decode(null); };
+        }
+        test "a zero size is not a picture, in every format" {
+            expect(outcome(png_with(0, 5, 6, 8, null))).should_be("image");
+            expect(outcome(png_with(5, 0, 6, 8, null))).should_be("image");
+            expect(outcome(jpeg_header(0, 0))).should_be("image");
+            expect(outcome(gif_header(0, 0, 1))).should_be("image");
+            expect(outcome(bmp_header(0, 5))).should_be("image");
+        }
+        test "every beginning of a file is refused or is a picture of the size promised" {
+            pic := new image(13, 9);
+            for(i : _int64 = 0; i < 117; i++) { pic.put(i % 13, i / 13, image.rgba(i * 2, 255 - i, (i * 7) % 256, 255)); }
+            files := new object[] { pic.to_png(), pic.to_gif(), pic.to_bmp(), pic.to_jpeg() };
+            for(k : _int64 = 0; k < sizeof(files); k++) {
+                whole := files[k] as _int8[];
+                for(n : _int64 = 0; n < sizeof(whole); n++) {
+                    part := new _int8[n];
+                    for(i : _int64 = 0; i < n; i++) { part[i] = whole[i]; }
+                    result := outcome(part);
+                    expect(result == "image" || result == "ok 13x9", "file " + k + " cut at " + n + " of " + sizeof(whole) + ": " + result);
+                }
+                expect(outcome(whole)).named("file " + k).should_be("ok 13x9");
+            }
+        }
+        test "one damaged byte anywhere never fails any other way" {
+            pic := new image(11, 7);
+            for(i : _int64 = 0; i < 77; i++) { pic.put(i % 11, i / 11, image.rgba(i * 3, 200 - i, (i * 11) % 256, 255)); }
+            files := new object[] { pic.to_png(), pic.to_gif(), pic.to_bmp(), pic.to_jpeg() };
+            for(k : _int64 = 0; k < sizeof(files); k++) {
+                whole := files[k] as _int8[];
+                for(n : _int64 = 0; n < sizeof(whole); n++) {
+                    broken := new _int8[sizeof(whole)];
+                    for(i : _int64 = 0; i < sizeof(whole); i++) { broken[i] = whole[i]; }
+                    broken[n] = broken[n] ^ 0x5A;
+                    result := outcome(broken);
+                    expect(result == "image" || result == "limit" || result.starts_with("ok "), "file " + k + " byte " + n + ": " + result);
+                }
+            }
+        }
+        test "garbage after a good beginning never fails any other way" {
+            starts := new string[] { "PNG", "JPG", "GIF", "BMP" };
+            state : _int64 = 12345;
+            for(s : _int64 = 0; s < 4; s++) {
+                for(round : _int64 = 0; round < 60; round++) {
+                    length := 20 + round * 7;
+                    junk := new _int8[length];
+                    for(i : _int64 = 0; i < length; i++) {
+                        state = (state * 1103515245 + 12345) & 0x7fffffff;
+                        junk[i] = (state >> 12) & 255;
+                    }
+                    if(s == 0) { junk[0] = 0x89; junk[1] = 0x50; junk[2] = 0x4E; junk[3] = 0x47; junk[4] = 0x0D; junk[5] = 0x0A; junk[6] = 0x1A; junk[7] = 0x0A; }
+                    if(s == 1) { junk[0] = 0xFF; junk[1] = 0xD8; junk[2] = 0xFF; }
+                    if(s == 2) { junk[0] = 0x47; junk[1] = 0x49; junk[2] = 0x46; junk[3] = 0x38; junk[4] = 0x39; junk[5] = 0x61; }
+                    if(s == 3) { junk[0] = 0x42; junk[1] = 0x4D; }
+                    result := outcome(junk);
+                    expect(result == "image" || result == "limit" || result.starts_with("ok "), starts[s] + " round " + round + ": " + result);
+                }
+            }
+        }
+        test "image_info is as careful as the decoder" {
+            pic := new image(9, 9);
+            files := new object[] { pic.to_png(), pic.to_gif(), pic.to_bmp(), pic.to_jpeg() };
+            for(k : _int64 = 0; k < sizeof(files); k++) {
+                whole := files[k] as _int8[];
+                for(n : _int64 = 0; n < sizeof(whole); n++) {
+                    part := new _int8[n];
+                    for(i : _int64 = 0; i < n; i++) { part[i] = whole[i]; }
+                    ok := true;
+                    try { image_info.of(part); } catch(e: image_exception) { ok = true; }
+                    expect(ok);
+                }
+            }
+        }
+        test "a JPEG with a block length that points past the end is refused" {
+            bytes := new _int8[] { 0xFF, 0xD8, 0xFF, 0xE0, 0xFF, 0xFF, 1, 2, 3, 4 };
+            expect_throws<image_exception>() { image_info.of(bytes); };
+            expect(outcome(bytes)).should_be("image");
+        }
+        test "a GIF with an unknown block is refused" {
+            bytes := new _int8[] { 0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0, 0, 0, 0x99, 0, 0, 0 };
+            expect(outcome(bytes)).should_be("image");
+            expect_throws<image_exception>() { animated_image.decode(bytes); };
+        }
+        test "a PNG with an IHDR of the wrong length is refused" {
+            good := new image(2, 2).to_png();
+            bad := new _int8[sizeof(good)];
+            for(i : _int64 = 0; i < sizeof(good); i++) { bad[i] = good[i]; }
+            bad[11] = 12;
+            expect_throws<image_exception>() { image_info.of(bad); };
+            expect(outcome(bad)).should_be("image");
+        }
+        test "the damaged picture the decoder explains: the message says what was wrong" {
+            msg := "";
+            try { image.decode(png_with(1000, 1000, 6, 8, null)); } catch(e: image_exception) { msg = e.get_message(); }
+            expect(msg.size() > 5);
+            expect(msg.contains("png"));
+        }
+    }
+
+    tests "other_formats" {
+        test "WebP, TIFF, SVG, PDF and text are not pictures the library knows" {
+            webp := new _int8[] { 0x52, 0x49, 0x46, 0x46, 0x24, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20, 0, 0, 0, 0 };
+            tiff := new _int8[] { 0x49, 0x49, 0x2A, 0, 8, 0, 0, 0, 0, 0, 0, 0 };
+            svg := "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"></svg>".data;
+            pdf := "%PDF-1.4 and so on".data;
+            expect(outcome(webp)).should_be("image");
+            expect(outcome(tiff)).should_be("image");
+            expect(outcome(svg)).should_be("image");
+            expect(outcome(pdf)).should_be("image");
+            expect(image_info.format_of(webp) == null);
+            expect(image_info.format_of(tiff) == null);
+            msg := "";
+            try { image.decode(webp); } catch(e: image_exception) { msg = e.get_message(); }
+            expect(msg.contains("PNG, JPEG, GIF and BMP"));
+        }
+    }
+
+    tests "ancillary_chunks" {
+        test "colour profiles and other ancillary chunks of a PNG are ignored: the pixels come back as stored" {
+            pic := new image(4, 3);
+            for(i : _int64 = 0; i < 12; i++) { pic.put(i % 4, i / 4, image.rgba(i * 20, 255 - i * 10, i * 3, 255)); }
+            plain := pic.to_png();
+            junk := new _int8[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+            expect(outcome(with_chunk(plain, "iCCP", junk))).should_be("ok 4x3");
+            expect(outcome(with_chunk(plain, "tEXt", new _int8[] { 0x43, 0x6F, 0x6D, 0x6D, 0x65, 0x6E, 0x74, 0, 0x68, 0x69 }))).should_be("ok 4x3");
+            expect(outcome(with_chunk(plain, "gAMA", new _int8[] { 0, 1, 0x86, 0xA0 }))).should_be("ok 4x3");
+            expect(outcome(with_chunk(plain, "sRGB", new _int8[] { 0 }))).should_be("ok 4x3");
+            expect(outcome(with_chunk(plain, "eXIf", junk))).should_be("ok 4x3");
+            expect(outcome(with_chunk(plain, "zzZz", junk))).should_be("ok 4x3");
+            expect(image.decode(with_chunk(plain, "iCCP", junk)).same_as(pic));
+        }
+    }
+
+    tests "threads" {
+        test "many threads decode, resize and encode at the same time" {
+            threads := 8;
+            results := new _int64[threads];
+            workers := new thread[threads];
+            for(t : _int64 = 0; t < threads; t++) { workers[t] = start_worker(results, t); }
+            for(t : _int64 = 0; t < threads; t++) { workers[t].join(); }
+            for(t : _int64 = 0; t < threads; t++) { expect(results[t]).named("thread " + t).should_be(1); }
+        }
+    }
+}
+
+def start_worker(results: _int64[], index: _int64) : thread {
+    worker := new thread("image_worker", { args: object[] -> (int)
+        work(results, index);
+        return 0;
+    });
+    worker.start();
+    return worker;
+}
+
+def work(results: _int64[], index: _int64) {
+    ok := true;
+    for(round : _int64 = 0; round < 15; round++) {
+        w := 20 + index * 3 + round;
+        h := 14 + round;
+        pic := new image(w, h);
+        for(i : _int64 = 0; i < w * h; i++) { pic.put(i % w, i / w, image.rgba((i * 5 + index) % 256, (i * 3 + round) % 256, (i + index * round) % 256, 255)); }
+        back := image.decode(pic.to_png());
+        if(!back.same_as(pic)) { ok = false; }
+        small := pic.resize(w / 2, h / 2, resize_filter.lanczos);
+        if(small.width != w / 2) { ok = false; }
+        blurred := pic.blur(1.5);
+        if(blurred.width != w) { ok = false; }
+        jpeg := image.decode(pic.to_jpeg());
+        if(jpeg.height != h) { ok = false; }
+        gif := image.decode(pic.fit(8, 8).to_gif());
+        if(gif.width > 8) { ok = false; }
+        turned := pic.rotate_90().rotate_270();
+        if(!turned.same_as(pic)) { ok = false; }
+    }
+    results[index] = ok ? 1 : 0;
+}

@@ -1,0 +1,245 @@
+mod std.crypto;
+
+import ( std.io, std.data, platform.kernel )
+
+/**
+ * AN ELLIPTIC CURVE PUBLIC KEY (NIST P-256, P-384, P-521): checks ECDSA signatures; a party in a key agreement (ECDH).
+ *
+ *      key := ec_public_key.from_pem(text);
+ *      ok := key.verify(message, signature_der);                   // ECDSA with the hash of the curve; the signature in DER
+ *      ok := key.verify_raw(hash_kind.SHA256, message, r_and_s);   // JWT "ES256" writes r and s side by side, 64 bytes for P-256
+ *      point := key.point();                                       // 04 || x || y: the "uncompressed point" (65 bytes for P-256)
+ *
+ * The point is checked to be on the curve when the key is made (a key from the other side of a network is not trusted): a bad point
+ * is a crypto_exception. A wrong signature of any shape is `false`. Compressed points are not read (convert them first). Keys are
+ * not changed after they are made: share them between threads.
+ *
+ * Java: ECPublicKey, Signature "SHA256withECDSA"; Go: crypto/ecdsa VerifyASN1 / ecdh.
+ */
+class ec_public_key : public_key, verifier {
+    private curve_number : _int64;
+    private encoded : _int8[];
+
+    private ec_public_key(curve: _int64, point: _int8[]) {
+        self->curve_number = curve;
+        self->encoded = point;
+    }
+
+    /** a key from an uncompressed point 04 || x || y */
+    static def from_point(curve: _int64, point: _int8[]?) : ec_public_key {
+        size : _int64 = ec_curve.field_size(curve);
+        if(sizeof(point) != 1 + 2 * size || point!![0] != 4) {
+            throw new crypto_exception("a " + ec_curve.name_of(curve) + " point is 04 followed by x and y of " + size + " bytes each (" + (1 + 2 * size) + " bytes)");
+        }
+        key := new ec_public_key(curve, native_crypto.copy_of(point));
+        // is the point on the curve? a doubling check through a private key of 1 is not possible: ask the area to multiply the point by the number 1
+        one := new _int8[size];
+        one[size - 1] = 1;
+        if(native_crypto.call(142, one, point, null, null, curve, 0).answer != 1) {
+            throw new crypto_exception("this point is not on the curve " + ec_curve.name_of(curve));
+        }
+        return key;
+    }
+
+    /** a key from x and y (big-endian, leading zeros allowed) */
+    static def from_coordinates(curve: _int64, x: _int8[]?, y: _int8[]?) : ec_public_key {
+        size : _int64 = ec_curve.field_size(curve);
+        if(sizeof(x) > size || sizeof(y) > size) { throw new crypto_exception("a coordinate is longer than the curve's numbers"); }
+        point := new _int8[1 + 2 * size];
+        point[0] = 4;
+        for(i : _int64 = 0; i < sizeof(x); i++) { point[1 + size - sizeof(x) + i] = x!![i]; }
+        for(i : _int64 = 0; i < sizeof(y); i++) { point[1 + 2 * size - sizeof(y) + i] = y!![i]; }
+        return from_point(curve, point);
+    }
+
+    static def from_der(bytes: _int8[]?) : ec_public_key {
+        key : public_key = keys.public_key_from_der(bytes);
+        if(!(key is ec_public_key)) { throw new crypto_exception("this is not an EC key but " + key.algorithm()); }
+        return key as ec_public_key;
+    }
+
+    static def from_pem(text: string) : ec_public_key {
+        key : public_key = keys.public_key_from_pem(text);
+        if(!(key is ec_public_key)) { throw new crypto_exception("this is not an EC key but " + key.algorithm()); }
+        return key as ec_public_key;
+    }
+
+    override def algorithm() : string { return "EC " + ec_curve.name_of(curve_number); }
+
+    /** ec_curve.P256, P384 or P521 */
+    def curve() : _int64 { return curve_number; }
+    /** 04 || x || y */
+    def point() : _int8[] { return native_crypto.copy_of(encoded); }
+    def x() : _int8[] { return native_crypto.slice(encoded, 1, ec_curve.field_size(curve_number)); }
+    def y() : _int8[] { return native_crypto.slice(encoded, 1 + ec_curve.field_size(curve_number), ec_curve.field_size(curve_number)); }
+
+    /** SubjectPublicKeyInfo with the curve named (what openssl and every library write) */
+    override def to_der() : _int8[] { return keys.spki(keys.OID_EC_PUBLIC_KEY, der.oid(ec_curve.oid_of(curve_number)), encoded); }
+    override def to_pem() : string { return pem.encode("PUBLIC KEY", to_der()); }
+
+    /** ECDSA with the curve's hash (SHA-256 / 384 / 512); the signature is DER */
+    override def verify(message: _int8[]?, signature: _int8[]?) : bool {
+        return verify_ecdsa(ec_curve.default_hash(curve_number), message, signature);
+    }
+
+    /** ECDSA with the hash `kind` over the message; the signature is DER (SEQUENCE { r, s }) */
+    def verify_ecdsa(kind: _int64, message: _int8[]?, signature: _int8[]?) : bool {
+        raw : _int8[]? = ecdsa_signature.to_raw(curve_number, signature);
+        if(raw == null) { return false; }
+        return verify_digest(kind, hash_kind.digest(kind, message), raw!!);
+    }
+
+    /** the same with a signature of r and s side by side (JWT, WebAuthn); a signature of the wrong length is false */
+    def verify_raw(kind: _int64, message: _int8[]?, raw: _int8[]?) : bool {
+        return verify_digest(kind, hash_kind.digest(kind, message), raw);
+    }
+
+    /** the same for a fingerprint that is already made; raw signature */
+    def verify_digest(kind: _int64, digest: _int8[]?, raw: _int8[]?) : bool {
+        hash_kind.size_of(kind);
+        if(sizeof(digest) != hash_kind.size_of(kind) || sizeof(raw) != 2 * ec_curve.field_size(curve_number)) { return false; }
+        return native_crypto.call(144, encoded, digest, raw, null, curve_number, 0).answer == 1;
+    }
+}
+
+/**
+ * AN ELLIPTIC CURVE PRIVATE KEY (P-256, P-384, P-521): signs with ECDSA; agrees on a shared secret with another party (ECDH).
+ *
+ *      key := ec_private_key.generate(ec_curve.P256);
+ *      sig := key.sign(message);                                   // DER, with the curve's hash
+ *      raw := key.sign_raw(hash_kind.SHA256, message);             // r || s, 64 bytes (JWT "ES256")
+ *      shared := key.agree(other_public_key);                      // the same bytes on both sides: derive keys from it with hkdf
+ *      store(key.to_pem());                                        // PKCS#8; to_sec1_pem() gives "EC PRIVATE KEY"
+ *
+ * Signatures are DETERMINISTIC (RFC 6979: the nonce comes from the key and the message, so a failing random number generator
+ * cannot leak the key, the way it did for PlayStation 3 and Android wallets): signing the same message twice gives the same
+ * signature. The agreed secret is the x coordinate of the shared point: NOT a key yet - run it through hkdf with both public keys
+ * in `info`. Peer keys are validated (on the curve) when they are made. The private scalar is checked to be 1 to n-1.
+ * Constant time (BearSSL). Not thread safe to change (nothing changes it), safe to share.
+ */
+class ec_private_key : private_key, signer {
+    private scalar : _int8[];
+    private curve_id : _int64;
+    private public_cache : ec_public_key?;
+
+    private ec_private_key(curve: _int64, scalar: _int8[]) {
+        curve_id = curve;
+        self->scalar = scalar;
+        point : _int8[] = native_crypto.bytes_of(native_crypto.call(140, scalar, null, null, null, curve, 0));
+        public_cache = ec_public_key.from_point(curve, point);
+    }
+
+    /** a new key on the curve (ec_curve.P256 ...) */
+    static def generate(curve: _int64) : ec_private_key {
+        ec_curve.field_size(curve);
+        made : _int8[] = native_crypto.bytes_of(native_crypto.call(141, native_crypto.seed(), null, null, null, curve, 0));
+        return new ec_private_key(curve, made);
+    }
+
+    /** a key from its private number: big-endian bytes, 1 to n-1, at most the curve's size (shorter is padded with zeros) */
+    static def from_scalar(curve: _int64, d: _int8[]?) : ec_private_key {
+        size : _int64 = ec_curve.field_size(curve);
+        if(sizeof(d) < 1 || sizeof(d) > size) { throw new crypto_exception("a private key of " + ec_curve.name_of(curve) + " is at most " + size + " bytes"); }
+        padded := new _int8[size];
+        for(i : _int64 = 0; i < sizeof(d); i++) { padded[size - sizeof(d) + i] = d!![i]; }
+        return new ec_private_key(curve, padded);
+    }
+
+    /**
+     * a key from SEC1 ECPrivateKey (RFC 5915; "EC PRIVATE KEY"): `curve` is the curve when the file does not say (inside PKCS#8 it is in the
+     * outer part), 0 when it does
+     */
+    static def from_sec1_der(bytes: _int8[]?, curve: _int64) : ec_private_key {
+        top : der_reader = der_reader.top(bytes);
+        version : _int64 = top.read_small_integer();
+        if(version != 1) { throw new crypto_exception("an EC private key of version " + version + " is not supported"); }
+        d : _int8[] = top.read_octet_string();
+        found : _int64 = curve;
+        // [0] parameters (the curve), [1] the public key: both optional
+        if(top.peek_tag() == 0xA0) {
+            inside : der_reader = top.read_inside(0xA0);
+            named : _int64 = ec_curve.from_oid(inside.read_oid());
+            if(curve != 0 && named != curve) { throw new crypto_exception("the key's curve differs from the one in its container"); }
+            found = named;
+        }
+        if(found == 0) { throw new crypto_exception("the curve of this EC key is not named in it"); }
+        if(sizeof(d) != ec_curve.field_size(found)) { throw new crypto_exception("the private number of this EC key has the wrong length"); }
+        key : ec_private_key = from_scalar(found, d);
+        if(top.peek_tag() == 0xA1) {
+            given : _int8[] = top.read_inside(0xA1).read_bit_string();
+            if(!crypto.same(given, key.public_cache!!.point())) { throw new crypto_exception("the public key in this file does not belong to its private number"); }
+        }
+        return key;
+    }
+
+    /** a key from PKCS#8 DER ("PRIVATE KEY") or SEC1 DER ("EC PRIVATE KEY") */
+    static def from_der(bytes: _int8[]?) : ec_private_key {
+        probe : der_reader = der_reader.top(bytes);
+        probe.read_small_integer();
+        if(probe.peek_tag() == der.OCTET_STRING) { return from_sec1_der(bytes, 0); }
+        key : private_key = keys.private_key_from_der(bytes);
+        if(!(key is ec_private_key)) { throw new crypto_exception("this is not an EC key but " + key.algorithm()); }
+        return key as ec_private_key;
+    }
+
+    static def from_pem(text: string) : ec_private_key {
+        key : private_key = keys.private_key_from_pem(text);
+        if(!(key is ec_private_key)) { throw new crypto_exception("this is not an EC key but " + key.algorithm()); }
+        return key as ec_private_key;
+    }
+
+    override def algorithm() : string { return "EC " + ec_curve.name_of(curve_id); }
+    def curve() : _int64 { return curve_id; }
+
+    /** the private number, as long as the curve's numbers */
+    def d() : _int8[] { return native_crypto.copy_of(scalar); }
+
+    override def public_part() : public_key { return public_cache!!; }
+    def ec_public() : ec_public_key { return public_cache!!; }
+
+    /** PKCS#8 PrivateKeyInfo (the curve in the algorithm part, the private number and the public point inside) */
+    override def to_der() : _int8[] {
+        return keys.pkcs8(keys.OID_EC_PUBLIC_KEY, der.oid(ec_curve.oid_of(curve_id)), sec1(false));
+    }
+
+    override def to_pem() : string { return pem.encode("PRIVATE KEY", to_der()); }
+
+    /** SEC1 ECPrivateKey (RFC 5915): the form of "EC PRIVATE KEY" files, with the curve named */
+    def to_sec1_der() : _int8[] { return sec1(true); }
+    def to_sec1_pem() : string { return pem.encode("EC PRIVATE KEY", sec1(true)); }
+
+    private def sec1(with_curve: bool) : _int8[] {
+        body : _int8[] = native_crypto.join(der.integer(1), der.octet_string(scalar));
+        if(with_curve) { body = native_crypto.join(body, der.context(0, true, der.oid(ec_curve.oid_of(curve_id)))); }
+        body = native_crypto.join(body, der.context(1, true, der.bit_string(public_cache!!.point())));
+        return der.sequence(body);
+    }
+
+    /** ECDSA with the curve's hash; the signature is DER */
+    override def sign(message: _int8[]?) : _int8[] {
+        return sign_ecdsa(ec_curve.default_hash(curve_id), message);
+    }
+
+    /** ECDSA with the hash `kind` over the message; DER (SEQUENCE { r, s }) */
+    def sign_ecdsa(kind: _int64, message: _int8[]?) : _int8[] {
+        return ecdsa_signature.to_der(curve_id, sign_raw(kind, message));
+    }
+
+    /** the same as r and s side by side (JWT "ES256" = P-256 with SHA-256) */
+    def sign_raw(kind: _int64, message: _int8[]?) : _int8[] {
+        return sign_digest(kind, hash_kind.digest(kind, message));
+    }
+
+    /** the same over a fingerprint already made; raw signature */
+    def sign_digest(kind: _int64, digest: _int8[]?) : _int8[] {
+        return native_crypto.bytes_of(native_crypto.call(143, scalar, digest, null, null, curve_id, kind));
+    }
+
+    /** ECDH: the x coordinate of the shared point with the other party's key (the same bytes the other party gets from its private key and ours) */
+    def agree(other: ec_public_key) : _int8[] {
+        if(other.curve() != curve_id) { throw new crypto_exception("the two keys are on different curves"); }
+        answer : native_answer = native_crypto.call(142, scalar, other.point(), null, null, curve_id, 0);
+        if(answer.answer != 1) { throw new crypto_exception("the other key is not a point of the curve"); }
+        return native_crypto.bytes_of(answer);
+    }
+}

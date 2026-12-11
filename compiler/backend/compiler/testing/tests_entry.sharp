@@ -14,7 +14,9 @@ import (
     backend.compiler.expressions.arithmetic,
     backend.compiler.expressions.calls,
     backend.compiler.overloads,
-    backend.compiler.driver
+    backend.compiler.driver,
+    backend.compiler.annotations,
+    frontend.syntax.parser
 )
 
 /**
@@ -25,6 +27,9 @@ import (
  * of calls with constant arguments, in the order of the group tree (test_names.sharp):
  *
  *      std.testing#test_run.start();
+ *      std.testing#test_run.declared_group("basket", "<file>", 12);            every group and every test
+ *      std.testing#test_run.annotated(new flaky(3));                           whose name is written out, with
+ *      std.testing#test_run.declared_test("basket", "adds up", "<file>", 14);  its annotations: declare_places
  *      tests@basket();                                         a root: its function opens it and runs its block
  *      std.testing#test_run.close();
  *      std.testing#test_run.open("basket_tests", "<file>", 30);    a file's group of loose tests
@@ -63,6 +68,7 @@ def write_tests_entry(session: analysis_session, roots: list<test_group_node>) {
     node : _int64 = runner.node;
     block := new bound_block(runner.unit, node);
     add_test_run_call(context, node, "start", new list<call_argument>(), block.statements);
+    declare_places(context, block);
     for(i : _int64 = 0; i < roots.size(); i++) { run_group(context, block, roots.at(i)); }
     finish := new list<call_argument>();
     finish.add(new call_argument(text_literal(context, node, prog.tests_run_name), node));
@@ -73,6 +79,64 @@ def write_tests_entry(session: analysis_session, roots: list<test_group_node>) {
     entry.body_state = TYPE_KNOWN;
     session.analysed_functions.add(entry);
     prog.tests_entry_function = entry;
+}
+
+/**
+ * EVERY GROUP AND TEST, SAID BEFORE THE FIRST ONE RUNS (prog.test_places: test_names.sharp)
+ *
+ *      test_run.declared_group("ui.login", "<file>", <line>);
+ *      test_run.annotated(new flaky(3));
+ *      test_run.declared_test("ui.login", "logs in", "<file>", <line>);
+ *
+ * so that the running program can find any of them by name - `find_group("ui.login")`, its
+ * `find_test("logs in")` - read its annotations and put one on before it runs (std.testing,
+ * test_info.sharp). A test whose name is made as the program runs (`test "adds $n"` in a loop)
+ * has none to say; it is known once it is reached. With a library that cannot take them, nothing
+ * is said.
+ */
+def declare_places(context: analysis_context, block: bound_block) {
+    prog : sharp_program = context.prog;
+    runner := test_run_class(prog);
+    has_groups : _int64 = 0;
+    has_tests : _int64 = 0;
+    for(i : _int64 = 0; runner != null && i < runner!!.functions.size(); i++) {
+        if(runner!!.functions.at(i).name == "declared_group") { has_groups = 1; }
+        if(runner!!.functions.at(i).name == "declared_test") { has_tests = 1; }
+    }
+    if(has_groups == 0 || has_tests == 0) { return; }
+
+    node : _int64 = context.function!!.node;
+    for(i : _int64 = 0; i < prog.test_places.size(); i++) {
+        place := prog.test_places.at(i);
+        p : parse_state = place.unit.parsed!!;
+        line : _int64 = line_of(p.table, p.start_of(p.tree.tokens!![place.node]));
+        file := prog.file_of(place.unit);
+
+        // its annotations, as the objects they stand for: the ones made (and checked) where the
+        // declaration was lowered. A file's group of loose tests is no declaration, and has none
+        if(place.kind != TEST_PLACE_FILE && file != null) {
+            notes := annotations_of_test(annotation_context(context.session, file!!), place.node);
+            for(n : _int64 = 0; n < notes.size(); n++) {
+                arguments := new list<call_argument>();
+                arguments.add(new call_argument(notes.at(n), node));
+                add_test_run_call(context, node, "annotated", arguments, block.statements);
+            }
+        }
+
+        said := new list<call_argument>();
+        if(place.kind == TEST_PLACE_TEST) {
+            name : string = written_name(p, place.node);
+            group : string = place.full.substring(0, place.full.size() - name.size() - 3);      // "<group> > <name>"
+            said.add(new call_argument(text_literal(context, node, group), node));
+            said.add(new call_argument(text_literal(context, node, name), node));
+        } else {
+            said.add(new call_argument(text_literal(context, node, place.full), node));
+        }
+        said.add(new call_argument(text_literal(context, node, place.unit.file), node));
+        said.add(new call_argument(whole_literal(context, node, line), node));
+        if(place.kind == TEST_PLACE_TEST) { add_test_run_call(context, node, "declared_test", said, block.statements); }
+        else { add_test_run_call(context, node, "declared_group", said, block.statements); }
+    }
 }
 
 /** one group of the tree: opened (by its function, or here for a file's loose tests), its children, closed */

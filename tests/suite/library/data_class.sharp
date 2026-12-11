@@ -1,0 +1,202 @@
+mod suite.library.data_class;
+
+import ( std.testing, std.data_class )
+
+/**
+ * `@data` (std.data_class): a class that is its fields. `==` by the fields, `to_string()` with
+ * them, a `hash_code()` that equal objects share (so they work as keys), and `copy()`. The code
+ * was written by the compiler while this program was built (std.data_class#data_class_generator).
+ */
+
+enum colour { red, green }
+
+@data
+class point {
+    x : _int64 = 0;
+    y : _int64 = 0;
+
+    point() { }
+    point(x: _int64, y: _int64) {
+        self->x = x;
+        self->y = y;
+    }
+}
+
+@data
+class shape {
+    name : string = "";
+    corner : point = new point();
+    tint : colour = colour.red;
+    label : string? = null;
+    sides : _int64[] = new _int64[0];
+    static made : _int64 = 0;               // static: not a field of the data
+}
+
+/** not @data: compared as the same object, shown by its class and where it is */
+class plain { n : _int64 = 0; }
+
+@data
+class holds_a_plain {
+    inner : plain = new plain();
+    maybe : plain? = null;
+}
+
+@data
+class fixed {
+    const id : _int64 = 7;
+    name : string = "";
+}
+
+@data
+class needs_arguments {
+    value : _int64 = 0;
+    needs_arguments(value: _int64) { self->value = value; }
+}
+
+@data
+class empty { }
+
+tests "suite.library.data_class" {
+    test "== is by the fields, not by the object" {
+        a := new point(1, 2);
+        b := new point(1, 2);
+        c := new point(3, 4);
+        expect(a == b);
+        expect(!(a == c));
+        expect(a != c);
+        expect(!(a != b));
+        expect(!((a as object) == (b as object)));          // other objects all the same
+        expect(a == a);
+    }
+
+    test "== with null, and with a point of other fields in one place" {
+        a := new point(1, 2);
+        none : point? = null;
+        expect(!(a == none));
+        expect(a != none);
+        expect(new point(1, 2) != new point(1, 3));
+        expect(new point(1, 2) != new point(2, 2));
+    }
+
+    test "to_string: the name, then every field" {
+        expect(new point(1, 2).to_string()!!).should_be("point(x=1, y=2)");
+        expect(("" + new point(0 - 5, 9))).should_be("point(x=-5, y=9)");
+        expect(new empty().to_string()!!).should_be("empty()");
+    }
+
+    test "to_string of every kind of field" {
+        s := new shape();
+        s.name = "box";
+        s.corner = new point(5, 5);
+        s.sides = new _int64[] { 4, 4, 4, 4 };
+        expect(s.to_string()!!).should_be("shape(name=box, corner=point(x=5, y=5), tint=red, label=null, sides=[4, 4, 4, 4])");
+        s.label = "marked";
+        s.tint = colour.green;
+        s.sides = new _int64[0];
+        expect(s.to_string()!!).should_be("shape(name=box, corner=point(x=5, y=5), tint=green, label=marked, sides=[])");
+    }
+
+    test "an object that is not @data is shown by its class and where it is" {
+        holder := new holds_a_plain();
+        shown : string = holder.to_string()!!;
+        expect(shown.starts_with("holds_a_plain(inner=plain@"));
+        expect(shown.ends_with(", maybe=null)"));
+        // the same object in it: the same text; another one: not
+        same := new holds_a_plain();
+        same.inner = holder.inner;
+        expect(same.to_string()!!).should_be(shown);
+    }
+
+    test "a field that is not @data is compared as the same object" {
+        a := new holds_a_plain();
+        b := new holds_a_plain();
+        expect(a != b);                                     // two plain objects: two different ones
+        b.inner = a.inner;
+        expect(a == b);
+        a.maybe = new plain();
+        expect(a != b);
+        b.maybe = a.maybe;
+        expect(a == b);
+    }
+
+    test "== of every kind of field" {
+        a := new shape();
+        b := new shape();
+        expect(a == b);
+        a.name = "x";
+        expect(a != b);
+        b.name = "x";
+        a.corner = new point(1, 1);
+        expect(a != b);
+        b.corner = new point(1, 1);                         // another object, the same fields: equal
+        expect(a == b);
+        a.tint = colour.green;
+        expect(a != b);
+        b.tint = colour.green;
+        a.label = "l";
+        expect(a != b);
+        b.label = "l";
+        expect(a == b);
+        a.sides = new _int64[] { 1, 2 };
+        expect(a != b);
+        b.sides = new _int64[] { 1, 3 };
+        expect(a != b);
+        b.sides = new _int64[] { 1, 2 };
+        expect(a == b);
+        b.sides = new _int64[] { 1, 2, 3 };
+        expect(a != b);
+    }
+
+    test "equal objects share a hash_code, so they are one key of a map" {
+        expect(new point(1, 2).hash_code()).should_be(new point(1, 2).hash_code());
+        expect(new point(1, 2).hash_code() != new point(2, 1).hash_code());
+        seen := new hash_map<point, string>();
+        seen.put(new point(7, 7), "first");
+        seen.put(new point(7, 7), "second");
+        seen.put(new point(8, 8), "other");
+        expect(seen.size()).should_be(2);
+        expect(seen.at(new point(7, 7))!!).should_be("second");
+        expect(seen.contains_key(new point(8, 8)));
+        expect(!seen.contains_key(new point(9, 9)));
+    }
+
+    test "copy: another object with the same fields" {
+        a := new point(1, 2);
+        moved := a.copy();
+        expect(moved == a);
+        expect(!((moved as object) == (a as object)));
+        moved.x = 10;
+        expect(a.x).should_be(1);                           // a is as it was
+        expect(moved.to_string()!!).should_be("point(x=10, y=2)");
+
+        s := new shape();
+        s.corner = new point(5, 5);
+        other := s.copy();
+        expect(s == other);
+        expect((other.corner as object) == (s.corner as object));           // the objects in it are the same objects
+    }
+
+    test "a const field is part of the data, and is not set by copy" {
+        a := new fixed();
+        a.name = "n";
+        expect(a.to_string()!!).should_be("fixed(id=7, name=n)");
+        b := a.copy();
+        expect(b == a);
+        expect(b.id).should_be(7);
+    }
+
+    test "a class made only with arguments has the rest, but no copy" {
+        a := new needs_arguments(3);
+        expect(a == new needs_arguments(3));
+        expect(a != new needs_arguments(4));
+        expect(a.to_string()!!).should_be("needs_arguments(value=3)");
+    }
+
+    test "a list of data objects: contains and index_of ask ==" {
+        points := new list<point>();
+        points.add(new point(1, 1));
+        points.add(new point(2, 2));
+        expect(points.contains(new point(2, 2)));
+        expect(!points.contains(new point(3, 3)));
+    }
+}

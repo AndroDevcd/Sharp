@@ -14,37 +14,45 @@ From nothing to a running program, a passing test and a window.
 10. [Your first window](#10-your-first-window)
 11. [Your first 3D scene](#11-your-first-3d-scene)
 12. [Calling a C library](#12-calling-a-c-library)
-13. [Where to go next](#13-where-to-go-next)
+13. [Annotations](#13-annotations)
+14. [Where to go next](#14-where-to-go-next)
 
 ## 1. Install
 
-Download `sharp-<version>.zip` from the
+Download the archive for your system from the
 [latest release](https://github.com/AndroDevcd/Sharp/releases/latest) and unpack
-the WHOLE archive (the installers need the folders next to them). `START-HERE.txt` inside
+the WHOLE of it (the installers need the folders next to them). `START-HERE.txt` inside
 says the same as below.
 
-**Windows** - open the `windows` folder and double-click `win-install.cmd` (or run it in a terminal).
+**Windows** (`sharp-<version>-windows-x64.zip`) - open the `windows` folder and double-click `win-install.cmd` (or run it in a terminal).
 
-**Linux (64-bit x86)** - in a terminal, inside the unpacked folder:
+**Linux** (`sharp-<version>-linux-x64.tar.gz`, and `-linux-arm64`, `-linux-arm32` for a Raspberry Pi with a 64- or 32-bit OS, `-linux-x86` for 32-bit x86) -
+unpack it with `tar xzf <archive>`, then in a terminal, inside the unpacked folder:
 
 ```
 bash linux/unix-install.sh
 ```
 
-**Raspberry Pi, or any other Linux** - the VM is built on the machine itself:
+The Linux archives need glibc 2.35 or newer (Ubuntu 22.04, Raspberry Pi OS Bookworm).
+
+**Any other system** - the VM is built on the machine itself:
 
 ```
 git clone https://github.com/AndroDevcd/Sharp.git
 cd Sharp
-bash build-scripts/linux/install_from_source.sh
+python3 build-scripts/install_from_source.py
 ```
 
 The installer needs no administrator rights. It copies Sharp into your user folder
 (Windows: `%LOCALAPPDATA%\Sharp`, Linux: `~/.sharp`), adds it to your PATH, and then
 compiles and runs a small program to show that everything works.
 
-It installs three commands: `sharpc` (the compiler), `sharp` (runs a program) and `sdb` (the
-debugger). The zip also holds the CLion plugin, in `clion-plugin`.
+It installs four commands: `sharpc` (the compiler), `sharp` (runs a program), `sdb` (the
+debugger) and `hone` (packages, and the Sharp versions themselves). The archive also holds the CLion plugin, in `clion-plugin`.
+
+Every version goes in its own folder, so installing another never replaces the first.
+`hone sharp list` shows what is installed and what is available, `hone sharp use <version>`
+switches, `hone sharp update` installs the newest.
 
 **Open a NEW terminal afterwards** - a terminal that was already open does not see the new
 PATH. (A terminal inside an IDE sees it once the IDE itself is restarted.)
@@ -814,6 +822,37 @@ report: profile/index.html   (for other tools: callgrind.out, stacks.folded)
 Both run on `sdb`, the debugger, so they are slower than a plain run.
 [The sdb guide](debugger/doc/sdb.md) has all of it.
 
+Locks have a profile of their own. `-profile` (and `-profile all`) watches every `lock(x) { }` block of the
+program next to timing every function; `-profile locks` only watches the locks, and `-profile marked,locks`
+times only what `@profile` marks and watches the locks:
+
+```
+sharpc shop.sharp -o shop -profile locks
+```
+
+When the program ends it writes, for every place that has a `lock`, how often the block was entered, how
+often it had to wait first, and how long it waited and held the lock:
+
+```
+locks: 8 place(s) with a lock(), 130 block(s) entered, 59 had to wait first
+     entered   waited   wait total     wait max   held total     held max   where
+         120       59    450.71 ms     29.72 ms    249.77 ms      2.15 ms   shop#cart.add, line 30
+```
+
+A program that is stuck says so: the moment a thread starts waiting for a lock that would never come - two
+threads that take two locks in opposite order, for instance - the program writes who waits where, and who
+took the lock it waits for:
+
+```
+deadlock: 2 fiber(s) wait for each other
+  fiber 2 "Thread@4" waits at shop#cart.pay, line 23 for a lock that fiber 1 took at shop#cart.add, line 13
+  fiber 1 "Thread@3" waits at shop#cart.add, line 15 for a lock that fiber 2 took at shop#cart.pay, line 21
+```
+
+Closing a program that hangs (Ctrl+C) is the dump: it writes the table and lists every thread still waiting
+for a lock, for how long, and who holds the lock. Without `-profile` none of this is in the program and
+a `lock` costs what it always did.
+
 ## 10. Your first window
 
 ```javascript
@@ -939,8 +978,9 @@ sorted by C: 3 7 19 42
 
 - **`extern "c"`** is C's own library, the functions every C program has. Any other name is a
   library file: `extern "SDL2" { ... }` opens `SDL2.dll` on Windows and `libSDL2.so` on Linux.
-  `c_library("sdl", "path/or/name")` says which file a name is, and so does `"c_libraries"`
-  in a project's `settings.json`.
+  `c_library("sdl", "path/or/name")` says which file a name is, and so does the `native` block of a
+  project's `settings.json`: list the file in `libraries` (`"windows": { "libraries": [ "libs/SDL2.dll" ] }`)
+  and `extern "SDL2"` finds it by its base name. A listed file that is not there is an error at build time.
 - **The types** are C's by their C names: `c_int`, `c_float`, `c_double`, `c_size`, `pointer`
   (an address) and so on. A `string` is handed over as a C string, an array of numbers as
   the address of its items.
@@ -954,7 +994,118 @@ sorted by C: 3 7 19 42
 
 [`compiler/doc/extern.md`](compiler/doc/extern.md) has all of it.
 
-## 13. Where to go next
+### Your own C++, and other people's packages
+
+One `native` block in `settings.json` says where a project's C++ is, what it links, and which ready-made
+libraries it brings - the same block in a program and in a package:
+
+```json
+"native": {
+  "sources": [ "src/cpp" ],
+  "flags": [ "-O2", "-Isrc/include" ],
+  "libraries": [ "m", "libs/vendor.dll" ],
+  "windows": { "libraries": [ "ws2_32" ] },
+  "linux":   { "arm": { "flags": [ "-DUSE_GPIO" ] } }
+}
+```
+
+`sources` are C++ folders, built with the project (`sharpc -p` writes the library of every `native "group" { }` of
+the program; the C++ compiler is found, or named with `"cxx": "..."` or `-cxx`). `flags` are written as on the
+command line. In `libraries` a bare name is a system library to link (`"m"` is `-lm`) and a path to a `.dll` / `.so` /
+`.dylib` is a ready-made library that `extern "vendor"` finds by its base name. The blocks `windows` / `linux` / `mac`
+and `x86` / `arm` hold the same keys and count only on that system or processor (and nest: `"linux": { "arm": { } }`).
+The old `toolchain` and `c_libraries` settings are gone.
+
+A **package** is someone else's Sharp library, a GitHub repository brought in by `hone` (`hone install
+github.com/owner/name`): `settings.json` lists it under `packages`, `hone` writes `packages.lock`, and `sharpc -p`
+builds the project with it - from the packages folder of this machine, never from the network. Every build checks that each package from that folder is the very code `hone` locked (its hash is in `packages.lock`) and stops if it is not (`run: hone install`); a linked folder is your working copy and is not checked. `"kind": "package"`
+in a settings.json makes the project itself a package (no `main`; its tests run with `-tests`). A package's own C++ becomes `<repository name>.dll` / `.so` beside the program (`load_library(program_folder() + "/yaml")`). [`doc/HONE.md`](doc/HONE.md)
+has all of it.
+
+## 13. Annotations
+
+An annotation is a name with a few values that you put in front of a class, a field or a
+function. It does nothing by itself: code reads it back and decides what it means - which
+fields to leave out of a file, what a field is called there, which functions answer a request.
+
+```
+mod app;
+
+import ( std.io, std.reflect )
+
+annotation ignore on field
+annotation json(name: string = "", optional: bool = false) on field
+
+class user {
+    @json("user_name")
+    name : string = "ann";
+
+    @json(optional: true)
+    nickname : string = "";
+
+    @ignore
+    session : string = "s-1";
+
+    @deprecated("use the field `name`")
+    def display_name() : string { return name; }
+}
+
+def main() {
+    someone := new user();
+    shape := reflect.of<user>();
+
+    // read them back: what to call each field, and what to leave out
+    foreach(field in shape.fields()) {
+        if(field.has<ignore>()) { continue; }
+        key := field.name;
+        with(field.find<json>()) as how {
+            if(how.name != "") { key = how.name; }
+            if(how.optional) { key = key + " (optional)"; }
+        }
+        println(key + " = \"" + field.text(someone) + "\"");
+    }
+
+    // change them while the program runs
+    session := shape.field("session")!!;
+    session.remove<ignore>();
+    session.annotate(new json("sid", false));
+    println("session is now written as " + session.find<json>()?.name);
+
+    println(someone.display_name());
+}
+```
+
+```
+warning[W1050]: `user.display_name` is deprecated: use the field `name`
+```
+
+```
+user_name = "ann"
+nickname (optional) = ""
+session is now written as sid
+ann
+```
+
+What that used:
+
+| | |
+|---|---|
+| `annotation json(name: string = "", optional: bool = false) on field` | declares one, at the top of a file: its values with their defaults, and where it may go (`class`, `field`, `function`; without `on`: everywhere) |
+| `@json("user_name")` | puts one on what follows. The values are constants: text, numbers, `true` / `false`, a value of an enum |
+| `@json(optional: true)` | values by name instead of by position - the way to leave out one that has a default. All by name or all by position, not mixed |
+| `@module#name` | when two modules have an annotation of the same name |
+| `field.has<ignore>()`, `field.find<json>()` | is it there; the annotation itself, or null. Its values are fields: `how.name`. The same on a class (`reflect.of<user>()`) and a function |
+| `annotate(new json("sid", false))`, `remove<ignore>()` | put one on, take one off, while the program runs. Here every value is written: defaults are for `@json` |
+| `@deprecated("...")`, `@suppress("W1036")`, `@keep` | the three the compiler itself acts on: a warning wherever it is used; no such warning inside; kept in the program although nothing uses it |
+
+Putting the same annotation on twice, or one where its `on` does not allow it, is a compile
+error with `@`, and an `illegal_state_exception` with `annotate`.
+
+One thing to know: a program holds only what it uses, and an annotation is not a use. A
+function that nothing calls - one that is only ever found by its `@route` - is left out, and
+the compiler says so. `@keep` in front of it keeps it.
+
+## 14. Where to go next
 
 - The [README](README.md) shows what sets Sharp apart: dependency injection in the
   language, mocks the compiler writes, tests without the outside world, code coverage,
@@ -962,7 +1113,9 @@ sorted by C: 3 7 19 42
 - [The GUI guide](doc/gui_guide.md) goes through screens, layout, widgets, view models and
   UI tests; [the sdb guide](debugger/doc/sdb.md) covers the debugger, code coverage and the
   profiler.
-- [The change list](doc/CHANGELIST.md) says what changed in each version.
+- [hone](doc/HONE.md) adds other people's libraries to a project (`hone install github.com/owner/repo`) and manages Sharp versions.
+- [The change list](doc/CHANGELIST.md) says what changed in each version. The library's manuals are in [`doc`](doc):
+  databases and Keystone, HTTPS and networking, cryptography, compression, logging and more.
 - [`examples`](examples) has sample programs; [`examples/gui`](examples/gui) goes from a
   to-do list to a full task manager, and to a 3D game.
 - [`tests/suite`](tests/suite) has the language's own tests: a small, commented file per language

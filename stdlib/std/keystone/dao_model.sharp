@@ -1,0 +1,196 @@
+mod std.keystone;
+
+import ( std, std.io, std.generate )
+
+/**
+ * THE SQL OF A `@query`, taken apart: the text between its `:names`, the names in the order they stand, and
+ * what is wrong with it that SQLite would not say - a `?` where a name belongs, several statements. Strings,
+ * quoted names and comments are not looked into.
+ */
+class parsed_query {
+    sql : string = "";
+    /** the text around the names: pieces.size() == names.size() + 1 */
+    pieces : list<string> = new list<string>();
+    /** the `:name`s in the order they are written (a name used twice is here twice), without the colon */
+    names : list<string> = new list<string>();
+    problems : list<string> = new list<string>();
+    /** select, insert, update, delete or other */
+    kind : string = "other";
+
+    /** the text with a `?` in place of every name: what SQLite is asked to read for the check */
+    def with_marks() : string {
+        text := new string_builder();
+        for(i : _int64 = 0; i < pieces.size(); i++) {
+            text.append(pieces.at(i));
+            if(i < names.size()) { text.append("?"); }
+        }
+        return text.build();
+    }
+
+    def has_name(wanted: string) : bool {
+        foreach(one in names) { if(one == wanted) { return true; } }
+        return false;
+    }
+
+    /** the distinct names, in the order they first stand */
+    def distinct_names() : list<string> {
+        found := new list<string>();
+        foreach(one in names) {
+            if(!contains(found, one)) { found.add(one); }
+        }
+        return found;
+    }
+
+    private static def contains(items: list<string>, wanted: string) : bool {
+        foreach(one in items) { if(one == wanted) { return true; } }
+        return false;
+    }
+
+    static def parse(sql: string) : parsed_query {
+        made := new parsed_query();
+        made.sql = sql;
+        piece := new string_builder();
+        after_end : bool = false;               // something that is not blank came after a `;`
+        ended : bool = false;                   // a `;` has been seen
+        i : _int64 = 0;
+        size : _int64 = sql.size();
+        while(i < size) {
+            ch : _int64 = sql.at(i).value;
+            next : _int64 = 0;
+            if(i + 1 < size) { next = sql.at(i + 1).value; }
+            if(ch == '\'' || ch == '"' || ch == '`') {
+                // a string or a quoted name: up to its end (a doubled quote stays inside)
+                piece.append_char(ch);
+                i++;
+                closed : bool = false;
+                while(i < size && !closed) {
+                    inner : _int64 = sql.at(i).value;
+                    piece.append_char(inner);
+                    if(inner == ch) {
+                        if(i + 1 < size && sql.at(i + 1).value == ch) { i++; piece.append_char(ch); }
+                        else { closed = true; }
+                    }
+                    i++;
+                }
+                if(ended) { after_end = true; }
+                continue;
+            }
+            if(ch == '-' && next == '-') {
+                while(i < size && sql.at(i).value != '\n') { piece.append_char(sql.at(i).value); i++; }
+                continue;
+            }
+            if(ch == '/' && next == '*') {
+                piece.append("/*");
+                i = i + 2;
+                while(i < size && !(sql.at(i).value == '*' && i + 1 < size && sql.at(i + 1).value == '/')) { piece.append_char(sql.at(i).value); i++; }
+                if(i < size) { piece.append("*/"); i = i + 2; }
+                continue;
+            }
+            if(ch == ':' && is_name_start(next)) {
+                start : _int64 = i + 1;
+                i++;
+                while(i < size && is_name_part(sql.at(i).value)) { i++; }
+                made.names.add(sql.substring(start, i));
+                made.pieces.add(piece.build());
+                piece = new string_builder();
+                if(ended) { after_end = true; }
+                continue;
+            }
+            if(ch == '?') {
+                if(is_digit(next)) { made.problems.add("Cannot use variable indices. Use named parameters instead (e.g. WHERE name LIKE :name_arg and last_name LIKE :last_name). Problem: ?" + digits_at(sql, i + 1)); }
+                else { made.problems.add("Keystone does not support ? as bind parameters. You must use named bind arguments (e.g. :arg_name)"); }
+            }
+            if(ch == '@' || ch == '$') {
+                if(is_name_start(next)) { made.problems.add("Use `:name` for a value, not `" + sql.substring(i, i + 2) + "...`"); }
+            }
+            if(ch == ';') { ended = true; }
+            else if(ended && !is_blank(ch)) { after_end = true; }
+            piece.append_char(ch);
+            i++;
+        }
+        made.pieces.add(piece.build());
+        if(after_end) { made.problems.add("Must have exactly 1 query in the value of @query: there is more after a `;`"); }
+        made.kind = kind_of(sql);
+        return made;
+    }
+
+    private static def digits_at(text: string, from: _int64) : string {
+        end : _int64 = from;
+        while(end < text.size() && is_digit(text.at(end).value)) { end++; }
+        return text.substring(from, end);
+    }
+
+    private static def is_digit(ch: _int64) : bool { return ch >= '0' && ch <= '9'; }
+    private static def is_name_start(ch: _int64) : bool { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_'; }
+    private static def is_name_part(ch: _int64) : bool { return is_name_start(ch) || is_digit(ch); }
+    private static def is_blank(ch: _int64) : bool { return ch == ' ' || ch == '\n' || ch == '\r' || ch == '\t'; }
+
+    /** the first word of the statement, which says what it does */
+    private static def kind_of(sql: string) : string {
+        words := io_strings.to_lower(io_strings.trim(strip_comments(sql)));
+        if(io_strings.starts_with(words, "select") || io_strings.starts_with(words, "with") || io_strings.starts_with(words, "values")) { return "select"; }
+        if(io_strings.starts_with(words, "insert") || io_strings.starts_with(words, "replace")) { return "insert"; }
+        if(io_strings.starts_with(words, "update")) { return "update"; }
+        if(io_strings.starts_with(words, "delete")) { return "delete"; }
+        return "other";
+    }
+
+    /** the text without the comments at its start */
+    private static def strip_comments(sql: string) : string {
+        shown : string = io_strings.trim(sql);
+        while(true) {
+            if(io_strings.starts_with(shown, "--")) {
+                end : _int64 = io_strings.index_of(shown, '\n');
+                if(end < 0) { return ""; }
+                shown = io_strings.trim(io_strings.slice_from(shown, end + 1));
+            } else if(io_strings.starts_with(shown, "/*")) {
+                end : _int64 = io_strings.index_of_text(shown, "*/", 0);
+                if(end < 0) { return ""; }
+                shown = io_strings.trim(io_strings.slice_from(shown, end + 2));
+            } else {
+                return shown;
+            }
+        }
+        return shown;
+    }
+}
+
+/** one function of a DAO, read from its annotations */
+class dao_function {
+    function : declared_function;
+    /** insert, update, delete, upsert, query, transaction or plain (nothing for Keystone to write) */
+    kind : string = "plain";
+    /** for insert, update, delete, upsert: the entity of the one parameter, and whether it is a list of them */
+    entity : entity_model? = null;
+    many : bool = false;
+    /** "ABORT", "REPLACE", "IGNORE", "FAIL" or "ROLLBACK" */
+    conflict : string = "ABORT";
+    query : parsed_query? = null;
+    /** the function runs inside a transaction */
+    in_transaction : bool = false;
+    /** the function gives a flow: the answer, and the answer again whenever a table it reads is written to */
+    observable : bool = false;
+    skip_check : bool = false;
+    /** what the function gives: none, scalar (one value), scalars (a list of them), row (an object), rows (a list of them), count (a write's number of rows or id) */
+    result_kind : string = "none";
+    /** for scalar and scalars: the type of the value */
+    scalar : declared_type? = null;
+    /** for row and rows: the class that is made from each row */
+    row : entity_model? = null;
+    /** the function's result may be absent: `user?` */
+    optional : bool = false;
+    /** the tables the SQL reads, and the ones it writes (found when it is checked) */
+    tables_read : list<string> = new list<string>();
+    tables_written : list<string> = new list<string>();
+
+    dao_function(function: declared_function) { self->function = function; }
+}
+
+/** a DAO: its functions, and the classes besides entities that rows are made into */
+class dao_model {
+    dao : declared;
+    functions : list<dao_function> = new list<dao_function>();
+    results : list<entity_model> = new list<entity_model>();
+
+    dao_model(dao: declared) { self->dao = dao; }
+}

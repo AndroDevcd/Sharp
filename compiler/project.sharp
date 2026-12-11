@@ -3,9 +3,11 @@ mod main;
 import (
     std.io,
     std.io.*,
+    std.system,
     platform,
     platform.kernel,
-    configuration
+    configuration,
+    backend.written.generators
 )
 
 /*
@@ -99,6 +101,9 @@ def output_path() : string {
  * E0933 (main.sharp).
  */
 def apply_tests_folder() {
+    // build/generated holds what the compiler wrote in the last build, for reading: never source
+    options.ignored_directories.add(new file(options.project_dir + "/build/generated").absolute_path());
+    options.ignored_directories.add(new file(options.project_dir + "/build/generators").absolute_path());
     folder := new file(project_tests_folder());
     there : decimal = folder.exists() && folder.is_directory();
     if(collects_test_declarations()) {
@@ -107,6 +112,57 @@ def apply_tests_folder() {
     } else if(there) {
         options.ignored_directories.add(folder.absolute_path());
     }
+}
+
+/**
+ * Where a project build puts the code the compiler writes, to be read: one
+ * file for each written unit (backend/written/written_code.sharp), beside
+ * build/outputs. "" outside a project: single files have no build folder.
+ * (The editor's check, -ide, writes none: it runs at every keystroke.)
+ */
+def written_code_folder() : string {
+    if(options.compile_mode != compilation_mode.project_mode || options.ide_folder != "") { return ""; }
+    return options.project_dir + "/build/generated";
+}
+
+/**
+ * `--clean`: what the generators left in the project's build folder is removed too - the program built around them and what
+ * they saved (build/generators, which a build keeps and does not check against the library's files, so that a changed
+ * generator would not run) and the code they wrote (build/generated). A build outside a project has none.
+ */
+def flush_generators() {
+    if(options.compile_mode != compilation_mode.project_mode) { return; }
+    foreach(folder in new string[] { "/build/generators", "/build/generated" }) {
+        try {
+            left := new file(options.project_dir + folder);
+            if(left.exists()) { left.delete_recursively(); }
+        } catch(e: throwable) {
+            // (what is left is written over)
+        }
+    }
+}
+
+/**
+ * What running the program's own generators takes (backend/written/generators): this compiler on
+ * this runtime, started again as a program of its own; the library folders of this build; and a
+ * folder to work in - the project's build/generators, which keeps what the last run gave, or for
+ * single files a folder of this build's own among the temporary files. Null with -nogenerators.
+ */
+def generator_runner_of_build() : generator_runner? {
+    if(!options.run_generators) { return null; }
+    runner := new generator_runner();
+    runner.runtime_command = process.quote(runtime_path());
+    runner.compiler_command = runner.runtime_command + " " + process.quote(vm.program_path());
+    runner.compiler_path = vm.program_path();
+    libraries := new string_builder("");
+    for(i : _int64 = 0; i < options.libraries.size(); i++) { libraries.append(" -L " + process.quote(options.libraries.at(i))); }
+    runner.library_options = libraries.build();
+    if(options.compile_mode == compilation_mode.project_mode) {
+        runner.work_folder = options.project_dir + "/build/generators";
+    } else {
+        runner.work_folder = temp_files.directory() + "/sharp_generators_" + process.id();
+    }
+    return runner;
 }
 
 /**
@@ -270,22 +326,6 @@ def run_program(executable: string) : _int64 {
         }
         if(folder != "") { command = command + " -coverage-out " + io_strings.shell_quote(folder); }
         if(options.coverage_minimum != "") { command = command + " -coverage-min " + io_strings.shell_quote(options.coverage_minimum); }
-        command = command + " " + io_strings.shell_quote(executable);
-    }
-    else if(options.profile) {
-        // -profile: the same debugger, measuring where the time goes instead (debugger/profile)
-        debugger : string = runtime_folder() + (build.is_windows() ? "/sdb.exe" : "/sdb");
-        if(!new file(debugger).exists()) {
-            println("sharpc: -profile needs sdb, the debugger, beside the runtime; there is none at " + debugger);
-            return 1;
-        }
-        folder : string = options.profile_folder;
-        command = io_strings.shell_quote(debugger) + " -profile";
-        if(options.compile_mode == compilation_mode.project_mode) {
-            if(folder == "") { folder = options.project_dir + "/build/profile"; }
-            command = command + " -profile-root " + io_strings.shell_quote(options.project_dir);
-        }
-        if(folder != "") { command = command + " -profile-out " + io_strings.shell_quote(folder); }
         command = command + " " + io_strings.shell_quote(executable);
     }
     // the tests of a project, started for a person: which of them, when that was said

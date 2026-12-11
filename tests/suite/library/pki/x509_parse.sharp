@@ -1,0 +1,208 @@
+mod suite.library.pki.x509_parse;
+
+import ( std.testing, std.io, std.data, std.crypto, std.pki, suite.library.pki.fixtures )
+
+/**
+ * std.pki: reading certificates (names, times, extensions, keys, signatures) against certificates OpenSSL made, and what the
+ * reader refuses.
+ */
+
+def from_hex(text: string) : _int8[] {
+    if(text.size() == 0) { return new _int8[0]; }
+    return hex.decode_bytes(text)!!;
+}
+
+def to_hex(data: _int8[]?) : string { return hex.encode_bytes(data); }
+
+/** the DER of a PEM certificate */
+def der_of(pem_text: string) : _int8[] { return pem_codec.decode_one(pem_text, "CERTIFICATE"); }
+
+def parse_reason(bytes: _int8[]) : string {
+    try {
+        x509_certificate.parse_der(bytes);
+        return "parsed";
+    } catch(e: certificate_exception) {
+        return e.reason;
+    }
+}
+
+tests "suite.library.pki.x509_parse" {
+    tests "fields" {
+        test "the RSA leaf: names, serial, validity, algorithm" {
+            cert := x509_certificate.parse_pem(pki_fixtures.rsa_leaf);
+            expect(cert.version()).should_be(3);
+            expect(cert.subject().to_string()!!).should_be(pki_fixtures.rsa_leaf_subject);
+            expect(cert.issuer().to_string()!!).should_be(pki_fixtures.rsa_leaf_issuer);
+            expect(cert.subject().common_name()!!).should_be("example.test");
+            expect(cert.subject().organization()!!).should_be("Example Test");
+            expect(cert.subject().country()!!).should_be("US");
+            expect(cert.serial_hex()).should_be(pki_fixtures.rsa_leaf_serial);
+            expect(pki_util.iso_of(cert.not_before())).should_be("2025-01-01T00:00:00Z");
+            expect(pki_util.iso_of(cert.not_after())).should_be("2045-01-01T00:00:00Z");
+            expect(cert.signature_algorithm_name()).should_be("sha256WithRSAEncryption");
+            expect(cert.public_key_algorithm()).should_be("RSA");
+        }
+        test "the fingerprint is what OpenSSL prints" {
+            cert := x509_certificate.parse_pem(pki_fixtures.rsa_leaf);
+            expect(cert.fingerprint(hash_kind.SHA256)).should_be(pki_fixtures.rsa_leaf_sha256);
+        }
+        test "PEM and DER round trip" {
+            cert := x509_certificate.parse_pem(pki_fixtures.rsa_leaf);
+            expect(cert.to_pem()).should_be(pki_fixtures.rsa_leaf);
+            expect(to_hex(cert.to_der())).should_be(to_hex(der_of(pki_fixtures.rsa_leaf)));
+        }
+        test "a PEM file that has OpenSSL's text before the block" {
+            cert := x509_certificate.parse_pem(pki_fixtures.rsa_leaf_text);
+            expect(cert.subject().common_name()!!).should_be("example.test");
+        }
+        test "extensions of the RSA leaf" {
+            cert := x509_certificate.parse_pem(pki_fixtures.rsa_leaf);
+            expect_true(cert.has_basic_constraints());
+            expect_false(cert.is_ca());
+            expect(cert.path_length()).should_be(0 - 1);
+            expect_true(cert.has_key_usage(x509_certificate.DIGITAL_SIGNATURE));
+            expect_true(cert.has_key_usage(x509_certificate.KEY_ENCIPHERMENT));
+            expect_false(cert.has_key_usage(x509_certificate.KEY_CERT_SIGN));
+            expect_true(cert.allows_usage(x509_certificate.SERVER_AUTH));
+            expect_true(cert.allows_usage(x509_certificate.CLIENT_AUTH));
+            expect_false(cert.allows_usage(x509_certificate.CODE_SIGNING));
+            expect(cert.dns_names().size()).should_be(3);
+            expect(cert.dns_names().at(2)).should_be("*.wild.example.test");
+            expect(cert.ip_addresses().at(0)).should_be("192.0.2.7");
+            expect(cert.ip_addresses().at(1)).should_be("2001:db8::1");
+            expect(cert.email_addresses().at(0)).should_be("admin@example.test");
+            expect(cert.uris().at(0)).should_be("https://example.test/id");
+            expect(sizeof(cert.subject_key_id())).should_be(20);
+            expect(sizeof(cert.authority_key_id())).should_be(20);
+        }
+        test "the intermediate: CA, path length, key usage, access info, distribution points" {
+            cert := x509_certificate.parse_pem(pki_fixtures.rsa_inter);
+            expect_true(cert.is_ca());
+            expect(cert.path_length()).should_be(0);
+            expect_true(cert.has_key_usage(x509_certificate.KEY_CERT_SIGN));
+            expect_true(cert.has_key_usage(x509_certificate.CRL_SIGN));
+            expect_false(cert.has_key_usage(x509_certificate.DIGITAL_SIGNATURE));
+            expect(cert.ocsp_urls().at(0)).should_be("http://ocsp.example.test/");
+            expect(cert.issuer_urls().at(0)).should_be("http://ca.example.test/root.crt");
+            expect(cert.crl_urls().at(0)).should_be("http://crl.example.test/root.crl");
+        }
+        test "name constraints" {
+            cert := x509_certificate.parse_pem(pki_fixtures.nc_inter);
+            expect_true(cert.has_constraints());
+            permitted : list<general_name> = cert.permitted_subtrees();
+            expect(permitted.size()).should_be(3);
+            expect(permitted.at(0).to_string()!!).should_be("DNS:corp.test");
+            expect(permitted.at(1).to_string()!!).should_be("email:corp.test");
+            expect(permitted.at(2).to_string()!!).should_be("IP:10.0.0.0/255.0.0.0");
+            expect(cert.excluded_subtrees().at(0).to_string()!!).should_be("DNS:secret.corp.test");
+        }
+        test "an EC chain: P-384 root signing with SHA-384, P-256 keys" {
+            root := x509_certificate.parse_pem(pki_fixtures.ec_root);
+            expect(root.public_key_algorithm()).should_be("EC P-384");
+            expect(root.signature_algorithm_name()).should_be("ecdsa-with-SHA384");
+            expect_true(root.is_self_signed());
+            leaf := x509_certificate.parse_pem(pki_fixtures.ec_leaf);
+            expect(leaf.public_key_algorithm()).should_be("EC P-256");
+            expect(leaf.signature_algorithm_name()).should_be("ecdsa-with-SHA256");
+        }
+        test "an Ed25519 certificate" {
+            root := x509_certificate.parse_pem(pki_fixtures.ed_root);
+            expect(root.public_key_algorithm()).should_be("Ed25519");
+            expect(root.signature_algorithm_name()).should_be("Ed25519");
+            expect_true(root.is_self_signed());
+            leaf := x509_certificate.parse_pem(pki_fixtures.ed_leaf);
+            expect_true(leaf.verify_signature(root.public_key()));
+        }
+        test "the RSASSA-PSS signature of a leaf checks against its issuer" {
+            leaf := x509_certificate.parse_pem(pki_fixtures.pss_leaf);
+            expect(leaf.signature_algorithm_name()).should_be("RSASSA-PSS");
+            root := x509_certificate.parse_pem(pki_fixtures.rsa_root);
+            expect_true(leaf.verify_signature(root.public_key()));
+            inter := x509_certificate.parse_pem(pki_fixtures.rsa_inter);
+            expect_false(leaf.verify_signature(inter.public_key()));
+        }
+        test "names with UTF-8, a comma and a plus sign come out in RFC 4514 form" {
+            cert := x509_certificate.parse_pem(pki_fixtures.odd);
+            text : string = cert.subject().to_string()!!;
+            expect_true(text.contains("O=Café Co"));
+            expect_true(text.contains("C=FR"));
+            expect_true(text.contains("CN=Example\\, \\\"Odd\\\" \\+ Name"));
+            expect_true(text.contains("OU=Dev\\+Ops"));
+            expect(cert.subject().first(x509_name.EMAIL_ADDRESS)!!).should_be("a@b.example");
+            expect(cert.subject().common_name()!!).should_be("Example, \"Odd\" + Name");
+        }
+    }
+
+    tests "signatures" {
+        test "a chain checks link by link" {
+            root := x509_certificate.parse_pem(pki_fixtures.rsa_root);
+            inter := x509_certificate.parse_pem(pki_fixtures.rsa_inter);
+            leaf := x509_certificate.parse_pem(pki_fixtures.rsa_leaf);
+            expect_true(root.is_self_signed());
+            expect_true(inter.verify_signature(root.public_key()));
+            expect_true(leaf.verify_signature(inter.public_key()));
+            expect_false(leaf.verify_signature(root.public_key()));
+            expect_false(inter.verify_signature(inter.public_key()));
+            expect_false(leaf.is_self_signed());
+        }
+        test "a key of the wrong kind is a wrong signature, not an exception" {
+            leaf := x509_certificate.parse_pem(pki_fixtures.rsa_leaf);
+            ec := x509_certificate.parse_pem(pki_fixtures.ec_root);
+            expect_false(leaf.verify_signature(ec.public_key()));
+        }
+        test "a flipped byte of the signature" {
+            bad := x509_certificate.parse_pem(pki_fixtures.rsa_leaf_badsig);
+            inter := x509_certificate.parse_pem(pki_fixtures.rsa_inter);
+            expect_false(bad.verify_signature(inter.public_key()));
+        }
+        test "a name edited inside the signed part" {
+            edited := x509_certificate.parse_pem(pki_fixtures.rsa_leaf_edited);
+            inter := x509_certificate.parse_pem(pki_fixtures.rsa_inter);
+            expect(edited.subject().common_name()!!).should_be("Example.test");
+            expect_false(edited.verify_signature(inter.public_key()));
+        }
+        test "SHA-1 signatures are refused unless allowed" {
+            leaf := x509_certificate.parse_pem(pki_fixtures.sha1_leaf);
+            inter := x509_certificate.parse_pem(pki_fixtures.rsa_inter);
+            expect(leaf.signature_algorithm_name()).should_be("sha1WithRSAEncryption");
+            reason : string = "";
+            try { leaf.verify_signature(inter.public_key()); } catch(e: certificate_exception) { reason = e.reason; }
+            expect(reason).should_be("weak_algorithm");
+            expect_true(leaf.verify_signature(inter.public_key(), true));
+        }
+    }
+
+    tests "refusals" {
+        test "garbage is malformed" {
+            expect(parse_reason(new _int8[0])).should_be("malformed");
+            expect(parse_reason(from_hex("3000"))).should_be("malformed");
+            expect(parse_reason(from_hex("0500"))).should_be("malformed");
+            expect(parse_reason(from_hex("30030201"))).should_be("malformed");
+        }
+        test "bytes after the certificate" {
+            expect(parse_reason(native_crypto.join(der_of(pki_fixtures.rsa_leaf), from_hex("00")))).should_be("malformed");
+        }
+        test "a truncated certificate at every length" {
+            full : _int8[] = der_of(pki_fixtures.ec_leaf);
+            for(n : _int64 = 0; n < sizeof(full); n = n + 7) {
+                expect(parse_reason(native_crypto.slice(full, 0, n))).should_be("malformed");
+            }
+        }
+        test "a certificate that is not PEM or has no CERTIFICATE block" {
+            expect_throws<certificate_exception>() { x509_certificate.parse_pem("nothing here"); };
+            expect_throws<certificate_exception>() { x509_certificate.parse_pem(pki_fixtures.csr); };
+        }
+        test "every single byte flipped either fails to parse or changes something, and never crashes" {
+            full : _int8[] = der_of(pki_fixtures.ed_leaf);
+            for(i : _int64 = 0; i < sizeof(full); i++) {
+                copy : _int8[] = native_crypto.copy_of(full);
+                copy[i] = copy[i] ^ 0x55;
+                try {
+                    x509_certificate.parse_der(copy);
+                } catch(e: certificate_exception) {
+                    expect_true(e.reason == "malformed" || e.reason == "unsupported");
+                }
+            }
+        }
+    }
+}

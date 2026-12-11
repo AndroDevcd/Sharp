@@ -1,0 +1,705 @@
+mod suite.library.sync.locks;
+
+import (
+    std.testing,
+    std.io,
+    std.sync,
+    std.io.coroutines,
+    std.io.coroutines.sync
+)
+
+/**
+ * std.sync: rw_lock, once / once_value, keyed_mutex.
+ *
+ * Tests that could hang if the code is wrong run their tasks in global_scope
+ * and wait with wait_for(limit): a deadlock then fails the test instead of
+ * freezing the run.
+ */
+
+class state {
+    inside : atomic_int = new atomic_int();
+    readers : atomic_int = new atomic_int();
+    writers : atomic_int = new atomic_int();
+    peak : atomic_int = new atomic_int();
+    wrong : atomic_int = new atomic_int();
+    done : atomic_int = new atomic_int();
+    ran : atomic_int = new atomic_int();
+    value_a : atomic_int = new atomic_int();
+    value_b : atomic_int = new atomic_int();
+    order : string = "";
+}
+
+class plain_number {
+    value : decimal = 0;
+}
+
+class payload {
+    n : decimal = 0;
+    payload(n: decimal) { self->n = n; }
+}
+
+warmed_up : decimal = 0;
+
+def warm_up() {
+    if(warmed_up == 1) { return; }
+    warmed_up = 1;
+    run_blocking({ ->
+        for(i : decimal = 0; i < 20; i++) {
+            w := async<int>.start({ -> (int) delay(1); return 10; });
+            w.await();
+            k := launch({ -> yield(); delay(1); });
+            k.join();
+        }
+    });
+}
+
+/** start `block` in the global scope, counted in `g` (a deadlocked block does not keep the test from ending) */
+def spawn(g: wait_group, block: ()()) {
+    g.add(1);
+    global_scope.launch({ ->
+        try { block(); } catch(e: throwable) { }
+        g.done();
+    });
+}
+
+/**
+ * A lambda sees the variables of its function by reference, and a loop body does not make a new set of
+ * variables per round: lambdas made in one loop all see the LAST value of a variable declared inside it.
+ * So whatever a task needs per round goes through the parameters of a function like these.
+ */
+def hold_key(m: keyed_mutex, g: wait_group, s: state, key: string) {
+    spawn(g, { ->
+        m.with_key(key, { ->
+            now_inside := s.inside.increment();
+            s.peak.raise_to(now_inside);
+            delay(40);
+            s.inside.decrement();
+        });
+    });
+}
+
+def queue_for(m: keyed_mutex, g: wait_group, s: state, name: string) {
+    spawn(g, { -> m.acquire("k"); s.order = s.order + name; m.release("k"); });
+}
+
+tests "suite.library.sync.locks" {
+    before_each {
+        warm_up();
+    }
+
+    tests "rw_lock" {
+        test "a new lock is free: no readers, no writer, nobody waiting" {
+            l := new rw_lock();
+            expect(l.reader_count()).should_be(0);
+            expect_false(l.is_write_locked());
+            expect(l.waiting_count()).should_be(0);
+        }
+
+        test "several readers hold it at the same time" {
+            l := new rw_lock();
+            expect_true(l.try_acquire_read());
+            expect_true(l.try_acquire_read());
+            l.acquire_read();
+            expect(l.reader_count()).should_be(3);
+            l.release_read();
+            l.release_read();
+            l.release_read();
+            expect(l.reader_count()).should_be(0);
+        }
+
+        test "a writer excludes readers and other writers" {
+            l := new rw_lock();
+            l.acquire_write();
+            expect_true(l.is_write_locked());
+            expect_false(l.try_acquire_read());
+            expect_false(l.try_acquire_write());
+            expect_false(l.acquire_read_for(20));
+            expect_false(l.acquire_write_for(20));
+            l.release_write();
+            expect_true(l.try_acquire_write());
+            l.release_write();
+        }
+
+        test "readers exclude a writer" {
+            l := new rw_lock();
+            l.acquire_read();
+            expect_false(l.try_acquire_write());
+            expect_false(l.acquire_write_for(30));
+            l.release_read();
+            expect_true(l.try_acquire_write());
+            l.release_write();
+        }
+
+        test "releasing what is not held throws" {
+            l := new rw_lock();
+            expect_throws<illegal_state_exception>() { l.release_read(); };
+            expect_throws<illegal_state_exception>() { l.release_write(); };
+            expect_throws<illegal_state_exception>() { l.downgrade(); };
+        }
+
+        test "writer-preferring: while a writer waits, a new reader waits behind it" {
+            l := new rw_lock();
+            g := new wait_group();
+            s := new state();
+            l.acquire_read();
+            spawn(g, { -> l.acquire_write(); s.writers.increment(); l.release_write(); });
+            delay(30);
+            expect(l.waiting_count()).named("the writer waits").should_be(1);
+            expect_false(l.try_acquire_read());
+            expect_false(l.acquire_read_for(30));
+            l.release_read();
+            expect_true(g.wait_for(5000));
+            expect(s.writers.read()).should_be(1);
+        }
+
+        test "when a writer leaves, the readers that queued go in before the next writer" {
+            l := new rw_lock();
+            g := new wait_group();
+            s := new state();
+            l.acquire_write();
+            spawn(g, { -> l.acquire_write(); s.value_b.write(s.ran.read()); l.release_write(); });
+            delay(20);
+            spawn(g, { -> l.acquire_read(); delay(5); s.ran.increment(); l.release_read(); });
+            spawn(g, { -> l.acquire_read(); delay(5); s.ran.increment(); l.release_read(); });
+            delay(30);
+            expect(l.waiting_count()).should_be(3);
+            l.release_write();
+            expect_true(g.wait_for(5000));
+            expect(s.value_b.read()).named("readers that were through when the writer got in").should_be(2);
+        }
+
+        test "a writer that times out lets the readers behind it in" {
+            l := new rw_lock();
+            g := new wait_group();
+            s := new state();
+            l.acquire_read();
+            spawn(g, { -> if(!l.acquire_write_for(60)) { s.ran.increment(); } });
+            delay(20);
+            spawn(g, { -> l.acquire_read(); s.done.increment(); l.release_read(); });
+            delay(20);
+            expect(s.done.read()).named("the reader got in before the writer left").should_be(0);
+            expect_true(g.wait_for(5000));
+            expect(s.ran.read()).named("the writer timed out").should_be(1);
+            expect(s.done.read()).named("the reader behind it got in").should_be(1);
+            l.release_read();
+            expect(l.reader_count()).should_be(0);
+        }
+
+        test "a cancelled waiting writer lets the readers behind it in" {
+            l := new rw_lock();
+            s := new state();
+            l.acquire_read();
+            run_blocking({ ->
+                doomed := launch({ -> l.acquire_write(); s.wrong.increment(); });
+                delay(20);
+                launch({ -> l.acquire_read(); s.done.increment(); l.release_read(); });
+                delay(20);
+                expect(s.done.read()).should_be(0);
+                doomed.cancel_and_join();
+                delay(20);
+                expect(s.done.read()).named("reader behind the cancelled writer").should_be(1);
+            });
+            expect(s.wrong.read()).should_be(0);
+            l.release_read();
+            expect_true(l.try_acquire_write());
+            l.release_write();
+        }
+
+        test "downgrade keeps the lock, readers come in, writers stay out" {
+            l := new rw_lock();
+            l.acquire_write();
+            expect_false(l.try_acquire_read());
+            l.downgrade();
+            expect_false(l.is_write_locked());
+            expect(l.reader_count()).should_be(1);
+            expect_true(l.try_acquire_read());
+            expect_false(l.try_acquire_write());
+            l.release_read();
+            l.release_read();
+            expect_true(l.try_acquire_write());
+            l.release_write();
+        }
+
+        test "a recursive read lock behind a waiting writer times out instead of deadlocking" {
+            l := new rw_lock();
+            g := new wait_group();
+            l.acquire_read();
+            spawn(g, { -> l.acquire_write(); l.release_write(); });
+            delay(30);
+            expect_false(l.acquire_read_for(40));
+            l.release_read();
+            expect_true(g.wait_for(5000));
+        }
+
+        test "with_read and with_write run the block, release after an exception, and refuse to nest in themselves" {
+            l := new rw_lock();
+            s := new state();
+            l.with_read({ -> s.ran.increment(); expect(l.reader_count()).should_be(1); });
+            l.with_write({ -> s.ran.increment(); expect_true(l.is_write_locked()); });
+            expect(s.ran.read()).should_be(2);
+            expect_throws<illegal_state_exception>() { l.with_write({ -> throw new illegal_state_exception("inside"); }); };
+            expect_false(l.is_write_locked());
+            expect_throws<illegal_state_exception>() { l.with_read({ -> throw new illegal_state_exception("inside"); }); };
+            expect(l.reader_count()).should_be(0);
+            l.with_read({ ->
+                expect_throws<illegal_state_exception>() { l.with_read({ -> s.wrong.increment(); }); };
+            });
+            expect(s.wrong.read()).should_be(0);
+            expect(l.reader_count()).should_be(0);
+        }
+
+        test "coroutines: a pair of numbers that writers keep equal is always equal for readers, and no write is lost" {
+            l := new rw_lock();
+            g := new wait_group();
+            s := new state();
+            for(w : decimal = 0; w < 4; w++) {
+                spawn(g, { ->
+                    for(i : decimal = 0; i < 100; i++) {
+                        l.acquire_write();
+                        s.value_a.increment();
+                        delay(0);
+                        s.value_b.increment();
+                        l.release_write();
+                    }
+                });
+            }
+            for(r : decimal = 0; r < 6; r++) {
+                spawn(g, { ->
+                    for(i : decimal = 0; i < 150; i++) {
+                        l.acquire_read();
+                        a := s.value_a.read();
+                        delay(0);
+                        b := s.value_b.read();
+                        if(a != b) { s.wrong.increment(); }
+                        l.release_read();
+                    }
+                });
+            }
+            expect_true(g.wait_for(60000));
+            expect(s.wrong.read()).named("torn reads").should_be(0);
+            expect(s.value_a.read()).should_be(400);
+            expect(s.value_b.read()).should_be(400);
+            expect(l.reader_count()).should_be(0);
+            expect_false(l.is_write_locked());
+        }
+
+        test "plain threads: 3 writers and 5 readers, exclusion holds and every write counts" {
+            l := new rw_lock();
+            s := new state();
+            threads := new thread[8];
+            for(w : decimal = 0; w < 3; w++) {
+                threads[w] = new thread("writer", { args: object[] -> (int)
+                    for(i : decimal = 0; i < 100; i++) {
+                        l.acquire_write();
+                        if(s.inside.increment() != 1) { s.wrong.increment(); }
+                        s.value_a.increment();
+                        s.inside.decrement();
+                        l.release_write();
+                    }
+                    return 0;
+                });
+            }
+            for(r : decimal = 3; r < 8; r++) {
+                threads[r] = new thread("reader", { args: object[] -> (int)
+                    for(i : decimal = 0; i < 100; i++) {
+                        l.acquire_read();
+                        if(s.inside.read() != 0) { s.wrong.increment(); }
+                        l.release_read();
+                    }
+                    return 0;
+                });
+            }
+            for(i : decimal = 0; i < 8; i++) { threads[i].start(); }
+            for(i : decimal = 0; i < 8; i++) { threads[i].join(); }
+            expect(s.wrong.read()).should_be(0);
+            expect(s.value_a.read()).should_be(300);
+        }
+
+        test "a stream of readers cannot starve a writer" {
+            l := new rw_lock();
+            g := new wait_group();
+            s := new state();
+            stop := new event();
+            for(r : decimal = 0; r < 4; r++) {
+                spawn(g, { ->
+                    while(!stop.is_set()) {
+                        l.acquire_read();
+                        delay(2);
+                        l.release_read();
+                    }
+                });
+            }
+            delay(20);
+            got : bool = l.acquire_write_for(5000);
+            if(got) { l.release_write(); }
+            stop.fire();
+            expect_true(got);
+            expect_true(g.wait_for(10000));
+        }
+
+        test "a stream of writers cannot starve a reader" {
+            l := new rw_lock();
+            g := new wait_group();
+            stop := new event();
+            for(r : decimal = 0; r < 3; r++) {
+                spawn(g, { ->
+                    while(!stop.is_set()) {
+                        l.acquire_write();
+                        delay(2);
+                        l.release_write();
+                    }
+                });
+            }
+            delay(20);
+            got : bool = l.acquire_read_for(5000);
+            if(got) { l.release_read(); }
+            stop.fire();
+            expect_true(got);
+            expect_true(g.wait_for(10000));
+        }
+    }
+
+    tests "once" {
+        test "the code runs one time, the second call does nothing" {
+            o := new once();
+            s := new state();
+            expect_false(o.is_done());
+            o.run({ -> s.ran.increment(); });
+            o.run({ -> s.ran.increment(); });
+            expect(s.ran.read()).should_be(1);
+            expect_true(o.is_done());
+        }
+
+        test "50 coroutines call run at once: the code runs once and every caller returns only after it finished" {
+            o := new once();
+            s := new state();
+            run_blocking({ ->
+                for(i : decimal = 0; i < 50; i++) {
+                    launch({ ->
+                        o.run({ -> delay(20); s.value_a.write(1); s.ran.increment(); });
+                        if(s.value_a.read() != 1) { s.wrong.increment(); }
+                    });
+                }
+            });
+            expect(s.ran.read()).should_be(1);
+            expect(s.wrong.read()).named("a caller returned before the code finished").should_be(0);
+        }
+
+        test "8 plain threads call run at once: the code runs once" {
+            o := new once();
+            s := new state();
+            threads := new thread[8];
+            for(i : decimal = 0; i < 8; i++) {
+                threads[i] = new thread("caller", { args: object[] -> (int)
+                    o.run({ -> delay(10); s.ran.increment(); });
+                    return 0;
+                });
+                threads[i].start();
+            }
+            for(i : decimal = 0; i < 8; i++) { threads[i].join(); }
+            expect(s.ran.read()).should_be(1);
+        }
+
+        test "when the code throws, the runner gets the exception and the once counts as done" {
+            o := new once();
+            s := new state();
+            expect_throws<illegal_state_exception>() { o.run({ -> throw new illegal_state_exception("first"); }); };
+            o.run({ -> s.ran.increment(); });
+            expect(s.ran.read()).should_be(0);
+            expect_true(o.is_done());
+        }
+
+        test "a retrying once runs again after a failure and stops after a success" {
+            o := once.retrying();
+            s := new state();
+            expect_throws<illegal_state_exception>() { o.run({ -> s.ran.increment(); throw new illegal_state_exception("again"); }); };
+            expect_false(o.is_done());
+            expect_throws<illegal_state_exception>() { o.run({ -> s.ran.increment(); throw new illegal_state_exception("again"); }); };
+            o.run({ -> s.ran.increment(); });
+            o.run({ -> s.ran.increment(); });
+            expect(s.ran.read()).should_be(3);
+            expect_true(o.is_done());
+        }
+
+        test "run_for gives up waiting for a slow runner" {
+            o := new once();
+            s := new state();
+            g := new wait_group();
+            spawn(g, { -> o.run({ -> delay(150); s.ran.increment(); }); });
+            delay(30);
+            expect_false(o.run_for(30, { -> s.wrong.increment(); }));
+            expect_true(g.wait_for(5000));
+            expect_true(o.run_for(10, { -> s.wrong.increment(); }));
+            expect(s.ran.read()).should_be(1);
+            expect(s.wrong.read()).should_be(0);
+        }
+
+        test "a waiter that is cancelled leaves, the runner finishes, the others return" {
+            o := new once();
+            s := new state();
+            run_blocking({ ->
+                launch({ -> o.run({ -> delay(60); s.ran.increment(); }); });
+                delay(10);
+                doomed := launch({ -> o.run({ -> s.wrong.increment(); }); s.wrong.increment(); });
+                launch({ -> o.run({ -> s.wrong.increment(); }); s.done.increment(); });
+                delay(10);
+                doomed.cancel_and_join();
+            });
+            expect(s.ran.read()).should_be(1);
+            expect(s.done.read()).should_be(1);
+            expect(s.wrong.read()).should_be(0);
+        }
+
+        test "a once.run directly inside a once.run of the same fiber is refused" {
+            outer := new once();
+            inner := new once();
+            s := new state();
+            outer.run({ ->
+                expect_throws<illegal_state_exception>() { inner.run({ -> s.wrong.increment(); }); };
+            });
+            expect(s.wrong.read()).should_be(0);
+        }
+
+        test "no lost wake-up: 200 fresh onces, 4 callers each, racing" {
+            s := new state();
+            for(round : decimal = 0; round < 200; round++) {
+                o := new once();
+                g := new wait_group();
+                for(c : decimal = 0; c < 4; c++) {
+                    spawn(g, { -> o.run({ -> if(round % 2 == 0) { delay(1); } s.ran.increment(); }); });
+                }
+                if(!g.wait_for(5000)) { s.wrong.increment(); }
+            }
+            expect(s.wrong.read()).should_be(0);
+            expect(s.ran.read()).should_be(200);
+        }
+    }
+
+    tests "once_value" {
+        test "computes once and gives the same object to everybody" {
+            s := new state();
+            v := new once_value<payload>({ -> (payload) s.ran.increment(); return new payload(42); });
+            first := v.value();
+            second := v.value();
+            expect(first.n).should_be(42);
+            expect_true((first as object) == (second as object));
+            expect(s.ran.read()).should_be(1);
+            expect_true(v.is_done());
+        }
+
+        test "30 coroutines ask at once: one computation, one object" {
+            s := new state();
+            v := new once_value<payload>({ -> (payload) delay(20); s.ran.increment(); return new payload(7); });
+            first := new payload(0);
+            holder := new atomic_ref<payload>(first);
+            run_blocking({ ->
+                for(i : decimal = 0; i < 30; i++) {
+                    launch({ ->
+                        got := v.value();
+                        if(got.n != 7) { s.wrong.increment(); }
+                        holder.compare_and_set(first, got);
+                        if((holder.read() as object) != (got as object)) { s.wrong.increment(); }
+                    });
+                }
+            });
+            expect(s.ran.read()).should_be(1);
+            expect(s.wrong.read()).should_be(0);
+        }
+
+        test "a failure is remembered: every call throws the same exception, nothing runs again" {
+            s := new state();
+            v := new once_value<payload>({ -> (payload) s.ran.increment(); throw new illegal_state_exception("no value"); });
+            expect_throws<illegal_state_exception>() { v.value(); };
+            expect_throws<illegal_state_exception>() { v.value(); };
+            expect(s.ran.read()).should_be(1);
+            expect_false(v.is_done());
+        }
+
+        test "retrying forgets the failure and computes again" {
+            s := new state();
+            v := once_value<payload>.retrying({ ->
+                (payload)
+                if(s.ran.increment() < 3) { throw new illegal_state_exception("not yet"); }
+                return new payload(5);
+            });
+            expect_throws<illegal_state_exception>() { v.value(); };
+            expect_throws<illegal_state_exception>() { v.value(); };
+            expect(v.value().n).should_be(5);
+            expect(v.value().n).should_be(5);
+            expect(s.ran.read()).should_be(3);
+        }
+
+        test "value_for gives null when the computation is still running" {
+            s := new state();
+            g := new wait_group();
+            v := new once_value<payload>({ -> (payload) delay(150); return new payload(1); });
+            spawn(g, { -> v.value(); });
+            delay(30);
+            expect_true(v.value_for(20) == null);
+            expect_true(g.wait_for(5000));
+            expect(v.value_for(20)!!.n).should_be(1);
+        }
+    }
+
+    tests "keyed_mutex" {
+        test "a key is held, refused to others, and free after release" {
+            m := new keyed_mutex();
+            expect_false(m.is_locked("a"));
+            m.acquire("a");
+            expect_true(m.is_locked("a"));
+            expect_false(m.try_acquire("a"));
+            expect_true(m.try_acquire("b"));
+            m.release("b");
+            m.release("a");
+            expect_false(m.is_locked("a"));
+            expect(m.key_count()).should_be(0);
+        }
+
+        test "releasing a key that is not held throws" {
+            m := new keyed_mutex();
+            expect_throws<illegal_state_exception>() { m.release("nobody"); };
+        }
+
+        test "acquire_for times out on a held key and leaves nothing behind" {
+            m := new keyed_mutex();
+            m.acquire("a");
+            expect_false(m.acquire_for("a", 30));
+            m.release("a");
+            expect(m.key_count()).should_be(0);
+            expect_true(m.acquire_for("a", 30));
+            m.release("a");
+        }
+
+        test "300 read-yield-write increments per key under with_key lose nothing, for two keys at once" {
+            m := new keyed_mutex();
+            g := new wait_group();
+            a := new plain_number();
+            b := new plain_number();
+            for(i : decimal = 0; i < 300; i++) {
+                spawn(g, { -> m.with_key("a", { -> seen := a.value; delay(0); a.value = seen + 1; }); });
+                spawn(g, { -> m.with_key("b", { -> seen := b.value; delay(0); b.value = seen + 1; }); });
+            }
+            expect_true(g.wait_for(60000));
+            expect(a.value).should_be(300);
+            expect(b.value).should_be(300);
+            expect(m.key_count()).named("keys left in the table").should_be(0);
+        }
+
+        test "different keys do not wait for each other" {
+            m := new keyed_mutex();
+            g := new wait_group();
+            s := new state();
+            hold_key(m, g, s, "key-one");
+            hold_key(m, g, s, "key-two");
+            hold_key(m, g, s, "key-three");
+            hold_key(m, g, s, "key-four");
+            expect_true(g.wait_for(10000));
+            expect(s.peak.read()).named("keys held at the same time").should_be(4);
+        }
+
+        test "waiters of one key get it in the order they came" {
+            m := new keyed_mutex();
+            g := new wait_group();
+            s := new state();
+            m.acquire("k");
+            queue_for(m, g, s, "a");
+            delay(15);
+            queue_for(m, g, s, "b");
+            delay(15);
+            queue_for(m, g, s, "c");
+            delay(15);
+            queue_for(m, g, s, "d");
+            delay(15);
+            m.release("k");
+            expect_true(g.wait_for(5000));
+            expect(s.order).should_be("abcd");
+        }
+
+        test "a cancelled waiter leaves the queue and never gets the key" {
+            m := new keyed_mutex();
+            s := new state();
+            m.acquire("k");
+            run_blocking({ ->
+                doomed := launch({ -> m.acquire("k"); s.wrong.increment(); });
+                delay(20);
+                doomed.cancel_and_join();
+            });
+            m.release("k");
+            expect(s.wrong.read()).should_be(0);
+            expect_false(m.is_locked("k"));
+            expect(m.key_count()).should_be(0);
+        }
+
+        test "two transfers that cross each other (a,b) and (b,a), 200 each, never deadlock with with_keys" {
+            m := new keyed_mutex();
+            g := new wait_group();
+            s := new state();
+            for(i : decimal = 0; i < 200; i++) {
+                spawn(g, { ->
+                    m.with_keys(new string[] { "alice", "bob" }, { -> s.value_a.increment(); delay(0); });
+                });
+                spawn(g, { ->
+                    m.with_keys(new string[] { "bob", "alice" }, { -> s.value_b.increment(); delay(0); });
+                });
+            }
+            expect_true(g.wait_for(60000));
+            expect(s.value_a.read()).should_be(200);
+            expect(s.value_b.read()).should_be(200);
+            expect(m.key_count()).should_be(0);
+        }
+
+        test "with_keys with a duplicate key does not wait for itself, and releases everything when the block throws" {
+            m := new keyed_mutex();
+            s := new state();
+            m.with_keys(new string[] { "x", "y", "x" }, { -> s.ran.increment(); });
+            expect(s.ran.read()).should_be(1);
+            expect_throws<illegal_state_exception>() {
+                m.with_keys(new string[] { "x", "y" }, { -> throw new illegal_state_exception("inside"); });
+            };
+            expect(m.key_count()).should_be(0);
+        }
+
+        test "with_key inside with_key on one fiber is refused" {
+            m := new keyed_mutex();
+            s := new state();
+            m.with_key("a", { ->
+                expect_throws<illegal_state_exception>() { m.with_key("b", { -> s.wrong.increment(); }); };
+            });
+            expect(s.wrong.read()).should_be(0);
+            expect(m.key_count()).should_be(0);
+        }
+
+        test "5,000 distinct keys leave nothing behind" {
+            m := new keyed_mutex();
+            for(i : decimal = 0; i < 5000; i++) {
+                m.acquire("key-" + i);
+                m.release("key-" + i);
+            }
+            expect(m.key_count()).should_be(0);
+        }
+
+        test "plain threads: 6 threads add to 3 keys, nothing is lost" {
+            m := new keyed_mutex();
+            counts := new plain_number[3];
+            for(i : decimal = 0; i < 3; i++) { counts[i] = new plain_number(); }
+            threads := new thread[6];
+            for(t : decimal = 0; t < 6; t++) {
+                threads[t] = new thread("adder", { args: object[] -> (int)
+                    for(i : decimal = 0; i < 300; i++) {
+                        k := i % 3;
+                        m.acquire("k" + k);
+                        counts[k].value = counts[k].value + 1;
+                        m.release("k" + k);
+                    }
+                    return 0;
+                });
+                threads[t].start();
+            }
+            for(t : decimal = 0; t < 6; t++) { threads[t].join(); }
+            expect(counts[0].value).should_be(600);
+            expect(counts[1].value).should_be(600);
+            expect(counts[2].value).should_be(600);
+            expect(m.key_count()).should_be(0);
+        }
+    }
+}

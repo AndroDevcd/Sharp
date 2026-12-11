@@ -1,0 +1,162 @@
+mod suite.library.keystone.background;
+
+import ( std.testing, std.io, std.io.coroutines, std.data, std.keystone )
+
+/**
+ * Keystone without waiting (`background`, `background_job`, `background_transaction`, `flow.background`) and the observable
+ * raw query (`@raw_query` giving a `flow`). Without the SQLite library of the system every test is skipped.
+ */
+
+@entity
+class note {
+    @primary_key(auto: true) id : _int64 = 0;
+    title : string = "";
+    pinned : bool = false;
+}
+
+@entity
+class tag {
+    @primary_key(auto: true) id : _int64 = 0;
+    label : string = "";
+}
+
+@dao
+class note_dao {
+    @insert def add(entry: note) : _int64;
+    @query("select * from note order by id") def everyone() : list<note>;
+    @query("select count(*) from note") def how_many() : _int64;
+    @query("select * from note order by id") def live() : flow<list<note>>;
+    @raw_query def ask(asked: raw_sql) : list<note>;
+    @raw_query def watch_ask(asked: raw_sql) : flow<list<note>>;
+}
+
+@dao
+class tag_dao {
+    @insert def add(entry: tag) : _int64;
+}
+
+@keystone(version: 1, entities: { note, tag }, daos: { note_dao, tag_dao }, schema_dir: "")
+class notebook base keystone_database {
+    def notes() : note_dao;
+    def tags() : tag_dao;
+}
+
+def sqlite_there() : bool {
+    try {
+        sqlite.version();
+    } catch(none: throwable) {
+        return false;
+    }
+    return true;
+}
+
+def written(title: string) : note {
+    made := new note();
+    made.title = title;
+    return made;
+}
+
+tests "suite.library.keystone.background" {
+    data : notebook;
+    before_each {
+        if(!sqlite_there()) { skip_test("this machine has no SQLite library: nothing to test"); }
+        data = notebook.memory();
+    }
+    after_each {
+        if(data != null) { data.close(); }
+    }
+
+    test "a raw query is watched: the tables come from SQLite's plan" {
+        seen := new list<_int64>();
+        asked := new raw_sql("select * from note where title like ?").with("a%");
+        flowing := data.notes().watch_ask(asked);
+        expect(sizeof(flowing.tables())).should_be(1);
+        expect(flowing.tables()[0]).should_be("note");
+        flowing.watch { found -> seen.add(found.size()); };
+        data.notes().add(written("apple"));
+        data.notes().add(written("pear"));
+        data.notes().add(written("avocado"));
+        expect(seen.size()).should_be(4);       // at once, then after the three writes (the pear is no reason to change the answer, but the table changed)
+        expect(seen.at(0)).should_be(0);
+        expect(seen.at(3)).should_be(2);
+    }
+
+    test "a raw flow is not woken by another table" {
+        count : _int64 = 0;
+        data.notes().watch_ask(new raw_sql("select * from note")).watch { found -> count = count + 1; };
+        data.tags().add(new tag());
+        expect(count).should_be(1);
+    }
+
+    test "a raw flow over a join waits on both tables" {
+        flowing := data.notes().watch_ask(new raw_sql("select note.* from note join tag on tag.id = note.id"));
+        expect(sizeof(flowing.tables())).should_be(2);
+    }
+
+    test "the tables of a raw flow may be named: what a view stands on" {
+        flowing := data.notes().watch_ask(new raw_sql("select * from note").reading("note").reading("tag").reading("note"));
+        expect(sizeof(flowing.tables())).should_be(2);
+    }
+
+    test "a raw flow of SQL that reads no table is a mistake when it is made" {
+        try {
+            data.notes().watch_ask(new raw_sql("select 1"));
+            fail_test("no exception");
+        } catch(wrong: keystone_exception) {
+            expect(wrong.get_message()).should_contain("reads none");
+        }
+    }
+
+    test "background gives the answer to await" {
+        data.notes().add(written("one"));
+        data.notes().add(written("two"));
+        later := data.background<std#list<note> >({ -> (std#list<note>) return data.notes().everyone(); });
+        expect(later.await().size()).should_be(2);
+    }
+
+    test "background throws what went wrong at await" {
+        later := data.background<std#string>({ -> (std#string) return data.connection().sql("select nope").text(); });
+        try {
+            later.await();
+            fail_test("no exception");
+        } catch(wrong: sql_exception) {
+            expect(wrong.get_message()).should_contain("nope");
+        }
+    }
+
+    test "background_job writes, join waits" {
+        job := data.background_job({ -> data.notes().add(written("later")); });
+        job.join();
+        expect(data.notes().how_many()).should_be(1);
+    }
+
+    test "a background transaction is all or nothing" {
+        later := data.background_transaction<std#string>({ -> (std#string)
+            data.notes().add(written("a"));
+            data.notes().add(written("b"));
+            throw new keystone_exception("changed my mind");
+        });
+        try {
+            later.await();
+            fail_test("no exception");
+        } catch(wrong: keystone_exception) {
+            expect(wrong.get_message()).should_contain("changed my mind");
+        }
+        expect(data.notes().how_many()).should_be(0);
+    }
+
+    test "many background writes all arrive" {
+        jobs := new list<job>();
+        for(i : _int64 = 0; i < 20; i++) {
+            jobs.add(data.background_job({ -> data.notes().add(written("n")); }));
+        }
+        join_all(jobs);
+        expect(data.notes().how_many()).should_be(20);
+    }
+
+    test "a flow gives its answer in the background" {
+        data.notes().add(written("x"));
+        later := data.notes().live().background();
+        expect(later.await().size()).should_be(1);
+    }
+}

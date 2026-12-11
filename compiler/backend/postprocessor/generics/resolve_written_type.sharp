@@ -277,8 +277,19 @@ def is_written_inside(written: sharp_type, declared: sharp_class) : _int64 {
         if(kind == N_MUTATE || kind == N_FUNCTION) {
             target : _int64 = tree.child_of_kind(up, N_TYPE_NAME);
             if(target >= 0 && target != written.node && last_name_of(written.unit, target) == declared.name) { return 1; }
+            // `mutate box.kind { }` is written in `kind`, and `kind` is in `box`: inside box as well
+            if(kind == N_MUTATE && target >= 0 && target != written.node && names_on_the_way(written.unit, target, declared.name) == 1) { return 1; }
         }
         up = tree.parents!![up];
+    }
+    return 0;
+}
+
+/** is `name` one of the names of a type name node: `box` or `kind` of `box.kind` */
+def names_on_the_way(unit: source_unit, name_node: _int64, name: string) : _int64 {
+    tree : syntax_tree = unit.parsed!!.tree;
+    for(part : _int64 = tree.first_child!![name_node]; part >= 0; part = tree.next_sibling!![part]) {
+        if(tree.kinds!![part] == N_TYPE_PART && node_text(unit, part) == name) { return 1; }
     }
     return 0;
 }

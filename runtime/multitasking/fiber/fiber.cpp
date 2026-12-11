@@ -10,6 +10,7 @@
 #include "../thread/stack_limits.h"
 #include "../../virtual_machine.h"
 #include "../../telemetry/telemetry.h"
+#include "../../interrupts/timings.h"
 
 void fiber::free() {
     release_all_mutexes(this);
@@ -18,6 +19,7 @@ void fiber::free() {
     }
     heldCount = 0;
     heldCapacity = 0;
+    timings_fiber_gone(this);
 
     if(stack != NULL) {
         release_bytes(sizeof(stack_item) * stackSize);
@@ -101,6 +103,7 @@ void init_struct(fiber *fib) {
     fib->held = NULL;
     fib->heldCount = 0;
     fib->heldCapacity = 0;
+    fib->timed = NULL;
     fib->current = NULL;
     fib->ptr = NULL;
     fib->ptrOwner = NULL;

@@ -1,0 +1,76 @@
+// expect: E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718
+mod app;
+
+/*
+ * std.net.api and std.json: what a prefix, a form and the rules of a @json class cannot be
+ * is said by their generators, at the class.
+ */
+import ( std.io, std.json, std.net, std.net.api )
+
+@json
+class fine { n : _int64 = 0; }
+
+// ---- the prefix of a server's routes
+@server("api")
+class prefix_without_slash {                            // E0718: begins with `/`
+    @GET("/a") def a() : fine { return new fine(); }
+}
+
+@server("/api/")
+class prefix_with_end {                                 // E0718: does not end with `/`
+    @GET("/a") def a() : fine { return new fine(); }
+}
+
+@server("/users/{id}")
+class prefix_with_braces {                              // E0718: no `{...}`
+    @GET("/a") def a() : fine { return new fine(); }
+}
+
+// ---- a form
+@server
+class form_on_get {                                     // E0718: a form is the body of a @POST, @PUT or @PATCH
+    @GET("/a") def a(@form name: string) : fine { return new fine(); }
+}
+
+@server
+class form_and_body {                                   // E0718: one or the other
+    @POST("/a") def a(@form name: string, @body sent: fine) : fine { return new fine(); }
+}
+
+@server
+class upload_as_query {                                 // E0718: an upload is read as a form's file
+    @POST("/a") def a(@query picture: upload) : fine { return new fine(); }
+}
+
+@server
+class form_of_a_class {                                 // E0718: a field is text, a number, bool or an enum
+    @POST("/a") def a(@form sent: fine) : fine { return new fine(); }
+}
+
+@api(base_url: "https://x.test")
+interface client_form_on_get {                          // E0718: the client says the same
+    @GET("/a") def a(@form name: string) : fine;
+}
+
+// ---- the rules of a @json class
+@json
+class min_of_a_text {                                   // E0718: @min and @max are for a number
+    @min(1) name : string = "";
+}
+
+@json
+class length_of_a_number {                              // E0718: @min_length and @max_length are for a text, a list or a map
+    @max_length(3) count : _int64 = 0;
+}
+
+@json
+class no_number_is_both {                               // E0718: @min(5) and @max(2)
+    @min(5) @max(2) count : _int64 = 0;
+}
+
+@json
+class required_and_never_read {                         // E0718: a `const` field is never read
+    @required const kind : string = "fixed";
+}
+
+def main() { }

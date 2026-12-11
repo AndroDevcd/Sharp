@@ -25,6 +25,29 @@ class record {
     id : _int64 = 0;
 }
 
+// Classes whose fields NO code names: they only have the values they are declared with. (The
+// compiler leaves a field nothing names out of a program - unless the program lists the fields
+// of objects, as json.of does: then every class keeps them all.)
+class only_declared {
+    number : _int64 = 42;
+    label : string = "widget";
+    price : decimal = 19.5;
+    on : bool = true;
+}
+class only_declared_below base only_declared {
+    extra : _int64 = 7;
+}
+class set_when_made {
+    number : _int64 = 0;
+    label : string = "";
+    set_when_made() { number = 42; label = "widget"; }
+}
+class zeros_and_a_default {
+    nothing : _int64 = 0;
+    empty : string = "";
+    flag : _int64 = 5;
+}
+
 class user base record {
     name : string = "";
     age : _int64 = 0;
@@ -310,6 +333,27 @@ tests "suite.library.data.json_objects" {
     test "enums in a list of objects" {
         tasks := json.to<list<task> >("[{\"urgency\":\"low\"},{\"urgency\":\"high\"}]");
         expect_true(tasks.size() == 2 && tasks.at(1).urgency == priority.high);
+    }
+
+    // ---------------------------------------------------------------- fields no code names
+    tests "fields_nothing_names" {
+        test "a field that only has the value it is declared with is written" {
+            expect(json.of(new only_declared())).should_be("{\"number\":42,\"label\":\"widget\",\"price\":19.5,\"on\":true}");
+        }
+        test "... also the fields of the class above" {
+            expect(json.of(new only_declared_below())).should_be("{\"number\":42,\"label\":\"widget\",\"price\":19.5,\"on\":true,\"extra\":7}");
+        }
+        test "fields given their values where the object is made" {
+            expect(json.of(new set_when_made())).should_be("{\"number\":42,\"label\":\"widget\"}");
+        }
+        test "zero, an empty text and a declared value side by side" {
+            expect(json.of(new zeros_and_a_default())).should_be("{\"nothing\":0,\"empty\":\"\",\"flag\":5}");
+        }
+        test "reflection lists them, and reads what they hold" {
+            shape := reflect.of(new only_declared())!!;
+            expect(shape.fields().size()).should_be(4);
+            expect(shape.field("number")!!.number(new only_declared())).should_be(42);
+        }
     }
 
     // ---------------------------------------------------------------- private and const fields

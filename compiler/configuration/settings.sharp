@@ -141,6 +141,13 @@ def add_ignored_directory(dirpath : string) {
  * standard library (that is set_standard_library, below).
  */
 def add_library_path(libpath: string) {
+   // `"extern_lib": [ "" ]`: an empty entry names no folder. Read as a path it would be the folder the
+   // compiler runs in - the project itself - and the whole program would count as a library (E0931).
+   if(libpath.trim().size() == 0) {
+      warning_with_help("an empty library path (\"\") names no folder; it adds no files",
+                        "remove the empty entry from \"extern_lib\" in settings.json, or write the library's folder there");
+      return;
+   }
    library_dir := new file(libpath);
 
    if(!library_dir.exists()) {

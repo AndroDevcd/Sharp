@@ -330,6 +330,53 @@ public:
     //      WDIV a, b, c        regs[c] = regs[a] / regs[b] on whole numbers: the quotient, toward zero
     //                          (-7 / 2 is -3). A divisor of 0 raises invalid_operation_exception.
     static const uint8_t WDIV         = 0xf7;
+    // ---- looking a number up -------------------------------------------------------
+    //      JTAB_S a; low; count    A `when` over whole numbers. The `count` instructions that follow
+    //                          are JMPs, one for each of the values low, low + 1, ... low + count - 1:
+    //                          fp[a] picks its own - "pc += 3 + (fp[a] - low)" - and a number that is
+    //                          none of them goes on behind the last, "pc += 3 + count". Three words:
+    //                          the slot, then `low` (signed) and `count` as numbers of their own.
+    //                          (The table is made of ordinary jumps so that everything that walks a
+    //                          function - the machine-code compilers, the debugger - sees only
+    //                          instructions; the machine-code compilers turn it into one indexed jump.)
+    static const uint8_t JTAB_S       = 0xf8;
+    //      CLASSOF_S d; a      fp[d] = the number of the class of the object in fp[a] - what `is` asks
+    //                          about (an instance, a string, an array of a class: object_kind in
+    //                          memory/sharp_object.h) - or -1 for null and for an object that has none
+    //                          (a number array, an object[]). Two words: d, then a as a number of its own.
+    //                          A chain of `x is a` ... `x is b` looks the class up with it (JTAB_S).
+    static const uint8_t CLASSOF_S    = 0xf9;
+    //      VTAB_S d; a; low; count; other      A `when` over whole numbers whose clauses each only give a
+    //                          number: fp[d] = the (fp[a] - low)-th of the `count` numbers that follow, or
+    //                          `other` for a number that is none of low, low + 1, ... Five words: d, then a,
+    //                          `low`, `count` and `other` as numbers of their own. The numbers that follow
+    //                          are NOPs, one word each, with the number in the 24 bits a NOP does not use
+    //                          (signed): so everything that walks a function still sees only instructions,
+    //                          and running on from VTAB_S passes over them. No jump is made at all.
+    static const uint8_t VTAB_S       = 0xfa;
+    // ---- a division by a number written in the program ------------------------------
+    //      IDIV_S d, a; k      fp[d] = fp[a] / k on whole numbers, toward zero     (k: the second word)
+    //      IMOD_S d, a; k      fp[d] = fp[a] % k
+    //                          What WDIV and MOD give for the same numbers (k of 0 raises, k of -1 is
+    //                          theirs too) - but with k known, machine code needs no division: shifts
+    //                          for a power of two, a multiplication for every other k.
+    static const uint8_t IDIV_S       = 0xfb;
+    static const uint8_t IMOD_S       = 0xfc;
+    // ---- the text of a string, without an interrupt ---------------------------------------
+    //      STRHASH a, b        regs[a] = the hash of the text in the object of frame slot b: what
+    //                          string.hash_code() gives (std/string.sharp). A string keeps its hash in
+    //                          its header once it is worked out, so this is one read of the header;
+    //                          the first time, and for an object that is no string, the runtime works
+    //                          it out (text_hash_of, interrupts/text_bytes.cpp). A null text hashes as
+    //                          a text of no characters (0). Slot b is a number of 18 bits, like LOADL's.
+    //      STREQ a, b, c       regs[a] = 1 when the objects of frame slots b and c hold the same
+    //                          characters, else 0 - what int 0x70 does, and null counts as a text of
+    //                          no characters, so null equals "". The same object, a different length,
+    //                          and (for strings whose hashes are both known) different hashes decide
+    //                          it without looking at a character. The slots are numbers of 7 bits.
+    // (Both are written in an `asm` block: `strhash ebx, [text]`, `streq ebx, [left], [right]`.)
+    static const uint8_t STRHASH      = 0xfd;
+    static const uint8_t STREQ        = 0xfe;
 
     enum instr_class {
         E_CLASS,
@@ -518,7 +565,7 @@ public:
 typedef Opcode::Builder OpBuilder;
 
 /**
- * How many words an instruction takes (1 or 2). An instruction that carries a
+ * How many words an instruction takes (1, 2, 3 or 5). An instruction that carries a
  * second word - a number, a jump's target - is listed here; when a new one
  * does, add it. (The machine-code compilers walk a function by it, and so does
  * whoever counts instructions: debugger/profile.)
@@ -545,7 +592,13 @@ inline int instruction_length(int op) {
         case Opcode::JEQ_K: case Opcode::JNE_K:
         case Opcode::DJLT_K: case Opcode::DJGT_K: case Opcode::DJLE_K: case Opcode::DJGE_K:
         case Opcode::DJEQ_K: case Opcode::DJNE_K:
+        case Opcode::CLASSOF_S:
+        case Opcode::IDIV_S: case Opcode::IMOD_S:
             return 2;
+        case Opcode::JTAB_S:
+            return 3;
+        case Opcode::VTAB_S:
+            return 5;
         default:
             return 1;
     }

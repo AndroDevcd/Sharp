@@ -1,0 +1,147 @@
+mod suite.library.keystone.converters;
+
+import ( std.testing, std.io, std.data, std.keystone, std.time )
+
+/**
+ * Keystone: types no column holds (`money`, `slug`) stored through `@converter` functions, dates and times of
+ * std.time stored as text, and `@raw_query`. Without the SQLite library of the system every test is skipped.
+ */
+
+class money {
+    cents : _int64 = 0;
+
+    money() { }
+    money(cents: _int64) { self->cents = cents; }
+}
+
+class slug {
+    text : string = "";
+
+    slug() { }
+    slug(text: string) { self->text = text; }
+}
+
+class money_converter {
+    @converter static def to_cents(value: money) : _int64 { return value.cents; }
+    @converter static def from_cents(value: _int64) : money { return new money(value); }
+    @converter static def to_text(value: slug) : string { return value.text; }
+    @converter static def from_text(value: string) : slug { return new slug(value); }
+}
+
+@entity
+class invoice {
+    @primary_key(auto: true) id : _int64 = 0;
+    total : money = new money();
+    tip : money? = null;
+    label : slug = new slug();
+    issued : date = date.of(2026, 1, 2);
+}
+
+@dao
+class invoice_dao {
+    @insert def add(entry: invoice) : _int64;
+    @query("select * from invoice where id = :id") def find(id: _int64) : invoice?;
+    @query("select * from invoice where total = :total") def with_total(total: money) : list<invoice>;
+    @query("select * from invoice where label = :label") def with_label(label: slug) : list<invoice>;
+    @query("select total from invoice where id = :id") def total_of(id: _int64) : money;
+    @query("select total from invoice order by id") def totals() : list<money>;
+    @query("select * from invoice where total in (:totals) order by id") def among(totals: list<money>) : list<invoice>;
+    @query("select issued from invoice where id = :id") def issued_on(id: _int64) : date;
+    @raw_query def ask(asked: raw_sql) : list<invoice>;
+}
+
+@keystone(version: 1, entities: { invoice }, daos: { invoice_dao }, converters: { money_converter }, schema_dir: "")
+class ledger base keystone_database {
+    def invoices() : invoice_dao;
+}
+
+def sqlite_there() : bool {
+    try {
+        sqlite.version();
+    } catch(none: throwable) {
+        return false;
+    }
+    return true;
+}
+
+def invoice_of(cents: _int64, label: string) : invoice {
+    made := new invoice();
+    made.total = new money(cents);
+    made.label = new slug(label);
+    return made;
+}
+
+tests "suite.library.keystone.converters" {
+    data : ledger;
+    before_each {
+        if(!sqlite_there()) { skip_test("this machine has no SQLite library: nothing to test"); }
+        data = ledger.memory();
+    }
+    after_each {
+        if(data != null) { data.close(); }
+    }
+
+    test "a converted type is stored as what the converter makes of it" {
+        id := data.invoices().add(invoice_of(1250, "march"));
+        expect(data.connection().sql("select total from invoice").first_row()!!.whole_at(0)).should_be(1250);
+        expect(data.connection().sql("select label from invoice").text()).should_be("march");
+        back := data.invoices().find(id)!!;
+        expect(back.total.cents).should_be(1250);
+        expect(back.label.text).should_be("march");
+        expect(back.tip == null);
+    }
+
+    test "a nullable converted field may be absent, and may be there" {
+        mine := invoice_of(1, "x");
+        mine.tip = new money(75);
+        id := data.invoices().add(mine);
+        expect(data.invoices().find(id)!!.tip!!.cents).should_be(75);
+    }
+
+    test "a converted value is a parameter of a query, and a result" {
+        data.invoices().add(invoice_of(100, "a"));
+        id := data.invoices().add(invoice_of(250, "b"));
+        expect(data.invoices().with_total(new money(250)).size()).should_be(1);
+        expect(data.invoices().with_label(new slug("a")).size()).should_be(1);
+        expect(data.invoices().total_of(id).cents).should_be(250);
+        expect(data.invoices().totals().size()).should_be(2);
+        expect(data.invoices().totals().at(1).cents).should_be(250);
+    }
+
+    test "a list of converted values for in (...)" {
+        data.invoices().add(invoice_of(100, "a"));
+        data.invoices().add(invoice_of(250, "b"));
+        data.invoices().add(invoice_of(300, "c"));
+        wanted := new list<money>();
+        wanted.add(new money(100));
+        wanted.add(new money(300));
+        expect(data.invoices().among(wanted).size()).should_be(2);
+    }
+
+    test "a date is stored as its text" {
+        mine := invoice_of(1, "d");
+        mine.issued = date.of(2026, 3, 9);
+        id := data.invoices().add(mine);
+        expect(data.connection().sql("select issued from invoice").text()).should_be("2026-03-09");
+        expect(data.invoices().find(id)!!.issued == date.of(2026, 3, 9));
+        expect(data.invoices().issued_on(id) == date.of(2026, 3, 9));
+    }
+
+    test "a raw query is asked with SQL made when it is called" {
+        data.invoices().add(invoice_of(100, "a"));
+        data.invoices().add(invoice_of(900, "b"));
+        asked := new raw_sql("select * from invoice where total > ? order by id").with(500);
+        found := data.invoices().ask(asked);
+        expect(found.size()).should_be(1);
+        expect(found.at(0).label.text).should_be("b");
+    }
+
+    test "a raw query that is wrong is SQLite's mistake, at run time" {
+        try {
+            data.invoices().ask(new raw_sql("select nope from invoice"));
+            fail_test("no exception");
+        } catch(wrong: sql_exception) {
+            expect(wrong.get_message()).should_contain("no such column: nope");
+        }
+    }
+}

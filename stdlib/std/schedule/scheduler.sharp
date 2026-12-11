@@ -1,0 +1,525 @@
+mod std.schedule;
+
+import ( std.time, std.io, std.io.coroutines.sync )
+
+/** what to do when a job is due again while its last run is still going */
+enum overlap_policy {
+    /** drop this tick (counted in `skipped`): the usual choice, runs never pile up */
+    skip,
+    /** run it once, right after the current run ends; at most ONE waits, further ticks are dropped */
+    queue,
+    /** start it anyway: runs overlap (the action must cope) */
+    parallel
+};
+
+/**
+ * WHERE A MOMENT'S WALL CLOCK TIME IS: a cron expression speaks of wall-clock times (cron_expression); a scheduler lives
+ * in moments (milliseconds since 1970). A cron_zone turns the one into the other. `fixed_zone` (a constant offset from UTC, so
+ * UTC itself) comes with the library; a zone with daylight saving implements this interface and decides what 02:30 means on the
+ * day the clocks jump (the scheduler only asks: to_epoch_ms of a time that must be later than the one before it).
+ */
+interface cron_zone {
+    /** the wall clock time at this moment */
+    def to_local(epoch_ms: _int64) : date_time;
+
+    /** the moment a wall clock time is (for a time that does not exist or happens twice: the zone's choice) */
+    def to_epoch_ms(wall: date_time) : _int64;
+}
+
+/** a zone that is a constant number of seconds from UTC */
+class fixed_zone : cron_zone {
+    private offset : zone_offset;
+
+    fixed_zone(offset: zone_offset) { self->offset = offset; }
+
+    /** UTC */
+    static def utc() : fixed_zone { return new fixed_zone(zone_offset.utc); }
+
+    override def to_local(epoch_ms: _int64) : date_time { return date_time.of_epoch_milli(epoch_ms, offset); }
+
+    override def to_epoch_ms(wall: date_time) : _int64 { return wall.to_instant(offset).to_epoch_milli() as _int64; }
+}
+
+/** where a job's run happens: on its own thread (`thread_runner`, what a program uses), at once on the caller's (`inline_runner`) or kept for later (`manual_runner`, tests) */
+interface job_runner {
+    def run(work: ()());
+}
+
+/** a run on a thread of its own (named "job"), so a slow job never holds up the others */
+class thread_runner : job_runner {
+    override def run(work: ()()) {
+        started := new thread("scheduled job", 1, thread_runner.go);
+        started.start(new object[] { new job_work(work) });
+    }
+
+    static def go(args: object[]) : int {
+        (args[0] as job_work).work();
+        return 0;
+    }
+}
+
+/** carries a function to a thread */
+class job_work {
+    work : ()();
+    job_work(work: ()()) { self->work = work; }
+}
+
+/** runs the work before `run` returns, on the caller (a test, or a scheduler driven by `run_due`) */
+class inline_runner : job_runner {
+    override def run(work: ()()) { work(); }
+}
+
+/** keeps the work until `run_all` / `run_next` - a test starts a job and decides when it ends, to test overlap */
+class manual_runner : job_runner {
+    private waiting := new list<job_work>();
+
+    override def run(work: ()()) {
+        lock(self) { waiting.add(new job_work(work)); }
+    }
+
+    /** how many runs are waiting to be run */
+    def count() : _int64 {
+        n : _int64 = 0;
+        lock(self) { n = waiting.size(); }
+        return n;
+    }
+
+    /** run the oldest waiting run now; false when there was none */
+    def run_next() : bool {
+        next : job_work? = null;
+        lock(self) {
+            if(waiting.size() > 0) {
+                next = waiting.at(0);
+                waiting.remove_at(0);
+            }
+        }
+        if(next == null) { return false; }
+        next!!.work();
+        return true;
+    }
+
+    /** run every waiting run (and the ones they cause) */
+    def run_all() : _int64 {
+        n : _int64 = 0;
+        while(run_next()) { n++; }
+        return n;
+    }
+}
+
+/**
+ * ONE JOB OF A SCHEDULER: what `scheduler.fixed_delay`, `fixed_rate`, `cron` and `once` give back. It reports what has happened to
+ * the job and can cancel it. The fields marked (scheduler) belong to the scheduler.
+ */
+class scheduled_job {
+    name : string;
+    /** (scheduler) 0 fixed delay, 1 fixed rate, 2 cron, 3 once */
+    kind : _int64;
+    /** (scheduler) the delay or period in milliseconds */
+    period_ms : _int64 = 0;
+    action : ()();
+    expression : cron_expression? = null;
+    policy : overlap_policy = overlap_policy.skip;
+    /** (scheduler) when it is due next, ms since 1970; a very large number while it waits for its run to end */
+    next_due : _int64 = 0;
+    running : _int64 = 0;
+    pending : _int64 = 0;
+    is_cancelled_flag : bool = false;
+    finished : bool = false;
+    run_count : _int64 = 0;
+    failure_count : _int64 = 0;
+    skipped_count : _int64 = 0;
+    last_error_text : string = "";
+    last_run_ms : _int64 = 0;
+    owner : scheduler;
+
+    scheduled_job(owner: scheduler, name: string, kind: _int64, action: ()()) {
+        self->owner = owner;
+        self->name = name;
+        self->kind = kind;
+        self->action = action;
+    }
+
+    /** what to do when the job is due while it still runs (default: skip); returns the job */
+    def overlap(choice: overlap_policy) : self {
+        owner.set_policy(self, choice);
+        return self;
+    }
+
+    /** no further runs start (one that is running ends); true when this call cancelled it */
+    def cancel() : bool { return owner.cancel_job(self); }
+
+    def is_cancelled() : bool { return owner.read_flag(self, 0) != 0; }
+
+    /** is a run going on at this moment? */
+    def is_running() : bool { return owner.read_flag(self, 1) != 0; }
+
+    /** how many runs have ENDED (with or without an exception) */
+    def runs() : _int64 { return owner.read_flag(self, 2); }
+
+    /** how many runs ended with an exception */
+    def failures() : _int64 { return owner.read_flag(self, 3); }
+
+    /** how many ticks were dropped: the job was still running (skip / a second queued), or the scheduler was too late for a rate */
+    def skipped() : _int64 { return owner.read_flag(self, 4); }
+
+    /** the message of the last exception ("" when none) */
+    def last_error() : string { return owner.read_text(self); }
+
+    /** when it is due next, ms since 1970; -1 when it never will be (done, cancelled), -2 while the current run decides (fixed delay) */
+    def next_run_ms() : _int64 { return owner.read_flag(self, 5); }
+
+    override def to_string() : string? { return name + " (" + runs() + " runs, " + failures() + " failures, " + skipped() + " skipped)"; }
+}
+
+/**
+ * RUNS JOBS WHEN THEY ARE DUE (java: ScheduledExecutorService / Spring @Scheduled / Quartz in small, go: robfig/cron, python: APScheduler).
+ *
+ *      jobs := new scheduler();
+ *      jobs.fixed_delay("cleanup", 60000, { -> remove_old_files(); });             // a minute AFTER the last run ended
+ *      jobs.fixed_rate("heartbeat", 5000, { -> send_heartbeat(); });               // every 5 seconds, as the clock goes
+ *      jobs.cron("report", "0 8 * * MON-FRI", { -> mail_report(); });              // 08:00 on weekdays (UTC unless `use_zone`)
+ *      jobs.once("warm up", 1000, { -> load_caches(); });                         // once, a second from now
+ *      jobs.on_error({ job: scheduled_job, e: throwable -> log("job " + job.name + " failed: " + e.get_message()); });
+ *      jobs.start();                                                              // a thread checks what is due
+ *      ...
+ *      jobs.stop(10000);                                                          // no new runs; wait up to 10 s for running ones
+ *
+ * KINDS. `fixed_delay(name, delay)`: the next run is `delay` ms after the last one ENDED (never overlaps itself). `fixed_rate(name,
+ * period)`: runs are due every `period` ms from the start, whatever a run takes (a run that lasts longer than the period
+ * collides with the next tick: see overlap). `cron(name, expression, action)`: at the times of a cron_expression in the scheduler's
+ * zone. `once(name, delay, action)`: one run. Versions with `initial` delay exist for the repeating kinds (default: the first run is one
+ * period / delay away).
+ *
+ * OVERLAP (a tick arrives while the job is still running): `skip` (default) drops the tick, `queue` runs once more right after, at most one waiting,
+ * `parallel` starts another run. Set with `job.overlap(...)`. A fixed rate that fell behind (the machine was suspended; the clock jumped
+ * forward) does NOT run all the missed ticks: it runs once and counts the missed ones in `skipped`.
+ *
+ * FAILURES. A run that throws does not stop the job or the scheduler: the exception is counted (`failures`), its message kept
+ * (`last_error`) and given to `on_error` (an exception thrown by on_error itself is ignored). A job that must stop on failure
+ * calls `job.cancel()`.
+ *
+ * STOPPING. `stop(wait_ms)`: nothing new starts after the call, the checking thread ends, and the call waits up to `wait_ms` for runs
+ * that are going on; it returns true when all ended in time. `stop_now()` is `stop(0)`. A stopped scheduler cannot be started again; make a new one.
+ *
+ * TIME. The scheduler reads a `clock` (use_clock) and starts runs through a `job_runner` (use_runner; the default starts a thread per run).
+ * `run_due()` starts what is due at this moment and returns how many - the thread of `start()` only calls it in a loop; a test
+ * drives a scheduler with a manual_clock, an inline_runner and `run_due()` and never waits. All times are milliseconds. Cron times are
+ * wall clock times of the zone (use_zone; default UTC).
+ *
+ * LIMITS. In-process only: jobs are not remembered over a restart and do not run in two processes at once (use a lock in a shared store
+ * for that). Precision is a few milliseconds at best: the loop sleeps at most a second at a time and starts a thread for each run.
+ * A job's action must not call `stop` on its own scheduler (it would wait for itself; use `cancel`).
+ */
+class scheduler {
+    private all := new list<scheduled_job>();
+    private time_source : clock = system_clock.instance;
+    private runner : job_runner = new thread_runner();
+    private zone : cron_zone = new fixed_zone(zone_offset.utc);
+    private error_hook : (scheduled_job, throwable)()? = null;
+    private stopped : bool = false;
+    private loop_thread : thread? = null;
+    private wake_gate := new semaphore(0);
+    private static const never : _int64 = 4611686018427387904;
+
+    // ================================================================ settings
+
+    def use_clock(source: clock) : self { time_source = source; return self; }
+    def use_runner(choice: job_runner) : self { runner = choice; return self; }
+    def use_zone(choice: cron_zone) : self { zone = choice; return self; }
+
+    /** told (job, exception) when a run throws */
+    def on_error(hook: (scheduled_job, throwable)()) : self { error_hook = hook; return self; }
+
+    // ================================================================ jobs
+
+    private def now_ms() : _int64 { return time_source.now().to_epoch_milli() as _int64; }
+
+    private def add(job: scheduled_job) : scheduled_job {
+        lock(self) {
+            if(stopped) { throw new illegal_state_exception("the scheduler has been stopped"); }
+            all.add(job);
+        }
+        wake_gate.release();
+        return job;
+    }
+
+    /** every `delay_ms` after the last run ended; the first run is `delay_ms` from now */
+    def fixed_delay(name: string, delay_ms: _int64, action: ()()) : scheduled_job {
+        return fixed_delay(name, delay_ms, delay_ms, action);
+    }
+
+    /** ... with the first run `initial_ms` from now */
+    def fixed_delay(name: string, initial_ms: _int64, delay_ms: _int64, action: ()()) : scheduled_job {
+        require_period(delay_ms, initial_ms);
+        job := new scheduled_job(self, name, 0, action);
+        job.period_ms = delay_ms;
+        job.next_due = now_ms() + initial_ms;
+        return add(job);
+    }
+
+    /** every `period_ms` from now on, whatever the runs take; the first run is `period_ms` from now */
+    def fixed_rate(name: string, period_ms: _int64, action: ()()) : scheduled_job {
+        return fixed_rate(name, period_ms, period_ms, action);
+    }
+
+    /** ... with the first run `initial_ms` from now */
+    def fixed_rate(name: string, initial_ms: _int64, period_ms: _int64, action: ()()) : scheduled_job {
+        require_period(period_ms, initial_ms);
+        job := new scheduled_job(self, name, 1, action);
+        job.period_ms = period_ms;
+        job.next_due = now_ms() + initial_ms;
+        return add(job);
+    }
+
+    private static def require_period(period_ms: _int64, initial_ms: _int64) {
+        if(period_ms < 1) { throw new illegal_argument_exception("scheduler: the delay or period is at least 1 ms"); }
+        if(initial_ms < 0) { throw new illegal_argument_exception("scheduler: the first run cannot be in the past"); }
+    }
+
+    /** at the times of the cron expression (text); cron_exception when it is not one; illegal_argument_exception when it never fires */
+    def cron(name: string, expression: string, action: ()()) : scheduled_job {
+        return cron(name, cron_expression.parse(expression), action);
+    }
+
+    def cron(name: string, expression: cron_expression, action: ()()) : scheduled_job {
+        job := new scheduled_job(self, name, 2, action);
+        job.expression = expression;
+        due : _int64 = next_cron_due(job, now_ms());
+        if(due < 0) { throw new illegal_argument_exception("scheduler: \"" + expression.to_string()!! + "\" never fires"); }
+        job.next_due = due;
+        return add(job);
+    }
+
+    /** one run, `delay_ms` from now */
+    def once(name: string, delay_ms: _int64, action: ()()) : scheduled_job {
+        if(delay_ms < 0) { throw new illegal_argument_exception("scheduler: the run cannot be in the past"); }
+        job := new scheduled_job(self, name, 3, action);
+        job.next_due = now_ms() + delay_ms;
+        return add(job);
+    }
+
+    /** the moment the cron job fires next after `after_ms`: the expression's next time in the zone, later than `after_ms`; -1 when none */
+    private def next_cron_due(job: scheduled_job, after_ms: _int64) : _int64 {
+        wall : date_time = zone.to_local(after_ms);
+        for(attempt : _int64 = 0; attempt < 6; attempt++) {
+            found : date_time? = job.expression!!.next_after(wall);
+            if(found == null) { return -1; }
+            moment : _int64 = zone.to_epoch_ms(found!!);
+            if(moment > after_ms) { return moment; }
+            wall = found!!;
+        }
+        return after_ms + 1000;
+    }
+
+    // ================================================================ what the job handles ask
+
+    def set_policy(job: scheduled_job, choice: overlap_policy) {
+        lock(self) { job.policy = choice; }
+    }
+
+    def cancel_job(job: scheduled_job) : bool {
+        did : bool = false;
+        lock(self) {
+            if(!job.is_cancelled_flag && !job.finished) {
+                job.is_cancelled_flag = true;
+                job.pending = 0;
+                did = true;
+            }
+        }
+        if(did) { wake_gate.release(); }
+        return did;
+    }
+
+    /** 0 cancelled, 1 running, 2 runs, 3 failures, 4 skipped, 5 next run */
+    def read_flag(job: scheduled_job, which: _int64) : _int64 {
+        value : _int64 = 0;
+        lock(self) {
+            if(which == 0) { if(job.is_cancelled_flag) { value = 1; } }
+            else if(which == 1) { value = job.running; }
+            else if(which == 2) { value = job.run_count; }
+            else if(which == 3) { value = job.failure_count; }
+            else if(which == 4) { value = job.skipped_count; }
+            else {
+                if(job.is_cancelled_flag || job.finished) { value = -1; }
+                else if(job.next_due >= never) { value = -2; }
+                else { value = job.next_due; }
+            }
+        }
+        return value;
+    }
+
+    def read_text(job: scheduled_job) : string {
+        text : string = "";
+        lock(self) { text = job.last_error_text; }
+        return text;
+    }
+
+    /** the jobs that are not finished or cancelled */
+    def jobs() : list<scheduled_job> {
+        result := new list<scheduled_job>();
+        lock(self) {
+            foreach(job in all) { if(!job.is_cancelled_flag && !job.finished) { result.add(job); } }
+        }
+        return result;
+    }
+
+    // ================================================================ running
+
+    /** start everything that is due now; how many runs were started */
+    def run_due() : _int64 {
+        now : _int64 = now_ms();
+        starting := new list<scheduled_job>();
+        lock(self) {
+            if(stopped) { return 0; }
+            keep := new list<scheduled_job>();
+            foreach(job in all) {
+                if(job.is_cancelled_flag || job.finished) {
+                    if(job.running > 0) { keep.add(job); }
+                    continue;
+                }
+                keep.add(job);
+                if(job.next_due > now) { continue; }
+                advance(job, now);
+                if(job.running > 0) {
+                    if(job.policy == overlap_policy.skip) { job.skipped_count++; continue; }
+                    if(job.policy == overlap_policy.queue) {
+                        if(job.pending < 1) { job.pending++; } else { job.skipped_count++; }
+                        continue;
+                    }
+                }
+                job.running++;
+                starting.add(job);
+            }
+            all = keep;
+        }
+        foreach(job in starting) {
+            chosen : scheduled_job = job;
+            runner.run({ -> execute(chosen); });
+        }
+        return starting.size();
+    }
+
+    /** decide when the job is due next (inside the lock): called when it has just come due */
+    private def advance(job: scheduled_job, now: _int64) {
+        if(job.kind == 0) {
+            job.next_due = never;                       // the end of the run sets it
+        } else if(job.kind == 1) {
+            missed : _int64 = 0;
+            while(job.next_due <= now) {
+                job.next_due = job.next_due + job.period_ms;
+                missed++;
+            }
+            if(missed > 1) { job.skipped_count = job.skipped_count + missed - 1; }
+        } else if(job.kind == 2) {
+            due : _int64 = next_cron_due(job, now);
+            if(due < 0) { job.finished = true; } else { job.next_due = due; }
+        } else {
+            job.finished = true;
+        }
+    }
+
+    /** one run of the job and what follows it (on the runner's thread) */
+    private def execute(job: scheduled_job) {
+        again : bool = true;
+        while(again) {
+            again = false;
+            problem : throwable? = null;
+            try {
+                job.action();
+            } catch(e: throwable) {
+                problem = e;
+            }
+            hook : (scheduled_job, throwable)()? = null;
+            lock(self) {
+                job.running--;
+                job.run_count++;
+                job.last_run_ms = now_ms();
+                if(problem != null) {
+                    job.failure_count++;
+                    job.last_error_text = problem!!.get_message();
+                    hook = error_hook;
+                }
+                if(job.kind == 0 && !job.is_cancelled_flag) { job.next_due = now_ms() + job.period_ms; }
+                if(job.kind == 0 && job.is_cancelled_flag) { job.finished = true; }
+                if(job.pending > 0 && job.running == 0 && !job.is_cancelled_flag && !stopped) {
+                    job.pending--;
+                    job.running++;
+                    again = true;
+                }
+            }
+            if(hook != null && problem != null) {
+                try { hook!!(job, problem!!); } catch(ignored: throwable) { }
+            }
+            wake_gate.release();
+        }
+    }
+
+    /** the earliest moment something is due, ms since 1970; -1 when nothing is */
+    def next_due_ms() : _int64 {
+        best : _int64 = -1;
+        lock(self) {
+            foreach(job in all) {
+                if(job.is_cancelled_flag || job.finished || job.next_due >= never) { continue; }
+                if(best < 0 || job.next_due < best) { best = job.next_due; }
+            }
+        }
+        return best;
+    }
+
+    /** start the thread that calls run_due whenever something is due; fine to call once */
+    def start() {
+        lock(self) {
+            if(stopped) { throw new illegal_state_exception("the scheduler has been stopped"); }
+            if(loop_thread != null) { return; }
+            loop_thread = new thread("scheduler", 1, scheduler.loop);
+        }
+        loop_thread!!.start(new object[] { self });
+    }
+
+    static def loop(args: object[]) : int {
+        (args[0] as scheduler).keep_going();
+        return 0;
+    }
+
+    private def keep_going() {
+        while(!is_stopped()) {
+            run_due();
+            wait_ms : _int64 = 1000;
+            due : _int64 = next_due_ms();
+            if(due >= 0) {
+                wait_ms = due - now_ms();
+                if(wait_ms < 1) { wait_ms = 1; }
+                if(wait_ms > 1000) { wait_ms = 1000; }
+            }
+            wake_gate.acquire_for(wait_ms);
+        }
+    }
+
+    private def is_stopped() : bool {
+        value : bool = false;
+        lock(self) { value = stopped; }
+        return value;
+    }
+
+    private def running_total() : _int64 {
+        total : _int64 = 0;
+        lock(self) { foreach(job in all) { total = total + job.running; } }
+        return total;
+    }
+
+    /** nothing new starts; waits up to `wait_ms` for the runs going on; true when none is left */
+    def stop(wait_ms: _int64) : bool {
+        lock(self) { stopped = true; }
+        wake_gate.release();
+        if(loop_thread != null && !(loop_thread!! == thread.current())) { loop_thread!!.join(); }
+        deadline : _int64 = nano_time().value + wait_ms * 1000000;
+        while(running_total() > 0) {
+            if(nano_time().value >= deadline) { return false; }
+            thread.sleep(5);
+        }
+        return true;
+    }
+
+    /** stop(0): nothing new starts; does not wait */
+    def stop_now() : bool { return stop(0); }
+}

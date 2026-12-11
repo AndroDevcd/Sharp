@@ -1,0 +1,24 @@
+mod std.proto;
+
+/**
+ * Thrown by the Protocol Buffers classes: by proto_reader for bytes that are not a valid message (a varint that
+ * is too long, a length that is longer than what is left, a field number of 0, a wire type that does not exist, a string
+ * that is not UTF-8, nesting that is too deep), by the code that @proto_message writes for a field of another wire type
+ * than its class expects, and by proto_schema for a .proto text that cannot be read or a message that does not fit its
+ * schema. It is a parse_exception, so `catch(e: parse_exception)` catches it with the other formats.
+ *
+ * `position` is the index in the bytes (from 0) or in the .proto text where the problem is, or -1.
+ */
+class proto_exception base parse_exception {
+    /** the index in the bytes or the text where the problem is (from 0), or -1 */
+    position : _int64 = 0 - 1;
+
+    /** an error that is not about a place */
+    public proto_exception(message: string) -> base(message) {
+    }
+
+    /** an error at a known place; the message already mentions it */
+    public proto_exception(message: string, position: _int64) -> base(message) {
+        self->position = position;
+    }
+}

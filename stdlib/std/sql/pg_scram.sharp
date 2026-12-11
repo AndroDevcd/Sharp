@@ -1,0 +1,106 @@
+mod std.sql;
+
+import ( std.io, std.data, std.crypto )
+
+/**
+ * SCRAM-SHA-256 (RFC 5802 and 7677), the password login PostgreSQL 14+ uses by default: the password never crosses the
+ * wire, and the client checks the server knows it too.
+ *
+ *      scram := new pg_scram("app", "secret");                         // or pg_scram.with_nonce(...) for a test
+ *      first := scram.first_message();                                 // "n,,n=app,r=<nonce>"  -> to the server
+ *      final := scram.final_message(server_first);                     // "c=biws,r=...,p=<proof>" -> to the server
+ *      scram.verify_server(server_final);                              // "v=<signature>": throws db_error when it is not the server's
+ *
+ * PostgreSQL ignores the user name inside the SCRAM messages (it takes it from the startup message); the driver sends
+ * it empty, as libpq does. The test vector of RFC 7677 is in the tests (user "user", password "pencil").
+ *
+ * LIMITS: the password is used as its UTF-8 bytes; SASLprep (the normalisation of non-ASCII passwords) is not
+ * done, so a password with letters beyond ASCII that the server stored normalised can fail. The channel binding
+ * variant (SCRAM-SHA-256-PLUS) is not offered. Iteration counts above 1,000,000 are refused (a hostile server could
+ * otherwise make the client compute for minutes).
+ */
+class pg_scram {
+    private user : string;
+    private password : string;
+    private nonce : string;
+    private first_bare : string = "";
+    private message : string = "";
+    private expected : string = "";
+
+    pg_scram(user: string, password: string) {
+        self->user = user;
+        self->password = password;
+        nonce = base64.encode_bytes(secure_random.bytes(18));
+    }
+
+    /** a conversation with a nonce chosen by the caller (for the known-answer tests) */
+    static def with_nonce(user: string, password: string, nonce: string) : pg_scram {
+        made := new pg_scram(user, password);
+        made.nonce = nonce;
+        return made;
+    }
+
+    private static def escaped(name: string) : string {
+        return io_strings.replace_text(io_strings.replace_text(name, "=", "=3D"), ",", "=2C");
+    }
+
+    def first_message() : string {
+        first_bare = "n=" + escaped(user) + ",r=" + nonce;
+        return "n,," + first_bare;
+    }
+
+    /** the second message of the client, from the server's first ("r=...,s=...,i=...") */
+    def final_message(server_first: string) : string {
+        if(first_bare.size() == 0) { throw new db_error("SCRAM: the first message was not made"); }
+        server_nonce : string = "";
+        salt_text : string = "";
+        rounds : _int64 = 0;
+        parts : list<string> = io_strings.split(server_first, ',');
+        for(i : _int64 = 0; i < parts.size(); i++) {
+            part : string = parts.at(i);
+            if(part.size() < 2 || part.data!![1] != '=') { continue; }
+            key : _int64 = part.data!![0];
+            value : string = part.substring(2, part.size());
+            if(key == 'r') { server_nonce = value; }
+            else if(key == 's') { salt_text = value; }
+            else if(key == 'i') {
+                found : _int64? = db_value.parse_whole(value);
+                if(found == null) { throw new db_error("SCRAM: the iteration count `" + value + "` is not a number"); }
+                rounds = found!!;
+            }
+            else if(key == 'm') { throw new db_error("SCRAM: the server requires an extension this client does not know"); }
+        }
+        if(!io_strings.starts_with(server_nonce, nonce) || server_nonce.size() <= nonce.size()) {
+            throw new db_error("SCRAM: the server's nonce does not continue ours (a server that is not the one we asked)");
+        }
+        if(salt_text.size() == 0) { throw new db_error("SCRAM: the server sent no salt"); }
+        if(rounds < 1 || rounds > 1000000) { throw new db_error("SCRAM: an iteration count of " + rounds + " is refused (1 to 1000000)"); }
+        salt : _int8[]? = base64.decode_bytes(salt_text);
+        if(salt == null) { throw new db_error("SCRAM: the salt is not base64"); }
+
+        salted : _int8[] = pbkdf2.sha256(password, salt, rounds, 32);
+        client_key : _int8[] = hmac.sha256(salted, "Client Key".data);
+        stored_key : _int8[] = sha256.bytes_of(client_key);
+        without_proof : string = "c=biws,r=" + server_nonce;
+        message = first_bare + "," + server_first + "," + without_proof;
+        signature : _int8[] = hmac.sha256(stored_key, message.data);
+        proof := new _int8[32];
+        for(i : _int64 = 0; i < 32; i++) { proof[i] = client_key[i] ^ signature[i]; }
+        server_key : _int8[] = hmac.sha256(salted, "Server Key".data);
+        expected = base64.encode_bytes(hmac.sha256(server_key, message.data));
+        return without_proof + ",p=" + base64.encode_bytes(proof);
+    }
+
+    /** check the server's last message ("v=<signature>"): throws db_error when it did not prove it knows the password */
+    def verify_server(server_final: string) {
+        if(expected.size() == 0) { throw new db_error("SCRAM: the final message was not made"); }
+        if(io_strings.starts_with(server_final, "e=")) { throw new db_error("SCRAM: the server refused the login: " + server_final.substring(2, server_final.size())); }
+        if(!io_strings.starts_with(server_final, "v=")) { throw new db_error("SCRAM: the server's last message has no signature"); }
+        if(!crypto.same(server_final.substring(2, server_final.size()), expected)) {
+            throw new db_error("SCRAM: the server's signature is wrong: it does not know the password");
+        }
+    }
+
+    /** (for tests) the signature the server must send */
+    def expected_signature() : string { return expected; }
+}

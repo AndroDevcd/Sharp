@@ -1,0 +1,927 @@
+mod suite.library.formats.msgpack_codec;
+
+import ( std.testing, std.io, std.data, std.json, std.math, std.time )
+
+/**
+ * std.data msgpack: the encodings of the specification byte by byte (every type, every width, the boundaries),
+ * the typed reader and writer, trees, timestamps and extensions, streams cut into values, bytes that are wrong
+ * or hostile (truncated, huge lengths, deep nesting, bad UTF-8, unused bytes), and round trips of random
+ * documents.
+ */
+
+/** the bytes written as lower case hexadecimal */
+def hx(bytes: _int8[]) : string {
+    return hex.encode_bytes(bytes);
+}
+
+/** bytes from hexadecimal text */
+def bx(text: string) : _int8[] {
+    return hex.decode_bytes(text)!!;
+}
+
+/** the MessagePack of the JSON `json` as hexadecimal */
+def enc(json: string) : string {
+    return hx(msgpack.encode(json_parser.parse(json)));
+}
+
+/** the JSON text of the MessagePack bytes in hexadecimal */
+def dec(text: string) : string {
+    return json_writer.to_compact(msgpack.decode(bx(text)));
+}
+
+/** the message of the msgpack_exception that decoding `text` throws, or "" */
+def message_of(text: string) : string {
+    try {
+        msgpack.decode(bx(text));
+    } catch(e: msgpack_exception) {
+        return e.get_message()!!;
+    }
+    return "";
+}
+
+def must_fail(text: string) {
+    shown := message_of(text);
+    if(shown == "") {
+        expect(text).should_be("(these bytes should have been refused)");
+    }
+}
+
+/** `count` times the text `piece` */
+def times(piece: string, count: _int64) : string {
+    return io_strings.repeat(piece, count);
+}
+
+tests "suite.library.formats.msgpack_codec" {
+    tests "encoding" {
+        test "nil and booleans" {
+            expect(enc(`null`)).should_be("c0");
+            expect(enc(`false`)).should_be("c2");
+            expect(enc(`true`)).should_be("c3");
+        }
+        test "the example of the specification" {
+            expect(enc(`{"compact":true,"schema":0}`)).should_be("82a7636f6d70616374c3a6736368656d6100");
+        }
+        test "unsigned integers at every boundary" {
+            w := new msgpack_writer();
+            expect(hx(w.write_int(0).to_bytes())).should_be("00");
+            w.reset();
+            expect(hx(w.write_int(127).to_bytes())).should_be("7f");
+            w.reset();
+            expect(hx(w.write_int(128).to_bytes())).should_be("cc80");
+            w.reset();
+            expect(hx(w.write_int(255).to_bytes())).should_be("ccff");
+            w.reset();
+            expect(hx(w.write_int(256).to_bytes())).should_be("cd0100");
+            w.reset();
+            expect(hx(w.write_int(65535).to_bytes())).should_be("cdffff");
+            w.reset();
+            expect(hx(w.write_int(65536).to_bytes())).should_be("ce00010000");
+            w.reset();
+            expect(hx(w.write_int(4294967295).to_bytes())).should_be("ceffffffff");
+            w.reset();
+            expect(hx(w.write_int(4294967296).to_bytes())).should_be("cf0000000100000000");
+            w.reset();
+            expect(hx(w.write_int(9223372036854775807).to_bytes())).should_be("cf7fffffffffffffff");
+        }
+        test "negative integers at every boundary" {
+            w := new msgpack_writer();
+            expect(hx(w.write_int(0 - 1).to_bytes())).should_be("ff");
+            w.reset();
+            expect(hx(w.write_int(0 - 32).to_bytes())).should_be("e0");
+            w.reset();
+            expect(hx(w.write_int(0 - 33).to_bytes())).should_be("d0df");
+            w.reset();
+            expect(hx(w.write_int(0 - 128).to_bytes())).should_be("d080");
+            w.reset();
+            expect(hx(w.write_int(0 - 129).to_bytes())).should_be("d1ff7f");
+            w.reset();
+            expect(hx(w.write_int(0 - 32768).to_bytes())).should_be("d18000");
+            w.reset();
+            expect(hx(w.write_int(0 - 32769).to_bytes())).should_be("d2ffff7fff");
+            w.reset();
+            expect(hx(w.write_int(0 - 2147483648).to_bytes())).should_be("d280000000");
+            w.reset();
+            expect(hx(w.write_int(0 - 2147483649).to_bytes())).should_be("d3ffffffff7fffffff");
+            w.reset();
+            expect(hx(w.write_int(0 - 9223372036854775807 - 1).to_bytes())).should_be("d38000000000000000");
+        }
+        test "floats" {
+            w := new msgpack_writer();
+            expect(hx(w.write_float64(1.5).to_bytes())).should_be("cb3ff8000000000000");
+            w.reset();
+            expect(hx(w.write_float64(0).to_bytes())).should_be("cb0000000000000000");
+            w.reset();
+            expect(hx(w.write_float64(3.14).to_bytes())).should_be("cb40091eb851eb851f");
+            w.reset();
+            expect(hx(w.write_float64(0 - 2.5).to_bytes())).should_be("cbc004000000000000");
+        }
+        test "float32" {
+            w := new msgpack_writer();
+            expect(hx(w.write_float32(1.5).to_bytes())).should_be("ca3fc00000");
+            w.reset();
+            expect(hx(w.write_float32(3.14).to_bytes())).should_be("ca4048f5c3");
+            w.reset();
+            expect(hx(w.write_float32(0.1).to_bytes())).should_be("ca3dcccccd");
+            w.reset();
+            expect(hx(w.write_float32(0 - 2).to_bytes())).should_be("cac0000000");
+            w.reset();
+            expect(hx(w.write_float32(0).to_bytes())).should_be("ca00000000");
+            w.reset();
+            expect(hx(w.write_float32(0.5).to_bytes())).should_be("ca3f000000");
+        }
+        test "float32 at its limits" {
+            w := new msgpack_writer();
+            expect(hx(w.write_float32(3.4028234663852886e38).to_bytes())).should_be("ca7f7fffff");
+            w.reset();
+            expect(hx(w.write_float32(1e40).to_bytes())).should_be("ca7f800000");
+            w.reset();
+            expect(hx(w.write_float32(0 - 1e40).to_bytes())).should_be("caff800000");
+            w.reset();
+            expect(hx(w.write_float32(POSITIVE_INFINITY).to_bytes())).should_be("ca7f800000");
+            w.reset();
+            expect(hx(w.write_float32(NaN).to_bytes())).should_be("ca7fc00000");
+            w.reset();
+            expect(hx(w.write_float32(1.1754943508222875e-38).to_bytes())).should_be("ca00800000");
+            w.reset();
+            expect(hx(w.write_float32(1.401298464324817e-45).to_bytes())).should_be("ca00000001");
+            w.reset();
+            expect(hx(w.write_float32(1e-50).to_bytes())).should_be("ca00000000");
+            w.reset();
+            expect(hx(w.write_float32(16777217).to_bytes())).should_be("ca4b800000");
+            w.reset();
+            expect(hx(w.write_float32(16777219).to_bytes())).should_be("ca4b800002");
+        }
+        test "float32 reads back as what it holds" {
+            values : decimal[] = new decimal[] { 1.5, 0.5, 0 - 2, 0.1, 3.14, 1e10, 1e-10, 16777216, 3.4028234663852886e38, 1.401298464324817e-45 };
+            for(i : _int64 = 0; i < sizeof(values); i++) {
+                w := new msgpack_writer();
+                w.write_float32(values[i]);
+                r := new msgpack_reader(w.to_bytes());
+                back := r.read_number();
+                again := new msgpack_writer();
+                again.write_float32(back);
+                expect(hx(again.to_bytes())).should_be(hx(w.to_bytes()));
+            }
+        }
+        test "float32 values are exact in the reader" {
+            expect(new msgpack_reader(bx("ca3fc00000")).read_number()).should_be(1.5);
+            expect(new msgpack_reader(bx("cac0000000")).read_number()).should_be(0 - 2);
+            expect(new msgpack_reader(bx("ca7f7fffff")).read_number()).should_be(3.4028234663852886e38);
+            expect(new msgpack_reader(bx("ca00000001")).read_number()).should_be(1.401298464324817e-45);
+            expect(new msgpack_reader(bx("ca7f800000")).read_number()).should_be(POSITIVE_INFINITY);
+            expect_true(is_nan(new msgpack_reader(bx("ca7fc00000")).read_number()));
+        }
+        test "float64 at its limits" {
+            expect(new msgpack_reader(bx("cb7ff0000000000000")).read_number()).should_be(POSITIVE_INFINITY);
+            expect(new msgpack_reader(bx("cbfff0000000000000")).read_number()).should_be(NEGATIVE_INFINITY);
+            expect_true(is_nan(new msgpack_reader(bx("cb7ff8000000000000")).read_number()));
+            expect(new msgpack_reader(bx("cb7fefffffffffffff")).read_number()).should_be(1.7976931348623157e308);
+            expect(new msgpack_reader(bx("cb0000000000000001")).read_number()).should_be(5e-324);
+        }
+        test "numbers in a tree" {
+            expect(enc(`[0,1,-1,127,128,-32,-33,-0.5]`)).should_be("980001ff7fcc80e0d0dfcbbfe0000000000000");
+            expect(enc(`[1e20]`)).should_be("91cb4415af1d78b58c40");
+            expect(enc(`[1.5]`)).should_be("91cb3ff8000000000000");
+            expect(enc(`[300]`)).should_be("91cd012c");
+        }
+        test "a whole number of 2^63 or more is a float" {
+            w := new msgpack_writer();
+            expect(hx(w.write_number(9223372036854775808.0).to_bytes())).should_be("cb43e0000000000000");
+        }
+        test "strings" {
+            expect(enc(`""`)).should_be("a0");
+            expect(enc(`"a"`)).should_be("a161");
+            expect(enc(`"abc"`)).should_be("a3616263");
+        }
+        test "string lengths at every boundary" {
+            w := new msgpack_writer();
+            expect(hx(w.write_string(times("a", 31)).to_bytes()).substring(0, 2)).should_be("bf");
+            w.reset();
+            expect(hx(w.write_string(times("a", 32)).to_bytes()).substring(0, 4)).should_be("d920");
+            w.reset();
+            expect(hx(w.write_string(times("a", 255)).to_bytes()).substring(0, 4)).should_be("d9ff");
+            w.reset();
+            expect(hx(w.write_string(times("a", 256)).to_bytes()).substring(0, 6)).should_be("da0100");
+            w.reset();
+            expect(hx(w.write_string(times("a", 65535)).to_bytes()).substring(0, 6)).should_be("daffff");
+            w.reset();
+            expect(hx(w.write_string(times("a", 65536)).to_bytes()).substring(0, 10)).should_be("db00010000");
+        }
+        test "text outside ASCII" {
+            expect(enc(`"café"`)).should_be("a563616" + "6c3a9");
+            expect(enc(`"☺"`)).should_be("a3e298ba");
+        }
+        test "binary" {
+            w := new msgpack_writer();
+            expect(hx(w.write_binary(new _int8[0]).to_bytes())).should_be("c400");
+            w.reset();
+            expect(hx(w.write_binary(bx("010203")).to_bytes())).should_be("c403010203");
+            w.reset();
+            expect(hx(w.write_binary(new _int8[256]).to_bytes()).substring(0, 6)).should_be("c50100");
+            w.reset();
+            expect(hx(w.write_binary(new _int8[65536]).to_bytes()).substring(0, 10)).should_be("c600010000");
+            w.reset();
+            expect(hx(w.write_binary_range(bx("0102030405"), 1, 3).to_bytes())).should_be("c4020203");
+        }
+        test "arrays" {
+            expect(enc(`[]`)).should_be("90");
+            expect(enc(`[1,2,3]`)).should_be("93010203");
+            expect(enc(`[[],[[]]]`)).should_be("92909190");
+        }
+        test "array headers at every boundary" {
+            w := new msgpack_writer();
+            expect(hx(w.write_array_header(15).to_bytes())).should_be("9f");
+            w.reset();
+            expect(hx(w.write_array_header(16).to_bytes())).should_be("dc0010");
+            w.reset();
+            expect(hx(w.write_array_header(65535).to_bytes())).should_be("dcffff");
+            w.reset();
+            expect(hx(w.write_array_header(65536).to_bytes())).should_be("dd00010000");
+            w.reset();
+            expect(hx(w.write_array_header(4294967295).to_bytes())).should_be("ddffffffff");
+            w.reset();
+            expect_throws<msgpack_exception>() { w.write_array_header(4294967296); };
+        }
+        test "maps" {
+            expect(enc(`{}`)).should_be("80");
+            expect(enc(`{"a":1}`)).should_be("81a16101");
+            expect(enc(`{"a":{"b":[true]}}`)).should_be("81a16181a16291c3");
+        }
+        test "map headers at every boundary" {
+            w := new msgpack_writer();
+            expect(hx(w.write_map_header(15).to_bytes())).should_be("8f");
+            w.reset();
+            expect(hx(w.write_map_header(16).to_bytes())).should_be("de0010");
+            w.reset();
+            expect(hx(w.write_map_header(65536).to_bytes())).should_be("df00010000");
+        }
+        test "extensions" {
+            w := new msgpack_writer();
+            expect(hx(w.write_ext(new msgpack_ext(5, bx("01"))).to_bytes())).should_be("d40501");
+            w.reset();
+            expect(hx(w.write_ext(new msgpack_ext(5, bx("0102"))).to_bytes())).should_be("d5050102");
+            w.reset();
+            expect(hx(w.write_ext(new msgpack_ext(0 - 5, bx("01020304"))).to_bytes())).should_be("d6fb01020304");
+            w.reset();
+            expect(hx(w.write_ext(new msgpack_ext(5, bx("0102030405060708"))).to_bytes())).should_be("d7050102030405060708");
+            w.reset();
+            expect(hx(w.write_ext(new msgpack_ext(5, new _int8[16])).to_bytes())).should_be("d805" + times("00", 16));
+            w.reset();
+            expect(hx(w.write_ext(new msgpack_ext(5, bx("010203"))).to_bytes())).should_be("c70305010203");
+            w.reset();
+            expect(hx(w.write_ext(new msgpack_ext(5, new _int8[0])).to_bytes())).should_be("c70005");
+            w.reset();
+            expect(hx(w.write_ext(new msgpack_ext(127, new _int8[256])).to_bytes()).substring(0, 8)).should_be("c801007f");
+            w.reset();
+            expect(hx(w.write_ext(new msgpack_ext(0 - 128, new _int8[65536])).to_bytes()).substring(0, 12)).should_be("c90001000080");
+            expect_throws<illegal_argument_exception>() { new msgpack_ext(128, new _int8[0]); };
+            expect_throws<illegal_argument_exception>() { new msgpack_ext(0 - 129, new _int8[0]); };
+        }
+        test "timestamps" {
+            w := new msgpack_writer();
+            expect(hx(w.write_timestamp(new msgpack_timestamp(1, 0)).to_bytes())).should_be("d6ff00000001");
+            w.reset();
+            expect(hx(w.write_timestamp(new msgpack_timestamp(1, 1)).to_bytes())).should_be("d7ff0000000400000001");
+            w.reset();
+            expect(hx(w.write_timestamp(new msgpack_timestamp(4294967295, 0)).to_bytes())).should_be("d6ffffffffff");
+            w.reset();
+            expect(hx(w.write_timestamp(new msgpack_timestamp(4294967296, 0)).to_bytes())).should_be("d7ff0000000100000000");
+            w.reset();
+            expect(hx(w.write_timestamp(new msgpack_timestamp(17179869183, 999999999)).to_bytes())).should_be("d7ffee6b27ffffffffff");
+            w.reset();
+            expect(hx(w.write_timestamp(new msgpack_timestamp(17179869184, 0)).to_bytes())).should_be("c70cff000000000000000400000000");
+            w.reset();
+            expect(hx(w.write_timestamp(new msgpack_timestamp(0 - 1, 0)).to_bytes())).should_be("c70cff00000000ffffffffffffffff");
+            w.reset();
+            expect(hx(w.write_timestamp(new msgpack_timestamp(0 - 1, 500)).to_bytes())).should_be("c70cff000001f4ffffffffffffffff");
+        }
+        test "a timestamp is made of valid nanoseconds" {
+            expect_throws<illegal_argument_exception>() { new msgpack_timestamp(0, 1000000000); };
+            expect_throws<illegal_argument_exception>() { new msgpack_timestamp(0, 0 - 1); };
+        }
+        test "a text that is not UTF-8 is refused" {
+            w := new msgpack_writer();
+            expect_throws<msgpack_exception>() { w.write_string(new string(new _int8[] { 0 - 1 }, 0, 1)); };
+            expect_throws<msgpack_exception>() { w.write_string(new string(new _int8[] { 0 - 64, 0 - 128 }, 0, 2)); };
+            expect_throws<msgpack_exception>() { w.write_string(new string(new _int8[] { 0 - 19, 0 - 96, 0 - 128 }, 0, 3)); };
+            expect_throws<msgpack_exception>() { w.write_string(new string(new _int8[] { 0 - 61 }, 0, 1)); };
+        }
+        test "set_validate_utf8 takes any bytes" {
+            w := new msgpack_writer().set_validate_utf8(false);
+            expect(hx(w.write_string(new string(new _int8[] { 0 - 1 }, 0, 1)).to_bytes())).should_be("a1ff");
+        }
+        test "nesting that is too deep is refused" {
+            value := json_value.of_number(1);
+            for(i : _int64 = 0; i < 600; i++) {
+                value = json_value.new_array().add(value);
+            }
+            expect_throws<msgpack_exception>() { msgpack.encode(value); };
+            expect(sizeof(msgpack_writer.encode(json_value.of_null()))).should_be(1);
+            w := new msgpack_writer().set_max_depth(1000);
+            w.write_value(value);
+            expect_true(w.size() > 600);
+        }
+        test "the writer can be used again" {
+            w := new msgpack_writer();
+            w.write_int(1);
+            expect(w.size()).should_be(1);
+            w.reset();
+            expect(w.size()).should_be(0);
+            w.write_string("x");
+            expect(hx(w.to_bytes())).should_be("a178");
+        }
+        test "invalid settings are refused" {
+            expect_throws<illegal_argument_exception>() { new msgpack_writer().set_max_depth(0); };
+            expect_throws<illegal_argument_exception>() { new msgpack_reader(new _int8[0]).set_max_depth(0); };
+            expect_throws<illegal_argument_exception>() { new msgpack_reader(new _int8[4], 3, 9); };
+        }
+    }
+
+    tests "decoding" {
+        test "every integer form" {
+            expect(dec("98007fcc80ccffcd0100cdffffce00010000ceffffffff")).should_be(`[0,127,128,255,256,65535,65536,4294967295]`);
+            expect(dec("96ffe0d0dfd080d1ff7fd18000")).should_be(`[-1,-32,-33,-128,-129,-32768]`);
+        }
+        test "signed integers" {
+            expect(dec("93d2ffff7fffd280000000d3ffffffff7fffffff")).should_be(`[-32769,-2147483648,-2147483649]`);
+            expect(dec("92d0ffd1ffff")).should_be(`[-1,-1]`);
+            expect(dec("92d07fd17fff")).should_be(`[127,32767]`);
+            expect(dec("91d2ffffffff")).should_be(`[-1]`);
+            expect(dec("91d200000001")).should_be(`[1]`);
+        }
+        test "read_int is exact for 64 bits" {
+            r := new msgpack_reader(bx("cf7fffffffffffffffd38000000000000000d3ffffffffffffffff"));
+            expect(r.read_int()).should_be(9223372036854775807);
+            expect(r.read_int()).should_be(0 - 9223372036854775807 - 1);
+            expect(r.read_int()).should_be(0 - 1);
+        }
+        test "an unsigned integer of 2^63 or more does not fit read_int" {
+            r := new msgpack_reader(bx("cf8000000000000000"));
+            expect_throws<msgpack_exception>() { r.read_int(); };
+            expect(new msgpack_reader(bx("cf8000000000000000")).read_number()).should_be(9223372036854775808.0);
+            expect(new msgpack_reader(bx("cfffffffffffffffff")).read_number()).should_be(18446744073709551615.0);
+        }
+        test "floats" {
+            expect(dec("93cb3ff8000000000000ca3fc00000cbc004000000000000")).should_be(`[1.5,1.5,-2.5]`);
+        }
+        test "strings" {
+            expect(dec("a0")).should_be(`""`);
+            expect(dec("a3616263")).should_be(`"abc"`);
+            expect(dec("d903616263")).should_be(`"abc"`);
+            expect(dec("da0003616263")).should_be(`"abc"`);
+            expect(dec("db00000003616263")).should_be(`"abc"`);
+            expect(dec("a3e298ba")).should_be(`"☺"`);
+        }
+        test "arrays and maps in every header form" {
+            expect(dec("dc0003010203")).should_be(`[1,2,3]`);
+            expect(dec("dd00000003010203")).should_be(`[1,2,3]`);
+            expect(dec("de0001a16101")).should_be(`{"a":1}`);
+            expect(dec("df00000001a16101")).should_be(`{"a":1}`);
+            expect(dec("dc0000")).should_be(`[]`);
+            expect(dec("de0000")).should_be(`{}`);
+        }
+        test "nil and booleans" {
+            expect(dec("93c0c2c3")).should_be(`[null,false,true]`);
+        }
+        test "binary becomes Base64" {
+            expect(dec("c403010203")).should_be(`"AQID"`);
+            expect(dec("c400")).should_be(`""`);
+            expect(dec("c5000100")).should_be(`"AA=="`);
+        }
+        test "integer keys become text" {
+            expect(dec("82010a02ccff")).should_be(`{"1":10,"2":255}`);
+            expect(dec("81ff01")).should_be(`{"-1":1}`);
+        }
+        test "a timestamp becomes ISO text" {
+            expect(dec("d6ff00000000")).should_be(`"1970-01-01T00:00:00Z"`);
+            expect(dec("d6ff00000001")).should_be(`"1970-01-01T00:00:01Z"`);
+            expect(dec("c70cff00000000ffffffffffffffff")).should_be(`"1969-12-31T23:59:59Z"`);
+            expect(dec("d6ff692cdbb5")).should_be(`"2025-12-01T00:05:09Z"`);
+        }
+        test "a timestamp with a fraction" {
+            expect(dec("d7ff1d535300692cdbb5")).should_be(`"2025-12-01T00:05:09.123Z"`);
+        }
+        test "an extension has no tree form" {
+            must_fail("d40501");
+            must_fail("c70305010203");
+        }
+        test "the end of the range of years" {
+            expect(dec("c70cff00000000" + "0000003afff4417f")).should_be(`"9999-12-31T23:59:59Z"`);
+            must_fail("c70cff00000000" + "0000003afff44180");
+            must_fail("c70cff00000000" + "ffffff0000000000");
+        }
+        test "a leap day" {
+            expect(dec("d6ff38bb0c00")).should_be(`"2000-02-29T00:00:00Z"`);
+        }
+        test "decode_all reads a stream of values" {
+            values := msgpack.decode_all(bx("01a16102c0"));
+            expect(values.size()).should_be(4);
+            expect(json_writer.to_compact(values.at(1))).should_be(`"a"`);
+            expect(msgpack.decode_all(new _int8[0]).size()).should_be(0);
+        }
+        test "nested documents" {
+            expect(dec("82a161" + "93010203" + "a162" + "81a163" + "92c0c3")).should_be(`{"a":[1,2,3],"b":{"c":[null,true]}}`);
+        }
+    }
+
+    tests "typed_reading" {
+        test "a map read piece by piece" {
+            r := new msgpack_reader(bx("83a26964" + "07" + "a46e616d65" + "a3416461" + "a3626967" + "91" + "82a16101a16281c0c3"));
+            n := r.read_map_header();
+            expect(n).should_be(3);
+            id : _int64 = 0;
+            name : string = "";
+            for(i : _int64 = 0; i < n; i++) {
+                key := r.read_string();
+                if(key == "id") {
+                    id = r.read_int();
+                } else if(key == "name") {
+                    name = r.read_string();
+                } else {
+                    r.skip();
+                }
+            }
+            expect(id).should_be(7);
+            expect(name).should_be("Ada");
+            expect_false(r.has_remaining());
+        }
+        test "peek_type says what is next" {
+            r := new msgpack_reader(bx("c0c3" + "07" + "cb3ff8000000000000" + "a161" + "c400" + "90" + "80" + "d40501"));
+            expect(r.peek_type()).should_be(msgpack_reader.type_nil);
+            r.read_nil();
+            expect(r.peek_type()).should_be(msgpack_reader.type_bool);
+            expect_true(r.read_bool());
+            expect(r.peek_type()).should_be(msgpack_reader.type_int);
+            r.read_int();
+            expect(r.peek_type()).should_be(msgpack_reader.type_float);
+            r.read_number();
+            expect(r.peek_type()).should_be(msgpack_reader.type_string);
+            r.read_string();
+            expect(r.peek_type()).should_be(msgpack_reader.type_binary);
+            r.read_binary();
+            expect(r.peek_type()).should_be(msgpack_reader.type_array);
+            r.read_array_header();
+            expect(r.peek_type()).should_be(msgpack_reader.type_map);
+            r.read_map_header();
+            expect(r.peek_type()).should_be(msgpack_reader.type_ext);
+            extension := r.read_ext();
+            expect(extension.type).should_be(5);
+            expect(hx(extension.data)).should_be("01");
+        }
+        test "binary read as bytes" {
+            r := new msgpack_reader(bx("c403010203c50003040506"));
+            expect(hx(r.read_binary())).should_be("010203");
+            expect(hx(r.read_binary())).should_be("040506");
+        }
+        test "an extension of every size" {
+            r := new msgpack_reader(bx("d40501" + "d5050102" + "c7030a010203" + "c8000214" + "0102" + "c9000000011e" + "ff"));
+            expect(sizeof(r.read_ext().data)).should_be(1);
+            expect(sizeof(r.read_ext().data)).should_be(2);
+            e := r.read_ext();
+            expect(e.type).should_be(10);
+            expect(hx(e.data)).should_be("010203");
+            expect(hx(r.read_ext().data)).should_be("0102");
+            last := r.read_ext();
+            expect(last.type).should_be(30);
+            expect(hx(last.data)).should_be("ff");
+        }
+        test "a timestamp read as seconds and nanoseconds" {
+            r := new msgpack_reader(bx("d6ff00000001" + "d7ff0000000400000001" + "c70cff000001f4ffffffffffffffff"));
+            a := r.read_timestamp();
+            expect(a.seconds).should_be(1);
+            expect(a.nanos).should_be(0);
+            b := r.read_timestamp();
+            expect(b.seconds).should_be(1);
+            expect(b.nanos).should_be(1);
+            c := r.read_timestamp();
+            expect(c.seconds).should_be(0 - 1);
+            expect(c.nanos).should_be(500);
+        }
+        test "a timestamp that is wrong" {
+            expect_throws<msgpack_exception>() { new msgpack_reader(bx("d40501")).read_timestamp(); };
+            expect_throws<msgpack_exception>() { new msgpack_reader(bx("c703ff010203")).read_timestamp(); };
+            expect_throws<msgpack_exception>() { new msgpack_reader(bx("d7ffffffffffffffffff")).read_timestamp(); };
+            expect_throws<msgpack_exception>() { new msgpack_reader(bx("c70cffffffffff0000000000000000")).read_timestamp(); };
+        }
+        test "the wrong type is an error that says which" {
+            try {
+                new msgpack_reader(bx("a161")).read_int();
+                expect_true(false);
+            } catch(e: msgpack_exception) {
+                expect(e.get_message()!!).should_be("msgpack: expected int but there is str (at byte 0)");
+                expect(e.position).should_be(0);
+            }
+            expect_throws<msgpack_exception>() { new msgpack_reader(bx("01")).read_string(); };
+            expect_throws<msgpack_exception>() { new msgpack_reader(bx("01")).read_nil(); };
+            expect_throws<msgpack_exception>() { new msgpack_reader(bx("01")).read_bool(); };
+            expect_throws<msgpack_exception>() { new msgpack_reader(bx("01")).read_binary(); };
+            expect_throws<msgpack_exception>() { new msgpack_reader(bx("01")).read_array_header(); };
+            expect_throws<msgpack_exception>() { new msgpack_reader(bx("01")).read_map_header(); };
+            expect_throws<msgpack_exception>() { new msgpack_reader(bx("01")).read_ext(); };
+        }
+        test "reading past the end" {
+            r := new msgpack_reader(bx("01"));
+            r.read_int();
+            expect_throws<msgpack_exception>() { r.read_int(); };
+            expect_throws<msgpack_exception>() { r.peek_type(); };
+            expect_throws<msgpack_exception>() { r.skip(); };
+            expect_throws<msgpack_exception>() { r.read_value(); };
+        }
+        test "a reader over a part of an array" {
+            all := bx("ffff01a16102ffff");
+            r := new msgpack_reader(all, 2, 6);
+            expect(r.position()).should_be(2);
+            expect(r.remaining()).should_be(4);
+            expect(r.read_int()).should_be(1);
+            expect(r.read_string()).should_be("a");
+            expect(r.read_int()).should_be(2);
+            expect_false(r.has_remaining());
+        }
+    }
+
+    tests "streams" {
+        test "value_length of whole values" {
+            expect(new msgpack_reader(bx("01")).value_length()).should_be(1);
+            expect(new msgpack_reader(bx("cd0100")).value_length()).should_be(3);
+            expect(new msgpack_reader(bx("a3616263")).value_length()).should_be(4);
+            expect(new msgpack_reader(bx("93010203")).value_length()).should_be(4);
+            expect(new msgpack_reader(bx("81a16191c3")).value_length()).should_be(5);
+            expect(new msgpack_reader(bx("0102")).value_length()).should_be(1);
+            expect(new msgpack_reader(bx("d6ff00000001")).value_length()).should_be(6);
+        }
+        test "no value in no bytes" {
+            expect(new msgpack_reader(new _int8[0]).value_length()).should_be(0 - 1);
+            expect_false(new msgpack_reader(new _int8[0]).has_value());
+        }
+        test "bytes that stop inside a value" {
+            bytes := msgpack.encode(json_parser.parse(`{"a":[1,2.5,"three",[null,true,{"k":"v"}]],"bb":300,"ccc":-70000,"d":"` + times("x", 300) + `"}`));
+            total := sizeof(bytes);
+            for(cut : _int64 = 0; cut < total; cut++) {
+                r := new msgpack_reader(bytes, 0, cut);
+                expect_false(r.has_value());
+            }
+            expect_true(new msgpack_reader(bytes, 0, total).has_value());
+            expect(new msgpack_reader(bytes, 0, total).value_length()).should_be(total);
+        }
+        test "cutting a stream into values" {
+            bytes := bx("01" + "a161" + "92c0c3" + "81a16102" + "ca3fc00000");
+            sizes := new list<_int64>();
+            r := new msgpack_reader(bytes);
+            while(r.has_value()) {
+                sizes.add(r.value_length());
+                r.skip();
+            }
+            expect(sizes.size()).should_be(5);
+            expect(sizes.at(0)).should_be(1);
+            expect(sizes.at(1)).should_be(2);
+            expect(sizes.at(2)).should_be(3);
+            expect(sizes.at(3)).should_be(4);
+            expect(sizes.at(4)).should_be(5);
+            expect_false(r.has_remaining());
+        }
+        test "skip passes over everything without making it" {
+            bytes := msgpack.encode(json_parser.parse(`{"a":[1,[2,[3,{"b":"c"}]]],"d":"e"}`));
+            r := new msgpack_reader(bytes);
+            r.skip();
+            expect_false(r.has_remaining());
+            expect(r.position()).should_be(sizeof(bytes));
+        }
+        test "skip a big value" {
+            w := new msgpack_writer();
+            w.write_array_header(100000);
+            for(i : _int64 = 0; i < 100000; i++) {
+                w.write_int(i);
+            }
+            r := new msgpack_reader(w.to_bytes());
+            r.skip();
+            expect_false(r.has_remaining());
+        }
+        test "a stream that arrives in pieces" {
+            w := new msgpack_writer();
+            for(i : _int64 = 0; i < 50; i++) {
+                w.write_map_header(1).write_string("n").write_int(i * 1000);
+            }
+            bytes := w.to_bytes();
+            seen : _int64 = 0;
+            start : _int64 = 0;
+            have : _int64 = 0;
+            while(have < sizeof(bytes)) {
+                have = have + 7;
+                if(have > sizeof(bytes)) {
+                    have = sizeof(bytes);
+                }
+                r := new msgpack_reader(bytes, start, have);
+                while(r.has_value()) {
+                    value := r.read_value();
+                    expect(value.member("n").as_number()).should_be(seen * 1000);
+                    seen++;
+                    start = r.position();
+                }
+            }
+            expect(seen).should_be(50);
+        }
+    }
+
+    tests "hostile" {
+        test "empty and truncated bytes" {
+            must_fail("");
+            must_fail("cc");
+            must_fail("cd01");
+            must_fail("ce000100");
+            must_fail("cf00000000000000");
+            must_fail("d0");
+            must_fail("d1ff");
+            must_fail("ca3fc000");
+            must_fail("cb3ff80000000000");
+            must_fail("a36162");
+            must_fail("d9");
+            must_fail("d903ab");
+            must_fail("da00");
+            must_fail("c403");
+            must_fail("930102");
+            must_fail("81a161");
+            must_fail("d4");
+            must_fail("d405");
+            must_fail("c7");
+            must_fail("c70305");
+        }
+        test "a byte that is not used" {
+            must_fail("c1");
+            must_fail("91c1");
+            must_fail("81a161c1");
+        }
+        test "bytes left after the value" {
+            must_fail("0102");
+            must_fail("c0c0");
+            must_fail("a16100");
+        }
+        test "a header that promises more than there is" {
+            must_fail("dcffff");
+            must_fail("ddffffffff");
+            must_fail("ddffffffff01");
+            must_fail("deffff");
+            must_fail("dfffffffff");
+            must_fail("dfffffffff0102");
+            must_fail("dbffffffff");
+            must_fail("dbffffffff6162");
+            must_fail("c6ffffffff");
+            must_fail("c6ffffffff01");
+            must_fail("c9ffffffff05");
+            must_fail("c9ffffffff0501");
+            must_fail("daffff61");
+            must_fail("c5ffff01");
+            must_fail("c8ffff0501");
+            must_fail("99010203");
+        }
+        test "huge lengths do not allocate" {
+            started : _int64 = utc_mills().value;
+            must_fail("ddfffffffe");
+            must_fail("dffffffffe");
+            must_fail("dbfffffffe");
+            must_fail("c6fffffffe");
+            must_fail("c9fffffffe05");
+            expect_true(utc_mills().value - started < 1000);
+        }
+        test "a typed reader checks a header against the bytes too" {
+            expect_throws<msgpack_exception>() { new msgpack_reader(bx("ddffffffff")).read_array_header(); };
+            expect_throws<msgpack_exception>() { new msgpack_reader(bx("dfffffffff")).read_map_header(); };
+            expect_throws<msgpack_exception>() { new msgpack_reader(bx("92c0")).read_array_header(); };
+            expect(new msgpack_reader(bx("92c0c0")).read_array_header()).should_be(2);
+        }
+        test "bytes of a binary or a text that are cut off" {
+            expect_throws<msgpack_exception>() { new msgpack_reader(bx("c4ff0102")).read_binary(); };
+            expect_throws<msgpack_exception>() { new msgpack_reader(bx("d9ff6162")).read_string(); };
+        }
+        test "texts that are not UTF-8" {
+            must_fail("a1ff");
+            must_fail("a2c080");
+            must_fail("a3eda080");
+            must_fail("a2c3");
+            must_fail("a4f4908080");
+            must_fail("a380" + "8080");
+            must_fail("a2e298");
+            must_fail("a4f0808080");
+        }
+        test "the same texts are fine when validation is off" {
+            r := new msgpack_reader(bx("a1ff")).set_validate_utf8(false);
+            expect(r.read_string().size()).should_be(1);
+        }
+        test "a key twice in a map" {
+            must_fail("82a16101a16102");
+            expect(dec("82a16101a16202")).should_be(`{"a":1,"b":2}`);
+        }
+        test "a key that is no name" {
+            must_fail("81cb3ff800000000000001");
+            must_fail("819001");
+            must_fail("81c001");
+            must_fail("81c301");
+            must_fail("8180" + "01");
+            must_fail("81c40001" + "01");
+        }
+        test "nesting that is too deep" {
+            deep := times("91", 100000) + "c0";
+            expect_true(io_strings.contains(message_of(deep), "deeper"));
+            deep_maps := times("81a161", 100000) + "c0";
+            expect_true(io_strings.contains(message_of(deep_maps), "deeper"));
+        }
+        test "skip does not recurse" {
+            bytes := bx(times("91", 400) + "c0");
+            r := new msgpack_reader(bytes).set_max_depth(1000);
+            r.skip();
+            expect_false(r.has_remaining());
+            expect_throws<msgpack_exception>() { new msgpack_reader(bytes).set_max_depth(100).skip(); };
+        }
+        test "set_max_depth moves the limit" {
+            expect(dec("91" + "91" + "91" + "c0")).should_be(`[[[null]]]`);
+            r := new msgpack_reader(bx("919191c0")).set_max_depth(3);
+            expect_throws<msgpack_exception>() { r.read_value(); };
+            ok := new msgpack_reader(bx("919191c0")).set_max_depth(4);
+            expect(json_writer.to_compact(ok.read_value())).should_be(`[[[null]]]`);
+        }
+        test "bytes that are noise do not crash" {
+            seed : _int64 = 12345;
+            for(round : _int64 = 0; round < 300; round++) {
+                bytes := new _int8[40];
+                for(i : _int64 = 0; i < 40; i++) {
+                    seed = (seed * 1103515245 + 12345) % 2147483648;
+                    bytes[i] = (seed / 65536) % 256 - 128;
+                }
+                try {
+                    new msgpack_reader(bytes).read_value();
+                } catch(e: msgpack_exception) {
+                }
+                try {
+                    new msgpack_reader(bytes).skip();
+                } catch(e: msgpack_exception) {
+                }
+            }
+        }
+        test "every cut of a good message is refused" {
+            bytes := msgpack.encode(json_parser.parse(`{"a":[1,2.5,"three",[null,true,{"k":"v"}]],"bb":300,"ccc":-70000}`));
+            for(cut : _int64 = 0; cut < sizeof(bytes); cut++) {
+                piece := new _int8[cut];
+                if(cut > 0) {
+                    memcopy(bytes, piece, 0, 0, cut);
+                }
+                expect_throws<msgpack_exception>() { msgpack.decode(piece); };
+            }
+        }
+        test "an error is a parse_exception" {
+            expect_throws<parse_exception>() { msgpack.decode(bx("c1")); };
+        }
+    }
+
+    tests "round_trip" {
+        test "documents" {
+            texts := new list<string>();
+            texts.add(`null`);
+            texts.add(`true`);
+            texts.add(`[]`);
+            texts.add(`{}`);
+            texts.add(`[1,2,3,-1,-33,127,128,255,256,65535,65536,4294967295,4294967296,-128,-129,-32768,-32769,-2147483648,-2147483649]`);
+            texts.add(`[0.5,-0.25,3.14159,1e-9,1e300,-1e300,123456789.125]`);
+            texts.add(`{"a":{"b":{"c":{"d":[[[[1]]]]}}}}`);
+            texts.add(`{"name":"Ada","tags":["a","b","c"],"age":36,"admin":true,"boss":null,"ratio":0.75}`);
+            texts.add(`["","a","é","☺","😀"]`);
+            for(i : _int64 = 0; i < texts.size(); i++) {
+                value := json_parser.parse(texts.at(i));
+                if(!msgpack.decode(msgpack.encode(value)).equals_value(value)) {
+                    expect(texts.at(i)).should_be("(a document that reads back as the same)");
+                }
+            }
+        }
+        test "random documents" {
+            seed : _int64 = 987654321;
+            for(round : _int64 = 0; round < 60; round++) {
+                state : _int64[] = new _int64[1];
+                state[0] = seed + round * 7919;
+                value := random_value(state, 0);
+                if(!msgpack.decode(msgpack.encode(value)).equals_value(value)) {
+                    expect(json_writer.to_compact(value)).should_be("(a document that reads back as the same)");
+                }
+            }
+        }
+        test "long strings and big arrays" {
+            doc := json_value.new_object();
+            doc.put_string("s", times("abcdefghij", 10000));
+            arr := json_value.new_array();
+            for(i : _int64 = 0; i < 70000; i++) {
+                arr.add_number(i);
+            }
+            doc.put("a", arr);
+            back := msgpack.decode(msgpack.encode(doc));
+            expect(back.member("s").as_string().size()).should_be(100000);
+            expect(back.member("a").size()).should_be(70000);
+            expect(back.member("a").at(69999).as_number()).should_be(69999);
+        }
+        test "a json text goes through MessagePack and comes back" {
+            text := `{"id":7,"name":"Ada","scores":[1.5,2,3.25],"nested":{"ok":true,"none":null}}`;
+            doc := json_parser.parse(text);
+            expect(json_writer.to_compact(msgpack.decode(msgpack.encode(doc)))).should_be(text);
+        }
+        test "a file" {
+            path := new file("/tmp/sharp_suite_msgpack_file.msgpack");
+            doc := json_parser.parse(`{"a":[1,2,3],"b":"x"}`);
+            msgpack.save(doc, path);
+            expect_true(msgpack.load(path).equals_value(doc));
+            path.delete_recursively();
+        }
+        test "NaN and infinity survive" {
+            arr := json_value.new_array();
+            arr.add_number(NaN).add_number(POSITIVE_INFINITY).add_number(NEGATIVE_INFINITY);
+            back := msgpack.decode(msgpack.encode(arr));
+            expect_true(is_nan(back.at(0).as_number()));
+            expect(back.at(1).as_number()).should_be(POSITIVE_INFINITY);
+            expect(back.at(2).as_number()).should_be(NEGATIVE_INFINITY);
+        }
+    }
+
+    tests "classes" {
+        test "a class with @json through MessagePack" {
+            original := new pack_server();
+            original.host = "example.org";
+            original.port = 8080;
+            original.tags.add("a b");
+            original.limits = new pack_limits();
+            original.limits!!.max = 12;
+            bytes := msgpack.encode(original.to_json_value());
+            back := pack_server.from_json(msgpack.decode(bytes));
+            expect(back.host).should_be("example.org");
+            expect(back.port).should_be(8080);
+            expect(back.tags.at(0)).should_be("a b");
+            expect(back.limits!!.max).should_be(12);
+        }
+        test "a class with a timestamp reads its ISO text" {
+            w := new msgpack_writer();
+            w.write_map_header(2).write_string("name").write_string("launch").write_string("at").write_timestamp(new msgpack_timestamp(1764547509, 123000000));
+            back := pack_event.from_json(msgpack.decode(w.to_bytes()));
+            expect(back.name).should_be("launch");
+            expect(back.at.to_string()!!).should_be("2025-12-01T00:05:09.123Z");
+        }
+    }
+}
+
+/** a pseudo random value: scalars of every size, text of every length, and collections of them, `level` deep */
+def random_value(state: _int64[], level: _int64) : json_value {
+    pick : _int64 = next_random(state, level < 4 ? 9 : 6);
+    if(pick == 0) { return json_value.of_null(); }
+    if(pick == 1) { return json_value.of_bool(next_random(state, 2) == 1); }
+    if(pick == 2) { return json_value.of_number(next_random(state, 300) - 150); }
+    if(pick == 3) { return json_value.of_number(next_random(state, 2000000000) * (next_random(state, 2) == 1 ? 1 : 0 - 1)); }
+    if(pick == 4) { return json_value.of_number(next_random(state, 1000000) / 64.0); }
+    if(pick == 5) {
+        lengths : _int64[] = new _int64[] { 0, 1, 5, 31, 32, 33, 200, 255, 256, 300, 70000 };
+        length : _int64 = lengths[next_random(state, 11)];
+        letters := new char_buffer(length + 4);
+        for(i : _int64 = 0; i < length; i++) {
+            letters.append_char('a' + next_random(state, 26));
+        }
+        if(next_random(state, 4) == 0) {
+            letters.append("caf");
+            letters.append_char(0 - 61);
+            letters.append_char(0 - 87);
+        }
+        return json_value.of_string(letters.build());
+    }
+    if(pick == 6 || pick == 7) {
+        arr := json_value.new_array();
+        count : _int64 = next_random(state, 20);
+        if(next_random(state, 8) == 0) {
+            count = 16 + next_random(state, 40);
+        }
+        for(i : _int64 = 0; i < count; i++) {
+            arr.add(random_value(state, level + 1));
+        }
+        return arr;
+    }
+    obj := json_value.new_object();
+    count : _int64 = next_random(state, 20);
+    for(i : _int64 = 0; i < count; i++) {
+        obj.put("k" + io_strings.int_to_string(i) + "_" + io_strings.int_to_string(next_random(state, 100)), random_value(state, level + 1));
+    }
+    return obj;
+}
+
+def next_random(state: _int64[], bound: _int64) : _int64 {
+    state[0] = (state[0] * 1103515245 + 12345) % 2147483648;
+    return (state[0] / 16) % bound;
+}
+
+@json
+class pack_limits {
+    max : _int64 = 0;
+}
+
+@json
+class pack_server {
+    @key("server_name") host : string = "";
+    port : _int64 = 0;
+    tags : list<string> = new list<string>();
+    limits : pack_limits? = null;
+}
+
+@json
+class pack_event {
+    name : string = "";
+    at : instant = instant.parse("2000-01-01T00:00:00Z");
+}

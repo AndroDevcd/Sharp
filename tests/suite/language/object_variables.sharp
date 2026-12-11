@@ -1,0 +1,352 @@
+mod suite.language.object_variables;
+
+import ( std.testing )
+
+/**
+ * With -O an object that only ever lives in variables of one function is not
+ * made: its fields become variables (compiler/backend/optimizer/passes/calls/
+ * object_variables.sharp, and box_elimination.sharp before it). What the
+ * function computes must be what it computes with the objects - above all
+ * where two names are one object, and a change made through one must show
+ * through the other.
+ */
+
+class from_outside {
+    static zero : _int64 = 0;
+    static kept : list<vec> = new list<vec>();
+}
+
+def unknown(n: _int64) : _int64 { return n + from_outside.zero; }
+
+class vec {
+    x : _int64 = 0;
+    y : _int64 = 0;
+
+    vec(x: _int64, y: _int64) {
+        self->x = x;
+        self->y = y;
+    }
+
+    def plus(o: vec) : vec { return new vec(x + o.x, y + o.y); }
+    def times(k: _int64) : vec { return new vec(x * k, y * k); }
+    def sum() : _int64 { return x + y; }
+}
+
+// ---- a value carried round a loop
+def carried(rounds: _int64) : _int64 {
+    p := new vec(0, 1);
+    step := new vec(2, 3);
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < rounds; i++) {
+        p = p.plus(step).times(2);
+        total += p.x - p.y;
+    }
+    return total * 1000 + p.sum() % 1000;
+}
+
+def carried_by_hand(rounds: _int64) : _int64 {
+    x : _int64 = 0;
+    y : _int64 = 1;
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < rounds; i++) {
+        x = (x + 2) * 2;
+        y = (y + 3) * 2;
+        total += x - y;
+    }
+    return total * 1000 + (x + y) % 1000;
+}
+
+// ---- one of two objects, by a test
+def one_of_two(which: _int64, a: _int64) : _int64 {
+    chosen := new vec(a, 1);
+    if(which == 1) { chosen = new vec(a * 2, 2); }
+    else if(which == 2) { chosen = new vec(a * 3, 3).times(2); }
+    return chosen.x * 10 + chosen.y;
+}
+
+// ---- two names swapped
+def swapped(a: _int64, b: _int64, times: _int64) : _int64 {
+    first := new vec(a, 1);
+    second := new vec(b, 2);
+    for(i : _int64 = 0; i < times; i++) {
+        held := first;
+        first = second;
+        second = held;
+    }
+    return first.x * 100 + first.y * 10 + second.y;
+}
+
+// ---- TWO NAMES, ONE OBJECT: a change through one shows through the other
+def changed_through_another_name(a: _int64) : _int64 {
+    first := new vec(a, 1);
+    second := first;
+    first.x = a + 5;
+    second.y = 9;
+    return second.x * 10 + first.y;
+}
+
+def changed_in_a_loop(rounds: _int64) : _int64 {
+    counter := new vec(0, 0);
+    same := counter;
+    for(i : _int64 = 0; i < rounds; i++) {
+        counter.x = counter.x + 1;
+        same.y = same.y + counter.x;
+    }
+    return same.x * 1000 + counter.y;
+}
+
+def changed_after_a_test(which: _int64) : _int64 {
+    a := new vec(1, 1);
+    b := new vec(2, 2);
+    chosen := a;
+    if(which == 1) { chosen = b; }
+    chosen.x = 50;
+    return a.x * 100 + b.x;
+}
+
+// ---- which object it is can be asked
+def the_same_one(which: _int64) : _int64 {
+    a := new vec(1, 1);
+    b := new vec(1, 1);
+    chosen := a;
+    if(which == 1) { chosen = b; }
+    result : _int64 = 0;
+    if(chosen == a) { result += 1; }
+    if(chosen == b) { result += 10; }
+    if(a == b) { result += 100; }
+    return result;
+}
+
+// ---- an object that leaves is kept, with everything written to it
+def one_that_leaves(a: _int64) : _int64 {
+    made := new vec(a, 2);
+    again := made;
+    from_outside.kept.add(again);
+    made.x = a * 2;
+    return from_outside.kept.last().x;
+}
+
+// ---- a field written twice while the object is made keeps the second
+class twice {
+    value : _int64 = 7;
+    other : _int64 = 3;
+
+    twice(value: _int64) {
+        self->value = value;
+    }
+}
+
+def made_twice(n: _int64) : _int64 {
+    made := new twice(n);
+    from_outside.zero = 0;          // (so the object stays one: it is read after something else ran)
+    return made.value * 10 + made.other;
+}
+
+// ---- an object made to be handed to a function that only reads its fields (too large to be copied in)
+def spread(at: vec, rounds: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < rounds; i++) {
+        if(i % 2 == 0) { total += at.x * i; }
+        else if(i % 3 == 0) { total -= at.y; }
+        else { total += at.x - at.y; }
+        if(total > 100000) { total = total % 1000; }
+    }
+    return total;
+}
+
+def spread_by_hand(x: _int64, y: _int64, rounds: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < rounds; i++) {
+        if(i % 2 == 0) { total += x * i; }
+        else if(i % 3 == 0) { total -= y; }
+        else { total += x - y; }
+        if(total > 100000) { total = total % 1000; }
+    }
+    return total;
+}
+
+class shape {
+    width : _int64 = 0;
+    height : _int64 = 0;
+    depth : _int64 = 0;
+
+    shape(width: _int64, height: _int64, depth: _int64) {
+        self->width = width;
+        self->height = height;
+        self->depth = depth;
+    }
+
+    // (a function of its own object, too large to be copied in)
+    def measure(rounds: _int64) : _int64 {
+        total : _int64 = 0;
+        for(i : _int64 = 0; i < rounds; i++) {
+            if(i % 2 == 0) { total += width * height; }
+            else if(i % 5 == 0) { total += depth; }
+            else { total -= height; }
+            if(total > 100000) { total = total % 1000; }
+        }
+        return total;
+    }
+}
+
+def measure_by_hand(width: _int64, height: _int64, depth: _int64, rounds: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < rounds; i++) {
+        if(i % 2 == 0) { total += width * height; }
+        else if(i % 5 == 0) { total += depth; }
+        else { total -= height; }
+        if(total > 100000) { total = total % 1000; }
+    }
+    return total;
+}
+
+// ... one that keeps the object it is handed: the object must stay one
+def keeps(at: vec, rounds: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < rounds; i++) {
+        if(i % 2 == 0) { total += at.x * i; } else { total -= at.y; }
+        if(total > 100000) { total = total % 1000; }
+    }
+    from_outside.kept.add(at);
+    return total;
+}
+
+// ... one that changes the object it is handed: the change must be seen afterwards
+def doubles(at: vec, rounds: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < rounds; i++) {
+        if(i % 2 == 0) { total += at.x; } else { total -= at.y; }
+        if(total > 100000) { total = total % 1000; }
+    }
+    at.x = at.x * 2;
+    return total;
+}
+
+def handed_then_read(a: _int64) : _int64 {
+    made := new vec(a, 3);
+    first : _int64 = doubles(made, 4);
+    return made.x * 1000 + first;
+}
+
+def handed_twice(a: _int64, b: _int64) : _int64 {
+    made := new vec(a, b);
+    return spread(made, 7) * 3 + spread(made, 5);
+}
+
+// ---- an object that leaves only on some ways
+def kept_sometimes(rounds: _int64, every: _int64) : _int64 {
+    from_outside.kept.clear();
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < rounds; i++) {
+        made := new vec(i, i * 2);
+        total += made.x + made.y;
+        if(i % every == 0) { from_outside.kept.add(made); }
+    }
+    return total;
+}
+
+def returned_sometimes(a: _int64, limit: _int64) : vec? {
+    made := new vec(a, a + 1);
+    if(made.sum() > limit) { return made; }
+    return null;
+}
+
+class holder {
+    held : vec?;
+    count : _int64 = 0;
+}
+
+def stored_sometimes(into: holder, a: _int64) : _int64 {
+    made := new vec(a, a * 3);
+    result : _int64 = made.x + made.y;
+    if(a % 2 == 0) {
+        into.held = made;
+        into.count = into.count + 1;
+    }
+    return result;
+}
+
+// ... one that is looked at again after it left: it must be the one object
+def read_after_it_left(a: _int64) : _int64 {
+    from_outside.kept.clear();
+    made := new vec(a, 1);
+    if(a > 0) { from_outside.kept.add(made); }
+    made.x = a * 5;
+    return from_outside.kept.last().x * 10 + made.y;
+}
+
+// ... one that leaves twice: both places hold the same object
+def left_twice(a: _int64) : _int64 {
+    from_outside.kept.clear();
+    made := new vec(a, 2);
+    total : _int64 = made.x;
+    if(a > 0) {
+        from_outside.kept.add(made);
+        from_outside.kept.add(made);
+    }
+    from_outside.kept.at(0).x = 70;
+    return from_outside.kept.at(1).x + total;
+}
+
+tests "suite.language.object_variables" {
+    test "a value carried round a loop" { expect(carried(unknown(25))).should_be(carried_by_hand(unknown(25))); }
+    test "... no rounds" { expect(carried(unknown(0))).should_be(1); }
+    test "... one round" { expect(carried(unknown(1))).should_be(carried_by_hand(unknown(1))); }
+    test "one of two objects: the first" { expect(one_of_two(unknown(0), unknown(4))).should_be(41); }
+    test "one of two objects: the second" { expect(one_of_two(unknown(1), unknown(4))).should_be(82); }
+    test "one of two objects: the third" { expect(one_of_two(unknown(2), unknown(4))).should_be(246); }
+    test "two names swapped an even number of times" { expect(swapped(unknown(3), unknown(4), unknown(6))).should_be(312); }
+    test "two names swapped an odd number of times" { expect(swapped(unknown(3), unknown(4), unknown(7))).should_be(421); }
+    test "a change through one name shows through the other" { expect(changed_through_another_name(unknown(2))).should_be(79); }
+    test "... in a loop" { expect(changed_in_a_loop(unknown(4))).should_be(4010); }
+    test "a change through a name that is one of two objects: the first" { expect(changed_after_a_test(unknown(0))).should_be(5002); }
+    test "... the second" { expect(changed_after_a_test(unknown(1))).should_be(150); }
+    test "which object a name holds: the first" { expect(the_same_one(unknown(0))).should_be(1); }
+    test "which object a name holds: the second" { expect(the_same_one(unknown(1))).should_be(10); }
+    test "an object that leaves keeps what is written to it later" { expect(one_that_leaves(unknown(6))).should_be(12); }
+    test "an object handed to a function that reads its fields" {
+        expect(spread(new vec(unknown(6), unknown(4)), unknown(40))).should_be(spread_by_hand(unknown(6), unknown(4), unknown(40)));
+    }
+    test "... handed over twice" {
+        expect(handed_twice(unknown(6), unknown(4))).should_be(spread_by_hand(6, 4, unknown(7)) * 3 + spread_by_hand(6, 4, unknown(5)));
+    }
+    test "an object made to call one of its own functions" {
+        expect(new shape(unknown(3), unknown(5), unknown(7)).measure(unknown(30))).should_be(measure_by_hand(3, 5, 7, unknown(30)));
+    }
+    test "a function that keeps the object it is handed" {
+        before : _int64 = from_outside.kept.size();
+        keeps(new vec(unknown(8), unknown(9)), unknown(6));
+        expect(from_outside.kept.size()).should_be(before + 1);
+        expect(from_outside.kept.last().x * 10 + from_outside.kept.last().y).should_be(89);
+    }
+    test "a function that changes the object it is handed" { expect(handed_then_read(unknown(5))).should_be(10004); }
+    test "an object kept only in some rounds" {
+        total : _int64 = kept_sometimes(unknown(20), unknown(7));
+        expect(total).should_be(570);
+        expect(from_outside.kept.size()).should_be(3);
+        expect(from_outside.kept.at(0).x * 10000 + from_outside.kept.at(1).x * 100 + from_outside.kept.at(2).x).should_be(714);
+        expect(from_outside.kept.at(2).y).should_be(28);
+        expect(from_outside.kept.at(0) != from_outside.kept.at(1));
+    }
+    test "... kept in none" {
+        expect(kept_sometimes(unknown(0), unknown(3))).should_be(0);
+        expect(from_outside.kept.size()).should_be(0);
+    }
+    test "an object returned on one way: returned" {
+        back := returned_sometimes(unknown(10), unknown(5));
+        expect(back != null);
+        expect(back!!.x * 100 + back!!.y).should_be(1011);
+    }
+    test "... not returned" { expect(returned_sometimes(unknown(1), unknown(5)) == null); }
+    test "an object stored on one way" {
+        into := new holder();
+        expect(stored_sometimes(into, unknown(3))).should_be(12);
+        expect(into.held == null);
+        expect(stored_sometimes(into, unknown(4))).should_be(16);
+        expect(into.held!!.x * 100 + into.held!!.y).should_be(412);
+        expect(into.count).should_be(1);
+    }
+    test "an object looked at again after it left" { expect(read_after_it_left(unknown(3))).should_be(151); }
+    test "an object that leaves twice is one object" { expect(left_twice(unknown(4))).should_be(74); }
+    test "a field stored twice while the object is made" { expect(made_twice(unknown(4))).should_be(43); }
+}

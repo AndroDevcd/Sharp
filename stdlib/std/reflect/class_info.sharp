@@ -146,10 +146,32 @@ class class_info {
         return new type_info(type_info.CLASS, id, 0).arguments();
     }
 
+    // ------------------------------------------------------------------ annotations (annotation.sharp)
+
+    /** is there an annotation t on it? */
+    def has<t>() : bool { return annotation_lists.find<t>(annotation.on_class, id, 0) != null; }
+
+    /** its annotation t, or null */
+    def find<t>() : t? { return annotation_lists.find<t>(annotation.on_class, id, 0); }
+
+    /** all its annotations, in the order they were put on */
+    def annotations() : list<annotation> { return annotation_lists.all(annotation.on_class, id, 0); }
+
+    /**
+     * Put an annotation on it.
+     * @throws illegal_state_exception  it has one of that annotation already, the annotation does not
+     *         go here (its `on`), or this is part of an annotation
+     */
+    def annotate(note: annotation) { annotation_lists.add(annotation.on_class, id, 0, note, id, "the class `" + full_name + "`"); }
+
+    /** take its annotation t off; false when it had none */
+    def remove<t>() : bool { return annotation_lists.take<t>(annotation.on_class, id, 0); }
+
     // ------------------------------------------------------------------ fields
 
     /** the fields an object of the class has: its own and those of the classes above it */
     def fields() : list<field_info> {
+        reflects_fields();
         if(field_list == null) {
             found := new list<field_info>();
             for(place : _int64 = 0; place < instance_fields; place++) { found.add(new field_info(self, place)); }

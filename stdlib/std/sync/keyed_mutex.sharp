@@ -1,0 +1,320 @@
+mod std.sync;
+
+import (
+    std.io,
+    std.io.fiber,
+    std.collections,
+    std.io.coroutines
+)
+
+/**
+ * keyed_mutex - one lock PER KEY, for as many keys as you like, without
+ * creating a lock object for each: "only one fiber at a time may work on
+ * account 17, but accounts 17 and 18 may go on together".
+ *
+ * USAGE
+ *     accounts := new keyed_mutex();
+ *
+ *     accounts.with_key("account:17", { -> balance.value = balance.value + 10; });
+ *
+ *     accounts.acquire("account:17");                   // by hand
+ *     try { ... } finally { accounts.release("account:17"); }
+ *
+ *     // two keys at once (transfer): ALWAYS in the same order, so two transfers
+ *     // that cross each other cannot wait for each other:
+ *     accounts.with_keys(new string[] { "account:17", "account:3" }, { -> move_money(); });
+ *
+ *     if(accounts.acquire_for("account:17", 200)) { ... accounts.release("account:17"); }
+ *
+ * RULES
+ *   - Waiters of one key are served first come first served; the key is handed
+ *     over directly (nobody can slip in between).
+ *   - Memory: a key costs something only WHILE somebody holds or waits for it; when
+ *     the last one releases, its entry is removed.
+ *   - NOT reentrant per key: the fiber that holds "k" and asks for "k" again
+ *     waits for itself (acquire_for / try_acquire answer false). Any fiber may release.
+ *   - LOCK ORDERING: with_keys() sorts the keys (byte by byte) and removes
+ *     duplicates before taking them; that is the whole deadlock-prevention
+ *     story. If you take two keys by hand, take them in sorted order yourself.
+ *   - The keys live in 16 shards, each with its own lock, so unrelated keys do
+ *     not contend.
+ *   - with_key / with_keys refuse to be used inside another with_key / with_keys on one fiber
+ *     (THE NESTING RULE, std/io/coroutines/scope/scopes.sharp); use with_keys for several
+ *     keys, or acquire() / release() by hand for the inner one.
+ *
+ * Works from coroutines (waits suspend and can be cancelled) and plain threads.
+ *
+ * Go: no equivalent in the standard library (people write map[string]*sync.Mutex
+ * with a lock around it, and leak). Java: Guava Striped / Caffeine; here the
+ * locks are exact, not striped, so unrelated keys never wait for each other.
+ *
+ * LOCKING DISCIPLINE: each shard's `lk` (a lock stripe) guards its map, the
+ * entries and their queues. Nothing else is locked under it; waking happens
+ * after it is released.
+ *
+ * Suspends: acquire, acquire_for, with_key, with_keys. Cancellation points.
+ */
+class keyed_mutex {
+
+    private shards : keyed_shard[];
+
+    keyed_mutex() {
+        shards = new keyed_shard[16];
+        for(i : _int64 = 0; i < 16; i++) {
+            shards[i] = new keyed_shard();
+        }
+    }
+
+    private def shard_of(key: string) : keyed_shard {
+        h : _int64 = key.hash_code();
+        if(h < 0) {
+            h = 0 - h;
+        }
+        if(h < 0) {
+            h = 0;
+        }
+        return shards[h % 16];
+    }
+
+    /** Take the lock of `key`, waiting for it. SUSPENDS; a cancellation point (a cancelled wait does not hold the key). */
+    def acquire(key: string) {
+        acquire_for(key, 0 - 1);
+    }
+
+    /** acquire() that gives up after `ms` milliseconds (negative: never); true when the caller holds the key now */
+    def acquire_for(key: string, ms: decimal) : bool {
+        ensure_active();
+        part := shard_of(key);
+        lk := part.lk;
+
+        w : waiter? = null;
+        entry : key_entry? = null;
+        lock(lk) {
+            entry = part.entries.at(key);
+            if(entry == null) {
+                entry = new key_entry();
+                part.entries.put(key, entry!!);
+                entry!!.users = 1;
+            } else {
+                entry!!.users++;
+                w = new waiter(lk);
+                entry!!.waiters.add(w!!);
+            }
+        }
+        if(w == null) {
+            return true;
+        }
+
+        outcome : _int64 = await_waiter(w!!, ms);
+        if(outcome == 1) {
+            return true;       // release() handed the key to us
+        }
+
+        lock(lk) {
+            entry!!.waiters.remove(w!!);
+            entry!!.users--;
+            if(entry!!.users == 0) {
+                part.entries.take(key);
+            }
+        }
+        if(outcome == 2) {
+            throw_cancellation();
+        }
+        return false;
+    }
+
+    /** Take the lock of `key` if it is free right now. Never suspends. */
+    def try_acquire(key: string) : bool {
+        part := shard_of(key);
+        lk := part.lk;
+        got : _int64 = 0;
+        lock(lk) {
+            existing := part.entries.at(key);
+            if(existing == null) {
+                fresh := new key_entry();
+                fresh.users = 1;
+                part.entries.put(key, fresh);
+                got = 1;
+            }
+        }
+        return got != 0;
+    }
+
+    /**
+     * Give the lock of `key` back; the oldest waiter gets it. Never suspends.
+     * @throws illegal_state_exception when the key is not held
+     */
+    def release(key: string) {
+        part := shard_of(key);
+        lk := part.lk;
+        next : waiter? = null;
+        bad : _int64 = 0;
+        lock(lk) {
+            entry := part.entries.at(key);
+            if(entry == null) {
+                bad = 1;
+            } else {
+                next = entry!!.waiters.pop_waiting(1);
+                if(next == null) {
+                    // nobody waits (waiters that gave up are not counted in users any more)
+                    entry!!.users--;
+                    if(entry!!.users == 0) {
+                        part.entries.take(key);
+                    }
+                } else {
+                    entry!!.users--;       // the holder leaves, the waiter's own count stays: it is the holder now
+                }
+            }
+        }
+        if(bad != 0) {
+            throw new illegal_state_exception("release() of a key that is not held: " + key);
+        }
+        if(next != null) {
+            next!!.unpark();
+        }
+    }
+
+    /**
+     * acquire(key), run `block`, release(key) - also when the block throws.
+     * @throws illegal_state_exception inside another with_key / with_keys on the same fiber
+     */
+    def with_key(key: string, block: ()()) {
+        check_scope_nesting(sync_support.WITH_KEY, "keyed_mutex.with_key");
+        acquire(key);
+
+        error : throwable? = null;
+        mark_scope(sync_support.WITH_KEY);
+        try {
+            block();
+        } catch(t: throwable) {
+            error = t;
+        }
+        unmark_scope(sync_support.WITH_KEY);
+
+        release(key);
+        if(error != null) {
+            throw error!!;
+        }
+    }
+
+    /**
+     * Take SEVERAL keys without the danger of a deadlock: the keys are sorted
+     * and duplicates dropped, then taken one after the other in that order; if
+     * the caller is cancelled half way, the keys already taken are released.
+     * Runs `block`, then releases all.
+     */
+    def with_keys(keys: string[], block: ()()) {
+        check_scope_nesting(sync_support.WITH_KEY, "keyed_mutex.with_keys");
+        ordered := sorted_unique(keys);
+
+        taken : _int64 = 0;
+        failure : throwable? = null;
+        try {
+            for(i : _int64 = 0; i < ordered.size(); i++) {
+                acquire(ordered.at(i));
+                taken++;
+            }
+        } catch(t: throwable) {
+            failure = t;
+        }
+
+        if(failure == null) {
+            mark_scope(sync_support.WITH_KEY);
+            try {
+                block();
+            } catch(t: throwable) {
+                failure = t;
+            }
+            unmark_scope(sync_support.WITH_KEY);
+        }
+
+        for(i : _int64 = taken - 1; i >= 0; i--) {
+            release(ordered.at(i));
+        }
+        if(failure != null) {
+            throw failure!!;
+        }
+    }
+
+    /** the keys in byte order, each once */
+    private def sorted_unique(keys: string[]) : list<string> {
+        result := new list<string>();
+        for(i : _int64 = 0; i < sizeof(keys); i++) {
+            k := keys[i];
+            at : _int64 = 0;
+            found : bool = false;
+            while(at < result.size() && !found) {
+                order : _int64 = compare_text(result.at(at), k);
+                if(order == 0) {
+                    found = true;
+                } else if(order > 0) {
+                    break;
+                } else {
+                    at++;
+                }
+            }
+            if(!found) {
+                result.insert(at, k);
+            }
+        }
+        return result;
+    }
+
+    /** < 0, 0, > 0 like a byte-wise strcmp */
+    private def compare_text(a: string, b: string) : _int64 {
+        x := a.data;
+        y := b.data;
+        n : _int64 = sizeof(x);
+        if(sizeof(y) < n) {
+            n = sizeof(y);
+        }
+        for(i : _int64 = 0; i < n; i++) {
+            p : _int64 = x[i];
+            q : _int64 = y[i];
+            if(p < 0) { p = p + 256; }
+            if(q < 0) { q = q + 256; }
+            if(p != q) {
+                return p - q;
+            }
+        }
+        return sizeof(x) - sizeof(y);
+    }
+
+    /** true while somebody holds or waits for `key` */
+    def is_locked(key: string) : bool {
+        part := shard_of(key);
+        lk := part.lk;
+        seen : _int64 = 0;
+        lock(lk) {
+            if(part.entries.at(key) != null) {
+                seen = 1;
+            }
+        }
+        return seen != 0;
+    }
+
+    /** number of keys that are held or waited for right now (a memory check: 0 when nothing is going on) */
+    def key_count() : _int64 {
+        total : _int64 = 0;
+        for(i : _int64 = 0; i < 16; i++) {
+            part := shards[i];
+            lk := part.lk;
+            lock(lk) {
+                total = total + part.entries.size();
+            }
+        }
+        return total;
+    }
+}
+
+/** one lock of the key table and the keys that hash to it */
+class keyed_shard {
+    lk : object = lock_stripes.next();
+    entries : hash_map<string, key_entry> = new hash_map<string, key_entry>();
+}
+
+/** the holder count and the waiters of one key; `users` = the holder plus the waiters */
+class key_entry {
+    users : _int64 = 0;
+    waiters : wait_queue = new wait_queue();
+}

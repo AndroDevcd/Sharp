@@ -149,6 +149,8 @@ void op_nop(Int interrupt);
 void op_system(Int interrupt);
 void op_exit(Int interrupt);
 void op_os_name(Int interrupt);
+void op_platform_id(Int interrupt);
+void op_machine_id(Int interrupt);
 void op_signal_watch(Int interrupt);
 void op_signal_take(Int interrupt);
 void op_program_path(Int interrupt);
@@ -178,6 +180,11 @@ void op_reflect_put(Int interrupt);
 void op_reflect_spread(Int interrupt);
 void op_reflect_box(Int interrupt);
 
+// annotations.cpp - the annotation lists of classes, fields and functions
+void op_reflect_notes(Int interrupt);
+void op_reflect_note(Int interrupt);
+void op_identity(Int interrupt);
+
 // atomics.cpp - one value read and changed by many threads without a lock
 void op_atomic_number(Int interrupt);
 void op_atomic_reference(Int interrupt);
@@ -188,6 +195,7 @@ void op_text_plus_decimal(Int interrupt);
 void op_parse_whole(Int interrupt);
 
 // text_bytes.cpp - the bytes of a text compared, searched, hashed, changed in case
+//   (text_hash_of and text_same_of, declared in text_support.h, are what the instructions STRHASH and STREQ use)
 void op_text_same(Int interrupt);
 void op_text_find_char(Int interrupt);
 void op_text_find_text(Int interrupt);
@@ -195,5 +203,13 @@ void op_text_hash(Int interrupt);
 void op_text_case(Int interrupt);
 void op_text_of(Int interrupt);
 void op_text_joined(Int interrupt);
+
+// native_library.cpp - the door to runtime/native_library (fingerprints, CRC-32, DEFLATE)
+void op_native_library(Int interrupt);
+
+// timings.cpp - where the time goes: timed functions and blocks (sharpc -timed, std.time#timings)
+void op_timed_enter(Int interrupt);
+void op_timed_leave(Int interrupt);
+void op_timings(Int interrupt);
 
 #endif //SHARP_INTERRUPT_INTERNAL_H

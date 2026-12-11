@@ -139,6 +139,7 @@ def dispatch_of(function: sharp_function, receiver: bound_expression?) : _int64 
  * W1022 here.)
  */
 def check_function_access(context: analysis_context, function: sharp_function, node: _int64) {
+    warn_deprecated_use(context, function, node);
     owner : sharp_class? = function.owner;
     if(owner == null && function.has(FLAG_LOCAL) && function.unit != context.unit) {
         warn_global_function_access(context, function, node, "local");

@@ -174,6 +174,38 @@ def select_instruction(out: code_emitter, made: ir_instruction, context: selecti
         return;
     }
     if(kind == IR_JUMP) { out.class_d(OP_JMP, out.label_pc(made.number)); return; }
+    if(kind == IR_CLASS_OF) { out.d_and_raw(OP_CLASSOF_S, made.target, made.first); return; }
+    if(kind == IR_IDENTITY) {
+        // the object onto the stack, the VM's `identity` (runtime/interrupts/reflection.cpp), the number from ebx
+        out.class_d(OP_PUSHL, made.first);
+        out.class_d(OP_INT, INT_IDENTITY);
+        out.class_c(OP_SMOVR_2, REG_EBX, made.target);
+        return;
+    }
+    if(kind == IR_VALUE_TABLE) {
+        // vtab_s and its numbers: a `nop` for each, the number in the 24 bits a nop does not use (runtime/opcode/opcode.h)
+        numbers := made.arguments!!;
+        out.class_d(OP_VTAB_S, made.target);
+        out.raw(made.first);
+        out.raw(made.number);
+        out.raw(numbers.count);
+        out.raw(made.detail);
+        for(i : _int64 = 0; i < numbers.count; i++) {
+            word : _int64 = OP_NOP | ((numbers.at(i) & 0xffffff) << 8);
+            if(word > 2147483647) { word = word - 4294967296; }
+            out.raw(word);
+        }
+        return;
+    }
+    if(kind == IR_JUMP_TABLE) {
+        // jtab_s and its table: a `jmp` for each value, in order (runtime/opcode/opcode.h)
+        labels := made.arguments!!;
+        out.class_d(OP_JTAB_S, made.first);
+        out.raw(made.number);
+        out.raw(labels.count);
+        for(i : _int64 = 0; i < labels.count; i++) { out.class_d(OP_JMP, out.label_pc(labels.at(i))); }
+        return;
+    }
     if(kind == IR_JUMP_IF || kind == IR_JUMP_UNLESS) {
         if(out.skip_at < 0) {
             // the condition is in its slot: one instruction, no register
@@ -188,7 +220,7 @@ def select_instruction(out: code_emitter, made: ir_instruction, context: selecti
         else { out.class_d(OP_JNE, out.label_pc(made.number)); }
         return;
     }
-    if(kind == IR_RETURN) { out.class_d(OP_RET, 0); return; }
+    if(kind == IR_RETURN) { out.timed_mark(0); out.class_d(OP_RET, 0); return; }
     if(kind == IR_RETURN_VALUE) {
         if(context.is_reference(made.first)) {
             out.class_d(OP_RETURNOBJ_S, made.first);
@@ -199,6 +231,7 @@ def select_instruction(out: code_emitter, made: ir_instruction, context: selecti
             narrow(out, REG_EBX, made.number);
             out.class_d(OP_RETURNVAL, REG_EBX);
         }
+        out.timed_mark(0);              // (-profile: after the value is where the caller reads it)
         out.class_d(OP_RET, 0);
         return;
     }

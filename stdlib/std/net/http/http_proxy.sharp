@@ -1,0 +1,208 @@
+mod std.net;
+
+import ( std.io, std.data, std.system )
+
+/**
+ * AN HTTP PROXY for the http client: the settings, the NO_PROXY rules, and the CONNECT tunnel that carries https through it
+ *
+ *      client := new http_client();
+ *      client.proxy = http_proxy.parse("http://user:secret@proxy.corp.example:3128");     // credentials are sent as Proxy-Authorization: Basic
+ *      client.proxy!!.no_proxy("localhost, .internal.example, 10.0.0.0/8");               // hosts that are asked directly
+ *      client.use_proxy_from_environment();                                               // or: HTTP_PROXY, HTTPS_PROXY and NO_PROXY, as curl reads them
+ *
+ * HOW A REQUEST GOES THROUGH. `http://` addresses: the client connects to the proxy and sends the request with the whole address as its target
+ * (`GET http://example.com/a HTTP/1.1`), with Proxy-Authorization when the proxy has credentials. `https://` addresses: the client connects to
+ * the proxy, sends `CONNECT example.com:443 HTTP/1.1` (and Proxy-Authorization), reads the proxy's answer - any 2xx opens the tunnel, anything else is an
+ * http_exception that names the status - and starts TLS to the real host over the tunnel, so the proxy sees only the host name and port, and the certificate
+ * of the real host is checked as always. The CONNECT answer is read one byte at a time up to the empty line: not one byte of the tunnel (what the server says
+ * first) is taken from it.
+ *
+ * THE RULES FOR WHICH ADDRESSES GO DIRECT (`NO_PROXY`, comma or space separated, like curl and Go):
+ *   `*`  every address;  `example.com`  that host and every subdomain;  `.example.com`  the subdomains only;  `example.com:8080`  that port only;
+ *   `10.1.2.3`  an address;  `10.0.0.0/8`, `fd00::/8`  a network (ip_network);  `localhost` and the loopback addresses (127.0.0.0/8, ::1) are NEVER sent through a proxy
+ *   that comes from the environment or from `http_proxy.parse` - a proxy in front of "localhost" is a bug waiting to leak a local service to the proxy's owner.
+ *
+ * FROM THE ENVIRONMENT: `http_proxy.from_environment(secure)` reads `HTTPS_PROXY` (https addresses) or `HTTP_PROXY` (http addresses), the lower case names too, and `NO_PROXY`.
+ * (Upper case wins, except that a CGI program would believe a client's `Proxy:` header in HTTP_PROXY - which is why `REQUEST_METHOD` set makes
+ * HTTP_PROXY ignored, as Go and curl do.) An empty or unparsable value means no proxy.
+ *
+ * THE LIMITS: the proxy is spoken to over plain HTTP only (an https:// proxy, socks4/socks5://, PAC files, NTLM and Kerberos proxy logins are not done: parse throws
+ * illegal_argument_exception for those schemes, so a setting is never silently ignored); Basic is the only proxy login. A proxy that wants its login retried (407)
+ * is an http_exception with the status.
+ *
+ *      Java: the http.proxyHost / https.proxyHost settings and ProxySelector. Go: http.ProxyFromEnvironment. Python requests: the `proxies` argument.
+ */
+class http_proxy {
+    host : string;
+    port : _int64;
+    user : string = "";
+    password : string = "";
+    private direct := new list<string>();
+
+    http_proxy(host: string, port: _int64) {
+        check_host(host);
+        if(port < 1 || port > 65535) { throw new illegal_argument_exception("a proxy port is 1 to 65535, not " + port); }
+        self->host = host;
+        self->port = port;
+    }
+
+    /** a host that cannot put anything but a name or an address into a CONNECT line */
+    private static def check_host(name: string) {
+        if(sizeof(name.data) == 0 || sizeof(name.data) > 253) { throw new illegal_argument_exception("a host is 1 to 253 characters"); }
+        for(i : _int64 = 0; i < sizeof(name.data); i++) {
+            ch : _int64 = name.data!![i];
+            if(ch <= 32 || ch >= 127 || ch == '/' || ch == '\\' || ch == '@' || ch == '?' || ch == '#') {
+                throw new illegal_argument_exception("`" + name + "` is not a host name: it has a character that cannot be in one");
+            }
+        }
+    }
+
+    /** "http://[user[:password]@]host[:port]" or "host:port" (port 8080 when missing); other schemes throw illegal_argument_exception */
+    static def parse(text: string) : http_proxy {
+        rest : string = io_strings.trim(text);
+        marker : _int64 = io_strings.index_of_text(rest, "://", 0) as _int64;
+        if(marker >= 0) {
+            scheme : string = io_strings.to_lower(io_strings.slice(rest, 0, marker));
+            if(scheme != "http") { throw new illegal_argument_exception("proxy `" + text + "`: only http:// proxies are spoken to (not " + scheme + "://)"); }
+            rest = io_strings.slice_from(rest, marker + 3);
+        }
+        slash : _int64 = io_strings.index_of(rest, '/') as _int64;
+        if(slash >= 0) { rest = io_strings.slice(rest, 0, slash); }
+        user_text : string = "";
+        password_text : string = "";
+        at : _int64 = io_strings.last_index_of(rest, '@') as _int64;
+        if(at >= 0) {
+            login : string = io_strings.slice(rest, 0, at);
+            rest = io_strings.slice_from(rest, at + 1);
+            colon : _int64 = io_strings.index_of(login, ':') as _int64;
+            user_text = url_codec.decode(colon < 0 ? login : io_strings.slice(login, 0, colon));
+            password_text = colon < 0 ? "" : url_codec.decode(io_strings.slice_from(login, colon + 1));
+        }
+        port_number : _int64 = 8080;
+        colon : _int64 = io_strings.last_index_of(rest, ':') as _int64;
+        name : string = rest;
+        if(colon >= 0) {
+            digits : string = io_strings.slice_from(rest, colon + 1);
+            if(!io_strings.is_int(digits)) { throw new illegal_argument_exception("proxy `" + text + "`: the port is not a number"); }
+            port_number = io_strings.parse_int(digits) as _int64;
+            name = io_strings.slice(rest, 0, colon);
+        }
+        made := new http_proxy(name, port_number);
+        made.user = user_text;
+        made.password = password_text;
+        return made;
+    }
+
+    /** the hosts that are asked directly, as the NO_PROXY text says (see the top of this class); replaces what was set */
+    def no_proxy(list_text: string) : self {
+        direct.clear();
+        parts := io_strings.split(io_strings.replace_char(list_text, ' ', ','), ',');
+        for(i : _int64 = 0; i < parts.size(); i++) {
+            item : string = io_strings.to_lower(io_strings.trim(parts.at(i)));
+            if(sizeof(item.data) > 0) { direct.add(item); }
+        }
+        return self;
+    }
+
+    /** the proxy the environment names for an address (https or not), with NO_PROXY applied; null when none */
+    static def from_environment(secure: bool) : http_proxy? {
+        text : string? = null;
+        if(secure) { text = first_set("HTTPS_PROXY", "https_proxy"); }
+        else if(!environment.has("REQUEST_METHOD")) { text = first_set("HTTP_PROXY", "http_proxy"); }
+        if(text == null) { return null; }
+        made : http_proxy? = null;
+        try {
+            made = http_proxy.parse(text!!);
+        } catch(bad: illegal_argument_exception) {
+            return null;
+        }
+        made!!.no_proxy(first_set("NO_PROXY", "no_proxy") ?: "");
+        return made;
+    }
+
+    private static def first_set(upper: string, lower: string) : string? {
+        found : string? = environment.value(upper);
+        if(found != null && sizeof(io_strings.trim(found!!).data) > 0) { return found; }
+        found = environment.value(lower);
+        if(found != null && sizeof(io_strings.trim(found!!).data) > 0) { return found; }
+        return null;
+    }
+
+    /** does a request to `target_host`:`target_port` go through this proxy? (false for the NO_PROXY hosts, localhost and loopback addresses) */
+    def applies_to(target_host: string, target_port: _int64) : bool {
+        name : string = io_strings.to_lower(target_host);
+        if(name == "localhost" || io_strings.ends_with(name, ".localhost")) { return false; }
+        literal : ip_address? = ip_address.try_parse(ip_address.strip_brackets(name));
+        if(literal != null && literal!!.is_loopback()) { return false; }
+        for(i : _int64 = 0; i < direct.size(); i++) {
+            rule : string = direct.at(i);
+            if(rule == "*") { return false; }
+            slash : _int64 = io_strings.index_of(rule, '/') as _int64;
+            if(slash > 0) {
+                net : ip_network? = ip_network.try_parse(rule);
+                if(net != null && literal != null && net!!.contains(literal!!)) { return false; }
+                continue;
+            }
+            rule_host : string = rule;
+            colon : _int64 = io_strings.last_index_of(rule, ':') as _int64;
+            if(colon > 0 && io_strings.index_of(rule, ':') == colon && io_strings.is_int(io_strings.slice_from(rule, colon + 1))) {
+                if(io_strings.parse_int(io_strings.slice_from(rule, colon + 1)) != target_port) { continue; }
+                rule_host = io_strings.slice(rule, 0, colon);
+            }
+            if(literal != null) {
+                same : ip_address? = ip_address.try_parse(rule_host);
+                if(same != null && same!!.equals(literal!!)) { return false; }
+                continue;
+            }
+            if(io_strings.starts_with(rule_host, ".")) {
+                if(io_strings.ends_with(name, rule_host)) { return false; }
+            } else if(name == rule_host || io_strings.ends_with(name, "." + rule_host)) { return false; }
+        }
+        return true;
+    }
+
+    /** "Basic ..." for the Proxy-Authorization header; "" when the proxy has no credentials */
+    def authorization() : string {
+        if(sizeof(user.data) == 0 && sizeof(password.data) == 0) { return ""; }
+        return "Basic " + base64.encode(user + ":" + password);
+    }
+
+    /** the CONNECT request for a tunnel to `target_host`:`target_port`, as it is written */
+    def connect_request(target_host: string, target_port: _int64) : string {
+        check_host(target_host);
+        if(target_port < 1 || target_port > 65535) { throw new illegal_argument_exception("a port is 1 to 65535, not " + target_port); }
+        authority : string = io_strings.contains(target_host, ":") ? "[" + ip_address.strip_brackets(target_host) + "]:" + target_port : target_host + ":" + target_port;
+        text := new char_buffer();
+        text.append("CONNECT ").append(authority).append(" HTTP/1.1\r\nHost: ").append(authority).append("\r\n");
+        if(sizeof(authorization().data) > 0) { text.append("Proxy-Authorization: ").append(authorization()).append("\r\n"); }
+        text.append("Proxy-Connection: Keep-Alive\r\n\r\n");
+        return text.build();
+    }
+
+    /**
+     * Open the tunnel over `wire` (a connection to the proxy): send CONNECT, read the answer up to the empty line, byte by byte. Returns when the proxy said 2xx;
+     * throws http_exception with the proxy's status line otherwise (or when it sends more than 16 KB of head, or closes).
+     */
+    def tunnel(wire: connection, target_host: string, target_port: _int64) {
+        request : string = connect_request(target_host, target_port);
+        wire.write(request.data!!, sizeof(request.data));
+        head := new char_buffer();
+        one_byte : _int8[];
+        while(true) {
+            one_byte = wire.read(1);
+            if(sizeof(one_byte) == 0) { throw new http_exception("the proxy " + host + ":" + port + " closed the connection before it answered CONNECT"); }
+            head.append_char(one_byte[0] & 0xFF);
+            if(head.length() > 16384) { throw new http_exception("the proxy's answer to CONNECT is longer than 16 KB"); }
+            n : _int64 = head.length();
+            if(n >= 4 && head.char_at(n - 1) == 10 && head.char_at(n - 2) == 13 && head.char_at(n - 3) == 10 && head.char_at(n - 4) == 13) { break; }
+            if(n >= 2 && head.char_at(n - 1) == 10 && head.char_at(n - 2) == 10) { break; }
+        }
+        first_line : string = io_strings.split_lines(head.build()).at(0);
+        words := io_strings.split(first_line, ' ');
+        if(words.size() < 2 || !io_strings.starts_with(words.at(0), "HTTP/") || !io_strings.is_int(words.at(1))) {
+            throw new http_exception("the proxy's answer to CONNECT is not HTTP: `" + first_line + "`");
+        }
+        status : _int64 = io_strings.parse_int(words.at(1)) as _int64;
+        if(status < 200 || status > 299) { throw new http_exception("the proxy " + host + ":" + port + " refused CONNECT to " + target_host + ":" + target_port + ": " + first_line); }
+    }
+}

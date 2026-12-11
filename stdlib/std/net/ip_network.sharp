@@ -1,0 +1,194 @@
+mod std.net;
+
+import ( std.io )
+
+/**
+ * A RANGE OF ADDRESSES (CIDR: an address and how many of its first bits are fixed)
+ *
+ *      lan := ip_network.parse("192.168.1.77/24");
+ *      lan.to_string()                              // "192.168.1.0/24" (the host bits are cleared: see parse_strict)
+ *      lan.contains(ip_address.parse("192.168.1.200"))      // true
+ *      lan.first()  lan.last()                      // 192.168.1.0  192.168.1.255
+ *      lan.netmask()                                // 255.255.255.0
+ *      lan.overlaps(ip_network.parse("192.168.0.0/16"))     // true
+ *      ip_network.parse("2001:db8::/32").contains(ip_address.parse("2001:db8:1::5"))
+ *      ip_network.parse("10.1.2.3")                 // a single address: /32 (version 6: /128)
+ *
+ * `parse` takes "address/length" or a bare address, version 4 (length 0 to 32) or 6 (0 to 128); the length is
+ * a decimal number without sign or leading zeros. The host bits - the bits after the length - are CLEARED, as
+ * Python's ipaddress.ip_network(..., strict=False) does; parse_strict throws when any of them is set ("10.0.0.1/8").
+ *
+ * WHICH ADDRESSES A RANGE HOLDS. A version 4 range holds version 4 addresses AND the version 4 addresses written as
+ * "::ffff:a.b.c.d" (what a socket that listens for both families reports), a version 6 range holds version 6 addresses
+ * only. A zone on an address does not matter.
+ *
+ * Immutable. The brother of trust_proxy("10.0.0.0/8") in rate_limiting, which still carries its own version 4 only
+ * code: see doc/NET_EXTRAS.md for how it could use this class.
+ *
+ *      Go: net/netip.Prefix. Python: ipaddress.ip_network. Java: Apache Commons Net SubnetUtils.
+ */
+class ip_network {
+    private base_address : ip_address;
+    private bits : _int64;
+
+    private ip_network(base_address: ip_address, bits: _int64) {
+        self->base_address = base_address;
+        self->bits = bits;
+    }
+
+    /** the range of the first `length` bits of `address` (host bits are cleared) */
+    static def of(address: ip_address, length: _int64) : ip_network {
+        total : _int64 = address.size() * 8;
+        if(length < 0 || length > total) {
+            throw new illegal_argument_exception("ip_network.of: the length of a version " + (address.is_v4() ? 4 : 6) + " range is 0 to " + total + ", not " + length);
+        }
+        return new ip_network(masked(address.without_zone(), length), length);
+    }
+
+    /** `text` as a range (see the top of this class); throws parse_exception */
+    static def parse(text: string) : ip_network {
+        slash : _int64 = io_strings.index_of(text, '/') as _int64;
+        if(slash < 0) {
+            just_one : ip_address = ip_address.parse(text);
+            return new ip_network(just_one.without_zone(), just_one.size() * 8);
+        }
+        address : ip_address = ip_address.parse(io_strings.slice(text, 0, slash));
+        digits : string = io_strings.slice_from(text, slash + 1);
+        n : _int64 = sizeof(digits.data);
+        if(n == 0 || n > 3) { throw new parse_exception("`" + text + "` is not a network: the length after the slash is missing or too long"); }
+        for(i : _int64 = 0; i < n; i++) {
+            if(digits.data!![i] < '0' || digits.data!![i] > '9') { throw new parse_exception("`" + text + "` is not a network: the length `" + digits + "` is not a decimal number"); }
+        }
+        if(n > 1 && digits.data!![0] == '0') { throw new parse_exception("`" + text + "` is not a network: the length has a leading zero"); }
+        length : _int64 = io_strings.parse_int(digits);
+        if(length > address.size() * 8) {
+            throw new parse_exception("`" + text + "` is not a network: the length is more than " + (address.size() * 8));
+        }
+        return new ip_network(masked(address.without_zone(), length), length);
+    }
+
+    /** the range, or null when `text` is none */
+    static def try_parse(text: string) : ip_network? {
+        try {
+            return parse(text);
+        } catch(bad: parse_exception) {
+            return null;
+        }
+    }
+
+    /** like parse, but the host bits must be zero ("192.168.1.0/24" yes, "192.168.1.5/24" parse_exception) */
+    static def parse_strict(text: string) : ip_network {
+        made : ip_network = parse(text);
+        slash : _int64 = io_strings.index_of(text, '/') as _int64;
+        given : ip_address = ip_address.parse(slash < 0 ? text : io_strings.slice(text, 0, slash));
+        if(!given.without_zone().equals(made.base_address)) {
+            throw new parse_exception("`" + text + "` has bits set after the length (the range is " + made.to_string()!! + ")");
+        }
+        return made;
+    }
+
+    private static def masked(address: ip_address, length: _int64) : ip_address {
+        bytes : _int8[] = address.bytes();
+        for(i : _int64 = 0; i < sizeof(bytes); i++) {
+            keep : _int64 = length - 8 * i;
+            if(keep >= 8) { continue; }
+            if(keep <= 0) { bytes[i] = 0; }
+            else { bytes[i] = (bytes[i] & 0xFF) & ((0xFF << (8 - keep)) & 0xFF); }
+        }
+        return ip_address.of_bytes(bytes);
+    }
+
+    /** the first address of the range (the network address) */
+    def first() : ip_address { return base_address; }
+
+    /** the last address of the range (for a version 4 range of /24: the broadcast address) */
+    def last() : ip_address {
+        bytes : _int8[] = base_address.bytes();
+        for(i : _int64 = 0; i < sizeof(bytes); i++) {
+            keep : _int64 = bits - 8 * i;
+            if(keep >= 8) { continue; }
+            if(keep <= 0) { bytes[i] = 0xFF; }
+            else { bytes[i] = (bytes[i] & 0xFF) | (0xFF >> keep); }
+        }
+        return ip_address.of_bytes(bytes);
+    }
+
+    /** the number of fixed bits */
+    def length() : _int64 { return bits; }
+    def is_v4() : bool { return base_address.is_v4(); }
+    def is_v6() : bool { return base_address.is_v6(); }
+
+    /** 255.255.255.0 for a /24 (and ffff:ffff:ffff:ffff:: for a version 6 /64) */
+    def netmask() : ip_address {
+        bytes := new _int8[base_address.size()];
+        for(i : _int64 = 0; i < sizeof(bytes); i++) {
+            keep : _int64 = bits - 8 * i;
+            if(keep >= 8) { bytes[i] = 0xFF; }
+            else if(keep <= 0) { bytes[i] = 0; }
+            else { bytes[i] = (0xFF << (8 - keep)) & 0xFF; }
+        }
+        return ip_address.of_bytes(bytes);
+    }
+
+    /** 0.0.0.255 for a /24 */
+    def hostmask() : ip_address {
+        bytes : _int8[] = netmask().bytes();
+        for(i : _int64 = 0; i < sizeof(bytes); i++) { bytes[i] = (bytes[i] ^ 0xFF) & 0xFF; }
+        return ip_address.of_bytes(bytes);
+    }
+
+    /** how many addresses the range holds (a number: beyond 2 to the 53rd power it is only approximately right) */
+    def address_count() : decimal {
+        count : decimal = 1;
+        for(i : _int64 = 0; i < base_address.size() * 8 - bits; i++) { count = count * 2; }
+        return count;
+    }
+
+    /** is `address` in the range? (see the top of this class for version 4 addresses inside version 6) */
+    def contains(address: ip_address) : bool {
+        candidate : ip_address = address;
+        if(base_address.is_v4()) { candidate = address.unmap(); }
+        if(candidate.size() != base_address.size()) { return false; }
+        for(i : _int64 = 0; i < candidate.size(); i++) {
+            keep : _int64 = bits - 8 * i;
+            if(keep <= 0) { break; }
+            mask : _int64 = keep >= 8 ? 0xFF : ((0xFF << (8 - keep)) & 0xFF);
+            if((candidate.byte_at(i) & mask) != base_address.byte_at(i)) { return false; }
+        }
+        return true;
+    }
+
+    /** is the range inside this one? (the same range is) */
+    def contains(other: ip_network) : bool {
+        if(other.base_address.size() != base_address.size() || other.bits < bits) { return false; }
+        return contains(other.base_address);
+    }
+
+    /** do the two ranges have an address in common? Ranges are either nested or apart, so this is "one holds the other's first address" */
+    def overlaps(other: ip_network) : bool {
+        if(other.base_address.size() != base_address.size()) { return false; }
+        return contains(other.base_address) || other.contains(base_address);
+    }
+
+    def equals(other: ip_network) : bool {
+        return bits == other.bits && base_address.equals(other.base_address);
+    }
+
+    def hash() : _int64 { return base_address.hash() * 131 + bits; }
+
+    /** "192.168.1.0/24" */
+    override def to_string() : string? {
+        return base_address.to_string()!! + "/" + bits;
+    }
+
+    /**
+     * Is `address` in one of the ranges `ranges` (each parsed with parse)? For lists of trusted proxies and blocked
+     * networks; throws parse_exception for a range that is none.
+     */
+    static def any_contains(ranges: list<string>, address: ip_address) : bool {
+        for(i : _int64 = 0; i < ranges.size(); i++) {
+            if(parse(io_strings.trim(ranges.at(i))).contains(address)) { return true; }
+        }
+        return false;
+    }
+}

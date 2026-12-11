@@ -1,0 +1,234 @@
+mod std.log;
+
+import ( std.io )
+
+/**
+ * A LEVEL IN FRONT OF ANY HANDLER: records below `least` never reach it, and it is not even asked.
+ *
+ *      quiet := new level_filter(new json_handler(file_writer), log_level.warn);
+ *      quiet.set_level(log_level.debug);            // can be changed while the program runs
+ */
+class level_filter : log_handler {
+    private inner : log_handler;
+    private least : _int64;
+
+    level_filter(inner: log_handler, least: _int64) {
+        self->inner = inner;
+        self->least = least;
+    }
+
+    def set_level(level: _int64) : self { least = level; return self; }
+
+    def get_level() : _int64 { return least; }
+
+    override def enabled(level: _int64) : bool { return level >= least && inner.enabled(level); }
+
+    override def handle(record: log_record) {
+        if(record.level >= least) { inner.handle(record); }
+    }
+
+    override def flush() { inner.flush(); }
+
+    override def close() { inner.close(); }
+}
+
+/**
+ * SECRETS THAT DO NOT REACH THE LOG: the value of an attribute whose KEY looks like a secret is replaced by
+ * "[REDACTED]" before the record goes on to the handler behind this one.
+ *
+ *      safe := new redacting_handler(new json_handler(sink));
+ *      l.info("login", new attr[] { attr.text("user", "ann"), attr.text("password", "hunter2") });
+ *      //   {"level":"INFO","msg":"login","user":"ann","password":"[REDACTED]"}
+ *
+ * WHAT IS A SECRET. A key is compared lower case with `-` read as `_`: it matches when it CONTAINS one of the words -
+ * by default password, passwd, secret, token, authorization, api_key, apikey, cookie, credential, private_key - so
+ * "Authorization", "x-api-key", "db_password" and "refresh_token" match. `redact("pin")` adds a word, `redact_exact("session")`
+ * adds a key that has to be the whole key, `keep("tokens_used")` names a key that is never redacted (checked first).
+ * A GROUP whose key matches is redacted as a whole ("credentials": "[REDACTED]"); other groups are searched.
+ *
+ * WHAT IT DOES NOT DO. It looks at keys only. A secret in the MESSAGE or in the value of an innocent key
+ * ("url": "https://u:p@host/") is written as it is - keep secrets out of messages. The attribute types do not matter:
+ * a number under "pin_token" is replaced as well. Records without a match are passed on as they are (nothing is copied).
+ */
+class redacting_handler : log_handler {
+    private inner : log_handler;
+    private words := new list<string>();
+    private exact := new list<string>();
+    private kept := new list<string>();
+    private mask : string = "[REDACTED]";
+
+    redacting_handler(inner: log_handler) {
+        self->inner = inner;
+        words.add("password");
+        words.add("passwd");
+        words.add("secret");
+        words.add("token");
+        words.add("authorization");
+        words.add("api_key");
+        words.add("apikey");
+        words.add("cookie");
+        words.add("credential");
+        words.add("private_key");
+    }
+
+    /** one more word that makes a key a secret when the key contains it (any case) */
+    def redact(word: string) : self {
+        words.add(normal(word));
+        return self;
+    }
+
+    /** one more key that is a secret (the whole key, any case) */
+    def redact_exact(key: string) : self {
+        exact.add(normal(key));
+        return self;
+    }
+
+    /** a key that is never redacted, even when it contains a word of the list */
+    def keep(key: string) : self {
+        kept.add(normal(key));
+        return self;
+    }
+
+    /** what stands in place of a secret ("[REDACTED]" by default) */
+    def replacement(text: string) : self {
+        mask = text;
+        return self;
+    }
+
+    private static def normal(key: string) : string {
+        return io_strings.replace_char(io_strings.to_lower(key), '-', '_');
+    }
+
+    /** true when a value under `key` is hidden */
+    def is_secret(key: string) : bool {
+        low : string = normal(key);
+        for(i : _int64 = 0; i < kept.size(); i++) { if(kept.at(i) == low) { return false; } }
+        for(i : _int64 = 0; i < exact.size(); i++) { if(exact.at(i) == low) { return true; } }
+        for(i : _int64 = 0; i < words.size(); i++) { if(io_strings.contains(low, words.at(i))) { return true; } }
+        return false;
+    }
+
+    /** the attributes with the secrets replaced; the very list when there is nothing to replace */
+    private def scrub(items: list<attr>) : list<attr> {
+        out : list<attr>? = null;
+        for(i : _int64 = 0; i < items.size(); i++) {
+            one : attr = items.at(i);
+            replaced : attr? = null;
+            if(is_secret(one.key)) {
+                replaced = attr.text(one.key, mask);
+            } else if(one.kind == attr.kind_group) {
+                inside : list<attr> = scrub(one.children!!);
+                if(inside != one.children!!) { replaced = attr.group(one.key, inside); }
+            }
+            if(replaced != null && out == null) {
+                out = new list<attr>();
+                for(k : _int64 = 0; k < i; k++) { out!!.add(items.at(k)); }
+            }
+            if(out != null) {
+                if(replaced != null) { out!!.add(replaced!!); } else { out!!.add(one); }
+            }
+        }
+        if(out == null) { return items; }
+        return out!!;
+    }
+
+    override def enabled(level: _int64) : bool { return inner.enabled(level); }
+
+    override def handle(record: log_record) {
+        scrubbed : list<attr> = scrub(record.attrs);
+        if(scrubbed == record.attrs) { inner.handle(record); return; }
+        inner.handle(record.with_attrs(scrubbed));
+    }
+
+    override def flush() { inner.flush(); }
+
+    override def close() { inner.close(); }
+}
+
+/** the count of one repeated message inside sampling_handler */
+class sample_entry {
+    window_start : _int64 = 0;
+    seen : _int64 = 0;
+    held_back : _int64 = 0;
+}
+
+/**
+ * REPEATED LINES THINNED OUT, so that one failure in a loop does not write a million lines: for each message (the
+ * level and the text, not the attributes) the first `first` records of every window of `window_ms` milliseconds go
+ * on, the others are dropped - and the first record of the next window carries `suppressed=N`, how many were dropped.
+ *
+ *      calm := new sampling_handler(new json_handler(sink), 5, 1000);       // 5 of a kind each second
+ *      calm.pass_from(log_level.error);                                      // (the default) errors are never thinned
+ *
+ * Time is the time of the record. Records from `pass_from` upwards are always passed on. At most `most_kinds` kinds
+ * (1000 by default) are remembered; when there are more the memory is cleared, which lets the next records through
+ * again (and loses the counts) - a message that has a different text every time (an id in the message) is not
+ * thinned, keep ids in attributes. `dropped()` counts all the records held back.
+ */
+class sampling_handler : log_handler {
+    private inner : log_handler;
+    private allowed : _int64;
+    private window : _int64;
+    private bypass : _int64 = 8;
+    private most_kinds : _int64 = 1000;
+    private kinds := new hash_map<string, sample_entry>();
+    private total_dropped : _int64 = 0;
+
+    sampling_handler(inner: log_handler, first: _int64, window_ms: _int64) {
+        if(first < 1) { throw new illegal_argument_exception("log: a sampling window lets at least one record through"); }
+        if(window_ms < 1) { throw new illegal_argument_exception("log: a sampling window is at least a millisecond"); }
+        self->inner = inner;
+        allowed = first;
+        window = window_ms;
+    }
+
+    /** records of `level` and above are never thinned (log_level.error, the default) */
+    def pass_from(level: _int64) : self { bypass = level; return self; }
+
+    /** how many kinds of message are remembered at most */
+    def remember(most: _int64) : self { most_kinds = most; return self; }
+
+    /** how many records were held back so far */
+    def dropped() : _int64 { return total_dropped; }
+
+    override def enabled(level: _int64) : bool { return inner.enabled(level); }
+
+    override def handle(record: log_record) {
+        if(record.level >= bypass) { inner.handle(record); return; }
+        key : string = "" + record.level + "|" + record.message;
+        report : _int64 = 0;
+        pass : bool = true;
+        lock(self) {
+            if(kinds.size() >= most_kinds) { kinds = new hash_map<string, sample_entry>(); }
+            found : sample_entry? = kinds.at(key);
+            if(found == null || record.time_ms - found!!.window_start >= window || record.time_ms < found!!.window_start) {
+                fresh := new sample_entry();
+                fresh.window_start = record.time_ms;
+                fresh.seen = 1;
+                if(found != null) { report = found!!.held_back; }
+                kinds.put(key, fresh);
+            } else {
+                entry : sample_entry = found!!;
+                entry.seen++;
+                if(entry.seen > allowed) {
+                    entry.held_back++;
+                    total_dropped++;
+                    pass = false;
+                }
+            }
+        }
+        if(!pass) { return; }
+        if(report > 0) {
+            more := new list<attr>();
+            for(i : _int64 = 0; i < record.attrs.size(); i++) { more.add(record.attrs.at(i)); }
+            more.add(attr.integer("suppressed", report));
+            inner.handle(record.with_attrs(more));
+            return;
+        }
+        inner.handle(record);
+    }
+
+    override def flush() { inner.flush(); }
+
+    override def close() { inner.close(); }
+}

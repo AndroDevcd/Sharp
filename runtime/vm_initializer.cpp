@@ -16,6 +16,8 @@
 #include "memory/tracing_collector.h"
 #include "memory/function_value.h"
 #include "console_helper.h"
+#include "interrupts/timings.h"
+#include "memory/lock_watch.h"
 #include "../debugger/hooks.h"        // what the debugger build (sdb) adds; empty in the plain VM
 
 int initialize_virtual_machine()
@@ -82,6 +84,7 @@ int initialize_virtual_machine()
      */
     setup_function_values();    // the slots of platform.kernel#function_value
     build_number_slot_maps();   // which slots of each class hold numbers: needed before the first object exists
+    build_class_relations();    // "is an object of this class a that?" as one bit (types/sharp_class.h)
     for(unsigned long i = 0; i < vm.mf.classes; i++) {
         copy_object(vm.staticHeap + i, create_static_object(vm.classes + i));
         tgc_make_permanent(vm.staticHeap[i].o);
@@ -105,6 +108,8 @@ void shutdown() {
     }
 
     if(destroySystem) {
+        timings_at_exit();      // (sharpc -timed: where the time went)
+        lock_watch_at_exit();   // (sharpc -profile: who waited for a lock, who still does)
         destroy();
         vm.state = VM_TERMINATED;
     }

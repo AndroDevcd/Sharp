@@ -1,0 +1,188 @@
+mod std.log;
+
+import ( std.io, std.time, std.math )
+
+/**
+ * ONE ATTRIBUTE of a log record: a key and a typed value. Built with the functions of this class, handed to a
+ * logger in an array (or a list), written by a handler in its own way.
+ *
+ *      l.info("request done", new attr[] {
+ *          attr.text("path", "/users/7"),                // a text
+ *          attr.integer("status", 200),                  // a whole number
+ *          attr.number("ratio", 0.25),                   // any number
+ *          attr.flag("cached", true),                    // true / false
+ *          attr.millis("took", 12),                      // a duration: text "12ms", json 12000000 (nanoseconds, like Go)
+ *          attr.moment("started", 1790000000000),        // a time (milliseconds since 1970): "2026-09-21T12:53:20.000Z"
+ *          attr.problem("error", caught),                // an exception: its message, and its stack trace as "error_stack"
+ *          attr.group("user", new attr[] { attr.text("name", "ann"), attr.integer("id", 7) }),   // nested: user.name=ann
+ *          attr.lazy("dump", { -> attr.text("dump", big_report()) })                // worked out only if the line is written
+ *      });
+ *
+ * RULES. A key is any text (a handler quotes what needs it). A group with no attributes is left out. Attributes
+ * keep the order they were given, nothing is sorted or made unique: two attributes with one key are both written.
+ * A LAZY attribute is a function that is called once, by the logger, after it knows the level is enabled - a line
+ * that is dropped never calls it. Its own key is replaced by the key it was given. The function must not log.
+ *
+ * Go analogue: slog.Attr (String, Int, Bool, Duration, Time, Any, Group, LogValuer).
+ */
+class attr {
+    static const kind_text : _int64 = 0;
+    static const kind_integer : _int64 = 1;
+    static const kind_number : _int64 = 2;
+    static const kind_flag : _int64 = 3;
+    /** the value is a duration in nanoseconds (integer_value) */
+    static const kind_duration : _int64 = 4;
+    /** the value is a time in milliseconds since 1970 (integer_value) */
+    static const kind_time : _int64 = 5;
+    /** text_value is the message of an exception, detail its stack trace ("" for none) */
+    static const kind_error : _int64 = 6;
+    /** children are the attributes of the group */
+    static const kind_group : _int64 = 7;
+    static const kind_lazy : _int64 = 8;
+
+    key : string;
+    kind : _int64 = 0;
+    text_value : string = "";
+    integer_value : _int64 = 0;
+    number_value : decimal = 0;
+    detail : string = "";
+    children : list<attr>? = null;
+    source : ()(attr)? = null;
+
+    attr(key: string, kind: _int64) {
+        self->key = key;
+        self->kind = kind;
+    }
+
+    /** a text */
+    static def text(key: string, value: string) : attr {
+        made := new attr(key, kind_text);
+        made.text_value = value;
+        return made;
+    }
+
+    /** a whole number */
+    static def integer(key: string, value: _int64) : attr {
+        made := new attr(key, kind_integer);
+        made.integer_value = value;
+        return made;
+    }
+
+    /** any number (not a whole one only) */
+    static def number(key: string, value: decimal) : attr {
+        made := new attr(key, kind_number);
+        made.number_value = value;
+        return made;
+    }
+
+    /** true or false */
+    static def flag(key: string, value: bool) : attr {
+        made := new attr(key, kind_flag);
+        if(value) { made.integer_value = 1; }
+        return made;
+    }
+
+    /** a duration of `value` */
+    static def elapsed(key: string, value: duration) : attr {
+        made := new attr(key, kind_duration);
+        made.integer_value = (value.seconds() * 1000000000 + value.nanos()) as _int64;
+        return made;
+    }
+
+    /** a duration of `value` nanoseconds */
+    static def nanos(key: string, value: _int64) : attr {
+        made := new attr(key, kind_duration);
+        made.integer_value = value;
+        return made;
+    }
+
+    /** a duration of `value` milliseconds */
+    static def millis(key: string, value: _int64) : attr {
+        return nanos(key, value * 1000000);
+    }
+
+    /** a time: `value` milliseconds since 1970-01-01T00:00:00Z */
+    static def moment(key: string, value: _int64) : attr {
+        made := new attr(key, kind_time);
+        made.integer_value = value;
+        return made;
+    }
+
+    /** an exception: its message, and (for a handler that is asked to) its stack trace as `key`_stack */
+    static def problem(key: string, value: throwable) : attr {
+        made := new attr(key, kind_error);
+        made.text_value = value.get_message();
+        trace : string? = value.stack_trace;
+        if(trace != null) { made.detail = trace!!; }
+        return made;
+    }
+
+    /** nested attributes: written as `key`.name=... in text and as an object in json. Empty groups are left out. */
+    static def group(key: string, items: list<attr>) : attr {
+        made := new attr(key, kind_group);
+        made.children = items;
+        return made;
+    }
+
+    static def group(key: string, items: attr[]) : attr {
+        list_of := new list<attr>();
+        for(i : _int64 = 0; i < sizeof(items); i++) { list_of.add(items[i]); }
+        return group(key, list_of);
+    }
+
+    /**
+     * An attribute worked out when it is needed: `make` is called once, only when the line is written, and the attribute
+     * it returns is written under `key` whatever key it has itself.
+     */
+    static def lazy(key: string, make: ()(attr)) : attr {
+        made := new attr(key, kind_lazy);
+        made.source = make;
+        return made;
+    }
+
+    /** the same value under another key */
+    def renamed(new_key: string) : attr {
+        made := new attr(new_key, kind);
+        made.text_value = text_value;
+        made.integer_value = integer_value;
+        made.number_value = number_value;
+        made.detail = detail;
+        made.children = children;
+        made.source = source;
+        return made;
+    }
+
+    /** this attribute with a lazy value worked out (a lazy value that gives a lazy value is worked out again, up to 8 times) */
+    def resolved() : attr {
+        current : attr = self;
+        for(round : _int64 = 0; round < 8 && current.kind == kind_lazy; round++) {
+            make := current.source!!;
+            current = make().renamed(current.key);
+        }
+        if(current.kind == kind_lazy) { return attr.text(current.key, "!lazy-too-deep"); }
+        return current;
+    }
+
+    /** a copy of the attributes of `items` with every lazy value worked out, groups too */
+    static def resolve_all(items: list<attr>) : list<attr> {
+        out := new list<attr>();
+        for(i : _int64 = 0; i < items.size(); i++) {
+            one := items.at(i).resolved();
+            if(one.kind == kind_group) {
+                one = attr.group(one.key, resolve_all(one.children!!));
+            }
+            out.add(one);
+        }
+        return out;
+    }
+
+    /** true for a group that has nothing to write (no attributes, or only empty groups) */
+    def is_empty_group() : bool {
+        if(kind != kind_group) { return false; }
+        items := children!!;
+        for(i : _int64 = 0; i < items.size(); i++) {
+            if(!items.at(i).is_empty_group()) { return false; }
+        }
+        return true;
+    }
+}

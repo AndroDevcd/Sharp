@@ -371,7 +371,7 @@ copies the stub `~/sharp_work/snap_ide` over it), and the gates run
 ### 3.3a The installed Sharp, the program folder, build and run (plugin 0.2.0, 15 Nov 2026)
 
 **The plugin starts the installed Sharp directly.** A release installs into one
-folder (`%LOCALAPPDATA%\Sharp`, `~/.sharp`, or `SHARP_HOME`; build-scripts/internal/zip-contents):
+folder (`%LOCALAPPDATA%\Sharp`, `~/.sharp`, or `SHARP_HOME`; build-scripts/zip-contents):
 `bin/sharp(.exe)`, `compiler/sharpc-v<version>`, `lib/`. `sharp.ide.toolchain`
 finds it, takes the newest compiler in it, and the check after a save becomes one
 process with no shell, no WSL and no script:
@@ -822,7 +822,9 @@ numbers in one run's files mean nothing in another's.
 | `files[]` | **every file given to the compiler** (the `units` the hook is handed; they arrive in the order the parallel parse finished, so the writer sorts them), sorted by `path` (byte order). The array index is the `file` number used everywhere else |
 | `files[].path` | the path exactly as it stood on the command line (`source_unit.file`) |
 | `files[].module` | the module its `mod` line names (`sharp_program.file_of(unit).module.name`; `""` for the nameless module); `null` at level `syntax-errors` (nothing is declared) |
-| `files[].library` | `true` when the module is `std`, `std.*`, `platform` or `platform.*` (`sharp_module.is_library()`); `false` at level `syntax-errors` |
+| `files[].library` | `true` when the module is `std`, `std.*`, `platform` or `platform.*` (`sharp_module.is_library()`), or the file lies in a package; `false` at level `syntax-errors` |
+| `files[].package` | the address of the package the file lies in (`sharp_program.package_of`), else `null` |
+| `packages[]` | the packages of the build: `address`, `version`, `folder` (absolute), `linked` (a link: the working copy); `[]` for none, and at level `syntax-errors` |
 | `files[].size` | the number of bytes the compiler read (`sizeof(unit.parsed.source)`; `source_unit.size` is filled in project mode only) |
 | `files[].hash` | FNV-1a, 32 bits, over those bytes, eight lowercase hex digits (offset basis 0x811C9DC5, prime 0x01000193). The plugin's "is this still the text the compiler saw" test (3.6): it computes the same over the file's bytes on disk |
 | `files[].imports` | the modules the file can see, in the order they are searched, its own module first (`sharp_file.imports`, each module's `name`) - the ones the compiler adds by itself included |
@@ -2108,6 +2110,35 @@ reads the TEXT, as typed, with the plugin's own lexer - the compiler's
 New files and a new project's first test are written as declarations (a new
 test file's group is named after what it tests - `basket_tests.sharp` ->
 `tests "basket"` - since the file's name is the group of its loose tests).
+
+### 6.11c Annotations (plugin 0.5.16, 5 Dec 2026)
+
+`annotation json(name: string = "") on field` / `@json("n")` (compiler/doc/annotations.md).
+
+What the compiler writes for them (`backend/ide`):
+
+- **declarations.json**: an `annotation` declaration is a class record of `"kind": "annotation"` at
+  the place of the DECLARATION - `file`, `node`, `at` of its name - with `"places"` (1 a class, 2 a
+  field, 4 a function, added up; 0 everywhere) and `"params"`: each value's `name`, `type` (a type
+  id), `node`, `at` and, when it has one, `"default"` as it is written. It has no `fields`,
+  `functions`, `constructors` or `body`: the class the compiler wrote for the annotation is never
+  shown (`declarations/annotation_records.sharp`).
+- **bodies/<n>.json**: the name after every `@` is a use of kind 1 that points at that declaration
+  (`bodies/annotation_uses.sharp`).
+
+| package / class | what it does |
+|---|---|
+| `lexer/SharpBuiltInWords` | `annotation` in front of a name at the start of a line and `on` in that line are CONTEXT_KEYWORDs; the name after `@` in front of a declaration (with its `module.path#`) is an ANNOTATION_NAME, which has a colour of its own ("Annotations" on the colour page). `base@type` in an expression is left alone |
+| `index/DeclarationModel`, `IndexLoader` | `ClassInfo.isAnnotation`, its `annotationValues` and `annotationPlaces`; `annotationText()` is the declaration as it reads |
+| `documentation/HoverModel` | hover on `@route`, and on the declaration's name, shows `annotation route(path: string, method: string = "GET") on function`, its module and where it is declared |
+| navigation (unchanged) | go to declaration on `@route` lands on the `annotation` declaration: the use says so |
+| `hints/InlayModel` | the names of the values written by position: `@route("/users", "POST")` is drawn as `@route(path: "/users", method: "POST")`. An annotation whose values are named gets none |
+| `completion/AnnotationCompletion` | after `@` in front of a declaration: every annotation of the program with its values and places; where a value of `@name( ... )` starts: the values not written yet, as `name: ` with type and default. The list opens by itself after `@` and after `@name(` (`SharpTypedHandler`) |
+| the annotator (unchanged) | every error and warning of annotations is the compiler's (E0980 - E0989, W1048, W1050), with its repair where it has one (W1048: remove the `on` list). W1049 is found when the executable is laid out, so it shows when the program is built, not while typing |
+
+Not built: completion does not filter the annotations by what stands after them (a class, a field
+or a function is not known while the `@` is typed), and the formatter treats an annotation as any
+other line.
 
 ### 6.12 Threading, in one place
 

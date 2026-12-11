@@ -1,0 +1,135 @@
+mod backend.written.enums;
+
+import (
+    std.io,
+    frontend.lexer,
+    frontend.syntax.tree,
+    frontend.syntax.parser,
+    backend.written
+)
+
+/**
+ * WHAT EVERY ENUM HAS: values() AND from_name(name)
+ *
+ *      enum car { sedan, truck, van }
+ *
+ *      car.values()                // { car.sedan, car.truck, car.van }: every value, in the order they are declared
+ *      car.from_name("truck")      // car.truck - or null when no value has that name
+ *
+ * Written by the compiler for EVERY enum, as source (backend/written/
+ * written_code.sharp; this is one of its generators), from the syntax tree
+ * alone - an enum's values are right there:
+ *
+ *      mutate car {
+ *          static def values() : car[] { return { car.sedan, car.truck, car.van }; }
+ *          static def from_name(name: std#string) : car? {
+ *              if(name == "sedan") { return car.sedan; }
+ *              ...
+ *              return null;
+ *          }
+ *      }
+ *
+ * one unit for each file that declares enums, in that file's module. They are
+ * ordinary static functions: one that the program never calls is not in the
+ * executable.
+ *
+ * WHY: a value by its name, and all the values, is what turning text into an
+ * enum takes - reading JSON, a setting, a command line - and what a generator
+ * (std.generate) writes when a field is an enum. Without these every such
+ * place spelled the values out again, or went through std.reflect.
+ *
+ * NO ENUM IS LEFT OUT.
+ *
+ *      inside a class      `mutate garage.inside { ... }`, however deep
+ *      private, local      the unit is part of the language, not somebody's code: it is marked
+ *                          `names_anything` and the access rules let it name the enum and the
+ *                          classes around it (names/access_rules.sharp, names/type_access.sharp).
+ *                          Who may CALL the functions is the enum's own rule, as ever
+ *      in a generic class  `class box<t> { enum kind { } }` is an enum of its own for every `box<...>`.
+ *                          `mutate box.kind { }` adds to the enum as written, so each of them has the
+ *                          functions; inside the block the enum is called by its own name, `kind`
+ *                          (outside the class `box.kind` names none of them: E0368)
+ *      a value `values`    (or `from_name`): the enum has the value AND the function. With `( )`
+ *                          behind it the function is meant, without it the value
+ *                          (expressions/calls/member_calls.sharp); W1001 is not given for it
+ */
+class enum_functions_generator : code_generator {
+    override def name() : string { return "values() and from_name(name) of every enum"; }
+
+    /** an enum's values are in its syntax tree */
+    override def needs_declarations() : _int64 { return 0; }
+
+    /** (a file without the word `enum` is not walked: write looks for it first) */
+    override def has_work(build: code_generation) : _int64 { return 1; }
+
+    override def write(build: code_generation) {
+        for(i : _int64 = 0; i < build.units.size(); i++) {
+            unit := build.units.at(i);
+            if(unit.parsed == null || !unit.is_good() || unit.written_by_compiler == 1 || !unit.text.find("enum")) { continue; }
+            written := new list<string>();
+            p : parse_state = unit.parsed!!;
+            write_enums_under(p, 0, "", 0, written);
+            if(written.size() == 0) { continue; }
+            made := written_unit("enum functions", unit.file, module_and_imports_as_written(unit) + joined_lines(written) + "\n");
+            made.names_anything = 1;
+            build.add(made);
+        }
+    }
+}
+
+/** the `mutate` block of every enum among the children of `parent` - and of the classes there, with `path` in front ("garage.") */
+def write_enums_under(p: parse_state, parent: _int64, path: string, in_generic: _int64, written: list<string>) {
+    tree : syntax_tree = p.tree;
+    for(node : _int64 = tree.first_child!![parent]; node >= 0; node = tree.next_sibling!![node]) {
+        kind : _int64 = tree.kinds!![node];
+        if(kind == N_MEMBERS) {
+            write_enums_under(p, node, path, in_generic, written);
+        } else if(kind == N_CLASS || kind == N_INTERFACE) {
+            generic : _int64 = in_generic;
+            if(tree.child_of_kind(node, N_GENERIC_PARAMETERS) >= 0) { generic = 1; }
+            write_enums_under(p, node, path + token_text(p.source, p.table, tree.tokens!![node]) + ".", generic, written);
+        } else if(kind == N_ENUM) {
+            own : string = token_text(p.source, p.table, tree.tokens!![node]);
+            // (inside a generic class: by its own name - see the top of the file)
+            if(in_generic == 1) { written.add(enum_functions_of(p, node, path + own, own)); }
+            else { written.add(enum_functions_of(p, node, path + own, path + own)); }
+        }
+    }
+}
+
+/** `mutate <target> { values, from_name }` for the enum at `node`; `name` is what the enum is called inside the block */
+def enum_functions_of(p: parse_state, node: _int64, target: string, name: string) : string {
+    tree : syntax_tree = p.tree;
+    values := new list<string>();
+    for(child : _int64 = tree.first_child!![node]; child >= 0; child = tree.next_sibling!![child]) {
+        if(tree.kinds!![child] == N_ENUM_VALUE) { values.add(token_text(p.source, p.table, tree.tokens!![child])); }
+    }
+
+    all : string = `new $name[0]`;
+    if(values.size() > 0) {
+        listed := new string_builder("");
+        for(i : _int64 = 0; i < values.size(); i++) {
+            if(i > 0) { listed.append(", "); }
+            listed.append(name + "." + values.at(i));
+        }
+        all = "{ " + listed.build() + " }";
+    }
+    choices := new list<string>();
+    for(i : _int64 = 0; i < values.size(); i++) {
+        value : string = values.at(i);
+        choices.add(`if(name == "$value") { return $name.$value; }`);
+    }
+    return `
+        /** written by the compiler for \`enum $target\` (compiler backend/written/enums/enum_functions.sharp) */
+        mutate $target {
+            /** every value of \`$name\`, in the order they are declared */
+            static def values() : $name[] { return $all; }
+
+            /** the value of \`$name\` with this name, or null when it has none of that name */
+            static def from_name(name: std#string) : $name? {
+                ${joined_lines(choices)}
+                return null;
+            }
+        }
+    `;
+}

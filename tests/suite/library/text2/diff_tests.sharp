@@ -1,0 +1,293 @@
+mod suite.library.text2.diff_tests;
+
+import ( std.testing, std.text, std.io )
+
+/** the edits as "=a -b +c" */
+def shown(edits: list<diff_edit>) : string {
+    out := "";
+    for(i : _int64 = 0; i < edits.size(); i++) {
+        e := edits.at(i);
+        if(i > 0) { out = out + " "; }
+        sign := "=";
+        if(e.kind == 1) { sign = "-"; }
+        if(e.kind == 2) { sign = "+"; }
+        out = out + sign + io_strings.replace_text(e.text, "\n", "");
+    }
+    return out;
+}
+
+/** a text of `count` lines of random words from a small alphabet, so that lines repeat */
+def random_text(seed: _int64, count: _int64, alphabet: _int64) : string {
+    out := new string_builder("");
+    state : _int64 = seed;
+    for(i : _int64 = 0; i < count; i++) {
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF;
+        out.append("line " + ((state >> 8) % alphabet) + "\n");
+    }
+    return out.build();
+}
+
+/** the length of the longest common subsequence of the lines, by the plain table */
+def lcs_length(a: list<string>, b: list<string>) : _int64 {
+    n : _int64 = a.size();
+    m : _int64 = b.size();
+    table := new _int64[(n + 1) * (m + 1)];
+    for(i : _int64 = 1; i <= n; i++) {
+        for(j : _int64 = 1; j <= m; j++) {
+            if(a.at(i - 1) == b.at(j - 1)) {
+                table[i * (m + 1) + j] = table[(i - 1) * (m + 1) + j - 1] + 1;
+            } else {
+                up : _int64 = table[(i - 1) * (m + 1) + j];
+                left : _int64 = table[i * (m + 1) + j - 1];
+                if(up > left) { table[i * (m + 1) + j] = up; } else { table[i * (m + 1) + j] = left; }
+            }
+        }
+    }
+    return table[n * (m + 1) + m];
+}
+
+/** the old text rebuilt from the edits (the equal and deleted pieces) and the new one (the equal and inserted ones) */
+def rebuilt(edits: list<diff_edit>, want_new: bool) : string {
+    out := "";
+    for(i : _int64 = 0; i < edits.size(); i++) {
+        e := edits.at(i);
+        if(e.kind == 0 || (e.kind == 1 && !want_new) || (e.kind == 2 && want_new)) { out = out + e.text; }
+    }
+    return out;
+}
+
+def throws_on(original: string, patch: string) : bool {
+    try {
+        text_diff.apply(original, patch);
+    } catch(e: illegal_argument_exception) {
+        return true;
+    }
+    return false;
+}
+
+tests "suite.library.text2.diff_tests" {
+    tests "lines" {
+        test "a changed line is a delete and an insert" {
+            expect(shown(text_diff.lines("a\nb\nc\n", "a\nx\nc\n"))).should_be("=a -b +x =c");
+        }
+        test "inserts, deletes and identical texts" {
+            expect(shown(text_diff.lines("a\nb\n", "a\nb\nc\n"))).should_be("=a =b +c");
+            expect(shown(text_diff.lines("a\nb\nc\n", "a\nc\n"))).should_be("=a -b =c");
+            expect(shown(text_diff.lines("a\nb\n", "a\nb\n"))).should_be("=a =b");
+            expect(shown(text_diff.lines("", ""))).should_be("");
+            expect(shown(text_diff.lines("", "x\ny\n"))).should_be("+x +y");
+            expect(shown(text_diff.lines("x\ny\n", ""))).should_be("-x -y");
+            expect(shown(text_diff.lines("x\n", "y\n"))).should_be("-x +y");
+        }
+        test "the classic example of the paper: ABCABBA to CBABAC takes five edits" {
+            old_text := "A\nB\nC\nA\nB\nB\nA\n";
+            new_text := "C\nB\nA\nB\nA\nC\n";
+            edits := text_diff.lines(old_text, new_text);
+            counts := text_diff.counts(edits);
+            expect(counts[0] + counts[1]).should_be(5);
+            expect(rebuilt(edits, false)).should_be(old_text);
+            expect(rebuilt(edits, true)).should_be(new_text);
+        }
+        test "a line is its text with its line end, so a missing last line end is a difference" {
+            expect(shown(text_diff.lines("a\nb", "a\nb\n"))).should_be("=a -b +b");
+            expect(text_diff.split_lines("a\r\nb\n").size()).should_be(2);
+            expect(text_diff.split_lines("a\r\nb\n").at(0)).should_be("a\r\n");
+            expect(text_diff.split_lines("").size()).should_be(0);
+            expect(text_diff.split_lines("\n\n").size()).should_be(2);
+            expect(text_diff.split_lines("no end").size()).should_be(1);
+        }
+        test "the indexes of the edits" {
+            edits := text_diff.lines("a\nb\nc\n", "a\nx\ny\nc\n");
+            expect(edits.at(0).old_index).should_be(0);
+            expect(edits.at(1).kind).should_be(1);
+            expect(edits.at(1).old_index).should_be(1);
+            expect(edits.at(2).kind).should_be(2);
+            expect(edits.at(2).new_index).should_be(1);
+            expect(edits.at(4).old_index).should_be(2);
+            expect(edits.at(4).new_index).should_be(3);
+            expect(edits.at(1).name()).should_be("delete");
+            expect(edits.at(2).name()).should_be("insert");
+            expect(edits.at(0).name()).should_be("same");
+        }
+        test "random texts: the script is minimal and rebuilds both texts" {
+            for(round : _int64 = 0; round < 120; round++) {
+                old_text := random_text(round * 2 + 1, 3 + round % 17, 2 + round % 5);
+                new_text := random_text(round * 7 + 3, 2 + round % 19, 2 + round % 5);
+                edits := text_diff.lines(old_text, new_text);
+                a := text_diff.split_lines(old_text);
+                b := text_diff.split_lines(new_text);
+                counts := text_diff.counts(edits);
+                expect(counts[0] + counts[1]).should_be(a.size() + b.size() - 2 * lcs_length(a, b));
+                expect(rebuilt(edits, false)).should_be(old_text);
+                expect(rebuilt(edits, true)).should_be(new_text);
+            }
+        }
+        test "above the cost limit the diff is no longer minimal but still right" {
+            text_diff.max_cost = 4;
+            try {
+                old_text := random_text(1, 40, 50);
+                new_text := random_text(2, 40, 50);
+                edits := text_diff.lines(old_text, new_text);
+                expect(rebuilt(edits, false)).should_be(old_text);
+                expect(rebuilt(edits, true)).should_be(new_text);
+                patch := text_diff.unified(old_text, new_text, "a", "b");
+                expect(text_diff.apply(old_text, patch)).should_be(new_text);
+            } catch(e: exception) {
+                text_diff.max_cost = 2000;
+                throw e;
+            }
+            text_diff.max_cost = 2000;
+        }
+        test "long texts with few changes are quick" {
+            old_text := random_text(9, 3000, 100000);
+            new_text := io_strings.replace_text(old_text, "line 5", "LINE 5");
+            edits := text_diff.lines(old_text, new_text);
+            expect(rebuilt(edits, true)).should_be(new_text);
+        }
+    }
+
+    tests "words" {
+        test "word by word" {
+            edits := text_diff.words("the quick fox", "the slow fox");
+            expect(text_diff.format_words(edits)).should_be("the [-quick-]{+slow+} fox");
+            expect(rebuilt(edits, false)).should_be("the quick fox");
+            expect(rebuilt(edits, true)).should_be("the slow fox");
+        }
+        test "punctuation and spaces are pieces of their own" {
+            edits := text_diff.words("Hello, world!", "Hello world.");
+            expect(rebuilt(edits, false)).should_be("Hello, world!");
+            expect(rebuilt(edits, true)).should_be("Hello world.");
+            expect(text_diff.format_words(edits)).should_be("Hello[-,-] world[-!-]{+.+}");
+        }
+        test "identical and empty" {
+            expect_true(text_diff.is_same(text_diff.words("same text", "same text")));
+            expect_true(text_diff.is_same(text_diff.words("", "")));
+            expect_false(text_diff.is_same(text_diff.words("a", "b")));
+            expect(text_diff.format_words(text_diff.words("", "new"))).should_be("{+new+}");
+        }
+    }
+
+    tests "unified_format" {
+        test "one change in the middle" {
+            old_text := "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n";
+            new_text := "1\n2\n3\n4\nfive\n6\n7\n8\n9\n10\n";
+            patch := text_diff.unified(old_text, new_text, "a/n.txt", "b/n.txt", 2);
+            expect(patch).should_be("--- a/n.txt\n+++ b/n.txt\n@@ -3,5 +3,5 @@\n 3\n 4\n-5\n+five\n 6\n 7\n");
+        }
+        test "no difference gives an empty patch" {
+            expect(text_diff.unified("same\n", "same\n", "a", "b")).should_be("");
+            expect(text_diff.unified("", "", "a", "b")).should_be("");
+        }
+        test "a change at the start and one at the end are two hunks when far apart" {
+            lines := new string_builder("");
+            for(i : _int64 = 1; i <= 30; i++) { lines.append("" + i + "\n"); }
+            old_text := lines.build();
+            new_text := io_strings.replace_text(io_strings.replace_text(old_text, "1\n2\n", "one\n2\n"), "29\n30\n", "29\nthirty\n");
+            patch := text_diff.unified(old_text, new_text, "a", "b", 2);
+            expect(patch).should_be("--- a\n+++ b\n@@ -1,3 +1,3 @@\n-1\n+one\n 2\n 3\n@@ -28,3 +28,3 @@\n 28\n 29\n-30\n+thirty\n");
+        }
+        test "near changes share a hunk" {
+            old_text := "a\nb\nc\nd\ne\nf\n";
+            new_text := "A\nb\nc\nd\ne\nF\n";
+            patch := text_diff.unified(old_text, new_text, "x", "y", 3);
+            expect(patch).should_be("--- x\n+++ y\n@@ -1,6 +1,6 @@\n-a\n+A\n b\n c\n d\n e\n-f\n+F\n");
+        }
+        test "an empty old text and an empty new text use line 0" {
+            expect(text_diff.unified("", "a\nb\n", "x", "y")).should_be("--- x\n+++ y\n@@ -0,0 +1,2 @@\n+a\n+b\n");
+            expect(text_diff.unified("a\nb\n", "", "x", "y")).should_be("--- x\n+++ y\n@@ -1,2 +0,0 @@\n-a\n-b\n");
+        }
+        test "a missing line end at the end of the file is marked" {
+            patch := text_diff.unified("a\nb", "a\nb\n", "x", "y");
+            expect(patch).should_be("--- x\n+++ y\n@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+b\n");
+            expect(text_diff.apply("a\nb", patch)).should_be("a\nb\n");
+            expect(text_diff.apply_reverse("a\nb\n", patch)).should_be("a\nb");
+        }
+        test "zero context" {
+            patch := text_diff.unified("a\nb\nc\n", "a\nB\nc\n", "x", "y", 0);
+            expect(patch).should_be("--- x\n+++ y\n@@ -2 +2 @@\n-b\n+B\n");
+            expect(text_diff.apply("a\nb\nc\n", patch)).should_be("a\nB\nc\n");
+        }
+        test "a negative context throws" {
+            expect_throws<illegal_argument_exception>() { text_diff.unified("a", "b", "x", "y", 0 - 1); };
+        }
+    }
+
+    tests "applying" {
+        test "round trip on random edits: diff, then patch gives the new text, and backwards the old one" {
+            for(round : _int64 = 0; round < 150; round++) {
+                old_text := random_text(round * 3 + 1, 1 + round % 25, 3 + round % 9);
+                // change the old text by a few random operations on its lines
+                lines := text_diff.split_lines(old_text);
+                state : _int64 = round * 977 + 13;
+                for(step : _int64 = 0; step < 1 + round % 5; step++) {
+                    state = (state * 1103515245 + 12345) & 0x7FFFFFFF;
+                    at : _int64 = 0;
+                    if(lines.size() > 0) { at = (state >> 8) % lines.size(); }
+                    operation : _int64 = (state >> 20) % 3;
+                    if(operation == 0 && lines.size() > 0) { lines.remove_at(at); }
+                    else if(operation == 1) { lines.insert(at, "added " + step + "\n"); }
+                    else if(lines.size() > 0) { lines.put(at, "changed " + step + "\n"); }
+                }
+                new_text := io_strings.join(lines, "");
+                context : _int64 = round % 6;
+                patch := text_diff.unified(old_text, new_text, "a", "b", context);
+                expect(text_diff.apply(old_text, patch)).should_be(new_text);
+                expect(text_diff.apply_reverse(new_text, patch)).should_be(old_text);
+            }
+        }
+        test "the hunk is found when the lines moved" {
+            old_text := "a\nb\nc\nd\ne\nf\ng\nh\n";
+            new_text := "a\nb\nc\nd\nE\nf\ng\nh\n";
+            patch := text_diff.unified(old_text, new_text, "x", "y", 2);
+            shifted := "new top 1\nnew top 2\nnew top 3\n" + old_text;
+            expect(text_diff.apply(shifted, patch)).should_be("new top 1\nnew top 2\nnew top 3\n" + new_text);
+            expect(text_diff.apply("a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n", patch)).should_be("a\nb\nc\nd\nE\nf\ng\nh\ni\nj\n");
+        }
+        test "a hunk that is nowhere throws and names itself" {
+            old_text := "a\nb\nc\n";
+            patch := text_diff.unified(old_text, "a\nB\nc\n", "x", "y", 1);
+            expect_true(throws_on("a\nZ\nc\n", patch));
+            expect_true(throws_on("", patch));
+            expect_true(throws_on("completely different\n", patch));
+            caught := "";
+            try {
+                text_diff.apply("a\nZ\nc\n", patch);
+            } catch(e: illegal_argument_exception) {
+                caught = e.get_message();
+            }
+            expect_true(caught.contains("hunk 1"));
+        }
+        test "git style headers are skipped, two files are refused, garbage throws" {
+            patch := "diff --git a/x b/x\nindex 1234567..89abcde 100644\n--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n a\n-b\n+B\n";
+            expect(text_diff.apply("a\nb\n", patch)).should_be("a\nB\n");
+            two := patch + "--- a/y\n+++ b/y\n@@ -1 +1 @@\n-q\n+r\n";
+            expect_true(throws_on("a\nb\n", two));
+            expect_true(throws_on("a\nb\n", "this is not a patch\n"));
+            expect_true(throws_on("a\nb\n", "@@ -x +1 @@\n a\n"));
+            expect_true(throws_on("a\nb\n", "@@ -1,1 +1,1 @@\n?bad\n"));
+            expect(text_diff.apply("a\nb\n", "")).should_be("a\nb\n");
+        }
+        test "two hunks, the second moved by the first" {
+            lines := new string_builder("");
+            for(i : _int64 = 1; i <= 40; i++) { lines.append("l" + i + "\n"); }
+            old_text := lines.build();
+            new_text := io_strings.replace_text(io_strings.replace_text(old_text, "l3\n", "l3\nextra a\nextra b\n"), "l35\n", "l35\nextra c\n");
+            patch := text_diff.unified(old_text, new_text, "x", "y", 2);
+            expect(text_diff.apply(old_text, patch)).should_be(new_text);
+            expect(text_diff.apply_reverse(new_text, patch)).should_be(old_text);
+        }
+        test "windows line ends survive" {
+            old_text := "a\r\nb\r\nc\r\n";
+            new_text := "a\r\nB\r\nc\r\n";
+            patch := text_diff.unified(old_text, new_text, "x", "y");
+            expect(text_diff.apply(old_text, patch)).should_be(new_text);
+        }
+        test "texts with non-ASCII characters" {
+            old_text := "héllo\nwörld\n日本語\n";
+            new_text := "héllo\nwörld!\n日本語\n😀\n";
+            patch := text_diff.unified(old_text, new_text, "x", "y");
+            expect(text_diff.apply(old_text, patch)).should_be(new_text);
+            expect(text_diff.apply_reverse(new_text, patch)).should_be(old_text);
+        }
+    }
+}

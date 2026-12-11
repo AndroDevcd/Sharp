@@ -1,0 +1,243 @@
+mod std.resilience;
+
+import ( std.time, std.io )
+
+/** how a wait between tries is spent: really (thread_sleeper) or, in a test, only written down (recording_sleeper) */
+interface sleeper {
+    def pause(milliseconds: _int64);
+}
+
+/** waits by sleeping the thread */
+class thread_sleeper : sleeper {
+    override def pause(milliseconds: _int64) {
+        if(milliseconds > 0) { thread.sleep(milliseconds); }
+    }
+}
+
+/**
+ * A sleeper for tests: it does not wait, it moves a manual_clock by the wait and keeps what was asked for in `waits`.
+ *
+ *      clock := new manual_clock();
+ *      sleeps := new recording_sleeper(clock);
+ *      retry.times(4).exponential(100, 2, 10000).use_clock(clock).use_sleeper(sleeps).run(work);
+ *      sleeps.waits         // 100, 200, 400
+ */
+class recording_sleeper : sleeper {
+    private clock_moved : manual_clock?;
+    /** the waits asked for, in order */
+    waits := new list<_int64>();
+
+    /** a sleeper that only records */
+    recording_sleeper() { clock_moved = null; }
+
+    /** a sleeper that records and moves this clock */
+    recording_sleeper(clock: manual_clock) { clock_moved = clock; }
+
+    override def pause(milliseconds: _int64) {
+        lock(self) { waits.add(milliseconds); }
+        if(clock_moved != null) { clock_moved!!.advance_millis(milliseconds); }
+    }
+
+    /** the total of the waits */
+    def total() : _int64 {
+        sum : _int64 = 0;
+        lock(self) { foreach(w in waits) { sum = sum + w; } }
+        return sum;
+    }
+}
+
+/** thrown when the result of a try is never acceptable (retry.call_until) */
+class retry_exhausted_exception base exception {
+    public retry_exhausted_exception(message : string?) -> base(message) {}
+}
+
+/** what a retry hook is told before each wait */
+class retry_event {
+    /** the number of the try that just failed (1 for the first) */
+    attempt : _int64;
+    /** the milliseconds it will wait before the next try */
+    delay_ms : _int64;
+    /** what went wrong */
+    problem : throwable;
+
+    retry_event(attempt: _int64, delay_ms: _int64, problem: throwable) {
+        self->attempt = attempt;
+        self->delay_ms = delay_ms;
+        self->problem = problem;
+    }
+}
+
+/** how the wait is mixed with chance */
+enum retry_jitter {
+    /** the exact wait */
+    none,
+    /** a random wait from 0 to the exact wait (AWS "full jitter": the best spread for many clients at once) */
+    full,
+    /** half the wait plus a random half ("equal jitter": never less than half) */
+    equal,
+    /** a random wait between the first wait and three times the previous one, capped ("decorrelated jitter") */
+    decorrelated
+};
+
+/**
+ * TRY AGAIN, WITH PATIENCE: run something that can fail for a moment (a network call, a lock, a busy file) again after a wait that grows
+ * (java: Resilience4j Retry / Failsafe, go: cenkalti/backoff, python: tenacity).
+ *
+ *      reply := retry.times(5).exponential(100, 2, 5000).jitter(retry_jitter.full)
+ *                  .retry_if({ e: throwable -> e is io_exception })           // only what is worth trying again
+ *                  .max_elapsed(20000)                                         // and give up after 20 seconds in all
+ *                  .call({ -> fetch("https://example.com/data"); });
+ *
+ * `times(n)` is the number of TRIES, the first included (times(1) never retries). The wait before try 2, 3, 4 ... is
+ *      fixed(ms)                      ms, always
+ *      linear(ms, cap)                ms, 2 ms, 3 ms ... up to cap
+ *      exponential(ms, factor, cap)   ms, ms * factor, ms * factor^2 ... up to cap           (the default: 100, 2, 30000)
+ * then changed by the jitter (default none - always say `full` when many callers may fail together, or they all come back at once).
+ *
+ * WHEN IT STOPS. A try that works returns its value. A failure that `retry_if` refuses (default: any exception), the last try,
+ * or a wait that would take the total past `max_elapsed` (default: no limit): the LAST exception is rethrown as it was. The
+ * hook `on_retry` is told before each wait (attempt, delay, exception). `call_until(work, acceptable)` also retries a result
+ * that `acceptable` refuses, ending with retry_exhausted_exception when it never is.
+ *
+ * TIME is a `clock` (for max_elapsed) and a `sleeper` (for the waits); `use_clock` and `use_sleeper` let a test run a whole
+ * backoff without waiting. The random numbers are a seeded_random (`seed(n)` makes the jitter repeat).
+ *
+ * LIMITS. A try that hangs is not interrupted (wrap it in timeout_guard). Retrying something that is not safe to repeat (a payment) is
+ * the caller's decision: `retry_if` is where to say so. A policy is not thread safe while it is being configured; once set up, `call` may be used by
+ * several threads (each call has its own count; the jitter's random source is locked).
+ */
+class retry {
+    private max_tries : _int64;
+    private kind : _int64 = 2;                      // 0 fixed, 1 linear, 2 exponential
+    private first_wait : _int64 = 100;
+    private factor : decimal = 2;
+    private wait_cap : _int64 = 30000;
+    private jitter_kind : retry_jitter = retry_jitter.none;
+    private accepts : (throwable)(bool)? = null;
+    private elapsed_limit : _int64 = 0;
+    private hook : (retry_event)()? = null;
+    private time_source : clock = system_clock.instance;
+    private pauser : sleeper = new thread_sleeper();
+    private chance : seeded_random;
+
+    private retry(tries: _int64) {
+        max_tries = tries;
+        chance = new seeded_random(nano_time().value);
+    }
+
+    /** a policy of `tries` tries in all (at least 1) */
+    static def times(tries: _int64) : retry {
+        if(tries < 1) { throw new illegal_argument_exception("retry: at least 1 try"); }
+        return new retry(tries);
+    }
+
+    def fixed(milliseconds: _int64) : self {
+        check_wait(milliseconds);
+        kind = 0;
+        first_wait = milliseconds;
+        wait_cap = milliseconds;
+        return self;
+    }
+
+    def linear(step_ms: _int64, cap_ms: _int64) : self {
+        check_wait(step_ms);
+        kind = 1;
+        first_wait = step_ms;
+        wait_cap = cap_ms;
+        return self;
+    }
+
+    def exponential(first_ms: _int64, multiplier: decimal, cap_ms: _int64) : self {
+        check_wait(first_ms);
+        if(multiplier < 1) { throw new illegal_argument_exception("retry: the multiplier is at least 1"); }
+        kind = 2;
+        first_wait = first_ms;
+        factor = multiplier;
+        wait_cap = cap_ms;
+        return self;
+    }
+
+    private static def check_wait(milliseconds: _int64) {
+        if(milliseconds < 0) { throw new illegal_argument_exception("retry: a wait cannot be negative"); }
+    }
+
+    def jitter(choice: retry_jitter) : self { jitter_kind = choice; return self; }
+
+    /** only exceptions this answers true for are tried again (default: all) */
+    def retry_if(worth_it: (throwable)(bool)) : self { accepts = worth_it; return self; }
+
+    /** give up when the waits would take the whole thing past this many milliseconds (0: no limit) */
+    def max_elapsed(milliseconds: _int64) : self { elapsed_limit = milliseconds; return self; }
+
+    /** told before each wait */
+    def on_retry(told: (retry_event)()) : self { hook = told; return self; }
+
+    def use_clock(source: clock) : self { time_source = source; return self; }
+    def use_sleeper(choice: sleeper) : self { pauser = choice; return self; }
+
+    /** make the jitter repeat */
+    def seed(value: _int64) : self { chance = new seeded_random(value); return self; }
+
+    /** the wait before try `attempt + 1`, after `attempt` tries failed, before jitter */
+    def wait_after(attempt: _int64) : _int64 {
+        wait : decimal = first_wait;
+        if(kind == 1) {
+            wait = first_wait * attempt;
+        } else if(kind == 2) {
+            for(i : _int64 = 1; i < attempt; i++) {
+                wait = wait * factor;
+                if(wait_cap > 0 && wait >= wait_cap) { break; }
+            }
+        }
+        result : _int64 = wait as _int64;
+        if(wait_cap > 0 && result > wait_cap) { result = wait_cap; }
+        return result;
+    }
+
+    private def with_jitter(exact: _int64, previous: _int64) : _int64 {
+        if(jitter_kind == retry_jitter.none || exact <= 0) { return exact; }
+        drawn : decimal = 0;
+        lock(self) { drawn = chance.next_double(); }
+        if(jitter_kind == retry_jitter.full) { return (exact * drawn) as _int64; }
+        if(jitter_kind == retry_jitter.equal) { return (exact / 2 + (exact / 2) * drawn) as _int64; }
+        top : decimal = previous * 3;
+        if(top < first_wait) { top = first_wait; }
+        picked : _int64 = (first_wait + (top - first_wait) * drawn) as _int64;
+        if(wait_cap > 0 && picked > wait_cap) { picked = wait_cap; }
+        return picked;
+    }
+
+    private def now_ms() : _int64 { return time_source.now().to_epoch_milli() as _int64; }
+
+    /** run `work` with this policy */
+    def run(work: ()()) {
+        call({ -> (_int64) work(); return 0; });
+    }
+
+    /** run `work` with this policy and give its value */
+    def call<t>(work: ()(t)) : t {
+        started : _int64 = now_ms();
+        previous : _int64 = first_wait;
+        attempt : _int64 = 0;
+        while(true) {
+            attempt++;
+            try {
+                return work();
+            } catch(problem: throwable) {
+                if(attempt >= max_tries) { throw problem; }
+                if(accepts != null && !accepts!!(problem)) { throw problem; }
+                wait : _int64 = with_jitter(wait_after(attempt), previous);
+                previous = wait;
+                if(elapsed_limit > 0 && (now_ms() - started) + wait > elapsed_limit) { throw problem; }
+                if(hook != null) { hook!!(new retry_event(attempt, wait, problem)); }
+                pauser.pause(wait);
+            }
+        }
+        throw new illegal_state_exception("retry: unreachable");
+    }
+
+    /** like `call`, and a value `acceptable` says false for counts as a failure (retry_exhausted_exception when the last try's is refused too) */
+    def call_until<t>(work: ()(t), acceptable: (t)(bool)) : t {
+        return call({ -> (t) value := work(); if(!acceptable(value)) { throw new retry_exhausted_exception("the result was not acceptable"); } return value; });
+    }
+}

@@ -83,7 +83,7 @@ class SharpHighlightingTest {
 
     @Test
     fun aBadCharacterIsMarked() {
-        assertEquals(listOf("` -> BAD_CHARACTER"), colours("`"))
+        assertEquals(listOf("~ -> BAD_CHARACTER"), colours("~"))
     }
 
     @Test

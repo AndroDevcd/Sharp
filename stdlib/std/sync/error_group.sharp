@@ -1,0 +1,359 @@
+mod std.sync;
+
+import (
+    std.io,
+    std.io.fiber,
+    std.collections,
+    std.io.coroutines
+)
+
+/**
+ * error_group - run a group of tasks, wait for all of them, and get the FIRST
+ * error; the first error also stops the others.
+ *
+ * USAGE
+ *     group := error_group.with_context(request);      // `request` is a context (or context.background())
+ *     group.set_limit(4);                              // at most 4 tasks run at the same time (optional)
+ *
+ *     for(i : _int64 = 0; i < urls.size(); i++) {
+ *         fetch_in(group, urls.at(i));                 // a helper function: see "ONE THING ABOUT LAMBDAS" below
+ *     }
+ *     // def fetch_in(group: error_group, url: string) { group.go({ -> fetch(url); }); }   // starts a coroutine;
+ *     //                                                                                  // waits here while 4 are running
+ *     group.go_with({ c: context -> watch_feed(c); }); // a task that watches the group's context itself
+ *
+ *     group.wait();                                    // all tasks are over; throws the FIRST error
+ *
+ *     // or look at it instead of catching:
+ *     err := group.wait_result();                      // null when every task succeeded
+ *
+ * WHAT HAPPENS WHEN A TASK THROWS
+ *   1. its exception is remembered as THE error of the group (only the first one
+ *      counts; later ones - including the cancellation exceptions of the tasks
+ *      that were stopped because of the first - are dropped);
+ *   2. the group's context (get_context()) is cancelled, so tasks that watch it
+ *      stop at their next check;
+ *   3. every other running task is cancelled (job.cancel): a task that sleeps
+ *      in delay / channel / mutex / wait wakes with cancellation_exception;
+ *   4. tasks that were waiting for a free slot, and tasks started with go()
+ *      afterwards, do NOT run: go() returns null.
+ *   wait() returns after every task that started has ended, then throws the
+ *   first error, rethrown as the very object the task threw.
+ *
+ * Cancellation of tasks is cooperative: a task that only computes and never
+ * reaches a cancellation point (delay, yield, ensure_active, a channel or lock
+ * wait, ctx.check()) runs to its end - wait() waits for it.
+ *
+ * ONE THING ABOUT LAMBDAS (it applies to every block handed to another fiber, here and in launch)
+ *   A lambda sees the variables of its function BY REFERENCE, and a loop body does
+ *   not get fresh variables for every round: tasks made in one loop that all use
+ *   a variable declared inside the loop body see ITS LAST VALUE when they run.
+ *   Hand per-round values over through the parameters of a function that makes
+ *   the task (every call of a function has its own variables), as above.
+ *
+ * RULES
+ *   - The tasks run as coroutines: children of the coroutine or scope that
+ *     called go() (so a cancelled caller cancels them), or of the global
+ *     scope when called from a plain thread.
+ *   - With a limit, go() SUSPENDS the caller until a slot is free (first come
+ *     first served); try_go() never waits and answers false instead.
+ *   - wait() (and wait_for(ms)) may be called by several fibers; they all get the
+ *     same result. wait() cancels the group's context when it returns (like Go),
+ *     so a context made by with_context() is always released.
+ *   - A group is used once: go() all the tasks, wait(). (Calling go() again after
+ *     a wait() that succeeded works and starts a new round; after a failure the
+ *     group stays failed.)
+ *
+ * Go: golang.org/x/sync/errgroup (Group.Go, TryGo, SetLimit, WithContext, Wait).
+ * Kotlin: coroutineScope { launch... } (the first failure cancels the scope).
+ * Java: StructuredTaskScope.ShutdownOnFailure.
+ *
+ * LOCKING DISCIPLINE: `lk` (a lock stripe) guards first_error, running,
+ * slots_taken and the slot queue. Jobs are cancelled and waiters woken after it is released.
+ *
+ * Suspends: go (with a limit), wait, wait_for. Cancellation points.
+ */
+class error_group {
+
+    private lk : object = lock_stripes.next();
+    private tasks : wait_group = new wait_group();
+    private first_error : throwable?;
+    private ctx : context;
+    private limit : _int64 = 0;
+    private active : _int64 = 0;
+    private slot_waiters : wait_queue = new wait_queue();
+    private running : list<job> = new list<job>();
+    private owns_context : bool = false;
+
+    /** a group without a context of its own: get_context() is background() */
+    error_group() {
+        ctx = context.background();
+    }
+
+    private error_group(own: context) {
+        ctx = own;
+        owns_context = true;
+    }
+
+    /**
+     * A group whose context is a child of `parent`: it ends when the parent
+     * does (the tasks are cancelled then), when a task fails, and when wait() returns.
+     */
+    static def with_context(parent: context) : error_group {
+        group := new error_group(context.with_cancel(parent));
+        group.ctx.on_cancel({ -> group.cancel_running(); });
+        return group;
+    }
+
+    /** the context of the group (pass it to tasks; see go_with) */
+    def get_context() : context {
+        return ctx;
+    }
+
+    /**
+     * At most `n` tasks run at once; go() waits for a free slot. 0 removes the limit.
+     * Set it before the first go().
+     * @throws illegal_argument_exception for a negative number
+     */
+    def set_limit(n: _int64) : self {
+        if(n < 0) {
+            throw new illegal_argument_exception("the limit of an error_group cannot be negative");
+        }
+        limit = n;
+        return self;
+    }
+
+    /**
+     * Run `task` as a coroutine. With a limit, SUSPENDS until a slot is free
+     * (a cancellation point then).
+     * @return the task's job, or null when the group has failed already and the task was not started
+     */
+    def go(task: ()()) : job? {
+        return start(task, null);
+    }
+
+    /** go() for a task that wants the group's context as a parameter */
+    def go_with(task: (context)()) : job? {
+        return start(null, task);
+    }
+
+    /**
+     * go() that never waits: false (and nothing started) when all slots are
+     * in use or the group has failed.
+     */
+    def try_go(task: ()()) : bool {
+        taken : _int64 = 0;
+        lock(lk) {
+            if(first_error == null && (limit == 0 || active < limit)) {
+                active++;
+                taken = 1;
+            }
+        }
+        if(taken == 0) {
+            return false;
+        }
+        launch_task(task, null);
+        return true;
+    }
+
+    private def start(plain: ()()?, with_ctx: (context)()?) : job? {
+        ensure_active();
+
+        w : waiter? = null;
+        refused : _int64 = 0;
+        lock(lk) {
+            if(first_error != null) {
+                refused = 1;
+            } else if(limit == 0 || active < limit) {
+                active++;
+            } else {
+                w = new waiter(lk);
+                slot_waiters.add(w!!);
+            }
+        }
+        if(refused != 0) {
+            return null;
+        }
+
+        if(w != null) {
+            outcome : _int64 = sync_support.wait_on(w!!, slot_waiters, lk, 0 - 1);
+            if(outcome == 2) {
+                throw_cancellation();
+            }
+            if(outcome == 4) {
+                return null;        // the group failed while this call waited for its slot
+            }
+        }
+        return launch_task(plain, with_ctx);
+    }
+
+    /** the slot is ours (active counted): start the coroutine */
+    private def launch_task(plain: ()()?, with_ctx: (context)()?) : job {
+        tasks.add(1);
+        body := new task_body(self, plain, with_ctx);
+        return launch(body);
+    }
+
+    /** called on the task's own fiber before it runs: false when the group has failed meanwhile (the task must not run) */
+    def begin(own: job) : bool {
+        ok : _int64 = 0;
+        lock(lk) {
+            if(first_error == null) {
+                running.add(own);
+                ok = 1;
+            }
+        }
+        return ok != 0;
+    }
+
+    /** called on the task's own fiber when it is over; `error` is what it threw, or null */
+    def finish(error: throwable?, own: job?) {
+        first : _int64 = 0;
+        next : waiter? = null;
+        chain : waiter? = null;
+
+        lock(lk) {
+            if(error != null && first_error == null) {
+                first_error = error;
+                first = 1;
+                // nobody who waits for a slot will ever run
+                chain = sync_support.drain(slot_waiters, 4);
+            }
+            if(own != null) {
+                for(i : _int64 = 0; i < running.size(); i++) {
+                    if((running.at(i) as object) == (own as object)) {
+                        running.remove_at(i);
+                        break;
+                    }
+                }
+            }
+            next = slot_waiters.pop_waiting(1);
+            if(next == null) {
+                active--;
+            }
+        }
+        sync_support.unpark_chain(chain);
+        if(next != null) {
+            next!!.unpark();
+        }
+
+        if(first != 0) {
+            if(owns_context) {
+                ctx.cancel("an error_group task failed");
+            }
+            cancel_running();
+        }
+        tasks.done();
+    }
+
+    /** cancel every task that is running (job.cancel); the one that is calling is spared */
+    def cancel_running() {
+        snapshot : list<job>? = null;
+        lock(lk) {
+            snapshot = new list<job>();
+            snapshot!!.add_all(running);
+        }
+        me := current_job();
+        for(i : _int64 = 0; i < snapshot!!.size(); i++) {
+            j := snapshot!!.at(i);
+            skip : bool = false;
+            if(me != null) {
+                if((j as object) == (me as object)) {
+                    skip = true;
+                }
+            }
+            if(!skip) {
+                j.cancel("an error_group task failed");
+            }
+        }
+    }
+
+    /**
+     * Wait for every task, then throw the first error (if any).
+     * SUSPENDS; a cancellation point (the tasks go on - cancel the group's
+     * context to stop them).
+     */
+    def wait() {
+        tasks.wait();
+        conclude();
+        why := first_error;
+        if(why != null) {
+            throw why!!;
+        }
+    }
+
+    /** wait() that returns the first error instead of throwing it (null: all succeeded) */
+    def wait_result() : throwable? {
+        tasks.wait();
+        conclude();
+        return first_error;
+    }
+
+    /**
+     * wait() with a time limit; false when some tasks are still running
+     * (nothing is thrown then). When it returns true, the first error is thrown as wait() does.
+     */
+    def wait_for(ms: decimal) : bool {
+        if(!tasks.wait_for(ms)) {
+            return false;
+        }
+        conclude();
+        why := first_error;
+        if(why != null) {
+            throw why!!;
+        }
+        return true;
+    }
+
+    private def conclude() {
+        if(owns_context) {
+            ctx.cancel("error_group finished");
+        }
+    }
+
+    /** the first error so far, or null */
+    def get_error() : throwable? {
+        seen : throwable? = null;
+        lock(lk) {
+            seen = first_error;
+        }
+        return seen;
+    }
+
+    /** number of tasks running or waiting for a slot right now */
+    def active_count() : _int64 {
+        return tasks.get_count();
+    }
+}
+
+/** the coroutine of one task: runs it, reports to the group */
+class task_body : coroutine_body {
+    private group : error_group;
+    private plain : ()()?;
+    private with_ctx : (context)()?;
+
+    task_body(group: error_group, plain: ()()?, with_ctx: (context)()?) {
+        self->group = group;
+        self->plain = plain;
+        self->with_ctx = with_ctx;
+    }
+
+    override def run_body() {
+        error : throwable? = null;
+        me := current_job();
+        if(me == null || !group.begin(me!!)) {
+            group.finish(null, null);
+            return;
+        }
+        try {
+            if(plain != null) {
+                plain!!();
+            } else {
+                with_ctx!!(group.get_context());
+            }
+        } catch(t: throwable) {
+            error = t;
+        }
+        group.finish(error, me);
+    }
+}

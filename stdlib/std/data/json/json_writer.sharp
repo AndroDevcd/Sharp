@@ -1,8 +1,6 @@
 mod std.data;
 
-import ( std.io )
-
-/**
+import (std.io, platform.kernel)/**
  * Turns a json_value into JSON text.
  *
  *     json_writer.to_compact(doc)        {"name":"Ada","tags":["a","b"]}
@@ -103,6 +101,13 @@ class json_writer {
      * Throws json_exception when a number in it is NaN or infinite.
      */
     def write(value: json_value) : string {
+        // by the VM's native library when it is there (runtime/interrupts/native_library.cpp: this loop,
+        // on the processor). It does not sort, and what it cannot write - a number JSON has no way
+        // to express - is written, and complained about, here.
+        if(!sort_keys && indent <= 64 && native_library.is_used()) {
+            written : native_answer = native_door.json_write_document(value, indent, ascii_only ? 1 : 0);
+            if(written.answer == 1 && written.made != null) { return written.made as string; }
+        }
         buf := new char_buffer(256);
 
         /*
@@ -132,7 +137,7 @@ class json_writer {
                     if(number - number != 0) {
                         throw new json_exception("JSON cannot express the number " + io_strings.number_to_string(number));
                     }
-                    buf.append(io_strings.number_to_string(number));
+                    write_number(buf, number);
                 } else if(kind == json_value.kind_string) {
                     write_string(buf, v.as_string());
                 } else if(v.size() == 0) {
@@ -149,7 +154,7 @@ class json_writer {
                     }
                     next[depth] = 0;
                     open.add(v);
-                    orders.add(new json_member_order(v, kind == json_value.kind_object && sort_keys));
+                    if(sort_keys) { orders.add(new json_member_order(v, kind == json_value.kind_object)); }
                 }
                 continue;
             }
@@ -161,7 +166,7 @@ class json_writer {
             total : _int64 = container.size();
             if(done >= total) {
                 open.pop_back();
-                orders.pop_back();
+                if(sort_keys) { orders.pop_back(); }
                 new_line(buf, open.size());
                 if(container.is_array()) { buf.append_char(']'); } else { buf.append_char('}'); }
                 continue;
@@ -173,7 +178,7 @@ class json_writer {
             new_line(buf, open.size());
             next[innermost] = done + 1;
 
-            position : _int64 = orders.last().position_of(done);
+            position : _int64 = sort_keys ? orders.last().position_of(done) : done;
             if(container.is_object()) {
                 write_string(buf, container.shared_key_at(position));
                 buf.append_char(':');
@@ -194,12 +199,54 @@ class json_writer {
         }
     }
 
+    /**
+     * Append `number` as io_strings.number_to_string() writes it. A whole
+     * number - most numbers of most documents - is written digit by digit,
+     * without a string being made for it.
+     */
+    private static def write_number(buf: char_buffer, number: decimal) {
+        if((number >= 1 && number < 1000000000000000) || (number <= 0 - 1 && number > 0 - 1000000000000000)) {
+            whole : _int64 = number as _int64;
+            if(whole == number) {
+                if(whole < 0) {
+                    buf.append_char('-');
+                    whole = 0 - whole;
+                }
+                divisor : _int64 = 1;
+                while(whole / divisor >= 10) {
+                    divisor = divisor * 10;
+                }
+                while(divisor > 0) {
+                    buf.append_char('0' + (whole / divisor) % 10);
+                    divisor = divisor / 10;
+                }
+                return;
+            }
+        }
+        buf.append(io_strings.number_to_string(number));
+    }
+
     /** append `text` in double quotes with everything escaped that has to be */
     private def write_string(buf: char_buffer, text: string) {
         n : _int64 = sizeof(text.data);
         buf.append_char('"');
         i : _int64 = 0;
         while(i < n) {
+            // the characters that go out as they are, as far as they reach, in one piece
+            plain_from : _int64 = i;
+            while(i < n) {
+                c : _int64 = text.data[i];
+                if(c < 32 || c == '"' || c == 92 || c == 127) {      // (a byte of 128 and above reads as a negative number)
+                    if(c >= 0 || ascii_only) { break; }
+                }
+                i++;
+            }
+            if(i > plain_from) {
+                if(plain_from == 0 && i == n) { buf.append(text); }
+                else { buf.append_range(text.data!!, plain_from, i); }
+                if(i >= n) { break; }
+            }
+
             ch : _int64 = text.data[i] & 0xff;
             if(ch == '"') {
                 buf.append_char(92);

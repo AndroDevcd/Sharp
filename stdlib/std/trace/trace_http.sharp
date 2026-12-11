@@ -1,0 +1,138 @@
+mod std.trace;
+
+import ( std.io, std.net )
+
+/**
+ * TRACING FOR HTTP, added to the server and the client - nothing of either is changed.
+ *
+ * THE SERVER: `trace_http.instrument(tracer, server)` gives routes like the server's own that run each request in a span:
+ *
+ *      shop := trace_http.instrument(tracer.shared(), server);
+ *      shop.GET("/users/{id}") { it.json(users.find(it.number("id"))); };
+ *
+ * The span is named `GET /users/{id}` (the PATTERN, as registered, not the path - the same rule as the metrics' route label), is of kind "server",
+ * continues the trace of the request's `traceparent` header (when it is a valid one; otherwise a new trace starts: a bad header is never an error),
+ * is current while the handler runs - so the spans the handler makes, and the calls it makes through `trace_http.send`, are its children - and ends
+ * with the answer. Attributes (the OpenTelemetry semantic conventions): `http.request.method`, `url.path`, `http.route`, `client.address`,
+ * `http.response.status_code`. A status of 500 and above, or a handler that throws something other than an http_error below 500, is status error; an
+ * http_error of 4xx is the caller's fault, not the server's, so the span stays unset.
+ *
+ * THE CLIENT: `trace_http.send(tracer, request)` is `http.send(request)` in a span of kind "client" named like the call (`GET`), a child of the current
+ * span, with `traceparent` (and `tracestate`) added to the request's headers so the server called continues the trace:
+ *
+ *      answer := trace_http.send(tracer.shared(), new http_request("GET", "http://inventory/items/7"));
+ *
+ * (For an http_service or a call made another way: `trace_http.write_headers(headers, span)` writes the two headers, `trace_http.read_headers(headers)` reads them.)
+ * Attributes: `http.request.method`, `url.full` (without the query: it may hold secrets), `http.response.status_code`; an answer of 500 and above, and a call that
+ * throws (no connection, timeout), is status error.
+ *
+ *      Go comparison: otelhttp.NewHandler / NewTransport; Java: the OpenTelemetry servlet and OkHttp instrumentation.
+ */
+class trace_http {
+    /** the context the headers carry (`traceparent`, `tracestate`); null when there is none or it is not valid */
+    static def read_headers(headers: http_headers) : trace_context? {
+        return trace_context.from_headers(headers.find("traceparent"), headers.find("tracestate"));
+    }
+
+    /** write `traceparent` (and `tracestate` when there is one) for a call made from `from` */
+    static def write_headers(headers: http_headers, from: span) {
+        context : trace_context = from.context();
+        headers.put("traceparent", context.to_header());
+        text : string = context.state.to_header();
+        if(sizeof(text.data) > 0) { headers.put("tracestate", text); }
+    }
+
+    /** the routes of `server`, each request in a span (see above) */
+    static def instrument(with_tracer: tracer, server: http_server) : traced_server {
+        return new traced_server(with_tracer, server);
+    }
+
+    /** the address without its query string and fragment */
+    private static def without_query(address: string) : string {
+        cut : _int64 = io_strings.index_of(address, '?') as _int64;
+        if(cut >= 0) { address = address.substring(0, cut); }
+        hash : _int64 = io_strings.index_of(address, '#') as _int64;
+        if(hash >= 0) { address = address.substring(0, hash); }
+        return address;
+    }
+
+    /** `request` sent as a "client" span of `with_tracer`, with the trace's headers on it */
+    static def send(with_tracer: tracer, asked: http_request) : http_response {
+        method : string = io_strings.to_upper(asked.method);
+        made : span = with_tracer.start(method, "client");
+        made.attribute("http.request.method", method);
+        made.attribute("url.full", without_query(asked.address));
+        write_headers(asked.headers, made);
+        answer : http_response? = null;
+        try {
+            answer = http.send(asked);
+        } catch(problem: throwable) {
+            made.record_exception(problem);
+            made.end();
+            throw problem;
+        }
+        made.attribute("http.response.status_code", answer!!.status);
+        if(answer!!.status >= 500) { made.error("HTTP " + answer!!.status); }
+        made.end();
+        return answer!!;
+    }
+}
+
+/** a server's routes in spans: what trace_http.instrument gives */
+class traced_server {
+    private with_tracer : tracer;
+    private target : http_server;
+
+    traced_server(with_tracer: tracer, target: http_server) {
+        self->with_tracer = with_tracer;
+        self->target = target;
+    }
+
+    def GET(route: string, handler: (http_exchange)()) { add("GET", route, handler); }
+    def POST(route: string, handler: (http_exchange)()) { add("POST", route, handler); }
+    def PUT(route: string, handler: (http_exchange)()) { add("PUT", route, handler); }
+    def PATCH(route: string, handler: (http_exchange)()) { add("PATCH", route, handler); }
+    def DELETE(route: string, handler: (http_exchange)()) { add("DELETE", route, handler); }
+
+    /** the server itself, for what is not traced */
+    def server() : http_server { return target; }
+
+    /** a route for any method: `handler` runs in a span named `METHOD route` */
+    def add(method: string, route: string, handler: (http_exchange)()) {
+        target.add(method, route, wrap(method, route, handler));
+    }
+
+    /**
+     * `handler` as a handler that runs in a span named `METHOD route` - for a route you register yourself, or to put under another wrapper (the
+     * metrics': `server.add("GET", route, seen.wrap("GET", route, traced.wrap("GET", route, handler)))`)
+     */
+    def wrap(method: string, route: string, handler: (http_exchange)()) : (http_exchange)() {
+        verb : string = io_strings.to_upper(method);
+        wrapped : (http_exchange)() = { call: http_exchange ->
+            parent : trace_context? = trace_http.read_headers(call.headers());
+            refused : http_error? = null;
+            with_tracer.in_span_from(verb + " " + route, "server", parent, { one: span ->
+                one.attribute("http.request.method", verb);
+                one.attribute("url.path", call.path());
+                one.attribute("http.route", route);
+                one.attribute("client.address", call.remote());
+                try {
+                    handler(call);
+                } catch(stopped: http_error) {
+                    // (an http_error is an answer, not a failure of the server: only 5xx marks the span; the error goes on after the span has ended)
+                    refused = stopped;
+                    one.attribute("http.response.status_code", stopped.status);
+                    if(stopped.status >= 500) { one.error(stopped.get_message()); }
+                }
+                if(refused == null) {
+                    code : _int64 = call.answered_status();
+                    if(code == 0) { code = 204; }
+                    one.attribute("http.response.status_code", code);
+                    if(code >= 500) { one.error("HTTP " + code); }
+                }
+            });
+            if(refused != null) { throw refused!!; }
+        };
+        return wrapped;
+    }
+}

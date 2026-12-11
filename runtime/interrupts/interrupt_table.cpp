@@ -133,6 +133,8 @@ static const interrupt_row interrupt_rows[] = {
     { OP_SYSTEM_EXE,            "system",               op_system },
     { OP_EXIT,                  "exit",                 op_exit },
     { OP_OS_NAME,               "os_name",              op_os_name },
+    { OP_PLATFORM_ID,           "platform_id",          op_platform_id },
+    { OP_MACHINE_ID,            "machine_id",           op_machine_id },
     { OP_SIGNAL_WATCH,          "signal_watch",         op_signal_watch },
     { OP_SIGNAL_TAKE,           "signal_take",          op_signal_take },
     { OP_PROGRAM_PATH,          "program_path",         op_program_path },
@@ -161,6 +163,11 @@ static const interrupt_row interrupt_rows[] = {
     { OP_REFLECT_PUT,           "reflect_put",          op_reflect_put },
     { OP_REFLECT_SPREAD,        "reflect_spread",       op_reflect_spread },
     { OP_REFLECT_BOX,           "reflect_box",          op_reflect_box },
+    { OP_IDENTITY,              "identity",             op_identity },
+
+    // ---- annotations.cpp
+    { OP_REFLECT_NOTES,         "reflect_notes",        op_reflect_notes },
+    { OP_REFLECT_NOTE,          "reflect_note",         op_reflect_note },
 
     // ---- atomics.cpp
     { OP_ATOMIC_NUMBER,         "atomic_number",        op_atomic_number },
@@ -179,6 +186,14 @@ static const interrupt_row interrupt_rows[] = {
     { OP_TEXT_CASE,             "text_case",            op_text_case },
     { OP_TEXT_OF,               "text_of",              op_text_of },
     { OP_TEXT_JOINED,           "text_joined",          op_text_joined },
+
+    // ---- native_library.cpp
+    { OP_NATIVE_LIBRARY,        "native_library",       op_native_library },
+
+    // ---- timings.cpp
+    { OP_TIMED_ENTER,           "timed_enter",          op_timed_enter },
+    { OP_TIMED_LEAVE,           "timed_leave",          op_timed_leave },
+    { OP_TIMINGS,               "timings",              op_timings },
 };
 
 //

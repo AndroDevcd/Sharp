@@ -1,0 +1,105 @@
+mod std.log;
+
+import ( std.io, std.crypto )
+
+/** the request id and the attributes of the thread (or fiber) that is running: `localized` gives each its own */
+localized context_request_id : string?;
+localized context_attrs : list<attr>?;
+
+/**
+ * WHAT BELONGS TO THE REQUEST BEING SERVED, without passing it through every function: a request id, and any
+ * attributes, kept per thread (per coroutine fiber, where the code runs on one - they are `localized` variables).
+ * A logger adds them to every record it writes on that thread, first in the line:
+ *
+ *      log_context.with_request_id("a1b2c3") {
+ *          log.info("charging card");              // time=... level=INFO msg="charging card" request_id=a1b2c3
+ *          save();                                 // whatever it logs says request_id=a1b2c3 as well
+ *      };
+ *
+ *      log_context.with_attrs(new attr[] { attr.text("tenant", "acme") }) { ... };      // blocks nest; the inner adds to the outer
+ *
+ * The http_server hooks of `access_log` do this for each request (read X-Request-Id, or make one).
+ *
+ * RULES. The values are restored when the block ends, also when it throws. A `slog` made with `with_context(false)`
+ * ignores them. They belong to the thread: a thread you start does NOT inherit them (hand the id on and set it there),
+ * and work that moves to another thread (a coroutine resumed elsewhere) takes them only where the VM keeps fiber-local variables.
+ * The attributes are NOT written to a record that was queued by an async_handler on another thread later: the logger takes them when the
+ * record is made, on the thread that logged.
+ *
+ * Go analogue: the values of a context.Context that a slog handler reads. Java: SLF4J's MDC.
+ */
+class log_context {
+    private static counter : _int64 = 0;
+    private static prefix : string = "";
+    private static guard := new list<string>();
+
+    /** the request id of this thread, or null */
+    static def request_id() : string? {
+        return context_request_id;
+    }
+
+    /** set (or, with null, clear) the request id of this thread until it is set again. Prefer with_request_id, which puts it back. */
+    static def set_request_id(id: string?) {
+        context_request_id = id;
+    }
+
+    /** run `work` with `id` as the request id of this thread; the old one is back afterwards */
+    static def with_request_id(id: string, work: ()()) {
+        before : string? = context_request_id;
+        context_request_id = id;
+        try {
+            work();
+        } finally {
+            context_request_id = before;
+        }
+    }
+
+    /** run `work` with `items` added to the context attributes of this thread; the old ones are back afterwards */
+    static def with_attrs(items: attr[], work: ()()) {
+        before : list<attr>? = context_attrs;
+        merged := new list<attr>();
+        if(before != null) { for(i : _int64 = 0; i < before!!.size(); i++) { merged.add(before!!.at(i)); } }
+        for(i : _int64 = 0; i < sizeof(items); i++) { merged.add(items[i]); }
+        context_attrs = merged;
+        try {
+            work();
+        } finally {
+            context_attrs = before;
+        }
+    }
+
+    /** replace the context attributes of this thread (null: none) - what a hook does when it cannot wrap a block */
+    static def set_attrs(items: list<attr>?) {
+        context_attrs = items;
+    }
+
+    /** the attributes the context adds to a record: the request id first (as `request_id`), then the others; null when there are none */
+    static def attrs() : list<attr>? {
+        id : string? = context_request_id;
+        more : list<attr>? = context_attrs;
+        if(id == null && more == null) { return null; }
+        out := new list<attr>();
+        if(id != null) { out.add(attr.text("request_id", id!!)); }
+        if(more != null) { for(i : _int64 = 0; i < more!!.size(); i++) { out.add(more!!.at(i)); } }
+        return out;
+    }
+
+    /**
+     * A new request id: 8 hex digits that are random for each process, "-", and a counter in hex ("3fa9c1d2-00001f"). Unique
+     * in the process, cheap (no random call per id), and unguessable only in its prefix: do not use it as a secret.
+     */
+    static def new_request_id() : string {
+        number : _int64 = 0;
+        lock(guard) {
+            if(sizeof(prefix.data) == 0) {
+                raw : _int8[] = secure_random.bytes(4);
+                made : string = "";
+                for(i : _int64 = 0; i < 4; i++) { made = made + io_strings.int_to_hex(raw[i] & 255, 2); }
+                prefix = made;
+            }
+            counter++;
+            number = counter;
+        }
+        return prefix + "-" + io_strings.int_to_hex(number, 6);
+    }
+}

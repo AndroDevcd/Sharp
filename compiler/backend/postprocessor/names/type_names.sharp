@@ -222,11 +222,45 @@ def resolve_type_name(prog: sharp_program, file: sharp_file, node: _int64, probl
     return found;
 }
 
-/** rule 4 and 3: the file's own module, then the modules it imports */
+/**
+ * Rule 4 and 3: the file's own module, then the modules it imports.
+ *
+ * ONE NAME, AN ANNOTATION IN ONE IMPORTED MODULE AND SOMETHING ELSE IN
+ * ANOTHER (`std.json#json`, the annotation, and `std.data#json`, the class
+ * with `parse`): here the something else is meant - `json.parse(text)`,
+ * `x : json` - whichever is imported first. After an `@` the annotation is
+ * meant (annotation_of_that_name). What the file's OWN module declares is
+ * found first as ever.
+ */
 def find_in_modules(file: sharp_file, name: string) : sharp_declaration? {
+    annotation : sharp_declaration? = null;
     for(i : _int64 = 0; i < file.imports.size(); i++) {
         found := file.imports.at(i).declared.find_type(name);
-        if(found != null) { return found; }
+        if(found == null) { continue; }
+        if(i > 0 && found!!.kind == D_CLASS && found!!.owner == null && found!!.unit.annotations_of != null) {
+            if(annotation == null) { annotation = found; }
+            continue;
+        }
+        return found;
+    }
+    return annotation;
+}
+
+/**
+ * `@json` where the name was found to be no annotation (the class `json` of
+ * another module the file imports): the ANNOTATION of that name among the
+ * modules the file sees; null when there is none, or when the name is
+ * written with a module or as a type inside another.
+ */
+def annotation_of_that_name(file: sharp_file, name_node: _int64) : sharp_declaration? {
+    unit := file.unit;
+    tree : syntax_tree = unit.parsed!!.tree;
+    part : _int64 = tree.first_child!![name_node];
+    if(part < 0 || tree.kinds!![part] == N_MODULE_PATH || tree.next_sibling!![part] >= 0) { return null; }
+    name := node_text(unit, part);
+    for(i : _int64 = 0; i < file.imports.size(); i++) {
+        found := file.imports.at(i).declared.find_type(name);
+        if(found != null && found!!.kind == D_CLASS && found!!.owner == null && found!!.unit.annotations_of != null) { return found; }
     }
     return null;
 }
@@ -282,6 +316,15 @@ def find_in_enclosing_scopes(prog: sharp_program, file: sharp_file, node: _int64
             if(target != null) {
                 found := find_member_type(prog, target!!, name);
                 if(found != null) { return found; }
+                // ... and what the classes AROUND the target declare, as for code written in the
+                // target itself: in `mutate box.kind { }` the name `kind` is box's enum - the only
+                // way to name it when `box` has type parameters (E0368 outside the class)
+                around : sharp_class? = target!!.owner;
+                while(around != null) {
+                    found = find_member_type(prog, around!!, name);
+                    if(found != null) { return found; }
+                    around = around!!.owner;
+                }
             }
         } else if(kind == N_BLOCK) {
             // `alias list<int> as numbers;` written earlier in a block around

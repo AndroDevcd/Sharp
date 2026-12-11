@@ -13,10 +13,16 @@
 // back (a `frame` in task->frames), point fp / sp / pc at the callee - and then
 // calls the callee's machine code itself. RET does what return_method() does.
 //
-// The VM's own call stack (task->frames, task->current, the stack slots) ends
-// up EXACTLY as the slow way leaves it. Stack traces, exceptions, the garbage
-// collector and continuing a fiber therefore need no change, and a direct call
-// can be mixed freely with the slow way and the interpreter.
+// The list of callers (task->frames) and the stack slots end up EXACTLY as the
+// slow way leaves them. Stack traces, exceptions, the garbage collector and
+// continuing a fiber therefore need no change, and a direct call can be mixed
+// freely with the slow way and the interpreter.
+//
+// What the slow way also keeps - which function runs NOW and where its frame
+// is: task->current, rom, pc, fp, sp - a direct call does not write, neither on
+// the way in nor on the way back. Machine code has them in registers and writes
+// them when it leaves register mode: [LAZY-STATE], "WHAT RUNS, IN REGISTERS
+// ONLY" in x64_generator.cpp.
 //
 // C++ comparison: prepare_method() + return_method() inlined at the call site,
 // the way a C++ compiler inlines a small function - minus everything that is
@@ -50,13 +56,11 @@ static void frame_address(x86::Assembler &a) {
  *      if(!callee->isHighFrequency || no room on the stack || no room in frames
  *              || the thread's machine stack is nearly used up)
  *          -> the slow way                                  (slow_call)
- *      task->calls++;
- *      frame *f = task->frames + ++task->callFramePtr;
+ *      frame *f = task->frames + (our place in the list + 1);     (task->calls, callFramePtr: not written - [LAZY-STATE])
  *      f->returnAddress = this function;  f->pc = this CALL;
  *      f->sp = (sp - callee->spOffset) - stack;  f->fp = fp - stack;  f->native = true;
- *      task->current = callee;
- *      fp = sp - callee->fpOffset;   sp += callee->frameStackOffset;
- *      task->rom = task->pc = callee->bytecode;
+ *      fp = sp - callee->fpOffset;   sp += callee->frameStackOffset;       (in the registers only)
+ *      (task->current, rom, pc, fp: not written - [LAZY-STATE])
  *      call the callee's direct door                        (sections/entry.cpp)
  *
  * Nothing is passed: thread, task, sp, fp, ptr and the VM registers are in the
@@ -70,18 +74,24 @@ void X64Generator::direct_call(Int address) {
     Label afterCall = a.newLabel();
     Label slowCall = request_slow_path(slow_call, pc, afterCall);
 
-    // compiled yet? (it gets compiled by prepare_method on the slow way)
-    a.mov(rax, (uint64_t)callee);
-    a.cmp(x86::byte_ptr(rax, offsetof(sharp_function, isHighFrequency)), 0);
-    a.je(slowCall);
+    // Compiled yet? (it gets compiled by prepare_method on the slow way.) Not asked when the answer
+    // is known now: the function calls itself, or the callee was compiled before this code was
+    // written - compiled code is never taken away again.
+    const bool calleeIsCompiled = callee == function || (callee->isHighFrequency && callee->jfunc != nullptr
+                                                         && callee->jfunc->directEntry != nullptr);
+    if(!calleeIsCompiled) {
+        a.mov(rax, (uint64_t)callee);
+        a.cmp(x86::byte_ptr(rax, offsetof(sharp_function, isHighFrequency)), 0);
+        a.je(slowCall);
+    }
 
     // grow_stack_for(callee->stackSize): sp + stackSize must stay below the end
     a.lea(rcx, x86::qword_ptr(SP, (int32_t)((callee->stackSize - 1) * 16)));
     a.cmp(rcx, fiber_field(offsetof(fiber, growAt)));
     a.jae(slowCall);
 
-    // if((task->callFramePtr + 1) >= task->frameSize) task->growFrame();
-    a.mov(rcx, fiber_field(offsetof(fiber, callFramePtr)));
+    // if((task->callFramePtr + 1) >= task->frameSize) task->growFrame();      (rcx: the callee's place in the list)
+    a.mov(rcx, machine_frame_slot(FRAME_INDEX));
     a.inc(rcx);
     a.cmp(rcx, fiber_field(offsetof(fiber, frameSize)));
     a.jae(slowCall);
@@ -95,45 +105,48 @@ void X64Generator::direct_call(Int address) {
     // our numbers into our frame while fp is still ours: the callee takes over the home registers
     flush_slot_homes();   // [HOMES-OWN]
 
-    // ---- record how to get back
+    // ---- record how to get back      (rdx: the record; rcx stays the callee's place in the list)
     a.mov(rax, SP);                                    // (for us: see "the short way back" below)
     a.sub(rax, FP);
     a.mov(machine_frame_slot(FRAME_FP_BELOW_SP), rax);
-    a.inc(fiber_field(offsetof(fiber, calls)));
-    a.mov(fiber_field(offsetof(fiber, callFramePtr)), rcx);
-    frame_address(a);
-    a.mov(x86::dword_ptr(rcx, offsetof(::frame, returnAddress)), (int32_t)function->address);
-    a.mov(rdx, (uint64_t)(code + pc));
-    a.mov(x86::qword_ptr(rcx, offsetof(::frame, pc)), rdx);
-    a.mov(rdx, fiber_field(offsetof(fiber, stack)));
+    a.lea(rdx, x86::qword_ptr(rcx, rcx, 2));            // * 5
+    a.shl(rdx, 3);                                      // * 8  -> * sizeof(frame)
+    a.add(rdx, fiber_field(offsetof(fiber, frames)));
+    a.mov(x86::dword_ptr(rdx, offsetof(::frame, returnAddress)), (int32_t)function->address);
+    a.mov(rax, (uint64_t)(code + pc));
+    a.mov(x86::qword_ptr(rdx, offsetof(::frame, pc)), rax);
     a.lea(rax, x86::qword_ptr(SP, (int32_t)(-callee->spOffset * 16)));
-    a.sub(rax, rdx);
+    a.sub(rax, fiber_field(offsetof(fiber, stack)));
     a.sar(rax, 4);                                      // bytes -> slots
-    a.mov(x86::qword_ptr(rcx, offsetof(::frame, sp)), rax);
+    a.mov(x86::qword_ptr(rdx, offsetof(::frame, sp)), rax);
     a.mov(rax, FP);
-    a.sub(rax, rdx);
+    a.sub(rax, fiber_field(offsetof(fiber, stack)));
     a.sar(rax, 4);
-    a.mov(x86::qword_ptr(rcx, offsetof(::frame, fp)), rax);
-    a.mov(x86::byte_ptr(rcx, offsetof(::frame, native)), 1);   // the caller is machine code
+    a.mov(x86::qword_ptr(rdx, offsetof(::frame, fp)), rax);
+    a.mov(x86::byte_ptr(rdx, offsetof(::frame, native)), 1);   // the caller is machine code
 
-    // ---- the callee's frame
-    a.mov(rax, (uint64_t)callee);
-    a.mov(fiber_field(offsetof(fiber, current)), rax);
+    // ---- the callee's frame: fp and sp, in the registers ([LAZY-STATE]: the fiber is told when someone asks)
     a.lea(FP, x86::qword_ptr(SP, (int32_t)(-callee->fpOffset * 16)));
-    a.mov(fiber_field(offsetof(fiber, fp)), FP);
     if(callee->frameStackOffset != 0)
         a.add(SP, (int32_t)(callee->frameStackOffset * 16));
-    a.mov(rdx, (uint64_t)callee->bytecode);
-    a.mov(fiber_field(offsetof(fiber, rom)), rdx);
-    a.mov(fiber_field(offsetof(fiber, pc)), rdx);
 
-    // ---- run it
-    a.mov(rax, x86::qword_ptr(rax, offsetof(sharp_function, jfunc)));
-    a.call(x86::qword_ptr(rax, offsetof(jit_compiled_function, directEntry)));
+    // ---- run it      (rcx: its place in the list, which its direct door keeps)
+    to_agreed_registers();   // [SIX-HOMES] (our numbers are in our frame already)
+    if(callee == function) {
+        a.call(directEntry);                            // ourselves: the door is right here
+    } else if(calleeIsCompiled) {
+        a.mov(rax, (uint64_t)callee->jfunc->directEntry);
+        a.call(rax);
+    } else {
+        a.mov(rax, (uint64_t)callee);
+        a.mov(rax, x86::qword_ptr(rax, offsetof(sharp_function, jfunc)));
+        a.call(x86::qword_ptr(rax, offsetof(jit_compiled_function, directEntry)));
+    }
 
     // Anything but JIT_OK: sections/dispatch.cpp sorts it out (the fiber holds the state).
     a.test(x86::eax, x86::eax);
     a.jnz(callNotFinished);
+    from_agreed_registers();   // [SIX-HOMES] what the callee left in ebx and cmt (mov: the flags stay)
 
     // THE SHORT WAY BACK. The callee was entered by this direct call, so its RET only took its
     // frame off the VM's call stack (direct_return); what return_method() would restore, we know
@@ -142,25 +155,18 @@ void X64Generator::direct_call(Int address) {
     //      fp = that sp - the distance kept in our machine frame     (a distance, not an address:
     //                                                                 the callee may have grown the stack, which moves it)
     //      sp = where the frame record says: (sp before the call) - callee->spOffset
-    //      task->current / rom / pc = this function, its code, the instruction after this CALL
+    // In the registers only: task->current / rom / pc / fp / sp are written when this code leaves
+    // register mode ([LAZY-STATE]) - for a signal that is pending now, in the slow path below.
     a.lea(SP, x86::qword_ptr(FP, (int32_t)(callee->fpOffset * 16)));
     a.mov(FP, SP);
     a.sub(FP, machine_frame_slot(FRAME_FP_BELOW_SP));
     if(callee->spOffset != 0)
         a.lea(SP, x86::qword_ptr(SP, (int32_t)(-callee->spOffset * 16)));
-    a.mov(fiber_field(offsetof(fiber, sp)), SP);
-    a.mov(fiber_field(offsetof(fiber, fp)), FP);
-    a.mov(rax, (uint64_t)function);
-    a.mov(fiber_field(offsetof(fiber, current)), rax);
-    a.mov(rax, (uint64_t)code);
-    a.mov(fiber_field(offsetof(fiber, rom)), rax);
-    a.mov(rax, (uint64_t)(code + pc + 1));
-    a.mov(fiber_field(offsetof(fiber, pc)), rax);
     load_slot_homes();                                  // [HOMES-OWN] the callee had its own slots in those registers: ours
                                                         // first, before anything could write them back
 
     a.cmp(thread_signal(), 0);                                 // check_state after a call
-    a.jne(resumeFromRegisters);
+    a.jne(request_slow_path(slow_after_call, pc + 1));
 
     a.bind(afterCall);                                  // the slow way joins here (its homes loaded already)
 }
@@ -273,7 +279,7 @@ void X64Generator::call_function_in_rax(Int instructionWords, const Label &slowC
     a.lea(rcx, x86::qword_ptr(SP, rcx, 0, -16));
     a.cmp(rcx, fiber_field(offsetof(fiber, growAt)));
     a.jae(slowCall);
-    a.mov(rcx, fiber_field(offsetof(fiber, callFramePtr)));
+    a.mov(rcx, machine_frame_slot(FRAME_INDEX));        // [LAZY-STATE] (as in direct_call: the place in the list from our frame)
     a.inc(rcx);
     a.cmp(rcx, fiber_field(offsetof(fiber, frameSize)));
     a.jae(slowCall);
@@ -286,8 +292,6 @@ void X64Generator::call_function_in_rax(Int instructionWords, const Label &slowC
     a.mov(rdx, SP);
     a.sub(rdx, FP);
     a.mov(machine_frame_slot(FRAME_FP_BELOW_SP), rdx);
-    a.inc(fiber_field(offsetof(fiber, calls)));
-    a.mov(fiber_field(offsetof(fiber, callFramePtr)), rcx);
     frame_address(a);
     a.mov(x86::dword_ptr(rcx, offsetof(::frame, returnAddress)), (int32_t)function->address);
     a.mov(rdx, (uint64_t)(code + pc + instructionWords - 1));
@@ -305,25 +309,24 @@ void X64Generator::call_function_in_rax(Int instructionWords, const Label &slowC
     a.mov(x86::qword_ptr(rcx, offsetof(::frame, fp)), rdx);
     a.mov(x86::byte_ptr(rcx, offsetof(::frame, native)), 1);
 
-    // ---- the callee's frame
-    a.mov(fiber_field(offsetof(fiber, current)), rax);
+    // ---- the callee's frame (in the registers only, as in direct_call)
     a.movsxd(rdx, x86::dword_ptr(rax, offsetof(sharp_function, fpOffset)));
     a.shl(rdx, 4);
     a.mov(FP, SP);
     a.sub(FP, rdx);                                     // fp = sp - callee->fpOffset
-    a.mov(fiber_field(offsetof(fiber, fp)), FP);
     a.movsxd(rdx, x86::dword_ptr(rax, offsetof(sharp_function, frameStackOffset)));
     a.shl(rdx, 4);
     a.add(SP, rdx);
-    a.mov(rdx, x86::qword_ptr(rax, offsetof(sharp_function, bytecode)));
-    a.mov(fiber_field(offsetof(fiber, rom)), rdx);
-    a.mov(fiber_field(offsetof(fiber, pc)), rdx);
 
-    // ---- run it
+    // ---- run it      (rcx: its place in the list, which its direct door keeps)
+    to_agreed_registers();   // [SIX-HOMES]
+    a.mov(rcx, machine_frame_slot(FRAME_INDEX));
+    a.inc(rcx);
     a.mov(rax, x86::qword_ptr(rax, offsetof(sharp_function, jfunc)));
     a.call(x86::qword_ptr(rax, offsetof(jit_compiled_function, directEntry)));
     a.test(x86::eax, x86::eax);
     a.jnz(callNotFinished);
+    from_agreed_registers();   // [SIX-HOMES]
 
     // ---- the short way back (as in direct_call; the callee's numbers come from its record)
     a.mov(rax, machine_frame_slot(FRAME_CALLEE));
@@ -335,18 +338,10 @@ void X64Generator::call_function_in_rax(Int instructionWords, const Label &slowC
     a.movsxd(rdx, x86::dword_ptr(rax, offsetof(sharp_function, spOffset)));
     a.shl(rdx, 4);
     a.sub(SP, rdx);
-    a.mov(fiber_field(offsetof(fiber, sp)), SP);
-    a.mov(fiber_field(offsetof(fiber, fp)), FP);
-    a.mov(rax, (uint64_t)function);
-    a.mov(fiber_field(offsetof(fiber, current)), rax);
-    a.mov(rax, (uint64_t)code);
-    a.mov(fiber_field(offsetof(fiber, rom)), rax);
-    a.mov(rax, (uint64_t)(code + pc + instructionWords));
-    a.mov(fiber_field(offsetof(fiber, pc)), rax);
     load_slot_homes();                                  // [HOMES-OWN] (as in direct_call: before the signal check)
 
     a.cmp(thread_signal(), 0);                                 // check_state after a call
-    a.jne(resumeFromRegisters);
+    a.jne(request_slow_path(slow_after_call, pc + instructionWords));
 
     a.bind(afterCall);
 }
@@ -354,42 +349,60 @@ void X64Generator::call_function_in_rax(Int instructionWords, const Label &slowC
 /**
  * RET (without an exception)      (see return_method() and jit_rt_leave())
  *
- *      if(task->calls == 1) -> the slow way: the fiber's first function is over
- *      task->calls--;
- *      frame *f = task->frames + task->callFramePtr--;
- *      task->current = vm.methods + f->returnAddress;   task->rom = its bytecode;
- *      task->pc = f->pc + 1;                            // after the CALL
- *      sp = stack + f->sp;   fp = stack + f->fp;        // the caller's: in the registers AND the fiber
+ * The result is in slot 0, and that is all a RET does:
+ *
  *      return JIT_OK;
+ *
+ * The caller does return_method() for itself: compiled code knows where it was
+ * and how deep without looking anything up ("the short way back" in direct_call;
+ * [LAZY-STATE]), and when C++ called, the C++ door reads the frame record
+ * (return_to_cpp below). So a RET does not have to know who called.
  *
  * The VM registers stay in their homes: a result in ebx is simply still in rsi
  * when the caller continues.
  */
 void X64Generator::direct_return() {
-    Label lastFrame = a.newLabel();
-    Label theLongWay = a.newLabel();
-
     // the caller reads the result from slot 0 in memory; nothing else of this frame is read again
     flush_slot_home(0);   // [HOMES-OWN]
+    to_agreed_registers();   // [SIX-HOMES]
 
-    // Entered by a direct call (sections/entry.cpp)? Then only the frame comes off the VM's call
-    // stack; the caller restores the rest itself ("the short way back" in direct_call).
-    a.cmp(machine_frame_slot(FRAME_DIRECT), 0);
-    a.je(theLongWay);
-    a.dec(fiber_field(offsetof(fiber, calls)));
-    a.dec(fiber_field(offsetof(fiber, callFramePtr)));
-    a.mov(fiber_field(offsetof(fiber, ptr)), PTR);             // the object pointer survives a return
     a.xor_(x86::eax, x86::eax);                         // JIT_OK
     a.jmp(epilogue);
+}
 
-    a.bind(theLongWay);
-    a.cmp(fiber_field(offsetof(fiber, calls)), 1);
+/**
+ * In the C++ door (sections/entry.cpp), after the body came back with JIT_OK: its RET did nothing
+ * but return (direct_return). C++ expects everything return_method() does, so it is done here,
+ * once per entry from C++ and not once per RET. `place` is the call's place in the list of
+ * callers, which the door kept at [rsp] when it entered the body (the fiber's own copy is behind:
+ * [LAZY-STATE]):
+ *
+ *      task->ptr = ptr;
+ *      if(place == -1)  -> the fiber's first function is over: return_method() itself marks the
+ *                          fiber finished (jit_rt_leave), told what ran
+ *      task->callFramePtr = place - 1;   task->calls = place + 1;
+ *      frame *f = task->frames + place;
+ *      task->current = vm.methods + f->returnAddress;   task->rom = its bytecode;
+ *      task->pc = f->pc + 1;                            // after the CALL
+ *      task->sp = stack + f->sp;   task->fp = stack + f->fp;
+ *
+ * Register mode on entry (the body's rule); the VM registers are written to the array either way.
+ * It ends where the C++ door goes on: the return code in eax, the register array written.
+ */
+void X64Generator::return_to_cpp() {
+    Label lastFrame = a.newLabel(), notFinished = a.newLabel(), done = a.newLabel();
+
+    a.test(x86::eax, x86::eax);
+    a.jnz(notFinished);
+    a.mov(fiber_field(offsetof(fiber, ptr)), PTR);             // the object pointer survives a return
+    a.mov(rcx, x86::qword_ptr(x86::rsp));
+    a.cmp(rcx, -1);
     a.je(lastFrame);
-    a.dec(fiber_field(offsetof(fiber, calls)));
 
-    a.mov(rcx, fiber_field(offsetof(fiber, callFramePtr)));
-    a.lea(rdx, x86::qword_ptr(rcx, -1));
-    a.mov(fiber_field(offsetof(fiber, callFramePtr)), rdx);
+    a.lea(rax, x86::qword_ptr(rcx, -1));
+    a.mov(fiber_field(offsetof(fiber, callFramePtr)), rax);
+    a.add(rax, 2);
+    a.mov(fiber_field(offsetof(fiber, calls)), rax);
     frame_address(a);
 
     a.movsxd(rax, x86::dword_ptr(rcx, offsetof(::frame, returnAddress)));
@@ -405,27 +418,32 @@ void X64Generator::direct_return() {
     a.mov(fiber_field(offsetof(fiber, pc)), rdx);
 
     a.mov(rdx, fiber_field(offsetof(fiber, stack)));
-    a.mov(SP, x86::qword_ptr(rcx, offsetof(::frame, sp)));
-    a.shl(SP, 4);                                       // slots -> bytes
-    a.add(SP, rdx);
-    a.mov(fiber_field(offsetof(fiber, sp)), SP);
-    a.mov(FP, x86::qword_ptr(rcx, offsetof(::frame, fp)));
-    a.shl(FP, 4);
-    a.add(FP, rdx);
-    a.mov(fiber_field(offsetof(fiber, fp)), FP);
-    a.mov(fiber_field(offsetof(fiber, ptr)), PTR);             // the object pointer survives a return
-
+    a.mov(rax, x86::qword_ptr(rcx, offsetof(::frame, sp)));
+    a.shl(rax, 4);                                      // slots -> bytes
+    a.add(rax, rdx);
+    a.mov(fiber_field(offsetof(fiber, sp)), rax);
+    a.mov(rax, x86::qword_ptr(rcx, offsetof(::frame, fp)));
+    a.shl(rax, 4);
+    a.add(rax, rdx);
+    a.mov(fiber_field(offsetof(fiber, fp)), rax);
     a.xor_(x86::eax, x86::eax);                         // JIT_OK
-    a.jmp(epilogue);
 
-    // the fiber's first function returns: return_method() marks the fiber finished
+    a.bind(notFinished);
+    save_vm_registers();                                // C++ reads the register array (eax is not a home)
+    a.jmp(done);
+
+    // the fiber's first function returned: return_method() marks the fiber finished. The fiber is
+    // told what ran first (sp and fp are still the function's; it is one call deep).
     a.bind(lastFrame);
-    save_stack_registers();
-    enter_memory_mode();   // [HOMES-OWN]
+    a.mov(fiber_field(offsetof(fiber, callFramePtr)), -1);
+    a.mov(fiber_field(offsetof(fiber, calls)), 1);
+    save_vm_registers();
+    save_frame_state(false);
     a.mov(rdi, THREAD);
     a.mov(x86::esi, JIT_OK);
     call_runtime(reinterpret_cast<void*>(jit_rt_leave));
-    a.jmp(leave);
+
+    a.bind(done);
 }
 
 } // namespace x64jit

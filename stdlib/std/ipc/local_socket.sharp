@@ -1,0 +1,209 @@
+mod std.ipc;
+
+import ( std, std.c, std.io, std.system, std.net, platform )
+
+/**
+ * THE TRANSPORT of std.ipc: a socket that is a file (a Unix domain socket, on Linux and on Windows 10 and later). It
+ * never leaves the machine, and who can open the file can connect: the folder is the user's own
+ * (%USERPROFILE%\.sharp\ipc, $XDG_RUNTIME_DIR/sharp-ipc, or /tmp/sharp-ipc-<user> closed to others).
+ * Once connected it is a std.net#tcp_socket like any other: read, write, set_timeout, close.
+ */
+class ipc_posix {
+    extern "unix:c" {
+        static def socket(family: c_int, kind: c_int, protocol: c_int) : c_int;
+        static def bind(s: c_int, address: _int8[], length: c_uint) : c_int;
+        static def connect(s: c_int, address: _int8[], length: c_uint) : c_int;
+        static def listen(s: c_int, waiting: c_int) : c_int;
+        static def accept(s: c_int, address: pointer, length: pointer) : c_int;
+        static def mkdir(path: string, mode: c_uint) : c_int;
+        static def chmod(path: string, mode: c_uint) : c_int;
+        static def unlink(path: string) : c_int;
+        static def open(path: string, flags: c_int, ..., mode: c_int) : c_int;
+        static def flock(file: c_int, how: c_int) : c_int;
+        static def close(file: c_int) : c_int;
+        static def getuid() : c_uint;
+        static def getsockopt(s: c_int, level: c_int, name: c_int, value: _int32[], length: _int32[]) : c_int;
+    }
+}
+
+class ipc_windows {
+    extern "windows:ws2_32" {
+        static def socket(family: c_int, kind: c_int, protocol: c_int) : pointer;
+        static def bind(s: pointer, address: _int8[], length: c_int) : c_int;
+        static def connect(s: pointer, address: _int8[], length: c_int) : c_int;
+        static def listen(s: pointer, waiting: c_int) : c_int;
+        static def accept(s: pointer, address: pointer, length: pointer) : pointer;
+        static def WSAIoctl(s: pointer, code: c_uint, given: pointer, given_size: c_uint, answer: _int32[],
+                            answer_size: c_uint, returned: _int32[], overlapped: pointer, routine: pointer) : c_int;
+    }
+
+    extern "windows:kernel32" {
+        static def CreateDirectoryA(path: string, security: pointer) : c_int;
+        static def DeleteFileA(path: string) : c_int;
+        static def CreateFileA(path: string, access: c_uint, sharing: c_uint, security: pointer, how: c_uint,
+                               attributes: c_uint, template: pointer) : pointer;
+        static def CloseHandle(handle: pointer) : c_int;
+    }
+}
+
+class ipc_system {
+    /** the folder the sockets of this user are in; made when it is not there */
+    static def folder() : string {
+        environment := new environment_hal();
+        // (not under AppData: Windows keeps a private copy of it for a packaged app, and socket files do not work there)
+        if(socket_system.is_windows()) {
+            home : string = environment.value("USERPROFILE") ?: "";
+            if(sizeof(home.data) == 0) { throw new ipc_exception("std.ipc: USERPROFILE is not set"); }
+            ipc_windows.CreateDirectoryA(home + "\\.sharp", 0);
+            place : string = home + "\\.sharp\\ipc";
+            ipc_windows.CreateDirectoryA(place, 0);
+            return place;
+        }
+        runtime : string = environment.value("XDG_RUNTIME_DIR") ?: "";
+        place : string = sizeof(runtime.data) > 0 ? runtime + "/sharp-ipc" : "/tmp/sharp-ipc-" + ipc_posix.getuid();
+        ipc_posix.mkdir(place, 448);                                              // 0700
+        // (only its owner may change a folder's mode: a folder somebody else made under this name is refused)
+        if(ipc_posix.chmod(place, 448) != 0) { throw new ipc_exception("std.ipc: " + place + " is not this user's folder"); }
+        return place;
+    }
+
+    /** the socket file of a name; a name is letters, digits, `_`, `-` and `.` */
+    static def path_of(name: string) : string {
+        if(sizeof(name.data) == 0) { throw new ipc_exception("std.ipc: a service needs a name"); }
+        for(i : _int64 = 0; i < sizeof(name.data); i++) {
+            c : _int64 = name.data!![i];
+            fine : bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.';
+            if(!fine) { throw new ipc_exception("std.ipc: `" + name + "` is not a service name: letters, digits, `_`, `-` and `.`"); }
+        }
+        return folder() + (socket_system.is_windows() ? "\\" : "/") + name;
+    }
+
+    /** struct sockaddr_un: the family, then the path */
+    private static def address_of(path: string) : _int8[] {
+        size : _int64 = sizeof(path.data);
+        if(size > 107) { throw new ipc_exception("std.ipc: the path of the socket is too long (107 bytes at most): " + path); }
+        address := new _int8[110];
+        address[0] = 1;                                                 // AF_UNIX
+        for(i : _int64 = 0; i < size; i++) { address[2 + i] = path.data!![i]; }
+        return address;
+    }
+
+    private static def open_socket_handle() : _int64 {
+        handle : _int64 = 0 - 1;
+        if(socket_system.is_windows()) {
+            socket_system.close(socket_system.open());                  // (Winsock is started by its first socket)
+            handle = ipc_windows.socket(1, 1, 0);
+        } else {
+            handle = ipc_posix.socket(1, 1, 0);
+        }
+        if(handle < 0) { throw new ipc_exception("std.ipc: no socket could be made: " + socket_system.last_error()); }
+        return handle;
+    }
+
+    /** connect to the socket file; null when nobody listens there */
+    static def connect_to(path: string) : tcp_socket? {
+        address := address_of(path);
+        handle : _int64 = open_socket_handle();
+        result : _int64 = 0;
+        if(socket_system.is_windows()) { result = ipc_windows.connect(handle, address, 110); }
+        else { result = ipc_posix.connect(handle, address, 110); }
+        if(result != 0) {
+            socket_system.close(handle);
+            return null;
+        }
+        return tcp_socket.of_accepted(handle, "local", 0);
+    }
+
+    /** listen on the socket file. The caller holds the name (claim), so a file that is there was left by a crash. */
+    static def listen_on(path: string) : _int64 {
+        address := address_of(path);
+        if(socket_system.is_windows()) { ipc_windows.DeleteFileA(path); } else { ipc_posix.unlink(path); }
+        handle : _int64 = open_socket_handle();
+        result : _int64 = 0;
+        if(socket_system.is_windows()) { result = ipc_windows.bind(handle, address, 110); if(result == 0) { result = ipc_windows.listen(handle, 128); } }
+        else { result = ipc_posix.bind(handle, address, 110); if(result == 0) { result = ipc_posix.listen(handle, 128); } }
+        if(result != 0) {
+            why : string = socket_system.last_error();
+            socket_system.close(handle);
+            throw new ipc_exception("std.ipc: could not listen on " + path + ": " + why);
+        }
+        return handle;
+    }
+
+    static def accept_from(listener: _int64) : tcp_socket? {
+        came : _int64 = 0 - 1;
+        if(socket_system.is_windows()) { came = ipc_windows.accept(listener, 0, 0); }
+        else { came = ipc_posix.accept(listener, 0, 0); }
+        if(came < 0) { return null; }
+        return tcp_socket.of_accepted(came, "local", 0);
+    }
+
+    static def remove_file(path: string) {
+        if(socket_system.is_windows()) { ipc_windows.DeleteFileA(path); } else { ipc_posix.unlink(path); }
+    }
+
+    /** hold a name for as long as this process lives (or until release): -1 when another process holds it */
+    static def claim(path: string) : _int64 {
+        lock_file : string = path + ".lock";
+        if(socket_system.is_windows()) {
+            // (opened for nobody else: GENERIC_WRITE, no sharing, OPEN_ALWAYS)
+            handle : _int64 = ipc_windows.CreateFileA(lock_file, 0x40000000, 0, 0, 4, 128, 0);
+            return handle < 0 ? 0 - 1 : handle;
+        }
+        file : _int64 = ipc_posix.open(lock_file, 66, 384);                       // O_RDWR | O_CREAT, 0600
+        if(file < 0) { return 0 - 1; }
+        if(ipc_posix.flock(file, 6) != 0) { ipc_posix.close(file); return 0 - 1; }          // LOCK_EX | LOCK_NB
+        return file;
+    }
+
+    static def release(claimed: _int64) {
+        if(claimed < 0) { return; }
+        if(socket_system.is_windows()) { ipc_windows.CloseHandle(claimed); } else { ipc_posix.close(claimed); }
+    }
+
+    /** the process at the other end; -1 when the system does not say */
+    static def peer_process(line: tcp_socket) : _int64 {
+        value := new _int32[3];
+        length := new _int32[1];
+        if(socket_system.is_windows()) {
+            if(ipc_windows.WSAIoctl(line.system_handle(), 0x58000100, 0, 0, value, 4, length, 0, 0) != 0) { return 0 - 1; }
+            return value[0];
+        }
+        length[0] = 12;
+        if(ipc_posix.getsockopt(line.system_handle(), 1, 17, value, length) != 0) { return 0 - 1; }      // SO_PEERCRED
+        return value[0];
+    }
+
+    // ---- (for the library) handing an open connection to another process. Windows only: on Linux the clustered
+    // server shares the port itself (SO_REUSEPORT), so no connection has to move.
+
+    /** the size of WSAPROTOCOL_INFOA: what Windows needs to open another process's socket in this one */
+    static const PROTOCOL_INFO : _int64 = 372;
+
+    /** what process `process_id` needs to open `connection`, as text to send it; null when it cannot be done */
+    static def hand_over(connection: _int64, process_id: _int64) : string? {
+        info := new _int8[512];
+        if(windows_sockets.WSADuplicateSocketA(connection, process_id, info) != 0) { return null; }
+        digits : _int8[] = "0123456789abcdef".data!!;
+        out := new _int8[PROTOCOL_INFO * 2];
+        for(i : _int64 = 0; i < PROTOCOL_INFO; i++) {
+            one : _int64 = info[i];
+            out[i * 2] = digits[(one >> 4) & 15];
+            out[i * 2 + 1] = digits[one & 15];
+        }
+        return new string(out, 0, PROTOCOL_INFO * 2);
+    }
+
+    /** (in the process it was meant for) the connection hand_over() described, or -1 */
+    static def take_over(text: string) : _int64 {
+        if(sizeof(text.data) != PROTOCOL_INFO * 2) { return 0 - 1; }
+        info := new _int8[PROTOCOL_INFO];
+        for(i : _int64 = 0; i < PROTOCOL_INFO; i++) {
+            high : _int64 = text.data!![i * 2];
+            low : _int64 = text.data!![i * 2 + 1];
+            info[i] = ((high > '9' ? high - 'a' + 10 : high - '0') << 4) | (low > '9' ? low - 'a' + 10 : low - '0');
+        }
+        handle : _int64 = windows_sockets.WSASocketA(0 - 1, 0 - 1, 0 - 1, info, 0, 1);      // -1: as the information says
+        return handle == socket_system.NONE || handle < 0 ? 0 - 1 : handle;
+    }
+}

@@ -81,6 +81,27 @@ class field_info {
         return !guarded;
     }
 
+    // ------------------------------------------------------------------ annotations (annotation.sharp)
+
+    /** is there an annotation t on it? */
+    def has<t>() : bool { return annotation_lists.find<t>(annotation.on_field, declared_id, place) != null; }
+
+    /** its annotation t, or null */
+    def find<t>() : t? { return annotation_lists.find<t>(annotation.on_field, declared_id, place); }
+
+    /** all its annotations, in the order they were put on */
+    def annotations() : list<annotation> { return annotation_lists.all(annotation.on_field, declared_id, place); }
+
+    /**
+     * Put an annotation on it.
+     * @throws illegal_state_exception  it has one of that annotation already, the annotation does not
+     *         go here (its `on`), or this is part of an annotation
+     */
+    def annotate(note: annotation) { annotation_lists.add(annotation.on_field, declared_id, place, note, declared_id, "the field `" + owner.full_name + "." + name + "`"); }
+
+    /** take its annotation t off; false when it had none */
+    def remove<t>() : bool { return annotation_lists.take<t>(annotation.on_field, declared_id, place); }
+
     /** the class the field is written in: `owner`, or a class above it */
     def declared_in() : class_info {
         return reflect.by_number(declared_id);

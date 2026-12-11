@@ -211,6 +211,13 @@ class http_request {
         return self;
     }
 
+    /** a file - or any bytes - as one part of the form: what a server reads with `upload(name)` */
+    def part(name: string, sent: upload) : http_request {
+        if(parts == null) { parts = new list<http_part>(); }
+        parts!!.add(new http_part(name, sent.name, sent.type, sent.data));
+        return self;
+    }
+
     def has_body() : bool {
         return bytes != null || members != null || form_names != null || parts != null;
     }

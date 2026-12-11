@@ -1,0 +1,254 @@
+mod std.metrics;
+
+import ( std.io, std.net )
+
+/**
+ * THE /metrics PAGE and THE NUMBERS OF AN HTTP SERVER, for http_server - added to it, nothing of it changed.
+ *
+ *      server := new http_server();
+ *      process_metrics.install(registry.shared());               // optional: the process and the runtime
+ *      metrics_http.mount(server);                               // GET /metrics, the text a Prometheus reads
+ *
+ *      seen := new http_metrics(registry.shared());              // requests, in flight, duration, size of answers
+ *      shop := seen.instrument(server);                          // the same routes as the server's, counted
+ *      shop.GET("/users/{id}") { it.json(users.find(it.number("id"))); };
+ *      shop.POST("/users") { ... };
+ *
+ * `/metrics` answers OpenMetrics when the request's `Accept` asks for `application/openmetrics-text`, Prometheus text
+ * format 0.0.4 otherwise (exposition.sharp). Anything but GET and HEAD is 405.
+ *
+ * WHAT IS COUNTED (names as the Prometheus client libraries use them):
+ *
+ *      http_requests_total{method,route,status}                counter      answers given
+ *      http_requests_in_flight                                 gauge        requests being answered right now
+ *      http_request_duration_seconds{method,route,status}      histogram    seconds from the request's start to its answer
+ *      http_response_size_bytes{method,route}                  histogram    bytes of the answer's body (10 ... 10 million)
+ *
+ * THE ROUTE LABEL IS THE PATTERN - "/users/{id}", as it was registered - never the path asked for ("/users/7"): so the number of series follows
+ * the routes you wrote, not what a stranger types into the address bar. (With `attach`, a path no listed pattern fits is "unmatched"; with
+ * `instrument` a path no route fits never reaches a handler and is not counted at all.) The series are capped besides: series_set.
+ * Method is the HTTP method as sent, upper case.
+ *
+ * TWO WAYS IN
+ *  - `instrument(server)` gives a server whose GET / POST / PUT / PATCH / DELETE / add register wrapped handlers: the wrapper knows the
+ *    pattern, counts the request in flight, times the handler, and records what it answered - also when it THROWS (an http_error is the
+ *    status it carries, anything else 500). This is exact, and it is the way to use.
+ *  - `attach(server, patterns)` uses the server's before and after hooks, for routes already written. A hook cannot know the route, so
+ *    it is matched against the `patterns` you list; and the server does NOT run the after hooks of a request whose handler threw (that
+ *    includes the 404 and 405 the server gives itself, and every http_error): such a request is recorded when the NEXT request on the
+ *    same worker begins - as 404 when no pattern fits it, else as 500, whatever status it really had - and stays "in flight" until
+ *    then. Use `instrument` where the status of errors must be right.
+ *
+ * Counting costs an atomic add or two and a lookup in a table that is read without a lock; see series_set.
+ */
+class metrics_http {
+    /** the usual place: GET /metrics, of the shared registry */
+    static def mount(server: http_server) {
+        mount(server, "/metrics", registry.shared());
+    }
+
+    /** GET `path` answers the readings of `source` */
+    static def mount(server: http_server, path: string, source: registry) {
+        server.GET(path, handler(source));
+        server.add("HEAD", path, handler(source));
+    }
+
+    /** the handler itself, for a route you register another way */
+    static def handler(source: registry) : (http_exchange)() {
+        return { call: http_exchange ->
+            wants : string = call.header("Accept") ?: "";
+            if(io_strings.contains(wants, "application/openmetrics-text")) {
+                call.bytes(source.openmetrics().data, exposition.openmetrics_type());
+            } else {
+                call.bytes(source.prometheus().data, exposition.prometheus_type());
+            }
+        };
+    }
+}
+
+/** the requests each fiber has begun under the hooks of `attach` and not ended: one `localized` list for each fiber (a worker answers one request at a time) */
+localized pending_requests : list<request_timing>?;
+
+/** when a request began and the route it is counted under: what the hooks of `attach` keep between before and after */
+class request_timing {
+    owner : http_metrics? = null;
+    began : _int64 = 0;
+    method : string = "";
+    route : string = "";
+    finished : bool = false;
+}
+
+/** the numbers of an http server (see metrics_http) */
+class http_metrics {
+    private requests : counter_vec;
+    private busy : gauge;
+    private duration : histogram_vec;
+    private sizes : histogram_vec;
+    private patterns := new list<list<string> >();
+    private pattern_texts := new list<string>();
+
+    /** the four metrics, registered in `target`; throws metrics_exception when `target` has them already */
+    http_metrics(target: registry) {
+        requests = target.counter_vec("http_requests_total", "Answers given by the HTTP server.", new string[] { "method", "route", "status" });
+        busy = target.gauge("http_requests_in_flight", "Requests being answered right now.");
+        duration = target.histogram_vec("http_request_duration_seconds", "Seconds from the start of a request to its answer.",
+            new string[] { "method", "route", "status" });
+        sizes = target.histogram_vec("http_response_size_bytes", "Bytes in the body of an answer.", new string[] { "method", "route" },
+            histogram.exponential(10, 10, 7));
+    }
+
+    /** the series of requests, for a test or a dashboard of your own */
+    def request_counts() : counter_vec { return requests; }
+    def in_flight() : gauge { return busy; }
+    def durations() : histogram_vec { return duration; }
+    def response_sizes() : histogram_vec { return sizes; }
+
+    /** `server`'s routes, counted (see the top of this file) */
+    def instrument(server: http_server) : instrumented_server {
+        return new instrumented_server(server, self);
+    }
+
+    /** one handler, counted under `method` and `pattern`: the function to give to server.add(method, pattern, ...) */
+    def wrap(method: string, pattern: string, handler: (http_exchange)()) : (http_exchange)() {
+        verb : string = io_strings.to_upper(method);
+        return { call: http_exchange ->
+            began : _int64 = nano_time().value;
+            busy.increment();
+            code : _int64 = 0;
+            try {
+                handler(call);
+                code = status_of(call);
+            } catch(refused: http_error) {
+                code = refused.status;
+                finish(verb, pattern, code, began, 0);
+                throw refused;
+            } catch(problem: throwable) {
+                code = 500;
+                finish(verb, pattern, code, began, 0);
+                throw problem;
+            }
+            finish(verb, pattern, code, began, sizeof(call.answered_body()));
+        };
+    }
+
+    /** what the server will answer: 204 when the handler said nothing, as the server does */
+    private static def status_of(call: http_exchange) : _int64 {
+        code : _int64 = call.answered_status();
+        if(code == 0) { return 204; }
+        return code;
+    }
+
+    /** a request is over: in flight no more, counted, timed */
+    private def finish(method: string, route: string, code: _int64, began: _int64, bytes: _int64) {
+        busy.decrement();
+        status : string = "" + code;
+        requests.with(method, route, status).increment();
+        duration.with(method, route, status).observe((nano_time().value - began) / 1000000000.0);
+        sizes.with(method, route).observe(bytes);
+    }
+
+    // ================================================================ the hooks
+
+    /**
+     * Count what `server` answers with its before and after hooks (see the top of this file for what they cannot do). `routes` are the
+     * patterns the server has, as registered ("/users/{id}"); a path that fits none is counted as "unmatched". Call it before `start`.
+     */
+    def attach(server: http_server, routes: string[]) {
+        for(i : _int64 = 0; i < sizeof(routes); i++) {
+            patterns.add(parts_of(routes[i]));
+            pattern_texts.add(routes[i]);
+        }
+        server.before({ call: http_exchange -> began_request(call); });
+        server.after({ call: http_exchange -> ended_request(call); });
+    }
+
+    private static def parts_of(path: string) : list<string> {
+        parts := new list<string>();
+        foreach(piece in io_strings.split(path, '/')) {
+            if(sizeof(piece.data) > 0) { parts.add(piece); }
+        }
+        return parts;
+    }
+
+    /** the pattern of `listed` that the path fits ("unmatched" when none does) */
+    def route_of(path: string) : string {
+        asked := parts_of(path);
+        for(i : _int64 = 0; i < patterns.size(); i++) {
+            known := patterns.at(i);
+            if(known.size() != asked.size()) { continue; }
+            fits : bool = true;
+            for(k : _int64 = 0; k < known.size(); k++) {
+                part : string = known.at(k);
+                braces : bool = sizeof(part.data) > 1 && part.data!![0] == '{';
+                if(!braces && part != asked.at(k)) { fits = false; break; }
+            }
+            if(fits) { return pattern_texts.at(i); }
+        }
+        return "unmatched";
+    }
+
+    /** (under the fiber's own list) the entry of this http_metrics; null when it has none */
+    private def own_entry() : request_timing? {
+        list_of : list<request_timing>? = pending_requests;
+        if(list_of == null) { return null; }
+        for(i : _int64 = 0; i < list_of!!.size(); i++) {
+            if(list_of!!.at(i).owner == self) { return list_of!!.at(i); }
+        }
+        return null;
+    }
+
+    private def began_request(call: http_exchange) {
+        left : request_timing? = own_entry();
+        if(left != null && !left!!.finished) {
+            // the request this worker answered before threw: the server skipped its after hooks. What it answered is not known here: a path no
+            // route fits was answered 404 (or 405), anything else is counted as the 500 it most likely was
+            finish(left!!.method, left!!.route, left!!.route == "unmatched" ? 404 : 500, left!!.began, 0);
+            left!!.finished = true;
+        }
+        mine := new request_timing();
+        mine.owner = self;
+        mine.began = nano_time().value;
+        mine.method = io_strings.to_upper(call.method());
+        mine.route = route_of(call.path());
+        busy.increment();
+        list_of : list<request_timing>? = pending_requests;
+        if(list_of == null) { list_of = new list<request_timing>(); pending_requests = list_of; }
+        if(left != null) { list_of!!.remove(left!!); }
+        list_of!!.add(mine);
+    }
+
+    private def ended_request(call: http_exchange) {
+        mine : request_timing? = own_entry();
+        if(mine == null || mine!!.finished) { return; }
+        mine!!.finished = true;
+        finish(mine!!.method, mine!!.route, status_of(call), mine!!.began, sizeof(call.answered_body()));
+    }
+}
+
+/**
+ * A server's routes, counted: what http_metrics.instrument(server) gives. The same words as http_server's for routes; what
+ * they register is the handler wrapped by http_metrics.wrap with the route's pattern.
+ */
+class instrumented_server {
+    private target : http_server;
+    private numbers : http_metrics;
+
+    instrumented_server(target: http_server, numbers: http_metrics) {
+        self->target = target;
+        self->numbers = numbers;
+    }
+
+    def GET(route: string, handler: (http_exchange)()) { add("GET", route, handler); }
+    def POST(route: string, handler: (http_exchange)()) { add("POST", route, handler); }
+    def PUT(route: string, handler: (http_exchange)()) { add("PUT", route, handler); }
+    def PATCH(route: string, handler: (http_exchange)()) { add("PATCH", route, handler); }
+    def DELETE(route: string, handler: (http_exchange)()) { add("DELETE", route, handler); }
+
+    /** a route for any method */
+    def add(method: string, route: string, handler: (http_exchange)()) {
+        target.add(method, route, numbers.wrap(method, route, handler));
+    }
+
+    /** the server itself, for what is not counted (files, websockets, `start`) */
+    def server() : http_server { return target; }
+}

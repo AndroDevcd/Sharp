@@ -1,0 +1,379 @@
+mod suite.library.pki.x509_build;
+
+import ( std.testing, std.io, std.data, std.crypto, std.time, std.pki, suite.library.pki.fixtures )
+
+/**
+ * std.pki: making certificates and requests (self-signed roots, CAs, leaves, from requests), reading them back, and checking
+ * OpenSSL's requests; names from text.
+ */
+
+def now() : _int64 { return pki_util.epoch_of(2026, 12, 10, 12, 0, 0); }
+
+def to_hex(data: _int8[]?) : string { return hex.encode_bytes(data); }
+
+def root_builder() : x509_builder {
+    return new x509_builder().subject("CN=Built Root,O=Test,C=US").valid_for_days(now() - 86400, 3650);
+}
+
+def verifier_for(root: x509_certificate) : x509_verifier {
+    return new x509_verifier(new trust_store().add(root)).at_time(now());
+}
+
+def reason_of(verifier: x509_verifier, leaf: x509_certificate) : string {
+    try {
+        verifier.verify(leaf);
+        return "ok";
+    } catch(e: certificate_exception) {
+        return e.reason;
+    }
+}
+
+tests "suite.library.pki.x509_build" {
+    tests "certificates" {
+        test "a self-signed EC root reads back and verifies as its own root" {
+            key := ec_private_key.generate(ec_curve.P256);
+            root : x509_certificate = root_builder().ca(1).self_sign(key);
+            expect(root.version()).should_be(3);
+            expect(root.subject().to_string()!!).should_be("CN=Built Root,O=Test,C=US");
+            expect_true(root.is_ca());
+            expect(root.path_length()).should_be(1);
+            expect_true(root.has_key_usage(x509_certificate.KEY_CERT_SIGN));
+            expect_false(root.has_key_usage(x509_certificate.DIGITAL_SIGNATURE));
+            expect_true(root.is_self_signed());
+            expect(root.signature_algorithm_name()).should_be("ecdsa-with-SHA256");
+            expect_true(root.valid_at(now()));
+            expect_false(root.valid_at(now() + 4000 * 86400));
+            expect(reason_of(verifier_for(root).any_usage(), root)).should_be("ok");
+        }
+        test "the same with P-384 and P-521 (SHA-384 and SHA-512)" {
+            k384 := ec_private_key.generate(ec_curve.P384);
+            c384 : x509_certificate = root_builder().ca().self_sign(k384);
+            expect(c384.signature_algorithm_name()).should_be("ecdsa-with-SHA384");
+            expect_true(c384.is_self_signed());
+            k521 := ec_private_key.generate(ec_curve.P521);
+            c521 : x509_certificate = root_builder().ca().self_sign(k521);
+            expect(c521.signature_algorithm_name()).should_be("ecdsa-with-SHA512");
+            expect_true(c521.is_self_signed());
+        }
+        test "an Ed25519 root and leaf" {
+            ca_key := ed25519_private_key.generate();
+            root : x509_certificate = root_builder().ca().self_sign(ca_key);
+            expect(root.signature_algorithm_name()).should_be("Ed25519");
+            leaf_key := ed25519_private_key.generate();
+            leaf : x509_certificate = new x509_builder().subject("CN=ed.test").public_key(leaf_key.public_part()).dns_name("ed.test").valid_for_days(now(), 30).server_certificate().sign(root, ca_key);
+            expect(reason_of(verifier_for(root).hostname("ed.test"), leaf)).should_be("ok");
+        }
+        test "an RSA root and leaf, PKCS#1 v1.5 and PSS, with other hashes" {
+            ca_key := rsa_private_key.generate(2048);
+            root : x509_certificate = root_builder().ca().self_sign(ca_key);
+            expect(root.signature_algorithm_name()).should_be("sha256WithRSAEncryption");
+            expect_true(root.is_self_signed());
+            leaf_key := ec_private_key.generate(ec_curve.P256);
+            kinds := new _int64[] { hash_kind.SHA256, hash_kind.SHA384, hash_kind.SHA512 };
+            names := new string[] { "sha256WithRSAEncryption", "sha384WithRSAEncryption", "sha512WithRSAEncryption" };
+            for(i : _int64 = 0; i < 3; i++) {
+                leaf : x509_certificate = new x509_builder().subject("CN=rsa.test").public_key(leaf_key.public_part()).dns_name("rsa.test").valid_for_days(now(), 30).server_certificate().hash(kinds[i]).sign(root, ca_key);
+                expect(leaf.signature_algorithm_name()).should_be(names[i]);
+                expect(reason_of(verifier_for(root).hostname("rsa.test"), leaf)).should_be("ok");
+            }
+            pss_leaf : x509_certificate = new x509_builder().subject("CN=pss.test").public_key(leaf_key.public_part()).dns_name("pss.test").valid_for_days(now(), 30).server_certificate().rsa_pss().sign(root, ca_key);
+            expect(pss_leaf.signature_algorithm_name()).should_be("RSASSA-PSS");
+            expect(reason_of(verifier_for(root).hostname("pss.test"), pss_leaf)).should_be("ok");
+        }
+        test "a leaf made for a CA: names, key identifiers, chain" {
+            ca_key := ec_private_key.generate(ec_curve.P256);
+            ca : x509_certificate = root_builder().ca(0).self_sign(ca_key);
+            key := ec_private_key.generate(ec_curve.P256);
+            leaf : x509_certificate = new x509_builder().subject("CN=app.dev.test,O=Dev").public_key(key.public_part())
+                .dns_name("app.dev.test").dns_name("*.app.dev.test").ip_address("127.0.0.1").ip_address("::1").email("ops@dev.test").uri("https://app.dev.test/id")
+                .valid_for_days(now(), 90).server_certificate().sign(ca, ca_key);
+            expect(leaf.dns_names().size()).should_be(2);
+            expect(leaf.ip_addresses().at(0)).should_be("127.0.0.1");
+            expect(leaf.ip_addresses().at(1)).should_be("::1");
+            expect(leaf.email_addresses().at(0)).should_be("ops@dev.test");
+            expect(leaf.uris().at(0)).should_be("https://app.dev.test/id");
+            expect_false(leaf.is_ca());
+            expect_true(leaf.allows_usage(x509_certificate.SERVER_AUTH));
+            expect_false(leaf.allows_usage(x509_certificate.CLIENT_AUTH));
+            expect(to_hex(leaf.authority_key_id())).should_be(to_hex(ca.subject_key_id()));
+            expect(sizeof(leaf.subject_key_id())).should_be(20);
+            expect(leaf.issuer().to_string()!!).should_be(ca.subject().to_string()!!);
+            expect_false(leaf.is_self_signed());
+            expect(reason_of(verifier_for(ca).hostname("x.app.dev.test"), leaf)).should_be("ok");
+            expect(reason_of(verifier_for(ca).hostname("127.0.0.1"), leaf)).should_be("ok");
+            expect(reason_of(verifier_for(ca).hostname("evil.test"), leaf)).should_be("hostname");
+        }
+        test "a client certificate" {
+            ca_key := ec_private_key.generate(ec_curve.P256);
+            ca : x509_certificate = root_builder().ca().self_sign(ca_key);
+            key := ed25519_private_key.generate();
+            leaf : x509_certificate = new x509_builder().subject("CN=alice").public_key(key.public_part()).valid_for_days(now(), 30).client_certificate().sign(ca, ca_key);
+            expect(reason_of(verifier_for(ca), leaf)).should_be("usage");
+            expect(reason_of(verifier_for(ca).usage(x509_certificate.CLIENT_AUTH), leaf)).should_be("ok");
+        }
+        test "serial numbers: random by default, set by the caller, refused when too long" {
+            key := ec_private_key.generate(ec_curve.P256);
+            a : x509_certificate = root_builder().self_sign(key);
+            b : x509_certificate = root_builder().self_sign(key);
+            expect_true(a.serial_hex() != b.serial_hex());
+            expect_true(sizeof(a.serial_number()) >= 15 && sizeof(a.serial_number()) <= 16);
+            expect_false((a.serial_number()[0] & 0x80) != 0);
+            c : x509_certificate = root_builder().serial(4660).self_sign(key);
+            expect(c.serial_hex()).should_be("1234");
+            d : x509_certificate = root_builder().serial(new _int8[] { 0xFF - 256, 1 }).self_sign(key);
+            expect(d.serial_hex()).should_be("00ff01".substring(2, 6));
+            expect_throws<certificate_exception>() { root_builder().serial(new _int8[21]); };
+            expect_throws<certificate_exception>() { root_builder().serial(new _int8[0]); };
+        }
+        test "times before 2050 are UTCTime, after that GeneralizedTime, and both read back" {
+            key := ec_private_key.generate(ec_curve.P256);
+            far : x509_certificate = root_builder().valid(pki_util.epoch_of(2049, 12, 31, 23, 59, 59), pki_util.epoch_of(2060, 3, 4, 5, 6, 7)).self_sign(key);
+            expect(pki_util.iso_of(far.not_before())).should_be("2049-12-31T23:59:59Z");
+            expect(pki_util.iso_of(far.not_after())).should_be("2060-03-04T05:06:07Z");
+            old : x509_certificate = root_builder().valid(pki_util.epoch_of(1949, 1, 1, 0, 0, 0), pki_util.epoch_of(1950, 1, 1, 0, 0, 0)).self_sign(key);
+            expect(pki_util.iso_of(old.not_before())).should_be("1949-01-01T00:00:00Z");
+        }
+        test "name constraints written by the builder are enforced by the verifier" {
+            ca_key := ec_private_key.generate(ec_curve.P256);
+            ca : x509_certificate = root_builder().ca().permit(general_name.dns("corp.test")).permit(general_name.ip_range("10.0.0.0/8")).exclude(general_name.dns("secret.corp.test")).self_sign(ca_key);
+            expect(ca.permitted_subtrees().size()).should_be(2);
+            expect(ca.excluded_subtrees().size()).should_be(1);
+            key := ec_private_key.generate(ec_curve.P256);
+            good : x509_certificate = new x509_builder().subject("CN=a.corp.test").public_key(key.public_part()).dns_name("a.corp.test").ip_address("10.9.8.7").valid_for_days(now(), 30).server_certificate().sign(ca, ca_key);
+            bad : x509_certificate = new x509_builder().subject("CN=a.other.test").public_key(key.public_part()).dns_name("a.other.test").valid_for_days(now(), 30).server_certificate().sign(ca, ca_key);
+            secret : x509_certificate = new x509_builder().subject("CN=x").public_key(key.public_part()).dns_name("x.secret.corp.test").valid_for_days(now(), 30).server_certificate().sign(ca, ca_key);
+            wild : x509_certificate = new x509_builder().subject("CN=x").public_key(key.public_part()).dns_name("*.corp.test").valid_for_days(now(), 30).server_certificate().sign(ca, ca_key);
+            outside_ip : x509_certificate = new x509_builder().subject("CN=x").public_key(key.public_part()).ip_address("11.0.0.1").valid_for_days(now(), 30).server_certificate().sign(ca, ca_key);
+            expect(reason_of(verifier_for(ca), good)).should_be("ok");
+            expect(reason_of(verifier_for(ca), bad)).should_be("name_constraint");
+            expect(reason_of(verifier_for(ca), secret)).should_be("name_constraint");
+            expect(reason_of(verifier_for(ca), wild)).should_be("name_constraint");
+            expect(reason_of(verifier_for(ca), outside_ip)).should_be("name_constraint");
+        }
+        test "path length written by the builder is enforced by the verifier" {
+            root_key := ec_private_key.generate(ec_curve.P256);
+            root : x509_certificate = root_builder().ca(0).self_sign(root_key);
+            mid_key := ec_private_key.generate(ec_curve.P256);
+            mid : x509_certificate = new x509_builder().subject("CN=Mid").public_key(mid_key.public_part()).valid_for_days(now(), 30).ca().sign(root, root_key);
+            leaf_key := ec_private_key.generate(ec_curve.P256);
+            leaf : x509_certificate = new x509_builder().subject("CN=x").public_key(leaf_key.public_part()).dns_name("x.test").valid_for_days(now(), 30).server_certificate().sign(mid, mid_key);
+            verifier := verifier_for(root).add_intermediate(mid);
+            expect(reason_of(verifier, leaf)).should_be("path_length");
+        }
+        test "a certificate that wants a custom extension and key usage bits" {
+            key := ec_private_key.generate(ec_curve.P256);
+            made : x509_certificate = root_builder().key_usage(x509_certificate.DIGITAL_SIGNATURE | x509_certificate.DECIPHER_ONLY | x509_certificate.KEY_AGREEMENT)
+                .extension("1.2.3.4.5", false, der.utf8_string("hello")).self_sign(key);
+            expect_true(made.has_key_usage(x509_certificate.DECIPHER_ONLY));
+            expect_true(made.has_key_usage(x509_certificate.KEY_AGREEMENT));
+            expect_false(made.has_key_usage(x509_certificate.KEY_CERT_SIGN));
+            expect_true(made.extension("1.2.3.4.5") != null);
+            expect_false(made.extension("1.2.3.4.5")!!.critical);
+        }
+        test "a builder with something missing says what" {
+            key := ec_private_key.generate(ec_curve.P256);
+            expect_throws<certificate_exception>() { new x509_builder().valid_for_days(now(), 1).self_sign(key); };
+            expect_throws<certificate_exception>() { new x509_builder().subject("CN=x").self_sign(key); };
+            expect_throws<certificate_exception>() { new x509_builder().subject("CN=x").valid(now(), now() - 1).self_sign(key); };
+            ca : x509_certificate = root_builder().ca().self_sign(key);
+            expect_throws<certificate_exception>() { new x509_builder().subject("CN=x").valid_for_days(now(), 1).sign(ca, key); };
+        }
+        test "an empty subject needs the alternative names critical" {
+            key := ec_private_key.generate(ec_curve.P256);
+            made : x509_certificate = new x509_builder().subject("").dns_name("only.san.test").valid_for_days(now(), 1).self_sign(key);
+            expect_true(made.subject().is_empty());
+            expect_true(made.is_critical(x509_certificate.EXT_SUBJECT_ALT_NAME));
+        }
+        test "the PEM of a built certificate is read back to the same certificate" {
+            key := ec_private_key.generate(ec_curve.P256);
+            made : x509_certificate = root_builder().ca().self_sign(key);
+            again : x509_certificate = x509_certificate.parse_pem(made.to_pem());
+            expect_true(again.same_as(made));
+        }
+    }
+
+    tests "key_usage_bits" {
+        test "the shortest bit string" {
+            expect(to_hex(x509_builder.key_usage_der(x509_certificate.DIGITAL_SIGNATURE))).should_be("03020780");
+            expect(to_hex(x509_builder.key_usage_der(x509_certificate.KEY_CERT_SIGN | x509_certificate.CRL_SIGN))).should_be("03020106");
+            expect(to_hex(x509_builder.key_usage_der(x509_certificate.DECIPHER_ONLY))).should_be("0303070080");
+            expect(to_hex(x509_builder.key_usage_der(x509_certificate.DIGITAL_SIGNATURE | x509_certificate.KEY_ENCIPHERMENT))).should_be("030205a0");
+        }
+    }
+
+    tests "requests" {
+        test "make, read back and check a request" {
+            key := ec_private_key.generate(ec_curve.P256);
+            names := new list<general_name>();
+            names.add(general_name.dns("app.example.test"));
+            names.add(general_name.ip("192.0.2.77"));
+            request : x509_request = x509_request.create(key, "CN=app.example.test,O=Example", names);
+            expect_true(request.verify());
+            expect(request.subject().common_name()!!).should_be("app.example.test");
+            expect(request.alternative_names().size()).should_be(2);
+            expect(request.alternative_names().at(1).to_string()!!).should_be("IP:192.0.2.77");
+            expect(request.signature_algorithm_name()).should_be("ecdsa-with-SHA256");
+            again : x509_request = x509_request.parse_pem(request.to_pem());
+            expect(to_hex(again.to_der())).should_be(to_hex(request.to_der()));
+            expect_true(again.verify());
+            expect_true(request.to_pem().starts_with("-----BEGIN CERTIFICATE REQUEST-----"));
+        }
+        test "a request without names, for RSA and Ed25519" {
+            rsa := rsa_private_key.generate(2048);
+            r1 : x509_request = x509_request.create(rsa, "CN=rsa.example.test", new list<general_name>());
+            expect_true(r1.verify());
+            expect(r1.alternative_names().size()).should_be(0);
+            r2 : x509_request = x509_request.create(ed25519_private_key.generate(), "CN=ed.example.test", new list<general_name>());
+            expect_true(r2.verify());
+            expect(r2.signature_algorithm_name()).should_be("Ed25519");
+        }
+        test "a certificate for a request" {
+            ca_key := ec_private_key.generate(ec_curve.P256);
+            ca : x509_certificate = root_builder().ca().self_sign(ca_key);
+            key := ec_private_key.generate(ec_curve.P256);
+            names := new list<general_name>();
+            names.add(general_name.dns("req.example.test"));
+            request : x509_request = x509_request.create(key, "CN=req.example.test", names);
+            leaf : x509_certificate = new x509_builder().from_request(request).valid_for_days(now(), 30).server_certificate().sign(ca, ca_key);
+            expect(leaf.dns_names().at(0)).should_be("req.example.test");
+            expect(to_hex(leaf.public_key().to_der())).should_be(to_hex(key.public_part().to_der()));
+            expect(reason_of(verifier_for(ca).hostname("req.example.test"), leaf)).should_be("ok");
+        }
+        test "a request whose bytes were changed does not verify" {
+            key := ec_private_key.generate(ec_curve.P256);
+            request : x509_request = x509_request.create(key, "CN=abc.test", new list<general_name>());
+            bytes : _int8[] = request.to_der();
+            at : _int64 = 0;
+            for(i : _int64 = 0; i < sizeof(bytes) - 4; i++) { if(bytes[i] == 'a' && bytes[i + 1] == 'b' && bytes[i + 2] == 'c') { at = i; } }
+            bytes[at] = 'x';
+            changed : x509_request = x509_request.parse_der(bytes);
+            expect(changed.subject().common_name()!!).should_be("xbc.test");
+            expect_false(changed.verify());
+            expect_throws<certificate_exception>() { new x509_builder().from_request(changed); };
+        }
+        test "a request made by OpenSSL" {
+            request : x509_request = x509_request.parse_pem(pki_fixtures.csr);
+            expect_true(request.verify());
+            expect(request.subject().to_string()!!).should_be("C=DE,O=CSR Co,CN=csr.example.test");
+            names : list<general_name> = request.alternative_names();
+            expect(names.size()).should_be(3);
+            expect(names.at(0).to_string()!!).should_be("DNS:csr.example.test");
+            expect(names.at(2).to_string()!!).should_be("IP:192.0.2.9");
+            expect(request.public_key().algorithm()).should_be("EC P-256");
+            expect(request.signature_algorithm_name()).should_be("ecdsa-with-SHA256");
+        }
+        test "garbage and certificates are not requests" {
+            expect_throws<certificate_exception>() { x509_request.parse_pem(pki_fixtures.rsa_leaf); };
+            expect_throws<certificate_exception>() { x509_request.parse_der(new _int8[] { 0x30, 0 }); };
+            expect_throws<certificate_exception>() { x509_request.parse_der(null); };
+            full : _int8[] = pem_codec.decode_one(pki_fixtures.csr, "CERTIFICATE REQUEST");
+            for(n : _int64 = 0; n < sizeof(full); n = n + 5) {
+                expect_throws<certificate_exception>() { x509_request.parse_der(native_crypto.slice(full, 0, n)); };
+            }
+        }
+    }
+
+    tests "names" {
+        test "RFC 4514 text round trip" {
+            text : string = "CN=Example\\, Inc.,OU=R\\+D,O=A B,C=US";
+            name : x509_name = x509_name.parse(text);
+            expect(name.to_string()!!).should_be(text);
+            expect(name.common_name()!!).should_be("Example, Inc.");
+            expect(name.first(x509_name.ORGANIZATIONAL_UNIT)!!).should_be("R+D");
+            expect(x509_name.from_der(name.to_der()).to_string()!!).should_be(text);
+        }
+        test "most specific first: the DER holds the last part first" {
+            name : x509_name = x509_name.parse("CN=a,O=b,C=US");
+            attributes : list<name_attribute> = name.attributes();
+            expect(attributes.at(0).oid).should_be(x509_name.COUNTRY);
+            expect(attributes.at(2).oid).should_be(x509_name.COMMON_NAME);
+        }
+        test "multi-valued relative names with plus" {
+            name : x509_name = x509_name.parse("CN=a+OU=b,O=c");
+            expect(name.size()).should_be(2);
+            expect(name.to_string()!!).should_be("CN=a+OU=b,O=c");
+        }
+        test "hex escapes, leading and trailing spaces and hash" {
+            name : x509_name = x509_name.parse("CN=\\ lead\\ ,O=\\#hash\\2Cx");
+            expect(name.common_name()!!).should_be(" lead ");
+            expect(name.organization()!!).should_be("#hash,x");
+            expect(name.to_string()!!).should_be("CN=\\ lead\\ ,O=\\#hash\\,x");
+        }
+        test "UTF-8 values" {
+            name : x509_name = x509_name.parse("CN=Müller,O=Café");
+            expect(name.common_name()!!).should_be("Müller");
+            expect(x509_name.from_der(name.to_der()).organization()!!).should_be("Café");
+        }
+        test "country is a PrintableString, email an IA5String, other text Printable when it can be" {
+            name : x509_name = x509_name.parse("emailAddress=a@b.test,C=US,CN=x y");
+            attributes : list<name_attribute> = name.attributes();
+            expect(attributes.at(0).tag).should_be(0x13);
+            expect(attributes.at(1).tag).should_be(0x13);
+            expect(attributes.at(2).tag).should_be(0x16);
+        }
+        test "a dotted type and a hex value" {
+            name : x509_name = x509_name.parse("2.5.4.3=#0c026869");
+            expect(name.common_name()!!).should_be("hi");
+        }
+        test "matches ignores case and spaces in text values, not the types" {
+            a : x509_name = x509_name.parse("CN=Example  Co,O=ACME");
+            b : x509_name = x509_name.parse("CN=example co,O=acme");
+            expect_true(a.matches(b));
+            expect_false(a.same_bytes(b));
+            expect_false(a.matches(x509_name.parse("CN=Example Co,OU=ACME")));
+            expect_false(a.matches(x509_name.parse("CN=Example Co")));
+            expect_false(a.matches(x509_name.parse("O=ACME,CN=Example Co")));
+        }
+        test "is_prefix_of for directory name constraints" {
+            expect_true(x509_name.parse("O=Corp").is_prefix_of(x509_name.parse("CN=x,O=Corp")));
+            expect_false(x509_name.parse("CN=x,O=Corp").is_prefix_of(x509_name.parse("O=Corp")));
+            expect_true(x509_name.empty().is_prefix_of(x509_name.parse("CN=x")));
+        }
+        test "the empty name" {
+            expect(x509_name.parse("").to_string()!!).should_be("");
+            expect_true(x509_name.empty().is_empty());
+            expect(to_hex(x509_name.empty().to_der())).should_be("3000");
+        }
+        test "bad text" {
+            expect_throws<certificate_exception>() { x509_name.parse("CN"); };
+            expect_throws<certificate_exception>() { x509_name.parse("XX=1"); };
+            expect_throws<certificate_exception>() { x509_name.parse("CN=a\\"); };
+            expect_throws<certificate_exception>() { x509_name.parse("C=toolong"); };
+            expect_throws<certificate_exception>() { x509_name.parse("CN=#zz"); };
+        }
+        test "a name with too many parts" {
+            parts := new string_builder("");
+            for(i : _int64 = 0; i < 70; i++) { if(i > 0) { parts.append(","); } parts.append("OU=x"); }
+            expect_throws<certificate_exception>() { x509_name.parse(parts.build()); };
+        }
+        test "reading a name with an empty relative name or a wrong shape fails" {
+            expect_throws<certificate_exception>() { x509_name.from_der(from_hex("30023100")); };
+            expect_throws<certificate_exception>() { x509_name.from_der(from_hex("0500")); };
+            expect_throws<certificate_exception>() { x509_name.from_der(from_hex("3009310730050603550403")); };
+        }
+        test "IP addresses as text and bytes" {
+            expect(to_hex(pki_ip.parse("192.0.2.1"))).should_be("c0000201");
+            expect(pki_ip.text_of(pki_ip.parse("2001:db8::1"))!!).should_be("2001:db8::1");
+            expect(pki_ip.text_of(pki_ip.parse("::"))!!).should_be("::");
+            expect(pki_ip.text_of(pki_ip.parse("::1"))!!).should_be("::1");
+            expect(pki_ip.text_of(pki_ip.parse("1:0:0:2:0:0:0:3"))!!).should_be("1:0:0:2::3");
+            expect(pki_ip.text_of(pki_ip.parse("::ffff:1.2.3.4"))!!).should_be("::ffff:102:304");
+            expect(pki_ip.text_of(pki_ip.parse("1:2:3:4:5:6:7:8"))!!).should_be("1:2:3:4:5:6:7:8");
+            expect_true(pki_ip.parse("1.2.3") == null);
+            expect_true(pki_ip.parse("1.2.3.256") == null);
+            expect_true(pki_ip.parse("01.2.3.4") == null);
+            expect_true(pki_ip.parse("1::2::3") == null);
+            expect_true(pki_ip.parse("12345::") == null);
+            expect_true(pki_ip.parse("1:2:3:4:5:6:7") == null);
+            expect_true(pki_ip.parse("1:2:3:4:5:6:7:8:9") == null);
+            expect_true(pki_ip.parse("example.com") == null);
+            expect_true(pki_ip.parse("") == null);
+            expect_true(pki_ip.parse("::g") == null);
+        }
+    }
+}
+
+def from_hex(text: string) : _int8[] {
+    if(text.size() == 0) { return new _int8[0]; }
+    return hex.decode_bytes(text)!!;
+}

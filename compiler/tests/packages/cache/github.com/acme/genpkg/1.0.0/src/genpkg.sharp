@@ -1,0 +1,18 @@
+mod genpkg;
+
+import ( std.io, std.generate )
+
+/** a package that brings a generator: `@stamp("...")` on a class gives it `stamp_text()` */
+annotation stamp(label: string) on class
+
+class stamp_generator base generator<stamp> {
+    override def write(target: declared, code: generated_code) {
+        code.add(`
+            mutate ${target.name} {
+                static def stamp_text() : std#string {
+                    return "stamped by genpkg: ${target.name}";
+                }
+            }
+        `);
+    }
+}

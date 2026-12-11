@@ -1,0 +1,305 @@
+mod suite.library.observability.metrics_http;
+
+import ( std.testing, std.io, std.net, std.metrics, std.data, std.system, platform )
+
+/**
+ * std.metrics with a real http_server asked by the real client: the /metrics page (both formats, the other methods), the middleware that
+ * counts requests under the route PATTERN (in flight, duration, size, status), what a handler that throws costs, the hook way of attaching, and
+ * the process and runtime metrics.
+ */
+
+/** one scrape of the registry over HTTP */
+def scrape(root: string) : string {
+    return http.GET(root + "/metrics").text();
+}
+
+tests "suite.library.observability.metrics_http" {
+    server : http_server?;
+    reg : registry?;
+    root : string = "";
+
+    before_each {
+        server = new http_server();
+        server!!.show_errors = false;
+        server!!.workers = 4;
+        reg = new registry();
+    }
+    after_each {
+        server!!.stop();
+        http.use(new http_client());
+    }
+
+    tests "page" {
+        test "GET /metrics answers the text format with its content type" {
+            reg!!.counter("hits_total", "Hits.").add(3);
+            metrics_http.mount(server!!, "/metrics", reg!!);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            answer := http.GET(root + "/metrics");
+            expect(answer.status).should_be(200);
+            expect(answer.header("Content-Type")!!).should_be("text/plain; version=0.0.4; charset=utf-8");
+            expect(answer.text()).should_be("# HELP hits_total Hits.\n# TYPE hits_total counter\nhits_total 3\n");
+        }
+        test "Accept: openmetrics gets the OpenMetrics text" {
+            reg!!.counter("hits_total", "Hits.").add(3);
+            metrics_http.mount(server!!, "/metrics", reg!!);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            answer := http.GET(root + "/metrics") { it.header("Accept", "application/openmetrics-text; version=1.0.0,text/plain;q=0.5"); };
+            expect(answer.header("Content-Type")!!).should_be("application/openmetrics-text; version=1.0.0; charset=utf-8");
+            expect(answer.text()).should_be("# HELP hits Hits.\n# TYPE hits counter\nhits_total 3\n# EOF\n");
+        }
+        test "any other Accept gets the text format" {
+            metrics_http.mount(server!!, "/metrics", reg!!);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            answer := http.GET(root + "/metrics") { it.header("Accept", "*/*"); };
+            expect(answer.header("Content-Type")!!).should_be("text/plain; version=0.0.4; charset=utf-8");
+        }
+        test "POST is not allowed" {
+            metrics_http.mount(server!!, "/metrics", reg!!);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect(http.POST(root + "/metrics").status).should_be(405);
+        }
+        test "HEAD answers the headers" {
+            reg!!.counter("hits_total", "Hits.").add(3);
+            metrics_http.mount(server!!, "/metrics", reg!!);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            answer := http.HEAD(root + "/metrics");
+            expect(answer.status).should_be(200);
+            expect(answer.text()).should_be("");
+        }
+        test "the page shows the numbers as they are at each scrape" {
+            hits := reg!!.counter("hits_total", "Hits.");
+            metrics_http.mount(server!!, "/metrics", reg!!);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect(scrape(root)).should_contain("hits_total 0");
+            hits.increment();
+            expect(scrape(root)).should_contain("hits_total 1");
+        }
+        test "mount puts the shared registry at /metrics" {
+            shared_hits := registry.shared().counter("observability_test_shared_total", "x");
+            shared_hits.add(41);
+            metrics_http.mount(server!!);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect(scrape(root)).should_contain("observability_test_shared_total 41");
+            registry.shared().unregister("observability_test_shared_total");
+        }
+    }
+
+    tests "middleware" {
+        test "requests are counted under the route pattern, not the path" {
+            seen := new http_metrics(reg!!);
+            shop := seen.instrument(server!!);
+            shop.GET("/users/{id}") { it.text("user " + it.path("id")); };
+            metrics_http.mount(server!!, "/metrics", reg!!);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            for(i : _int64 = 1; i <= 25; i++) { http.GET(root + "/users/" + i); }
+            text := scrape(root);
+            expect(text).should_contain("http_requests_total{method=\"GET\",route=\"/users/{id}\",status=\"200\"} 25");
+            expect_false(text.contains("/users/7"));
+            expect(seen.request_counts().series().size()).should_be(1);
+        }
+        test "the status of an http_error, of an exception and of no answer" {
+            seen := new http_metrics(reg!!);
+            shop := seen.instrument(server!!);
+            shop.GET("/missing") { throw new http_error(404, "no"); };
+            shop.GET("/broken") { throw new illegal_state_exception("boom"); };
+            shop.GET("/quiet") { };
+            shop.POST("/made") { it.status(201).text("ok"); };
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect(http.GET(root + "/missing").status).should_be(404);
+            expect(http.GET(root + "/broken").status).should_be(500);
+            expect(http.GET(root + "/quiet").status).should_be(204);
+            expect(http.POST(root + "/made").status).should_be(201);
+            expect(seen.request_counts().with("GET", "/missing", "404").value()).should_be(1);
+            expect(seen.request_counts().with("GET", "/broken", "500").value()).should_be(1);
+            expect(seen.request_counts().with("GET", "/quiet", "204").value()).should_be(1);
+            expect(seen.request_counts().with("POST", "/made", "201").value()).should_be(1);
+        }
+        test "in flight goes up while the handler runs and is back at 0 after, also after an exception" {
+            seen := new http_metrics(reg!!);
+            shop := seen.instrument(server!!);
+            shop.GET("/now") { it.text("" + seen.in_flight().value()); };
+            shop.GET("/broken") { throw new illegal_state_exception("boom"); };
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect(http.GET(root + "/now").text()).should_be("1");
+            http.GET(root + "/broken");
+            http.GET(root + "/broken");
+            expect(seen.in_flight().value()).should_be(0);
+        }
+        test "the duration is a histogram of seconds, per route and status" {
+            seen := new http_metrics(reg!!);
+            shop := seen.instrument(server!!);
+            shop.GET("/slow") { thread.sleep(60); it.text("done"); };
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            http.GET(root + "/slow");
+            took := seen.durations().with("GET", "/slow", "200");
+            expect(took.count()).should_be(1);
+            expect_true(took.sum() >= 0.05);
+            expect_true(took.sum() < 5);
+            text := reg!!.prometheus();
+            expect(text).should_contain("http_request_duration_seconds_count{method=\"GET\",route=\"/slow\",status=\"200\"} 1");
+            expect(text).should_contain("http_request_duration_seconds_bucket{method=\"GET\",route=\"/slow\",status=\"200\",le=\"0.005\"} 0");
+            expect(text).should_contain("http_request_duration_seconds_bucket{method=\"GET\",route=\"/slow\",status=\"200\",le=\"+Inf\"} 1");
+        }
+        test "the size of the answers is a histogram of bytes" {
+            seen := new http_metrics(reg!!);
+            shop := seen.instrument(server!!);
+            shop.GET("/bytes") { it.text("12345678901234567890"); };
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            http.GET(root + "/bytes");
+            http.GET(root + "/bytes");
+            sizes := seen.response_sizes().with("GET", "/bytes");
+            expect(sizes.count()).should_be(2);
+            expect(sizes.sum()).should_be(40);
+            expect(reg!!.prometheus()).should_contain("http_response_size_bytes_bucket{method=\"GET\",route=\"/bytes\",le=\"100\"} 2");
+        }
+        test "the same path with two methods is two series" {
+            seen := new http_metrics(reg!!);
+            shop := seen.instrument(server!!);
+            shop.GET("/thing") { it.text("a"); };
+            shop.PUT("/thing") { it.text("b"); };
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            http.GET(root + "/thing");
+            http.PUT(root + "/thing");
+            http.PUT(root + "/thing");
+            expect(seen.request_counts().with("GET", "/thing", "200").value()).should_be(1);
+            expect(seen.request_counts().with("PUT", "/thing", "200").value()).should_be(2);
+        }
+        test "the four metrics cannot be made twice in one registry" {
+            new http_metrics(reg!!);
+            expect_throws<metrics_exception>() { new http_metrics(reg!!); };
+        }
+        test "many requests at once are all counted" {
+            seen := new http_metrics(reg!!);
+            shop := seen.instrument(server!!);
+            shop.GET("/n") { it.text("n"); };
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            for(i : _int64 = 0; i < 200; i++) { http.GET(root + "/n"); }
+            expect(seen.request_counts().with("GET", "/n", "200").value()).should_be(200);
+            expect(seen.in_flight().value()).should_be(0);
+        }
+    }
+
+    tests "hooks" {
+        test "attach counts the routes listed, by pattern" {
+            seen := new http_metrics(reg!!);
+            server!!.GET("/users/{id}") { it.text("u"); };
+            server!!.GET("/health") { it.text("ok"); };
+            seen.attach(server!!, new string[] { "/users/{id}", "/health" });
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            http.GET(root + "/users/3");
+            http.GET(root + "/users/4");
+            http.GET(root + "/health");
+            expect(seen.request_counts().with("GET", "/users/{id}", "200").value()).should_be(2);
+            expect(seen.request_counts().with("GET", "/health", "200").value()).should_be(1);
+            expect(seen.in_flight().value()).should_be(0);
+        }
+        test "a path no route fits is unmatched, and strangers do not make series" {
+            seen := new http_metrics(reg!!);
+            server!!.workers = 1;
+            server!!.most_workers = 1;
+            server!!.GET("/users/{id}") { it.text("u"); };
+            seen.attach(server!!, new string[] { "/users/{id}" });
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect(seen.route_of("/nothing/here")).should_be("unmatched");
+            expect(seen.route_of("/users")).should_be("unmatched");
+            expect(seen.route_of("/users/1/extra")).should_be("unmatched");
+            expect(seen.route_of("/users/1/")).should_be("/users/{id}");
+            for(i : _int64 = 0; i < 40; i++) { http.GET(root + "/random" + i); }
+            http.GET(root + "/users/1");                // (the server skips the hooks of a 404: the last one is counted when the next request begins)
+            expect(seen.request_counts().series().size()).should_be(2);
+            expect(seen.request_counts().with("GET", "unmatched", "404").value()).should_be(40);
+        }
+        test "a handler that threw is counted as 500 when the next request on its worker begins" {
+            seen := new http_metrics(reg!!);
+            server!!.workers = 1;
+            server!!.most_workers = 1;
+            server!!.GET("/ok") { it.text("fine"); };
+            server!!.GET("/broken") { throw new illegal_state_exception("boom"); };
+            seen.attach(server!!, new string[] { "/ok", "/broken" });
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            http.GET(root + "/broken");
+            http.GET(root + "/ok");
+            http.GET(root + "/ok");
+            expect(seen.request_counts().with("GET", "/broken", "500").value()).should_be(1);
+            expect(seen.request_counts().with("GET", "/ok", "200").value()).should_be(2);
+            expect(seen.in_flight().value()).should_be(0);
+        }
+    }
+
+    tests "process" {
+        test "the process metrics are written" {
+            process_metrics.install(reg!!);
+            process_metrics.install(reg!!);
+            text := reg!!.prometheus();
+            expect(text).should_contain("# TYPE process_start_time_seconds gauge");
+            expect(text).should_contain("# TYPE process_uptime_seconds gauge");
+            expect(text).should_contain("# TYPE sharp_memory_in_use_bytes gauge");
+            expect(text).should_contain("sharp_gc_collections_total{kind=\"young\"} ");
+            expect(text).should_contain("sharp_gc_collections_total{kind=\"full\"} ");
+            expect(text).should_contain("# TYPE sharp_gc_pause_seconds_total counter");
+            expect(text).should_contain("sharp_memory_pressure_ratio ");
+        }
+        test "memory in use is above 0 and under the limit" {
+            process_metrics.install(reg!!);
+            used := reg!!.find("sharp_memory_in_use_bytes")!!;
+            limit := reg!!.find("sharp_memory_limit_bytes")!!;
+            samples := new list<metric_sample>();
+            used.collect(samples);
+            limits := new list<metric_sample>();
+            limit.collect(limits);
+            expect_true(samples.at(0).value > 0);
+            expect_true(samples.at(0).value < limits.at(0).value);
+        }
+        test "garbage collections are counted" {
+            process_metrics.install(reg!!);
+            collections := reg!!.find("sharp_gc_collections_total")!!;
+            before := new list<metric_sample>();
+            collections.collect(before);
+            gc.collect();
+            after := new list<metric_sample>();
+            collections.collect(after);
+            expect_true(after.at(1).value >= before.at(1).value + 1);
+        }
+        test "on Linux the system's own figures are there; elsewhere they are left out, not written as 0" {
+            process_metrics.install(reg!!);
+            text := reg!!.prometheus();
+            if(build.is_windows()) {
+                expect_false(text.contains("process_resident_memory_bytes"));
+                expect_false(text.contains("process_threads"));
+                expect_false(text.contains("process_open_fds"));
+            } else {
+                expect(text).should_contain("process_resident_memory_bytes ");
+                expect(text).should_contain("process_threads ");
+                expect(text).should_contain("process_open_fds ");
+                expect_true(process_metrics.open_files() >= 3);
+            }
+        }
+        test "the start time is in the past and the uptime grows" {
+            process_metrics.install(reg!!);
+            start := new list<metric_sample>();
+            reg!!.find("process_start_time_seconds")!!.collect(start);
+            expect_true(start.at(0).value > 1700000000);
+            up_first := new list<metric_sample>();
+            reg!!.find("process_uptime_seconds")!!.collect(up_first);
+            thread.sleep(30);
+            up_later := new list<metric_sample>();
+            reg!!.find("process_uptime_seconds")!!.collect(up_later);
+            expect_true(up_later.at(0).value > up_first.at(0).value);
+        }
+        test "CPU time of the process grows when it computes" {
+            if(environment.has("SHARP_UNDER_EMULATION")) { skip_test("under qemu-user the CPU time of the process is not the program's own"); }
+            first : decimal = process_metrics.cpu_seconds();
+            if(first >= 0) {
+                // (the system counts CPU time in steps of about 16 milliseconds: compute until it notices)
+                total : decimal = 0;
+                grew : bool = false;
+                for(round : _int64 = 0; round < 100 && !grew; round++) {
+                    for(i : _int64 = 0; i < 2000000; i++) { total = total + i * 0.5; }
+                    grew = process_metrics.cpu_seconds() > first;
+                }
+                expect_true(total > 0);
+                expect_true(grew);
+            }
+        }
+    }
+}

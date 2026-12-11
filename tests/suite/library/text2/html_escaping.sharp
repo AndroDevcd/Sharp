@@ -1,0 +1,272 @@
+mod suite.library.text2.html_escaping;
+
+import ( std.testing, std.text, std.io )
+
+def of(points: _int64[]) : string {
+    return utf8.from_code_points(points);
+}
+
+def listed(text: string) : string {
+    points := utf8.code_points(text);
+    out := "";
+    for(i : _int64 = 0; i < sizeof(points); i++) {
+        if(i > 0) { out = out + " "; }
+        out = out + points[i];
+    }
+    return out;
+}
+
+/** a text of random characters, many of them the ones that matter to HTML */
+def risky_text(seed: _int64, length: _int64) : string {
+    pool := new string[] { "<", ">", "&", "\"", "'", "`", "=", "/", " ", "a", "Z", "5", "%", ";", "#", "\\", "\n", "é", "日", "😀", "&amp;", "&lt;", "&#65;", "</script>", "javascript:", "--", "$", "{", "}", ":", "?" };
+    out := new string_builder("");
+    state : _int64 = seed;
+    for(i : _int64 = 0; i < length; i++) {
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF;
+        out.append(pool[(state >> 8) % sizeof(pool)]);
+    }
+    return out.build();
+}
+
+tests "suite.library.text2.html_escaping" {
+    tests "text_and_attributes" {
+        test "escape_text escapes the three that matter between tags" {
+            expect(html.escape_text("a < b & c > d \"q\" 'x'")).should_be("a &lt; b &amp; c &gt; d \"q\" 'x'");
+            expect(html.escape_text("")).should_be("");
+            expect(html.escape_text("plain")).should_be("plain");
+            expect(html.escape_text("&amp;")).should_be("&amp;amp;");
+            expect(html.escape_text("é日😀")).should_be("é日😀");
+        }
+        test "escape_attribute escapes both quotes, the backtick, and NUL" {
+            expect(html.escape_attribute("say \"hi\" it's <b>&`")).should_be("say &quot;hi&quot; it&#39;s &lt;b&gt;&amp;&#96;");
+            expect(listed(html.escape_attribute(of(new _int64[] { 97, 0, 98 })))).should_be("97 65533 98");
+        }
+        test "escape_attribute_unquoted writes every ASCII symbol as a reference" {
+            expect(html.escape_attribute_unquoted("a b=c")).should_be("a&#x20;b&#x3D;c");
+            expect(html.escape_attribute_unquoted("x-1.y_z:w")).should_be("x-1.y_z:w");
+            expect(html.escape_attribute_unquoted("\"'><`")).should_be("&#x22;&#x27;&#x3E;&#x3C;&#x60;");
+            expect(html.escape_attribute_unquoted("é")).should_be("é");
+        }
+        test "ill-formed bytes become the replacement character first" {
+            bad := new string(new _int8[] { 60, 0 - 1, 62 }, 0, 3);
+            expect(listed(html.escape_text(bad))).should_be("38 108 116 59 65533 38 103 116 59");
+        }
+    }
+
+    tests "urls" {
+        test "percent encoding of a component" {
+            expect(html.escape_url_component("a b&c/d é")).should_be("a%20b%26c%2Fd%20%C3%A9");
+            expect(html.escape_url_component("AZaz09-._~")).should_be("AZaz09-._~");
+            expect(html.escape_url_component("")).should_be("");
+            expect(html.escape_url_component("😀")).should_be("%F0%9F%98%80");
+        }
+        test "escape_url keeps the structure and the escapes that are there" {
+            expect(html.escape_url("http://x/a b?q=é&r=%41")).should_be("http://x/a%20b?q=%C3%A9&r=%41");
+            expect(html.escape_url("100% sure")).should_be("100%25%20sure");
+            expect(html.escape_url("a<b>\"c")).should_be("a%3Cb%3E%22c");
+        }
+        test "percent decoding" {
+            expect(html.unescape_url_component("a%20b%C3%A9+c%zz%4", false)).should_be("a bé+c%zz%4");
+            expect(html.unescape_url_component("a%20b+c", true)).should_be("a b c");
+            expect(listed(html.unescape_url_component("%FF%41", false))).should_be("65533 65");
+            expect(html.unescape_url_component("", false)).should_be("");
+        }
+        test "component encoding and decoding round trip" {
+            for(i : _int64 = 0; i < 100; i++) {
+                t := risky_text(i * 7 + 1, 12);
+                expect(html.unescape_url_component(html.escape_url_component(t), false)).should_be(t);
+            }
+        }
+        test "safe_url refuses schemes that run code" {
+            expect(html.safe_url("javascript:alert(1)")).should_be("#");
+            expect(html.safe_url("JaVaScRiPt:alert(1)")).should_be("#");
+            expect(html.safe_url("  \tjava\nscript:x")).should_be("#");
+            expect(html.safe_url("data:text/html,<b>")).should_be("#");
+            expect(html.safe_url("vbscript:x")).should_be("#");
+            expect(html.safe_url("http://a.com/x")).should_be("http://a.com/x");
+            expect(html.safe_url("HTTPS://a.com")).should_be("HTTPS://a.com");
+            expect(html.safe_url("mailto:me@a.com")).should_be("mailto:me@a.com");
+            expect(html.safe_url("/rel/path:colon")).should_be("/rel/path:colon");
+            expect(html.safe_url("?a=b:c")).should_be("?a=b:c");
+            expect(html.safe_url("#frag:x")).should_be("#frag:x");
+            expect(html.safe_url("plain/relative")).should_be("plain/relative");
+            expect(html.safe_url("")).should_be("");
+            expect(html.safe_url("ftp://x")).should_be("#");
+            expect(html.safe_url("ftp://x", new string[] { "ftp" })).should_be("ftp://x");
+        }
+    }
+
+    tests "scripts_and_styles" {
+        test "escape_javascript" {
+            expect(html.escape_javascript("it's </script>")).should_be("it\\u0027s \\u003C/script\\u003E");
+            expect(html.escape_javascript("a\nb\r\tc")).should_be("a\\nb\\r\\tc");
+            expect(html.escape_javascript("back\\slash")).should_be("back\\\\slash");
+            expect(html.escape_javascript("say \"x\" `y` $${z}")).should_be("say \\u0022x\\u0022 \\u0060y\\u0060 \\u0024{z}");
+            expect(html.escape_javascript(of(new _int64[] { 97, 8232, 8233, 0, 31, 127 }))).should_be("a\\u2028\\u2029\\u0000\\u001F\\u007F");
+            expect(html.escape_javascript("<!-- & -->")).should_be("\\u003C!-- \\u0026 --\\u003E");
+            expect(html.escape_javascript("é日😀")).should_be("é日😀");
+        }
+        test "javascript_string is a literal in double quotes" {
+            expect(html.javascript_string("x\"y")).should_be("\"x\\u0022y\"");
+            expect(html.javascript_string("")).should_be("\"\"");
+        }
+        test "escaped JavaScript never holds a character that could end a string or a script" {
+            for(i : _int64 = 0; i < 100; i++) {
+                s := html.escape_javascript(risky_text(i * 13 + 5, 16));
+                expect_false(s.contains("<"));
+                expect_false(s.contains(">"));
+                expect_false(s.contains("\""));
+                expect_false(s.contains("'"));
+                expect_false(s.contains("\n"));
+            }
+        }
+        test "CSS strings and identifiers" {
+            expect(html.escape_css_string("a\"b")).should_be("a\\22 b");
+            expect(html.escape_css_string("a<b")).should_be("a\\3c b");
+            expect(html.escape_css_string("a b-c_d")).should_be("a b-c_d");
+            expect(html.escape_css_string("line\nbreak")).should_be("line\\a break");
+            expect(html.escape_css_string("é")).should_be("é");
+            expect(html.escape_css_identifier("1a")).should_be("\\31 a");
+            expect(html.escape_css_identifier("-1")).should_be("-\\31 ");
+            expect(html.escape_css_identifier("a b")).should_be("a\\20 b");
+            expect(html.escape_css_identifier("ok_name-1")).should_be("ok_name-1");
+        }
+    }
+
+    tests "character_references" {
+        test "named and numeric references" {
+            expect(html.unescape("caf&eacute; &lt;3 &#x1F600; &#128512;")).should_be("café <3 😀 😀");
+            expect(html.unescape("&amp;amp;")).should_be("&amp;");
+            expect(html.unescape("&amp;lt;")).should_be("&lt;");
+            expect(html.unescape("&AMP; &LT; &GT; &QUOT;")).should_be("& < > \"");
+            expect(html.unescape("&Lt;")).should_be("≪");
+            expect(listed(html.unescape("&NotEqualTilde;"))).should_be("8770 824");
+            expect(html.unescape("&hearts;&spades;")).should_be("♥♠");
+            expect(html.unescape("&nbsp;")).should_be(of(new _int64[] { 160 }));
+        }
+        test "text that is not a reference stays" {
+            expect(html.unescape("AT&T")).should_be("AT&T");
+            expect(html.unescape("a & b")).should_be("a & b");
+            expect(html.unescape("&unknown;")).should_be("&unknown;");
+            expect(html.unescape("&;")).should_be("&;");
+            expect(html.unescape("&")).should_be("&");
+            expect(html.unescape("&&amp;")).should_be("&&");
+            expect(html.unescape("&#;")).should_be("&#;");
+            expect(html.unescape("&#x;")).should_be("&#x;");
+            expect(html.unescape("&#xg;")).should_be("&#xg;");
+            expect(html.unescape("&amp")).should_be("&");
+            expect(html.unescape("&ampx;")).should_be("&x;");
+            expect(html.unescape("")).should_be("");
+        }
+        test "the old names read without the semicolon, longest first" {
+            expect(html.unescape("&copy 2020")).should_be("© 2020");
+            expect(html.unescape("&copy2020")).should_be("©2020");
+            expect(html.unescape("&lt")).should_be("<");
+            expect(html.unescape("&notit;")).should_be("¬it;");
+            expect(html.unescape("&amp&amp;")).should_be("&&");
+        }
+        test "numeric references follow the replacement rules of the Standard" {
+            expect(listed(html.unescape("&#0;"))).should_be("65533");
+            expect(listed(html.unescape("&#xD800;"))).should_be("65533");
+            expect(listed(html.unescape("&#xDFFF;"))).should_be("65533");
+            expect(listed(html.unescape("&#x110000;"))).should_be("65533");
+            expect(listed(html.unescape("&#99999999999999999999;"))).should_be("65533");
+            expect(listed(html.unescape("&#128;"))).should_be("8364");
+            expect(listed(html.unescape("&#150;"))).should_be("8211");
+            expect(listed(html.unescape("&#129;"))).should_be("129");
+            expect(listed(html.unescape("&#65"))).should_be("65");
+            expect(listed(html.unescape("&#X41;"))).should_be("65");
+            expect(listed(html.unescape("&#x10FFFF;"))).should_be("1114111");
+            expect(listed(html.unescape("&#65;&#66"))).should_be("65 66");
+        }
+        test "in an attribute an old name is not read when a letter, digit or = follows" {
+            expect(html.unescape_attribute("?a=1&copy=2")).should_be("?a=1&copy=2");
+            expect(html.unescape_attribute("?a=1&copyx")).should_be("?a=1&copyx");
+            expect(html.unescape_attribute("&copy;=")).should_be("©=");
+            expect(html.unescape_attribute("a&ampb")).should_be("a&ampb");
+            expect(html.unescape_attribute("&amp")).should_be("&");
+            expect(html.unescape_attribute("x&lt;")).should_be("x<");
+            expect(html.unescape_attribute("x&lt y")).should_be("x< y");
+            expect(html.unescape("?a=1&copy=2")).should_be("?a=1©=2");
+        }
+        test "the table has every name of the Standard" {
+            expect(html_entities.count()).should_be(2125);
+            expect(html_entities.lookup("amp")).should_be("&");
+            expect_true(html_entities.lookup("nope") == null);
+            expect_true(html_entities.is_legacy("amp"));
+            expect_false(html_entities.is_legacy("alpha"));
+            expect(html_entities.name_of("<")).should_be("lt");
+            expect(html_entities.name_of("&")).should_be("amp");
+            expect(html_entities.name_of("\"")).should_be("quot");
+            expect(html_entities.name_of("zzz")).should_be("");
+            expect(html_entities.lookup("Aacute")).should_be("Á");
+            expect(html_entities.lookup("aacute")).should_be("á");
+        }
+        test "escaping and reading give the text back" {
+            for(i : _int64 = 0; i < 200; i++) {
+                t := risky_text(i * 3 + 2, 14);
+                expect(html.unescape(html.escape_text(t))).should_be(t);
+                expect(html.unescape_attribute(html.escape_attribute(t))).should_be(t);
+                expect(html.unescape_attribute(html.escape_attribute_unquoted(t))).should_be(t);
+                expect(html.unescape(html.escape_attribute(t))).should_be(t);
+            }
+        }
+        test "escaped text holds nothing that could start a tag or a reference" {
+            for(i : _int64 = 0; i < 200; i++) {
+                s := html.escape_text(risky_text(i * 5 + 9, 14));
+                expect_false(s.contains("<"));
+                expect_false(s.contains(">"));
+                a := html.escape_attribute(risky_text(i * 5 + 10, 14));
+                expect_false(a.contains("\""));
+                expect_false(a.contains("'"));
+                expect_false(a.contains("<"));
+            }
+        }
+    }
+
+    tests "stripping_tags" {
+        test "tags, comments, scripts and styles go" {
+            expect(html.strip_tags("<p>Hi <b>there</b></p>")).should_be("Hi there");
+            expect(html.strip_tags("x<!-- c -->y")).should_be("xy");
+            expect(html.strip_tags("<script>alert('<b>')</script>after")).should_be("after");
+            expect(html.strip_tags("<SCRIPT>x</SCRIPT>y")).should_be("y");
+            expect(html.strip_tags("<style>p{}</style>z")).should_be("z");
+            expect(html.strip_tags("<a title=\"x>y\">t</a>")).should_be("t");
+            expect(html.strip_tags("<a title='x>y'>t</a>")).should_be("t");
+            expect(html.strip_tags("<!DOCTYPE html>hi")).should_be("hi");
+            expect(html.strip_tags("<?xml version=\"1.0\"?>hi")).should_be("hi");
+            expect(html.strip_tags("a<br/>b<br />c")).should_be("abc");
+        }
+        test "a less-than sign that begins no tag stays" {
+            expect(html.strip_tags("a < b")).should_be("a < b");
+            expect(html.strip_tags("1 <2 3")).should_be("1 <2 3");
+            expect(html.strip_tags("5 </ 3")).should_be("5 </ 3");
+            expect(html.strip_tags("a <= b")).should_be("a <= b");
+        }
+        test "what is not closed is removed to the end" {
+            expect(html.strip_tags("a <b")).should_be("a ");
+            expect(html.strip_tags("a <b title=\"x")).should_be("a ");
+            expect(html.strip_tags("a <!-- never closed")).should_be("a ");
+            expect(html.strip_tags("a <script>x")).should_be("a ");
+            expect(html.strip_tags("a<scripty>b")).should_be("ab");
+        }
+        test "to_text reads the references too, and no tag survives" {
+            expect(html.to_text("<p>caf&eacute; &amp; Co</p>")).should_be("café & Co");
+            expect(html.to_text("&lt;b&gt;")).should_be("<b>");
+            expect(html.strip_tags("")).should_be("");
+            expect(html.strip_tags("no markup")).should_be("no markup");
+        }
+        test "random markup: the result has no complete tag left" {
+            for(i : _int64 = 0; i < 200; i++) {
+                s := html.strip_tags(risky_text(i * 11 + 3, 14));
+                // a "<" followed by a letter would be a tag: none must be left
+                for(k : _int64 = 0; k + 1 < sizeof(s.data); k++) {
+                    if(s.data!![k] == 60) {
+                        next : _int64 = s.data!![k + 1];
+                        expect_false((next >= 97 && next <= 122) || (next >= 65 && next <= 90));
+                    }
+                }
+            }
+        }
+    }
+}

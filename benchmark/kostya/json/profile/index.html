@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Profile</title><style>
+:root{--bg:#fff;--fg:#1c1f23;--dim:#6b7280;--line:#e2e5e9;--head:#f4f5f7;--card:#f8f9fa;--link:#1a56b0;--bar:#3b7ddd;
+--wait:#c98a1b;--pick:#e8f0fe;--hot:255,120,60;--lib:#d5d8dd}
+@media(prefers-color-scheme:dark){:root{--bg:#16181b;--fg:#e4e6ea;--dim:#9aa2ad;--line:#2d3138;--head:#1f2226;--card:#1c1f23;
+--link:#7fb0ff;--bar:#5b95ea;--wait:#d9a441;--pick:#22304a;--hot:255,130,70;--lib:#4a4f57;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;padding:24px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px));
+background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif}
+h1{font-size:20px;margin:0 0 4px;overflow-wrap:anywhere}h2{font-size:15px;margin:20px 0 8px}
+p.sub{color:var(--dim);margin:0 0 16px}
+.tiles{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 14px;min-width:120px}
+.tile b{display:block;font-size:18px;font-variant-numeric:tabular-nums}.tile span{color:var(--dim);font-size:12px}
+.bar-row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 0 12px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px}
+.tabs button{font:inherit;color:var(--fg);background:none;border:1px solid var(--line);border-radius:6px;padding:5px 12px;cursor:pointer}
+.tabs button.on{background:var(--pick);border-color:var(--bar);font-weight:600}
+select,input[type=search]{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+input[type=search]{min-width:0;width:220px;max-width:100%}
+label{color:var(--dim);display:inline-flex;gap:6px;align-items:center}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:5px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th{background:var(--head);font-weight:600;cursor:pointer;user-select:none}th.on::after{content:' \25BE'}
+th:first-child,td:first-child{text-align:left}
+td.name{max-width:520px;overflow:hidden;text-overflow:ellipsis}
+tr.row{cursor:pointer}tr.row:hover td{background:var(--head)}tr.picked td{background:var(--pick)}
+.lib{color:var(--dim)}.at{font-size:12px;margin-left:6px}
+.pct{display:inline-block;width:70px;height:8px;background:var(--line);border-radius:2px;overflow:hidden;vertical-align:middle;margin-left:8px}
+.pct i{display:block;height:100%;background:var(--bar)}
+.detail{border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin:14px 0;background:var(--card)}
+.detail h2{margin-top:0;overflow-wrap:anywhere}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.two>div{min-width:0}
+pre{margin:0;font:13px/1.5 ui-monospace,Consolas,'Cascadia Mono',monospace}
+.src{border:1px solid var(--line);border-radius:4px;overflow-x:auto;background:var(--bg)}
+.src div{display:flex;min-width:max-content}.src span{padding:0 8px;white-space:pre}
+.src .n,.src .h{color:var(--dim);text-align:right;user-select:none;flex:none}.src .n{width:6ch}
+.src .h{width:14ch;border-right:1px solid var(--line)}.src .t{flex:1}
+.tree div.node{display:flex;gap:10px;align-items:baseline;padding:2px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+.tree .amount{flex:none;width:84px;text-align:right;font-variant-numeric:tabular-nums}
+.tree .share{flex:none;width:52px;text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
+.tree .who{cursor:pointer}.tree .who:hover{color:var(--link)}
+.tree .tw{display:inline-block;width:14px;color:var(--dim);cursor:pointer}
+.flame{position:relative;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--bg)}
+.flame div{position:absolute;height:20px;line-height:20px;font-size:12px;padding:0 4px;overflow:hidden;white-space:nowrap;
+color:#1c1f23;border:1px solid var(--bg);border-radius:2px;cursor:pointer}
+.flame div:hover{filter:brightness(.92)}
+.note{color:var(--dim);font-size:13px;margin:8px 0}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+</style></head><body>
+<h1>Profile of out</h1>
+<p class="sub">Where the run spent its time and its instructions. Measured on the interpreter, with the measuring in it: compare the rows with each other. Instruction and call counts are exact.</p>
+<div class="tiles" id="tiles"></div>
+<div class="bar-row"><div class="tabs"><button data-tab="functions">Functions</button><button data-tab="tree">Call tree</button><button data-tab="flame">Flame graph</button><button data-tab="lines">Lines</button></div><label>Show <select id="metric"><option value="ran">time running</option><option value="waited">time waiting</option><option value="instr">instructions</option></select></label><label><input type="search" id="find" placeholder="Find a function"></label><label><input type="checkbox" id="library"> Fold library functions into their callers</label></div>
+<div id="view"></div>
+<script>
+const D = {"program":"out","lasted":4855000276,"version":"sharp 4.0.21r19",
+"files":[{"name":"/home/braxton_nunnally/.sharp/lib/platform/kernel/platform.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/string.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/object.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/io/memory.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/io/thread_priority.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/enum.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/platform/build.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/di/replaceable.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/list.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/primitives/numbers.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/primitives/number_limits.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/io/files/file_natives.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/io/thread_group.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/platform/kernel/vm.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/data/json/json_parser.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/data/json/json_value.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/io/console/console_functions.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/system_time.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/random.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/random_source.sharp","lib":1,"lines":null},
+{"name":"json.sharp","lib":0,"lines":["mod main;","","import ( std.io, std.data, std.math )","","/**"," * JSON - the \"json\" test of github.com/kostya/benchmarks."," *"," *      sharp json <file>           (the file is made by generate_json.sharp)"," *"," * Parses a large JSON document with the standard library's json_parser and"," * prints the average of the x, y and z members of every entry of"," * \"coordinates\"."," *"," * Measured: parsing and the calculation. Not measured: the self test and"," * reading the file. The last line is `time: <seconds>`."," */","","class coordinate {","    x : decimal;","    y : decimal;","    z : decimal;","","    coordinate(a: decimal, b: decimal, c: decimal) {","        x = a;","        y = b;","        z = c;","    }","}","","def calc(text: string) : coordinate {","    root := json_parser.parse(text);","    coordinates := root.member(\"coordinates\");","","    count : _int64 = coordinates.size();","    x : decimal = 0;","    y : decimal = 0;","    z : decimal = 0;","","    for(i : _int64 = 0; i < count; i++) {","        entry := coordinates.at(i);","        x += entry.member(\"x\").as_number();","        y += entry.member(\"y\").as_number();","        z += entry.member(\"z\").as_number();","    }","","    return new coordinate(x / count, y / count, z / count);","}","","def verify() {","    first := calc(\"{\\\"coordinates\\\":[{\\\"x\\\":2.0,\\\"y\\\":0.5,\\\"z\\\":0.25}]}\");","    second := calc(\"{\\\"coordinates\\\":[{\\\"y\\\":0.5,\\\"x\\\":2.0,\\\"z\\\":0.25}]}\");","","    if(first.x != 2 || first.y != 0.5 || first.z != 0.25","       || second.x != 2 || second.y != 0.5 || second.z != 0.25) {","        println(\"self test failed\");","        exit(1);","    }","}","","def main(args: string[]) {","//    if(sizeof(args) < 1) {","//        println(\"usage: sharp json <file>\");","//        exit(2);","//    }","","    verify();","    text := new file(\"test.json\").read_text();","","    start : decimal = nano_time().value;","    result := calc(text);","    seconds : decimal = (nano_time().value - start) / 1000000000;","","    println(\"Coordinate {x: \" + number_to_string(result.x) + \", y: \" + number_to_string(result.y)","            + \", z: \" + number_to_string(result.z) + \"}\");","    println(\"time: \" + number_to_fixed(seconds, 3));","}"]},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/io/text/io_strings.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/character.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/io/file.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/io/path.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/io/text/char_buffer.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/io/files/file_text.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/io/files/file_system.sharp","lib":1,"lines":null},
+{"name":"/home/braxton_nunnally/.sharp/lib/std/math/number_text.sharp","lib":1,"lines":null}],
+"fns":[{"n":"platform.kernel#platform.srt_init","f":0,"l":26,"lib":1,"lines":[[26,2],[27,1],[28,2],[29,1],[35,5],[36,2],[38,4],[39,6],[41,12],[43,11],[61,2],[62,6],[63,2],[65,7],[69,4],[70,7],[71,7],[72,6],[73,7],[78,2]]},
+{"n":"platform.kernel#platform.setup_build_config","f":0,"l":19,"lib":1,"lines":[[19,38],[20,38],[21,38],[22,40]]},
+{"n":"std#string.string","f":1,"l":21,"lib":1,"lines":[[21,720080],[22,1080120],[23,1800116]]},
+{"n":"std#_object_._object_","f":2,"l":0,"lib":1,"lines":[]},
+{"n":"std#string.operator+","f":1,"l":175,"lib":1,"lines":[[175,84],[179,24],[182,72]]},
+{"n":"std#string.append","f":1,"l":133,"lib":1,"lines":[[133,720068],[134,2160204],[142,1080102],[144,1080102],[145,2880248],[147,24],[149,4320408],[150,720068]]},
+{"n":"std#string.set_data","f":1,"l":19,"lib":1,"lines":[[19,960112]]},
+{"n":"std.io#memcopy","f":3,"l":120,"lib":1,"lines":[[120,4375448]]},
+{"n":"platform.kernel#platform.static_init","f":0,"l":0,"lib":1,"lines":[]},
+{"n":"std.io#thread_priority.static_init<thread_priority>","f":4,"l":7,"lib":1,"lines":[[7,13],[12,13],[17,14]]},
+{"n":"std#_enum_._enum_","f":5,"l":23,"lib":1,"lines":[[23,6],[24,9],[25,12]]},
+{"n":"std#_enum_.set_ordinal","f":5,"l":20,"lib":1,"lines":[[20,6]]},
+{"n":"std#_enum_.set_name","f":5,"l":18,"lib":1,"lines":[[18,6]]},
+{"n":"platform#build.static_init<build>","f":6,"l":22,"lib":1,"lines":[[22,6],[35,8],[36,8],[37,9]]},
+{"n":"platform#build.os_name","f":6,"l":25,"lib":1,"lines":[[25,2],[27,2],[32,13]]},
+{"n":"std#string.string","f":1,"l":17,"lib":1,"lines":[[17,36]]},
+{"n":"std.di#replacements.static_init<replacements>","f":7,"l":56,"lib":1,"lines":[[56,8],[57,9]]},
+{"n":"std#list<std.di#replacement>.list","f":8,"l":48,"lib":1,"lines":[[48,7],[49,9]]},
+{"n":"std#list<std.di#replacement>.static_init<list<std.di#replacement>>","f":8,"l":44,"lib":1,"lines":[[44,10],[45,11]]},
+{"n":"std#int.int","f":9,"l":744,"lib":1,"lines":[[744,137]]},
+{"n":"std#number<_int32,std#int>.number","f":9,"l":32,"lib":1,"lines":[[32,34],[33,68]]},
+{"n":"std#base_number<std#int>.base_number","f":9,"l":662,"lib":1,"lines":[[662,63]]},
+{"n":"std#number<_int32,std#int>.set_value","f":9,"l":15,"lib":1,"lines":[[15,105]]},
+{"n":"std#int.static_init<int>","f":9,"l":40,"lib":1,"lines":[[40,13],[43,5]]},
+{"n":"std#negate_whole_limit","f":10,"l":35,"lib":1,"lines":[[35,12]]},
+{"n":"std.io#file_natives.static_init<file_natives>","f":11,"l":37,"lib":1,"lines":[[37,6],[38,4],[174,4],[176,4],[177,5]]},
+{"n":"std.io#thread_group.static_init<thread_group>","f":12,"l":88,"lib":1,"lines":[[88,17]]},
+{"n":"std.io#thread_group.thread_group","f":12,"l":5,"lib":1,"lines":[[5,8],[6,1],[7,5]]},
+{"n":"std.io#thread_group.init<thread_group>","f":12,"l":89,"lib":1,"lines":[[89,5],[90,5],[92,3]]},
+{"n":"std#list<std.io#thread>.list","f":8,"l":48,"lib":1,"lines":[[48,7],[49,9]]},
+{"n":"std#list<std.io#thread>.static_init<list<std.io#thread>>","f":8,"l":44,"lib":1,"lines":[[44,10],[45,11]]},
+{"n":"std#list<_int64>.static_init<list<_int64>>","f":8,"l":44,"lib":1,"lines":[[44,10],[45,11]]},
+{"n":"std#list<std#random_source>.static_init<list<std#random_source>>","f":8,"l":44,"lib":1,"lines":[[44,10],[45,11]]},
+{"n":"std#list<std#time_source>.static_init<list<std#time_source>>","f":8,"l":44,"lib":1,"lines":[[44,10],[45,11]]},
+{"n":"std#list<std.data#json_member_order>.static_init<list<std.data#json_member_order>>","f":8,"l":44,"lib":1,"lines":[[44,10],[45,11]]},
+{"n":"std#list<std.data#json_value>.static_init<list<std.data#json_value>>","f":8,"l":44,"lib":1,"lines":[[44,10],[45,11]]},
+{"n":"std#list<std.io#file_system>.static_init<list<std.io#file_system>>","f":8,"l":44,"lib":1,"lines":[[44,10],[45,11]]},
+{"n":"std#ulong.static_init<ulong>","f":9,"l":96,"lib":1,"lines":[[96,4],[99,6]]},
+{"n":"std#long.static_init<long>","f":9,"l":88,"lib":1,"lines":[[88,8],[91,6]]},
+{"n":"std#negate_limit","f":10,"l":30,"lib":1,"lines":[[30,10]]},
+{"n":"std#uint.static_init<uint>","f":9,"l":48,"lib":1,"lines":[[48,4],[51,11]]},
+{"n":"std#ushort.static_init<ushort>","f":9,"l":64,"lib":1,"lines":[[64,4],[67,5]]},
+{"n":"std#short.static_init<short>","f":9,"l":56,"lib":1,"lines":[[56,7],[59,5]]},
+{"n":"std#uchar.static_init<uchar>","f":9,"l":80,"lib":1,"lines":[[80,4],[83,5]]},
+{"n":"std#char.static_init<char>","f":9,"l":72,"lib":1,"lines":[[72,7],[75,5]]},
+{"n":"std#double.static_init<double>","f":9,"l":104,"lib":1,"lines":[[104,5],[107,8],[110,5],[113,5],[116,6]]},
+{"n":"platform.kernel#vm.static_init<vm>","f":13,"l":37,"lib":1,"lines":[[37,9]]},
+{"n":"std.data#json_parser.static_init<json_parser>","f":14,"l":42,"lib":1,"lines":[[42,11],[43,11],[44,11],[70,4],[71,5]]},
+{"n":"std#string.init<string>","f":1,"l":27,"lib":1,"lines":[[27,6],[28,15]]},
+{"n":"std.data#json_value.static_init<json_value>","f":15,"l":50,"lib":1,"lines":[[50,4],[51,4],[52,4],[53,4],[54,4],[55,4],[74,4],[84,5]]},
+{"n":"platform.kernel#platform.tls_init","f":0,"l":0,"lib":1,"lines":[]},
+{"n":"platform.kernel#vm.set_thread","f":13,"l":393,"lib":1,"lines":[[393,3]]},
+{"n":"std.io#thread_group.add","f":12,"l":18,"lib":1,"lines":[[18,3],[19,6],[20,6],[23,4],[24,7]]},
+{"n":"std#list<std.io#thread>.index_of","f":8,"l":228,"lib":1,"lines":[[228,8],[234,3]]},
+{"n":"std#list<std.io#thread>.add","f":8,"l":221,"lib":1,"lines":[[221,8],[223,12]]},
+{"n":"std.io.console#utc_mills","f":16,"l":267,"lib":1,"lines":[[267,11],[268,7]]},
+{"n":"std#@sub_component_init_1","f":17,"l":103,"lib":1,"lines":[[103,33]]},
+{"n":"std.di#replaceable_in_single","f":7,"l":204,"lib":1,"lines":[[204,9],[205,9],[208,12],[209,9],[210,8],[212,4],[213,3],[214,2]]},
+{"n":"std.di#replacements.find","f":7,"l":88,"lib":1,"lines":[[88,9],[89,18],[90,18],[92,6]]},
+{"n":"std.di#replacements.place","f":7,"l":121,"lib":1,"lines":[[121,35],[122,5],[123,4],[124,6],[126,49]]},
+{"n":"std.di#replacement_of<std#time_source>.replacement_of","f":7,"l":149,"lib":1,"lines":[[149,5]]},
+{"n":"std.di#replacement_of<std#time_source>.init<replacement_of<std#time_source>>","f":7,"l":153,"lib":1,"lines":[[153,5],[154,6]]},
+{"n":"std#list<_int64>.list","f":8,"l":48,"lib":1,"lines":[[48,18],[49,27]]},
+{"n":"std#list<std#time_source>.list","f":8,"l":48,"lib":1,"lines":[[48,6],[49,9]]},
+{"n":"std#list<std.di#replacement>.add","f":8,"l":221,"lib":1,"lines":[[221,24],[223,36]]},
+{"n":"std.di#replacements.kept_one","f":7,"l":97,"lib":1,"lines":[[97,9],[98,18],[99,27],[101,6]]},
+{"n":"std.di#replacement_of<std#time_source>.real_of","f":7,"l":158,"lib":1,"lines":[[158,33],[159,34],[161,4]]},
+{"n":"std#list<_int64>.size","f":8,"l":247,"lib":1,"lines":[[247,21]]},
+{"n":"std#@anonymous_fun_2","f":17,"l":103,"lib":1,"lines":[[103,6]]},
+{"n":"std#time_hal.time_hal","f":17,"l":35,"lib":1,"lines":[[35,3]]},
+{"n":"std.di#replacements.keep","f":7,"l":105,"lib":1,"lines":[[105,6],[106,9]]},
+{"n":"std.di#replacement_of<std#time_source>.keep_real","f":7,"l":165,"lib":1,"lines":[[165,4],[166,5]]},
+{"n":"std#list<_int64>.add","f":8,"l":221,"lib":1,"lines":[[221,24],[223,21]]},
+{"n":"std#list<std#time_source>.add","f":8,"l":221,"lib":1,"lines":[[221,8],[223,12]]},
+{"n":"std#time_hal.nanos","f":17,"l":37,"lib":1,"lines":[[37,15]]},
+{"n":"platform.kernel#vm.time_in_nanoseconds","f":13,"l":471,"lib":1,"lines":[[471,3],[473,6],[479,21]]},
+{"n":"std#long.long","f":9,"l":701,"lib":1,"lines":[[701,56]]},
+{"n":"std#number<_int64,std#long>.number","f":9,"l":38,"lib":1,"lines":[[38,14],[39,28]]},
+{"n":"std#base_number<std#long>.base_number","f":9,"l":662,"lib":1,"lines":[[662,21]]},
+{"n":"std#number<_int64,std#long>.set_value","f":9,"l":15,"lib":1,"lines":[[15,14]]},
+{"n":"std#number<_int64,std#long>.operator>>","f":9,"l":365,"lib":1,"lines":[[365,9]]},
+{"n":"std#number<_int64,std#long>.to_int","f":9,"l":645,"lib":1,"lines":[[645,8]]},
+{"n":"std#int.int","f":9,"l":746,"lib":1,"lines":[[746,16]]},
+{"n":"std#number<_int32,std#int>.number","f":9,"l":38,"lib":1,"lines":[[38,4],[39,14]]},
+{"n":"std#set_seed","f":18,"l":35,"lib":1,"lines":[[35,7]]},
+{"n":"std#@sub_component_init_0","f":19,"l":130,"lib":1,"lines":[[130,11]]},
+{"n":"std.di#replaceable_in_single","f":7,"l":204,"lib":1,"lines":[[204,3],[205,3],[208,4],[209,3],[212,4],[213,3],[214,2]]},
+{"n":"std.di#replacements.find","f":7,"l":88,"lib":1,"lines":[[88,3],[89,6],[90,6],[92,2]]},
+{"n":"std.di#replacements.place","f":7,"l":121,"lib":1,"lines":[[121,15],[122,5],[123,4],[124,6],[126,21]]},
+{"n":"std.di#replacement_of<std#random_source>.replacement_of","f":7,"l":149,"lib":1,"lines":[[149,5]]},
+{"n":"std.di#replacement_of<std#random_source>.init<replacement_of<std#random_source>>","f":7,"l":153,"lib":1,"lines":[[153,5],[154,6]]},
+{"n":"std#list<std#random_source>.list","f":8,"l":48,"lib":1,"lines":[[48,6],[49,9]]},
+{"n":"std.di#replacements.kept_one","f":7,"l":97,"lib":1,"lines":[[97,3],[98,6],[99,9],[101,2]]},
+{"n":"std.di#replacement_of<std#random_source>.real_of","f":7,"l":158,"lib":1,"lines":[[158,11],[161,4]]},
+{"n":"std#@anonymous_fun_1","f":19,"l":130,"lib":1,"lines":[[130,6]]},
+{"n":"std#random_hal.random_hal","f":19,"l":34,"lib":1,"lines":[[34,3]]},
+{"n":"std.di#replacements.keep","f":7,"l":105,"lib":1,"lines":[[105,6],[106,9]]},
+{"n":"std.di#replacement_of<std#random_source>.keep_real","f":7,"l":165,"lib":1,"lines":[[165,4],[166,5]]},
+{"n":"std#list<std#random_source>.add","f":8,"l":221,"lib":1,"lines":[[221,8],[223,12]]},
+{"n":"std#random_hal.seed","f":19,"l":37,"lib":1,"lines":[[37,8]]},
+{"n":"platform.kernel#vm.random_seed","f":13,"l":506,"lib":1,"lines":[[506,2],[507,3]]},
+{"n":"main#main","f":20,"l":66,"lib":0,"lines":[[66,1],[67,11],[69,5],[70,4],[71,9],[73,33],[74,18],[75,19]]},
+{"n":"main#verify","f":20,"l":50,"lib":0,"lines":[[50,11],[51,11],[53,63],[56,1]]},
+{"n":"main#calc","f":20,"l":31,"lib":0,"lines":[[31,12],[32,36],[34,12],[35,6],[36,6],[37,6],[39,600031],[40,600010],[41,2040034],[42,2040034],[43,2640044],[46,45]]},
+{"n":"std.data#json_parser.parse","f":14,"l":75,"lib":1,"lines":[[75,30]]},
+{"n":"std.data#json_parser.json_parser","f":14,"l":38,"lib":1,"lines":[[38,27]]},
+{"n":"std.data#json_parser.init<json_parser>","f":14,"l":39,"lib":1,"lines":[[39,6],[48,6],[49,6],[59,9]]},
+{"n":"std.data#json_parser.parse_text","f":14,"l":122,"lib":1,"lines":[[122,6],[123,9],[124,6],[126,15],[127,15],[128,6],[129,9],[131,2160036],[133,2160030],[134,7560105],[137,4320060],[138,3240045],[140,14400187],[141,2520056],[144,1440032],[145,720016],[146,2160048],[147,720015],[148,4320090],[152,720015],[153,3120065],[154,240005],[157,360009],[158,2160054],[162,360009],[163,120003],[166,4320042],[167,960008],[168,12000138],[169,3840048],[170,720000],[171,720000],[172,720000],[184,5400057],[185,7560105],[186,3],[187,3],[190,6480072],[191,2160024],[192,4320048],[193,2160012],[194,2520014],[197,3240018],[198,959996],[199,959996],[200,1080027],[201,480012],[202,480012],[203,600015],[205,360002],[208,8640120],[209,5040070],[212,6480090],[213,1920020],[214,960010],[215,6240065],[216,1920020],[217,2160045],[218,960020],[219,960020],[220,1200025],[222,2160027],[228,6],[229,21],[232,9],[233,9],[234,9],[235,9],[236,12]]},
+{"n":"std.data#json_parser.skip_space","f":14,"l":261,"lib":1,"lines":[[261,108360462],[262,61920252],[263,272521836],[264,3720050],[266,58800068]]},
+{"n":"std.data#json_value.new_object","f":15,"l":136,"lib":1,"lines":[[136,1920040]]},
+{"n":"std.data#json_value.json_value","f":15,"l":86,"lib":1,"lines":[[86,8640120],[87,2160030]]},
+{"n":"std.data#json_value.init<json_value>","f":15,"l":58,"lib":1,"lines":[[58,2160030],[60,2160030],[73,3240045]]},
+{"n":"std.data#json_parser.push_open","f":14,"l":241,"lib":1,"lines":[[241,2880064],[251,2880064],[252,1800040]]},
+{"n":"std.data#json_parser.read_member_name","f":14,"l":272,"lib":1,"lines":[[272,5040070],[275,6480090],[278,2880040],[279,1440020],[280,5040070],[283,6480090],[286,2880040],[287,1440020]]},
+{"n":"std.data#json_parser.read_name","f":14,"l":296,"lib":1,"lines":[[296,2880040],[297,2160030],[298,720010],[299,1440020],[300,90722387],[301,14400430],[302,7200215],[304,18000250],[308,1440020],[309,2160030],[310,2160030],[311,15],[313,2160030],[314,7920080],[315,3240030],[316,4320040],[317,144],[318,112],[319,32],[321,7559958],[322,1439988],[323,12239898],[324,14399880],[326,7199940],[329,719994],[330,1439988],[333,3600000]]},
+{"n":"std.io#io_strings.is_null","f":21,"l":30,"lib":1,"lines":[[30,1200012],[31,6000060]]},
+{"n":"std#string.string","f":1,"l":74,"lib":1,"lines":[[74,240036],[75,840126],[76,840126],[77,1800270]]},
+{"n":"std.data#json_value.new_array","f":15,"l":131,"lib":1,"lines":[[131,960024]]},
+{"n":"std.data#json_parser.read_number","f":14,"l":364,"lib":1,"lines":[[364,960012],[365,960012],[366,4320054],[367,240000],[368,480000],[372,960012],[373,960012],[374,960012],[377,8640108],[380,4320054],[381,480016],[382,1920064],[383,120004],[386,11880066],[387,4320024],[388,3600020],[392,1800010],[397,9000114],[398,1440024],[399,6480108],[402,99600232],[403,66240096],[404,49335120],[405,27408400],[407,76656],[409,27600040],[414,960012],[415,12240180],[416,960000],[417,480000],[418,6120000],[419,2160000],[420,960000],[422,4320000],[425,12000000],[426,2880000],[427,4320000],[429,2400000],[431,240000],[432,360000],[436,960012],[437,12665228],[438,670004],[439,670004],[440,335002],[441,2010012],[442,324543],[444,19010629],[445,29998107],[447,2010012],[448,324543],[450,453642],[452,335002],[455,670004],[458,870024],[459,2175060],[460,725020]]},
+{"n":"std#character.is_digit","f":22,"l":24,"lib":1,"lines":[[24,148560540]]},
+{"n":"std.data#json_value.of_number","f":15,"l":113,"lib":1,"lines":[[113,3360042],[114,480006],[115,960012]]},
+{"n":"std.data#json_value.is_array","f":15,"l":166,"lib":1,"lines":[[166,10800120]]},
+{"n":"std.data#json_value.put","f":15,"l":464,"lib":1,"lines":[[464,2880040],[465,3600050],[466,4320060],[467,720010],[468,1440020],[469,1440020],[470,5040070],[471,2880040],[473,1440020],[476,6480090],[479,5040070],[495,1440020]]},
+{"n":"std.data#json_value.expect_kind","f":15,"l":171,"lib":1,"lines":[[171,11520174],[172,1920029]]},
+{"n":"std.data#json_value.index_of_name","f":15,"l":430,"lib":1,"lines":[[430,7560133],[431,18000230],[432,13440154],[433,8520083],[436,2160030]]},
+{"n":"std.data#json_value.make_room","f":15,"l":349,"lib":1,"lines":[[349,3240036],[350,6480072],[351,719989],[354,720046],[355,2160138],[356,45],[358,1440092],[359,4059796],[360,2555826],[362,360023],[363,2520161],[364,960020],[365,1920040],[368,600028]]},
+{"n":"std.io#io_strings.equals","f":21,"l":155,"lib":1,"lines":[[155,3840044],[158,3840044],[161,3840044],[162,3840044],[163,3840044],[164,7680088],[170,17280198]]},
+{"n":"std.data#json_value.add","f":15,"l":252,"lib":1,"lines":[[252,1440008],[253,720004],[254,720004],[257,3600020],[259,1440008],[260,720004]]},
+{"n":"std.data#json_value.member","f":15,"l":545,"lib":1,"lines":[[545,1440036],[546,1800045],[547,2160054],[550,1440036]]},
+{"n":"std.data#json_value.size","f":15,"l":221,"lib":1,"lines":[[221,27],[224,9]]},
+{"n":"std.data#json_value.at","f":15,"l":289,"lib":1,"lines":[[289,480008],[290,360006],[291,480008]]},
+{"n":"std.data#json_value.check_index","f":15,"l":390,"lib":1,"lines":[[390,1800030],[391,120002]]},
+{"n":"std.data#json_value.as_number","f":15,"l":189,"lib":1,"lines":[[189,1440024],[190,1080018]]},
+{"n":"main#coordinate.coordinate","f":20,"l":23,"lib":0,"lines":[[23,6],[24,3],[25,3],[26,6]]},
+{"n":"std.io#file.file","f":23,"l":61,"lib":1,"lines":[[61,4],[62,7],[65,12]]},
+{"n":"std.io#file.init<file>","f":23,"l":41,"lib":1,"lines":[[41,6]]},
+{"n":"std.io#file_natives.normalize","f":11,"l":238,"lib":1,"lines":[[238,3],[239,3],[240,8],[241,2],[242,2],[243,9],[251,50],[252,27],[253,135],[259,36],[260,63],[264,4],[265,3],[272,5]]},
+{"n":"std.io#path.separator","f":24,"l":35,"lib":1,"lines":[[35,3],[38,3]]},
+{"n":"platform#build.is_windows","f":6,"l":40,"lib":1,"lines":[[40,52]]},
+{"n":"std#string.operator==","f":1,"l":224,"lib":1,"lines":[[224,8],[225,4],[226,8],[227,16],[233,36]]},
+{"n":"std.io#char_buffer.char_buffer","f":25,"l":39,"lib":1,"lines":[[39,4],[40,6],[41,2],[43,5]]},
+{"n":"std.io#char_buffer.init<char_buffer>","f":25,"l":28,"lib":1,"lines":[[28,3]]},
+{"n":"std.io#char_buffer.append_char","f":25,"l":67,"lib":1,"lines":[[67,72],[70,54],[75,81],[76,18]]},
+{"n":"std.io#char_buffer.length","f":25,"l":151,"lib":1,"lines":[[151,3]]},
+{"n":"std.io#char_buffer.build","f":25,"l":233,"lib":1,"lines":[[233,12]]},
+{"n":"std.io#file.set_path","f":23,"l":42,"lib":1,"lines":[[42,2]]},
+{"n":"std.io#file.read_text","f":26,"l":31,"lib":1,"lines":[[31,5],[34,4],[38,5],[39,4],[42,4]]},
+{"n":"std.io#file.exists","f":23,"l":75,"lib":1,"lines":[[75,15]]},
+{"n":"std.io#file_natives.attributes","f":11,"l":185,"lib":1,"lines":[[185,16]]},
+{"n":"std.io#file_natives.system","f":11,"l":42,"lib":1,"lines":[[42,27],[46,12]]},
+{"n":"std.io#@sub_component_init_2","f":27,"l":337,"lib":1,"lines":[[337,33]]},
+{"n":"std.di#replaceable_in_single","f":7,"l":204,"lib":1,"lines":[[204,9],[205,9],[208,12],[209,9],[210,8],[212,4],[213,3],[214,2]]},
+{"n":"std.di#replacements.find","f":7,"l":88,"lib":1,"lines":[[88,9],[89,18],[90,18],[92,6]]},
+{"n":"std.di#replacements.place","f":7,"l":121,"lib":1,"lines":[[121,35],[122,5],[123,4],[124,6],[126,49]]},
+{"n":"std.di#replacement_of<std.io#file_system>.replacement_of","f":7,"l":149,"lib":1,"lines":[[149,5]]},
+{"n":"std.di#replacement_of<std.io#file_system>.init<replacement_of<std.io#file_system>>","f":7,"l":153,"lib":1,"lines":[[153,5],[154,6]]},
+{"n":"std#list<std.io#file_system>.list","f":8,"l":48,"lib":1,"lines":[[48,6],[49,9]]},
+{"n":"std.di#replacements.kept_one","f":7,"l":97,"lib":1,"lines":[[97,9],[98,18],[99,27],[101,6]]},
+{"n":"std.di#replacement_of<std.io#file_system>.real_of","f":7,"l":158,"lib":1,"lines":[[158,33],[159,34],[161,4]]},
+{"n":"std.io#@anonymous_fun_0","f":27,"l":337,"lib":1,"lines":[[337,6]]},
+{"n":"std.io#disk_hal.disk_hal","f":27,"l":62,"lib":1,"lines":[[62,3]]},
+{"n":"std.di#replacements.keep","f":7,"l":105,"lib":1,"lines":[[105,6],[106,9]]},
+{"n":"std.di#replacement_of<std.io#file_system>.keep_real","f":7,"l":165,"lib":1,"lines":[[165,4],[166,5]]},
+{"n":"std#list<std.io#file_system>.add","f":8,"l":221,"lib":1,"lines":[[221,8],[223,12]]},
+{"n":"std.io#disk_hal.attributes","f":27,"l":220,"lib":1,"lines":[[220,4],[221,4],[222,6],[227,26],[228,4],[229,128],[230,126],[232,90],[235,30],[239,4]]},
+{"n":"std.io#file.is_directory","f":23,"l":80,"lib":1,"lines":[[80,15]]},
+{"n":"std#list<_int64>.at","f":8,"l":117,"lib":1,"lines":[[117,60],[119,16]]},
+{"n":"std#list<std.io#file_system>.at","f":8,"l":117,"lib":1,"lines":[[117,30],[119,8]]},
+{"n":"std.io#file_natives.read","f":11,"l":87,"lib":1,"lines":[[87,8]]},
+{"n":"std.io#disk_hal.read","f":27,"l":64,"lib":1,"lines":[[64,2],[65,2],[71,3],[77,2]]},
+{"n":"std.io.console#nano_time","f":16,"l":273,"lib":1,"lines":[[273,12],[274,14]]},
+{"n":"std#list<std#time_source>.at","f":8,"l":117,"lib":1,"lines":[[117,30],[119,8]]},
+{"n":"std.io.console#chars_to_decimal","f":16,"l":28,"lib":1,"lines":[[28,145004],[30,435012],[36,290008]]},
+{"n":"std.data#json_parser.read_string","f":14,"l":465,"lib":1,"lines":[[465,240002],[466,480004],[469,240002],[470,55977959],[471,6533895],[473,2040017],[474,240002],[475,360003],[476,600005],[477,1200010]]},
+{"n":"std.data#json_value.of_string","f":15,"l":120,"lib":1,"lines":[[120,840007],[121,600005],[122,240002],[126,240002]]},
+{"n":"std.data#json_parser.read_word","f":14,"l":340,"lib":1,"lines":[[340,360000],[341,3240000],[342,10560000],[343,2400000],[347,3480000],[350,480000]]},
+{"n":"std#character.is_letter","f":22,"l":29,"lib":1,"lines":[[29,120000],[30,2640000]]},
+{"n":"std.data#json_value.of_bool","f":15,"l":101,"lib":1,"lines":[[101,840000],[102,120000],[103,240000],[105,240000]]},
+{"n":"std.math#number_to_string","f":28,"l":20,"lib":1,"lines":[[20,39]]},
+{"n":"std#string.operator+","f":1,"l":393,"lib":1,"lines":[[393,18]]},
+{"n":"std#string.with_decimal","f":1,"l":377,"lib":1,"lines":[[377,15],[378,6],[379,9],[380,3],[381,15],[388,9],[389,6]]},
+{"n":"std#string.operator+","f":1,"l":213,"lib":1,"lines":[[213,8],[216,44]]},
+{"n":"std#string.joined","f":1,"l":464,"lib":1,"lines":[[464,20],[465,12],[466,8],[467,28],[470,20],[471,72],[472,76],[473,12],[474,8]]},
+{"n":"std.io#realloc","f":3,"l":21,"lib":1,"lines":[[21,12]]},
+{"n":"std.io.console#println","f":16,"l":230,"lib":1,"lines":[[230,12]]},
+{"n":"std.io.console#print_bytes","f":16,"l":315,"lib":1,"lines":[[315,8]]},
+{"n":"std.math#number_to_fixed","f":28,"l":31,"lib":1,"lines":[[31,17],[34,7],[37,23]]},
+{"n":"std#int.int","f":9,"l":740,"lib":1,"lines":[[740,8]]},
+{"n":"std#number<_int32,std#int>.number","f":9,"l":20,"lib":1,"lines":[[20,2],[21,4]]},
+{"n":"std#double.double","f":9,"l":915,"lib":1,"lines":[[915,8]]},
+{"n":"std#number<decimal,std#double>.number","f":9,"l":17,"lib":1,"lines":[[17,2],[18,4]]},
+{"n":"std#base_number<std#double>.base_number","f":9,"l":662,"lib":1,"lines":[[662,3]]},
+{"n":"std#number<decimal,std#double>.set_value","f":9,"l":15,"lib":1,"lines":[[15,2]]},
+{"n":"std#int.int","f":9,"l":739,"lib":1,"lines":[[739,8]]},
+{"n":"std#number<_int32,std#int>.number","f":9,"l":17,"lib":1,"lines":[[17,2],[18,8]]},
+{"n":"std.io.console#snprintf","f":16,"l":40,"lib":1,"lines":[[40,3],[41,2],[42,2],[43,2],[44,6],[52,7]]}],
+"tree":[[-1,-1,0,0,0,751,0],[0,0,0,1,96,3457,0],[1,1,26,2,154,7705,0],[2,2,19,8,48,1733,0],[3,3,21,8,8,2224,0],[4,2,19,8,120,1202,0],[2,5,175,8,48,591,0],[3,6,21,8,8,210,0]
+,[5,5,182,8,288,3026,0],[6,8,145,8,16,240,0],[7,8,149,8,56,1623,0],[8,1,27,1,34,561,0],[9,11,0,1,49,1222,0],[10,12,7,3,27,1713,0],[3,13,23,3,3,160,0],[11,13,24,3,6,130,0]
+,[12,13,25,3,6,170,0],[13,11,0,1,40,451,0],[14,17,22,1,17,531,0],[2,18,32,1,6,200,0],[3,19,21,1,1,40,0],[4,18,32,1,15,170,0],[2,21,175,1,6,60,0],[3,22,21,1,1,30,0]
+,[5,21,182,1,36,200,0],[6,24,145,1,2,50,0],[7,24,149,1,7,60,0],[15,17,35,3,9,140,0],[3,27,17,3,3,120,0],[16,11,0,1,26,70644,0],[17,29,56,1,16,72167,0],[3,30,48,1,1,150,0]
+,[18,30,48,1,30,1954,0],[19,32,44,2,17,291,0],[20,33,744,2,12,321,0],[21,34,32,2,6,260,0],[3,35,662,2,2,200,0],[22,34,33,2,10,140,0],[23,33,744,1,27,982,0],[24,38,40,1,4,160,0]
+,[3,29,57,1,1,50,0],[25,11,0,1,32,531,0],[26,11,0,1,26,147349,0],[2,42,88,1,10,501,0],[3,43,21,1,1,100,0],[5,43,23,1,36,832,0],[6,45,145,1,2,100,0],[7,45,149,1,7,521,0]
+,[27,42,88,1,14,210,0],[3,48,5,1,1,571,0],[28,48,5,1,13,170,0],[29,50,89,1,16,521,0],[3,51,48,1,1,190,0],[30,51,48,1,30,531,0],[19,53,44,2,16,180,0],[20,54,744,2,12,170,0]
+,[21,55,32,2,6,80,0],[3,56,662,2,2,90,0],[22,55,33,2,10,100,0],[15,50,90,1,3,40,0],[3,59,17,1,1,50,0],[31,11,0,1,30,351,0],[19,61,44,2,16,140,0],[20,62,744,2,12,130,0]
+,[21,63,32,2,6,5380,0],[3,64,662,2,2,60,0],[22,63,33,2,10,40,0],[32,11,0,1,30,601,0],[19,67,44,2,16,110,0],[20,68,744,2,12,90,0],[21,69,32,2,6,90,0],[3,70,662,2,2,40,0]
+,[22,69,33,2,10,40,0],[33,11,0,1,30,311,0],[19,73,44,2,16,90,0],[20,74,744,2,12,110,0],[21,75,32,2,6,80,0],[3,76,662,2,2,30,0],[22,75,33,2,10,80,0],[34,11,0,1,30,190,0]
+,[19,79,44,2,16,70,0],[20,80,744,2,12,130,0],[21,81,32,2,6,70,0],[3,82,662,2,2,40,0],[22,81,33,2,10,60,0],[35,11,0,1,30,190,0],[19,85,44,2,16,70,0],[20,86,744,2,12,140,0]
+,[21,87,32,2,6,70,0],[3,88,662,2,2,30,0],[22,87,33,2,10,40,0],[18,11,0,1,5,60,0],[36,11,0,1,30,190,0],[19,92,44,2,16,70,0],[20,93,744,2,12,140,0],[21,94,32,2,6,50,0]
+,[3,95,662,2,2,50,0],[22,94,33,2,10,40,0],[30,11,0,1,5,60,0],[37,11,0,1,19,591,0],[38,11,0,1,23,421,0],[39,100,88,1,5,180,0],[40,11,0,1,24,581,0],[23,11,0,1,5,60,0]
+,[41,11,0,1,18,311,0],[42,11,0,1,21,341,0],[24,105,56,1,4,80,0],[43,11,0,1,18,110,0],[44,11,0,1,21,120,0],[24,108,72,1,4,50,0],[45,11,0,1,38,301,0],[39,110,107,1,5,70,0]
+,[46,11,0,1,18,210,0],[47,11,0,1,51,1733,0],[48,113,42,3,21,210,0],[3,114,27,3,3,240,0],[5,114,28,3,108,531,0],[6,116,145,3,6,100,0],[7,116,149,3,21,120,0],[49,11,0,1,42,271,0]
+,[50,1,29,1,1,80,0],[51,1,36,1,3,371,0],[52,1,39,1,26,1894,0],[53,122,19,1,11,671,0],[54,122,23,1,20,551,0],[55,1,41,1,18,461,0],[56,125,267,1,11,281,0],[57,126,103,1,22,721,0]
+,[58,127,204,1,17,4128,0],[59,128,90,1,27,651,0],[60,129,122,1,5,591,0],[3,130,149,1,1,271,0],[61,130,149,1,11,601,0],[62,132,153,1,15,511,0],[3,133,48,1,1,230,0],[63,132,154,1,15,170,0]
+,[3,135,48,1,1,120,0],[64,129,124,1,20,691,0],[65,127,208,1,20,631,0],[59,138,99,1,12,170,0],[66,138,99,1,15,210,0],[67,140,158,1,3,311,0],[68,127,212,1,6,130,0],[69,142,103,1,3,210,0]
+,[3,143,35,1,1,130,0],[70,127,213,1,15,180,0],[59,145,106,1,12,291,0],[71,145,106,1,9,220,0],[72,147,165,1,15,250,0],[73,147,166,1,20,311,0],[74,125,267,1,5,70,0],[75,150,37,1,10,1312,0]
+,[76,151,479,1,8,561,0],[77,152,701,1,6,240,0],[78,153,38,1,3,271,0],[3,154,662,1,1,60,0],[79,153,39,1,2,1623,0],[76,125,268,1,8,90,0],[77,157,701,1,6,90,0],[78,158,38,1,3,50,0]
+,[3,159,662,1,1,20,0],[79,158,39,1,2,30,0],[80,1,41,1,9,180,0],[76,162,365,1,8,160,0],[77,163,701,1,6,70,0],[78,164,38,1,3,30,0],[3,165,662,1,1,20,0],[79,164,39,1,2,20,0]
+,[81,1,41,1,8,80,0],[82,168,645,1,8,271,0],[83,169,746,1,9,140,0],[21,170,38,1,3,110,0],[3,171,662,1,1,30,0],[22,170,39,1,5,50,0],[84,1,41,1,7,180,0],[85,174,35,1,11,250,0]
+,[86,175,130,1,22,220,0],[87,176,204,1,17,271,0],[88,177,90,1,27,250,0],[89,178,122,1,5,351,0],[3,179,149,1,1,100,0],[90,179,149,1,11,120,0],[62,181,153,1,15,271,0],[3,182,48,1,1,40,0]
+,[91,181,154,1,15,100,0],[3,184,48,1,1,90,0],[64,178,124,1,20,90,0],[92,176,208,1,20,110,0],[88,187,99,1,12,160,0],[93,187,99,1,15,100,0],[67,189,158,1,3,180,0],[94,176,212,1,6,170,0]
+,[95,191,130,1,3,140,0],[3,192,34,1,1,80,0],[96,176,213,1,15,130,0],[88,194,106,1,12,190,0],[97,194,106,1,9,80,0],[72,196,165,1,15,180,0],[98,196,166,1,20,160,0],[99,174,35,1,8,200,0]
+,[82,199,37,1,8,130,0],[83,200,746,1,9,90,0],[21,201,38,1,3,30,0],[3,202,662,1,1,20,0],[22,201,39,1,5,40,0],[100,199,37,1,5,531,0],[19,1,70,1,8,130,0],[20,206,744,1,6,50,0]
+,[21,207,32,1,3,40,0],[3,208,662,1,1,20,0],[22,207,33,1,5,30,0],[101,1,73,1,100,2144,0],[102,211,66,1,86,2304,0],[2,212,50,2,20,661,0],[3,213,21,2,2,60,0],[5,213,23,2,72,331,0]
+,[6,215,145,2,4,50,0],[7,215,149,2,14,140,0],[103,212,50,2,228,1583,0],[104,218,31,2,20,81434,0],[105,219,75,2,18,531,0],[3,220,38,2,2,250,0],[106,220,38,2,18,120,0],[107,219,75,2,1774,85682,0]
+,[108,223,133,34,1456,7174,0],[109,223,147,4,32,361,0],[110,225,136,4,40,551,0],[3,226,86,4,4,160,0],[111,226,86,4,28,220,0],[112,223,152,6,126,922,0],[113,223,153,8,352,2895,0],[114,230,278,8,2658,8997,0]
+,[115,231,316,8,48,551,0],[116,231,317,8,248,1563,0],[3,233,74,8,8,441,0],[6,233,76,8,16,170,0],[7,233,77,8,56,351,0],[108,230,279,8,360,611,0],[117,223,157,2,16,220,0],[110,238,131,2,20,190,0]
+,[3,239,86,2,2,70,0],[111,239,86,2,14,80,0],[118,223,169,6,1900,10620,0],[119,242,377,34,540,1543,0],[120,223,169,6,60,551,0],[110,244,113,6,60,491,0],[3,245,86,6,6,100,0],[111,245,86,6,42,200,0]
+,[121,223,192,10,100,491,0],[122,223,208,8,408,1904,0],[123,249,464,8,56,1112,0],[124,249,465,8,252,2605,0],[125,249,468,8,244,1323,0],[126,251,432,6,138,1383,0],[127,223,193,2,48,421,0],[123,254,252,2,14,271,0]
+,[125,254,253,2,76,5370,0],[2,218,32,8,80,741,0],[3,257,21,8,8,120,0],[5,257,23,8,288,1182,0],[6,259,145,8,16,170,0],[7,259,149,8,56,291,0],[128,218,32,8,152,942,0],[123,262,545,8,56,581,0]
+,[124,262,546,8,300,1062,0],[126,264,432,14,322,1232,0],[129,218,34,2,24,401,0],[130,218,40,2,22,220,0],[123,267,289,2,14,190,0],[131,267,290,2,32,391,0],[132,218,41,6,42,371,0],[123,270,189,6,42,291,0]
+,[133,218,46,2,12,190,0],[3,272,23,2,2,140,0],[134,211,67,1,23,281,0],[3,274,61,1,1,220,0],[135,274,61,1,6,100,0],[15,276,41,1,3,110,0],[3,277,17,1,1,30,0],[2,274,65,1,10,100,0]
+,[3,279,21,1,1,10,0],[5,279,23,1,36,180,0],[6,281,145,1,2,30,0],[7,281,149,1,7,40,0],[136,274,65,1,350,1423,0],[137,284,239,1,6,1092,0],[138,285,35,1,13,371,0],[139,286,40,1,18,271,0]
+,[140,284,240,1,17,331,0],[3,288,39,1,1,150,0],[141,288,39,1,3,120,0],[138,284,243,1,13,140,0],[139,291,40,1,18,80,0],[142,284,259,9,225,1032,0],[143,284,264,1,3,130,0],[144,284,272,1,12,140,0]
+,[116,295,233,1,31,341,0],[3,296,74,1,1,10,0],[6,296,76,1,2,40,0],[7,296,77,1,7,80,0],[145,274,65,1,2,50,0],[146,211,67,1,22,3396,0],[147,301,31,1,15,1623,0],[148,302,75,1,8,260,0]
+,[149,303,185,1,13,511,0],[150,304,46,1,11,150,0],[151,305,337,1,22,311,0],[152,306,204,1,17,471,0],[153,307,90,1,27,320,0],[154,308,122,1,5,181,0],[3,309,149,1,1,80,0],[155,309,149,1,11,120,0]
+,[62,311,153,1,15,190,0],[3,312,48,1,1,20,0],[156,311,154,1,15,110,0],[3,314,48,1,1,140,0],[64,308,124,1,20,120,0],[157,306,208,1,20,170,0],[153,317,99,1,12,150,0],[158,317,99,1,15,210,0]
+,[67,319,158,1,3,230,0],[159,306,212,1,6,80,0],[160,321,337,1,3,170,0],[3,322,62,1,1,180,0],[161,306,213,1,15,150,0],[153,324,106,1,12,130,0],[162,324,106,1,9,130,0],[72,326,165,1,15,160,0]
+,[163,326,166,1,20,1302,0],[164,303,185,1,211,502793,0],[138,329,227,1,13,1984,0],[139,330,40,1,18,541,0],[165,301,34,1,15,200,0],[148,332,80,1,8,451,0],[149,333,185,1,13,180,0],[150,334,46,1,11,281,0]
+,[151,335,337,1,17,190,0],[152,336,204,1,17,741,0],[153,337,90,1,12,160,0],[157,336,208,1,20,170,0],[153,339,99,1,12,70,0],[158,339,99,1,28,250,0],[67,341,158,1,3,90,0],[166,341,159,1,19,391,0]
+,[167,341,159,1,19,301,0],[164,333,185,1,211,496081,0],[138,345,227,1,13,942,0],[139,346,40,1,18,391,0],[168,301,38,1,8,1483,0],[149,348,87,1,13,681,0],[150,349,46,1,11,230,0],[151,350,337,1,17,170,0]
+,[152,351,204,1,17,591,0],[153,352,90,1,12,170,0],[157,351,208,1,20,180,0],[153,354,99,1,12,70,0],[158,354,99,1,28,250,0],[67,356,158,1,3,80,0],[166,356,159,1,19,140,0],[167,356,159,1,19,130,0]
+,[169,348,87,1,9,98379587,371],[115,301,39,1,6,1343,0],[170,211,69,2,26,2184,0],[56,362,273,2,22,16060,0],[57,363,103,2,34,1543,0],[58,364,204,2,34,4078,0],[59,365,90,2,24,852,0],[65,364,208,2,40,781,0]
+,[59,367,99,2,24,511,0],[66,367,99,2,56,2234,0],[67,369,158,2,6,761,0],[166,369,159,2,38,1052,0],[171,369,159,2,38,1312,0],[74,362,273,2,10,822,0],[75,373,37,2,20,2455,0],[76,374,479,2,16,2936,0]
+,[77,375,701,2,12,691,0],[78,376,38,2,6,992,0],[3,377,662,2,2,170,0],[79,376,39,2,4,331,0],[76,362,274,2,16,130,0],[77,380,701,2,12,120,0],[78,381,38,2,6,70,0],[3,382,662,2,2,40,0]
+,[79,381,39,2,4,40,0],[103,211,70,1,7920048,40223039,190],[104,385,31,1,10,421,0],[105,386,75,1,9,431,0],[3,387,38,1,1,120,0],[106,387,38,1,9,421,0],[107,386,75,1,153480431,487951231,0],[108,390,133,3000009,472920762,1058829592,0]
+,[109,390,147,240001,1920008,24508842,0],[110,392,136,240001,2400010,16556575,0],[3,393,86,240001,240001,4431831,0],[111,393,86,240001,1680007,6530074,0],[112,390,152,360002,7560042,23689505,0],[113,390,153,720002,31680088,110008209,0],[114,397,278,720002,209520933,417319876,0],[115,398,316,1080002,6480012,22281424,0]
+,[116,398,317,8,248,1964,0],[3,400,74,8,8,341,0],[6,400,76,8,16,401,0],[7,400,77,8,56,1603,0],[108,397,279,720002,32400090,42688940,0],[117,390,157,120001,960008,17340684,321],[110,405,131,120001,1200010,8107887,50],[3,406,86,120001,120001,2261992,0]
+,[111,406,86,120001,840007,3334153,0],[118,390,169,480000,458706410,914201506,0],[119,409,377,8520000,147240000,270051941,0],[7,409,459,145004,1015028,6599185,0],[172,409,460,145004,870024,37248177,0],[120,390,169,480000,4800000,70040194,451],[110,413,113,480000,4800000,32536307,271],[3,414,86,480000,480000,8959201,0]
+,[111,414,86,480000,3360000,13564759,0],[121,390,192,1080002,10800020,37123942,0],[122,390,208,720002,36720102,111778221,0],[123,418,464,720002,5040014,22745464,0],[124,418,465,720002,34560054,124824872,0],[125,418,468,720002,17040061,66932927,611],[126,420,432,1200001,27600023,95633579,0],[173,390,167,120001,67911899,116525766,0]
+,[116,423,477,120001,3720031,22457574,0],[3,424,74,120001,120001,2223262,0],[6,424,76,120001,240002,2209425,0],[7,424,77,120001,840007,4914835,0],[174,390,167,120001,1920016,15952591,240],[110,428,120,120001,1200010,9338332,90],[3,429,86,120001,120001,2311051,0],[111,429,86,120001,840007,3014386,0]
+,[115,428,121,120001,720006,3330636,0],[127,390,193,360000,8640000,43077648,0],[123,433,252,360000,2520000,11908849,0],[125,433,253,360000,10695931,43691121,591],[175,390,171,120000,20520000,56886259,0],[176,436,347,120000,2760000,10761959,0],[119,436,347,120000,1320000,5626660,0],[177,390,172,120000,1440000,8043393,0]
+,[110,439,101,120000,1200000,10652299,0],[3,440,86,120000,120000,2167267,0],[111,440,86,120000,840000,3345765,0],[2,385,32,360001,3600010,20156861,110],[3,443,21,360001,360001,6027682,0],[5,443,23,360001,12960036,46024468,80],[6,445,145,360001,720002,4810222,40],[7,445,149,360001,2520007,9826054,0]
+,[128,385,32,360001,6840019,31880358,0],[123,448,545,360001,2520007,11003462,0],[124,448,546,360001,15120024,38836470,0],[126,450,432,720001,16560023,52661026,30],[129,385,34,1,12,250,0],[130,385,40,120000,1320000,6872533,0],[123,453,289,120000,840000,3612952,0],[131,453,290,120000,1920000,4013672,0]
+,[132,385,41,360000,2520000,14456966,0],[123,456,189,360000,2520000,10526658,0],[133,385,46,1,6,491,0],[3,458,23,1,1,150,0],[2,211,73,2,20,621,0],[3,460,21,2,2,180,0],[5,460,23,2,72,731,0],[6,462,145,2,4,271,0]
+,[7,462,149,2,14,260,0],[178,211,73,3,39,451,0],[2,465,20,3,18,2535,0],[3,466,21,3,3,80,0],[179,465,20,3,18,311,0],[180,468,393,3,63,32401,0],[15,469,377,3,9,1022,0],[3,470,17,3,3,441,0]
+,[6,469,388,3,6,140,0],[181,211,73,4,52,1032,0],[182,473,216,4,256,1904,0],[15,474,464,4,12,1162,0],[3,475,17,4,4,391,0],[7,474,471,8,56,421,0],[6,474,473,4,8,120,0],[4,211,73,3,45,521,0]
+,[2,479,175,3,30,230,0],[3,480,21,3,3,70,0],[5,480,23,3,108,501,0],[6,482,145,3,6,110,0],[7,482,149,3,21,150,0],[5,479,182,3,108,862,0],[183,485,147,3,12,1954,0],[7,485,149,3,21,160,0]
+,[184,211,73,2,12,601,0],[185,488,230,2,8,27833,0],[186,211,75,1,47,1914,0],[187,490,37,1,8,401,0],[188,491,740,1,6,441,0],[21,492,20,1,3,511,0],[3,493,662,1,1,110,0],[22,492,21,1,5,260,0]
+,[189,490,37,1,8,200,0],[190,496,915,1,6,621,0],[191,497,17,1,3,190,0],[3,498,662,1,1,240,0],[192,497,18,1,2,130,0],[193,490,37,1,8,200,0],[194,501,739,1,10,311,0],[21,502,17,1,3,551,0]
+,[3,503,662,1,1,40,0],[22,502,18,1,5,40,0],[195,490,37,1,22,14427,0],[2,506,52,1,10,411,0],[3,507,21,1,1,20,0],[5,507,23,1,36,291,0],[6,509,145,1,2,60,0],[7,509,149,1,7,110,0]
+]};
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const time = (ns) => ns >= 1e9 ? (ns / 1e9).toFixed(2) + ' s' : ns >= 1e6 ? (ns / 1e6).toFixed(2) + ' ms'
+    : ns >= 1e3 ? (ns / 1e3).toFixed(2) + ' µs' : Math.round(ns) + ' ns';
+const count = (n) => Math.round(n).toLocaleString('en-US');
+const METRICS = {
+    ran:    { name: 'Time running', text: time },
+    waited: { name: 'Time waiting', text: time },
+    instr:  { name: 'Instructions', text: count }
+};
+const state = { tab: 'functions', metric: 'ran', library: true, find: '', sort: 'ownRan', picked: -1, zoom: 0, open: new Set() };
+let fns, nodes, total;      // what is shown: rebuilt when "library functions" changes
+
+// The tree as it is shown: every function that ran. Only when the reader asks for
+// library functions to be folded away do a library function's own amounts go to
+// the nearest function of the program that called it, with what it called
+// hanging under that function.
+function build() {
+    fns = D.fns.map((f) => ({ name: f.n, file: f.f, line: f.l, lib: !!f.lib, lines: f.lines }));
+    const from = D.tree;
+    const empty = (fn, parent, line) => ({ fn, parent, line, calls: 0, instr: 0, ran: 0, waited: 0, kids: [] });
+    const add = (to, t, calls) => { if (calls) to.calls += t[3]; to.instr += t[4]; to.ran += t[5]; to.waited += t[6]; };
+    nodes = [empty(-1, -1, 0)];
+    add(nodes[0], from[0], true);
+    const into = [0], found = new Map();
+    const place = (parent, fn, line) => {
+        const key = parent + ':' + fn;
+        let at = found.get(key);
+        if (at === undefined) { at = nodes.length; nodes.push(empty(fn, parent, line)); found.set(key, at); }
+        return at;
+    };
+    let outside = -1;
+    for (let i = 1; i < from.length; i++) {
+        const t = from[i], parent = into[t[1]];
+        if (t[0] < 0) { into[i] = parent; continue; }
+        if (!state.library && fns[t[0]].lib) {
+            if (parent === 0) {
+                // library code with nothing of the program above it (what starts a coroutine, a thread)
+                if (outside < 0) { outside = fns.length; fns.push({ name: '(library, outside the program\'s functions)', file: -1, line: 0, lib: true, lines: [] }); }
+                add(nodes[place(0, outside, 0)], t, false);
+            } else add(nodes[parent], t, false);
+            into[i] = parent;
+        } else {
+            into[i] = place(parent, t[0], t[2]);
+            add(nodes[into[i]], t, true);
+        }
+    }
+    // a place's amounts with everything below it (a place stands after its parent)
+    for (const n of nodes) { n.allRan = n.ran; n.allWaited = n.waited; n.allInstr = n.instr; }
+    for (let i = nodes.length - 1; i > 0; i--) {
+        const n = nodes[i], p = nodes[n.parent];
+        p.allRan += n.allRan; p.allWaited += n.allWaited; p.allInstr += n.allInstr;
+        p.kids.push(i);
+    }
+    total = { ran: nodes[0].allRan, waited: nodes[0].allWaited, instr: nodes[0].allInstr, calls: 0 };
+    // per function: its own amounts, and with what it calls (not once per level when it calls itself)
+    for (const f of fns) Object.assign(f, { calls: 0, ownRan: 0, ownWaited: 0, ownInstr: 0, allRan: 0, allWaited: 0, allInstr: 0, callers: new Map(), callees: new Map(), used: false });
+    // is a place's function already running above it? One walk down the tree with a count per
+    // function (asking every place by going up its callers took for ever on a deep recursion)
+    const above = new Uint8Array(nodes.length), running = new Int32Array(fns.length), walk = [[0, 0]];
+    while (walk.length) {
+        const top = walk[walk.length - 1], n = nodes[top[0]];
+        if (top[1] < n.kids.length) {
+            const kid = n.kids[top[1]++], fn = nodes[kid].fn;
+            if (running[fn] > 0) above[kid] = 1;
+            running[fn]++;
+            walk.push([kid, 0]);
+        } else {
+            if (top[0] !== 0) running[n.fn]--;
+            walk.pop();
+        }
+    }
+    for (let i = 1; i < nodes.length; i++) {
+        const n = nodes[i], f = fns[n.fn];
+        f.used = true; f.calls += n.calls; total.calls += n.calls;
+        f.ownRan += n.ran; f.ownWaited += n.waited; f.ownInstr += n.instr;
+        if (!above[i]) { f.allRan += n.allRan; f.allWaited += n.allWaited; f.allInstr += n.allInstr; }
+        if (n.parent > 0) {
+            const caller = nodes[n.parent].fn;
+            const edge = (map, key) => { let e = map.get(key); if (!e) { e = { calls: 0, ran: 0, waited: 0, instr: 0 }; map.set(key, e); } return e; };
+            for (const e of [edge(f.callers, caller), edge(fns[caller].callees, n.fn)]) { e.calls += n.calls; e.ran += n.allRan; e.waited += n.allWaited; e.instr += n.allInstr; }
+        }
+    }
+}
+
+const all = (n, metric) => metric === 'ran' ? n.allRan : metric === 'waited' ? n.allWaited : n.allInstr;
+const own = (n, metric) => metric === 'ran' ? n.ran : metric === 'waited' ? n.waited : n.instr;
+const share = (part, whole) => whole > 0 ? (100 * part / whole).toFixed(1) + '%' : '';
+const where = (f) => f.file >= 0 ? D.files[f.file].name + (f.line ? ':' + f.line : '') : '';
+const named = (f) => '<span class="' + (f.lib ? 'lib' : '') + '" title="' + esc(f.name + (where(f) ? '  -  ' + where(f) : '')) + '">' + esc(f.name) + '</span>' + (!f.lib && where(f) ? ' <span class="lib at">' + esc(where(f)) + '</span>' : '');
+
+// ---- the functions
+const COLUMNS = [
+    ['ownRan', 'Own time', (f) => time(f.ownRan) + '<span class="pct"><i style="width:' + (total.ran > 0 ? 100 * f.ownRan / total.ran : 0).toFixed(1) + '%"></i></span>'],
+    ['allRan', 'With calls', (f) => time(f.allRan)],
+    ['allWaited', 'Waiting', (f) => time(f.allWaited)],
+    ['calls', 'Calls', (f) => count(f.calls)],
+    ['ownInstr', 'Instructions', (f) => count(f.ownInstr)],
+    ['allInstr', 'With calls', (f) => count(f.allInstr)]
+];
+function functions_view() {
+    const find = state.find.toLowerCase();
+    const rows = fns.map((f, i) => [f, i]).filter(([f]) => f.used && (!find || f.name.toLowerCase().includes(find)));
+    rows.sort((a, b) => b[0][state.sort] - a[0][state.sort]);
+    let html = '<div class="scroll"><table><thead><tr><th data-sort="">Function</th>';
+    for (const [key, title] of COLUMNS) html += '<th data-sort="' + key + '"' + (state.sort === key ? ' class="on"' : '') + '>' + title + '</th>';
+    html += '</tr></thead><tbody>';
+    for (const [f, i] of rows) {
+        html += '<tr class="row' + (i === state.picked ? ' picked' : '') + '" data-fn="' + i + '"><td class="name">' + named(f) + '</td>';
+        for (const column of COLUMNS) html += '<td>' + column[2](f) + '</td>';
+        html += '</tr>';
+    }
+    html += '</tbody></table></div>';
+    if (rows.length) html += '<p class="note">' + rows.length + (rows.length === 1 ? ' function' : ' functions') + (find ? ' with that in the name.' : ' ran: every one is listed.') + '</p>';
+    if (!rows.length) html += '<p class="note">No function has that in its name.</p>';
+    return html + detail_view();
+}
+
+function edges_table(title, map, whole) {
+    const rows = [...map.entries()].sort((a, b) => b[1].ran - a[1].ran);
+    if (!rows.length) return '<div><h2>' + title + '</h2><p class="note">Nothing.</p></div>';
+    let html = '<div><h2>' + title + '</h2><div class="scroll"><table><thead><tr><th>Function</th><th>Calls</th><th>Time</th><th>Waiting</th><th>Instructions</th></tr></thead><tbody>';
+    for (const [fn, e] of rows.slice(0, 30)) {
+        html += '<tr class="row" data-fn="' + fn + '"><td class="name">' + named(fns[fn]) + '</td><td>' + count(e.calls) + '</td><td>' + time(e.ran)
+            + '</td><td>' + time(e.waited) + '</td><td>' + count(e.instr) + '</td></tr>';
+    }
+    return html + '</tbody></table></div></div>';
+}
+
+function source_view(f) {
+    const file = f.file >= 0 ? D.files[f.file] : null;
+    if (!f.lines.length) return '<p class="note">No instructions of its own were counted on a line.</p>';
+    const counted = new Map(f.lines), most = Math.max(...f.lines.map((l) => l[1]));
+    if (!file || !file.lines) {
+        let html = '<div class="scroll"><table><thead><tr><th>Line</th><th>Instructions</th></tr></thead><tbody>';
+        for (const [line, n] of f.lines) html += '<tr><td>' + (file ? esc(file.name) + ':' : '') + line + '</td><td>' + count(n) + '</td></tr>';
+        return html + '</tbody></table></div><p class="note">The source text is not shown: '
+            + (file && file.lib ? 'a library file.' : 'it is not on this computer, and the program was built without -dbg.') + '</p>';
+    }
+    const first = Math.max(1, Math.min(f.line || f.lines[0][0], f.lines[0][0]) - 1), last = Math.min(file.lines.length, f.lines[f.lines.length - 1][0] + 1);
+    let html = '<div class="src"><pre>';
+    for (let line = first; line <= last; line++) {
+        const n = counted.get(line);
+        const heat = n ? ' style="background:rgba(var(--hot),' + (0.08 + 0.5 * n / most).toFixed(2) + ')"' : '';
+        html += '<div' + heat + '><span class="n">' + line + '</span><span class="h">' + (n ? count(n) : '') + '</span><span class="t">' + esc(file.lines[line - 1]) + '</span></div>';
+    }
+    return html + '</pre></div>';
+}
+
+function detail_view() {
+    if (state.picked < 0 || !fns[state.picked] || !fns[state.picked].used) return '<p class="note">Click a function to see who calls it, what it calls, and its lines.</p>';
+    const f = fns[state.picked];
+    let html = '<div class="detail" id="detail"><h2>' + esc(f.name) + '</h2><p class="sub">' + esc(where(f)) + (f.lib ? ' (library)' : '') + '</p>';
+    html += '<div class="tiles">' + tile(time(f.ownRan), 'own time, ' + share(f.ownRan, total.ran)) + tile(time(f.allRan), 'with what it calls, ' + share(f.allRan, total.ran))
+        + tile(time(f.allWaited), 'waiting') + tile(count(f.calls), 'calls') + tile(count(f.ownInstr), 'instructions of its own') + '</div>';
+    html += '<div class="two">' + edges_table('Called by', f.callers) + edges_table('Calls', f.callees) + '</div>';
+    html += '<h2>Instructions by line</h2>' + source_view(f) + '</div>';
+    return html;
+}
+
+// ---- the call tree
+function tree_view() {
+    const metric = state.metric, whole = total[metric];
+    let html = '<p class="note">Who called whom, the most ' + METRICS[metric].name.toLowerCase() + ' first. Each row: with everything it calls, its share, then its own.</p><div class="tree scroll">';
+    const row = (i, depth) => {
+        const n = nodes[i], f = fns[n.fn], kids = n.kids.slice().sort((a, b) => all(nodes[b], metric) - all(nodes[a], metric));
+        const open = state.open.has(i);
+        html += '<div class="node"><span class="amount">' + METRICS[metric].text(all(n, metric)) + '</span><span class="share">' + share(all(n, metric), whole)
+            + '</span><span class="amount lib">' + METRICS[metric].text(own(n, metric)) + '</span><span style="padding-left:' + depth * 16 + 'px">'
+            + '<span class="tw" data-node="' + i + '">' + (kids.length ? (open ? '▾' : '▸') : '') + '</span><span class="who" data-fn="' + n.fn + '">'
+            + named(f) + '</span> <span class="lib">' + count(n.calls) + (n.calls === 1 ? ' call' : ' calls') + '</span></span></div>';
+        if (open) for (const kid of kids) row(kid, depth + 1);
+    };
+    for (const kid of nodes[0].kids.slice().sort((a, b) => all(nodes[b], metric) - all(nodes[a], metric))) row(kid, 0);
+    return html + '</div>';
+}
+/** open the rows along the heaviest path, as far as one call holds most of its caller */
+function open_heaviest() {
+    state.open.clear();
+    let at = 0;
+    for (let depth = 0; depth < 40; depth++) {
+        const kids = nodes[at].kids;
+        if (!kids.length) break;
+        const metric = state.metric;
+        const next = kids.reduce((a, b) => all(nodes[b], metric) > all(nodes[a], metric) ? b : a);
+        if (at !== 0 && all(nodes[next], metric) < 0.4 * all(nodes[at], metric)) { state.open.add(at); break; }
+        if (at !== 0) state.open.add(at);
+        at = next;
+    }
+}
+
+// ---- the flame graph
+const FLAME_DEPTH = 300;    // levels drawn below the top (or below the box zoomed into)
+const FLAME_ABOVE = 30;     // callers shown above a box zoomed into
+function color(f) {
+    if (f.lib) return 'var(--lib)';
+    let hash = 0;
+    for (let i = 0; i < f.name.length; i++) hash = (hash * 31 + f.name.charCodeAt(i)) >>> 0;
+    return 'hsl(' + (10 + hash % 50) + ',' + (70 + hash % 25) + '%,' + (62 + (hash >> 8) % 14) + '%)';
+}
+function flame_view() {
+    const metric = state.metric, root = nodes[state.zoom] ? state.zoom : 0;
+    const width = Math.max(300, $('view').clientWidth - 2), whole = all(nodes[root], metric);
+    let html = '', deepest = 0, cut = false;
+    const lay = (i, x, w, depth) => {
+        if (w < 1) return;
+        if (depth >= FLAME_DEPTH) { cut = true; return; }     // a recursion thousands deep: click a box to go on from there
+        const n = nodes[i];
+        if (i !== 0) {
+            const f = fns[n.fn];
+            deepest = Math.max(deepest, depth);
+            html += '<div data-node="' + i + '" style="left:' + x.toFixed(1) + 'px;top:' + depth * 21 + 'px;width:' + w.toFixed(1) + 'px;background:' + color(f)
+                + '" title="' + esc(f.name + '\n' + METRICS[metric].text(all(n, metric)) + ' (' + share(all(n, metric), total[metric]) + ') with what it calls, '
+                + METRICS[metric].text(own(n, metric)) + ' of its own, ' + count(n.calls) + ' calls') + '">' + (w > 30 ? esc(f.name) : '') + '</div>';
+        }
+        let at = x;
+        for (const kid of n.kids.slice().sort((a, b) => all(nodes[b], metric) - all(nodes[a], metric))) {
+            const kw = whole > 0 ? width * all(nodes[kid], metric) / whole : 0;
+            lay(kid, at, kw, i === 0 ? depth : depth + 1);
+            at += kw;
+        }
+    };
+    if (root === 0) lay(0, 0, width, 0);
+    else {
+        // the functions above the one zoomed into, each as wide as the picture
+        const above = [];
+        for (let up = root; up > 0; up = nodes[up].parent) above.unshift(up);
+        // (only the nearest ones when it sits very deep, so the picture stays a picture)
+        const shown = above.slice(-FLAME_ABOVE);
+        shown.forEach((i, depth) => {
+            if (i === root) { lay(i, 0, width, depth); return; }
+            html += '<div data-node="' + i + '" style="left:0;top:' + depth * 21 + 'px;width:' + width + 'px;background:' + color(fns[nodes[i].fn]) + ';opacity:.55">' + esc(fns[nodes[i].fn].name) + '</div>';
+        });
+    }
+    const note = '<p class="note">Each box is a function; under it, what it called. The width is its ' + METRICS[metric].name.toLowerCase()
+        + ' with everything it called. Click a box to look closer' + (root ? ' - <a href="#" id="unzoom">show everything again</a>' : '') + '.'
+        + (cut ? ' The calls go deeper than the ' + FLAME_DEPTH + ' levels drawn: click a box at the bottom to go on from there.' : '') + '</p>';
+    if (!(whole > 0)) return note + '<p class="note">Nothing was measured for this.</p>';
+    return note + '<div class="flame" style="height:' + ((deepest + 1) * 21 + 2) + 'px">' + html + '</div>';
+}
+
+// ---- the lines
+function lines_view() {
+    const sums = new Map();
+    let whole = 0;
+    fns.forEach((f) => {
+        if (!f.used || (!state.library && f.lib)) return;
+        for (const [line, n] of f.lines) {
+            const key = f.file + ':' + line;
+            let have = sums.get(key);
+            if (!have) { have = { file: f.file, line, n: 0, fn: f }; sums.set(key, have); }
+            have.n += n; whole += n;
+        }
+    });
+    const rows = [...sums.values()].sort((a, b) => b.n - a.n).slice(0, 500);
+    let html = '<p class="note">The ' + (sums.size > 500 ? '500 lines' : 'lines') + ' that ran the most instructions' + (state.library ? '' : ' in the program\'s own files') + (sums.size > 500 ? ', of ' + count(sums.size) : '') + '. (Time is measured per function, not per line.)</p>'
+        + '<div class="scroll"><table><thead><tr><th>Line</th><th>Instructions</th><th>Share</th><th style="text-align:left">Text</th></tr></thead><tbody>';
+    for (const r of rows) {
+        const file = r.file >= 0 ? D.files[r.file] : null;
+        const text = file && file.lines && file.lines[r.line - 1] !== undefined ? file.lines[r.line - 1].trim() : '';
+        html += '<tr><td>' + esc((file ? file.name : '(no file)') + ':' + r.line) + '</td><td>' + count(r.n) + '</td><td>' + share(r.n, whole)
+            + '</td><td style="text-align:left"><pre>' + esc(text.slice(0, 140)) + '</pre></td></tr>';
+    }
+    return html + '</tbody></table></div>';
+}
+
+// ---- the page
+const tile = (value, label) => '<div class="tile"><b>' + value + '</b><span>' + label + '</span></div>';
+function draw() {
+    $('tiles').innerHTML = tile(time(total.ran), 'running') + tile(time(total.waited), 'waiting') + tile(time(D.lasted), 'the run lasted')
+        + tile(count(total.instr), 'instructions') + tile(count(total.calls), 'calls');
+    for (const button of document.querySelectorAll('.tabs button')) button.classList.toggle('on', button.dataset.tab === state.tab);
+    $('metric').parentElement.hidden = state.tab === 'functions' || state.tab === 'lines';
+    $('find').parentElement.hidden = state.tab !== 'functions';
+    $('view').innerHTML = state.tab === 'functions' ? functions_view() : state.tab === 'tree' ? tree_view() : state.tab === 'flame' ? flame_view() : lines_view();
+}
+function pick(fn) {
+    if (fn < 0 || !fns[fn]) return;
+    state.picked = fn; state.tab = 'functions'; state.find = ''; $('find').value = '';
+    draw();
+    const detail = $('detail');
+    if (detail) detail.scrollIntoView({ block: 'nearest' });
+}
+document.addEventListener('click', (event) => {
+    const tab = event.target.closest('.tabs button');
+    if (tab) { state.tab = tab.dataset.tab; try { history.replaceState(null, '', '#' + state.tab); } catch (e) {} draw(); return; }
+    if (event.target.id === 'unzoom') { event.preventDefault(); state.zoom = 0; draw(); return; }
+    const head = event.target.closest('th[data-sort]');
+    if (head && head.dataset.sort) { state.sort = head.dataset.sort; draw(); return; }
+    const box = event.target.closest('.flame div');
+    if (box) { state.zoom = +box.dataset.node; draw(); return; }
+    const twist = event.target.closest('.tw');
+    if (twist) { const i = +twist.dataset.node; state.open.has(i) ? state.open.delete(i) : state.open.add(i); draw(); return; }
+    const who = event.target.closest('.who, tr.row');
+    if (who) pick(+who.dataset.fn);
+});
+$('metric').addEventListener('change', (event) => { state.metric = event.target.value; if (state.tab === 'tree') open_heaviest(); draw(); });
+$('library').addEventListener('change', (event) => {
+    const picked = state.picked >= 0 && fns[state.picked] ? fns[state.picked].name : null;
+    state.library = !event.target.checked; state.zoom = 0;
+    build(); open_heaviest();
+    state.picked = picked === null ? -1 : fns.findIndex((f) => f.name === picked && f.used);
+    draw();
+});
+$('find').addEventListener('input', (event) => { state.find = event.target.value; $('view').innerHTML = functions_view(); });
+window.addEventListener('resize', () => { if (state.tab === 'flame') draw(); });
+// (a link may name the view: index.html#flame)
+if (['functions', 'tree', 'flame', 'lines'].includes(location.hash.slice(1))) state.tab = location.hash.slice(1);
+build(); open_heaviest(); draw();
+</script>
+</body></html>

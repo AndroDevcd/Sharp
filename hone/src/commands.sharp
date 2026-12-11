@@ -1,0 +1,334 @@
+mod hone;
+
+import ( std.io, std.data, hone.packages, hone.project )
+
+/**
+ * THE COMMANDS. One object for one project folder:
+ *
+ *      commands := new hone_commands(context, "myapp");
+ *      commands.install_package("github.com/androdevcd/postgres@1.2.0");
+ *      commands.list();
+ *
+ * Every command that changes the project finishes the whole resolution first (everything downloaded, checked and
+ * chosen) and writes settings.json and packages.lock only when that worked: a refusal changes nothing.
+ * A command that needs a project but finds no settings.json in the folder refuses ("this is not a Sharp project").
+ */
+class hone_commands {
+    private context : hone_context;
+    private folder : string;
+
+    hone_commands(context: hone_context, folder: string) {
+        self->context = context;
+        self->folder = folder;
+    }
+
+    private def project() : project_files {
+        return project_files.open(folder);
+    }
+
+    private def say(line: string) {
+        context.out.say(line);
+    }
+
+    // ================================================================ install
+
+    /** `hone install <package>[@version]` */
+    def install_package(written: string) {
+        request := package_request.parse(written);
+        files := project();
+        wanted := files.packages();
+        before := files.read_lock();
+        address : string = request.address.text();
+
+        version : string = "";
+        if(request.version != null) {
+            version = request.version!!;
+        } else if(wanted.contains_key(address)) {
+            version = wanted.at_or_default(address, "");
+            say(address + " " + version + " is already in settings.json");
+        } else {
+            version = newest_version_of(request.address).text();
+        }
+        wanted.put(address, version);
+
+        rs := new resolver(context, files, before, files.read_links());
+        answer := rs.resolve(wanted);
+        files.write_packages(wanted);
+        files.write_lock(answer.to_lock(before));
+
+        chosen := answer.find(address);
+        if(chosen != null) { say("installed " + address + " " + chosen!!.package.version.text()); }
+        report(before, answer, address);
+    }
+
+    /** `hone install`: everything settings.json lists, the lock's versions and hashes kept */
+    def install_all() {
+        files := project();
+        wanted := files.packages();
+        before := files.read_lock();
+        if(wanted.size() == 0) {
+            say("nothing to install: settings.json lists no packages");
+            return;
+        }
+        rs := new resolver(context, files, before, files.read_links());
+        answer := rs.resolve(wanted);
+        files.write_lock(answer.to_lock(before));
+        count : _int64 = 0;
+        foreach(item in answer.items) { if(!item.package.linked) { count++; } }
+        report(before, answer, "");
+        say("all " + count + " packages are installed");
+    }
+
+    private def newest_version_of(address: package_address) : semver {
+        versions := semver.of_tags(context.host.tags(address));
+        newest := semver.newest(versions);
+        if(newest == null) {
+            throw new hone_error(address.text() + " has no version: a version is a git tag like v1.2.0")
+                .with_help("the author publishes a version by pushing a tag");
+        }
+        return newest!!;
+    }
+
+    /** one line for what a command changed: added, changed, removed (`except`: the package the command was about) */
+    private def report(before: dictionary<string, lock_entry>, answer: resolution, except: string) {
+        foreach(item in answer.items) {
+            address : string = item.package.address.text();
+            if(item.package.linked) {
+                say(address + " is linked to " + item.package.folder);
+                continue;
+            }
+            if(address == except) { continue; }
+            old := before.at(address);
+            version : string = item.package.version.text();
+            who : string = item.askers.at(0);
+            if(old == null) {
+                say("added " + address + " " + version + (who == "this project" ? "" : " (needed by " + who + ")"));
+            } else if(old!!.version != version) {
+                say("updated " + address + " " + old!!.version + " -> " + version);
+            }
+        }
+        foreach(address in before.keys()) {
+            if(address != except && answer.find(address) == null) {
+                say("removed " + address + " " + before.at_or_default(address, new lock_entry("", "", "")).version + " (no longer needed)");
+            }
+        }
+    }
+
+    // ================================================================ uninstall
+
+    /** `hone uninstall <package>` */
+    def uninstall(written: string) {
+        address : string = package_address.parse(written).text();
+        files := project();
+        wanted := files.packages();
+        if(!wanted.contains_key(address)) {
+            throw new hone_error(address + " is not in this project's settings.json")
+                .with_help("`hone list` shows what the project uses and who needs it; a package that only another package needs goes with that package");
+        }
+        before := files.read_lock();
+        links := files.read_links();
+        wanted.remove(address);
+        if(links.contains_key(address)) {
+            links.remove(address);
+            files.write_links(links);
+            say("unlinked " + address);
+        }
+        rs := new resolver(context, files, before, links);
+        answer := rs.resolve(wanted);
+        files.write_packages(wanted);
+        files.write_lock(answer.to_lock(before));
+        say("removed " + address);
+        report(before, answer, address);
+    }
+
+    // ================================================================ update
+
+    /** `hone update [package]`: the newest version of the same major number; with no name, all of them */
+    def update(name: string?) {
+        files := project();
+        wanted := files.packages();
+        before := files.read_lock();
+        links := files.read_links();
+        rs := new resolver(context, files, before, links);
+        current := rs.resolve(wanted);
+
+        targets := new list<resolved_package>();
+        if(name != null) {
+            address : string = package_address.parse(name!!).text();
+            found := current.find(address);
+            if(found == null) {
+                throw new hone_error(address + " is not used by this project").with_help("`hone list` shows what it uses");
+            }
+            targets.add(found!!);
+        } else {
+            targets.add_all(current.items);
+        }
+
+        moved : _int64 = 0;
+        foreach(target in targets) {
+            address : string = target.package.address.text();
+            if(target.package.linked) {
+                say(address + " is linked to " + target.package.folder + ": left alone");
+                continue;
+            }
+            newest := semver.newest_in_major(semver.of_tags(context.host.tags(target.package.address)), target.package.version);
+            if(newest == null || !newest!!.is_newer_than(target.package.version)) {
+                say(address + " " + target.package.version.text() + " is the newest " + target.package.version.major + ".x");
+                continue;
+            }
+            if(wanted.contains_key(address)) { wanted.put(address, newest!!.text()); }
+            else { rs.raise_floor(address, newest!!); }
+            moved++;
+        }
+
+        if(moved == 0) { return; }
+        answer := rs.resolve(wanted);
+        files.write_packages(wanted);
+        files.write_lock(answer.to_lock(before));
+        report(before, answer, "");
+    }
+
+    // ================================================================ list
+
+    /** `hone list`: what the project uses, its version, who needs it, and a mark where a newer one exists */
+    def list() {
+        files := project();
+        wanted := files.packages();
+        links := files.read_links();
+        rs := new resolver(context, files, files.read_lock(), links);
+        answer := rs.resolve(wanted);
+        if(answer.items.size() == 0) {
+            say("this project uses no packages");
+            return;
+        }
+        asked_failed : bool = false;
+        foreach(item in answer.items) {
+            address : string = item.package.address.text();
+            line : string = address + " " + item.package.version.text();
+            if(item.package.linked) {
+                line = line + "  linked to " + links.at_or_default(address, item.package.folder);
+            } else {
+                line = line + "  needed by " + io_strings.join(distinct(item.askers), ", ");
+            }
+            if(!item.package.linked && !context.offline && !asked_failed) {
+                try {
+                    newest := semver.newest_in_major(semver.of_tags(context.host.tags(item.package.address)), item.package.version);
+                    if(newest != null && newest!!.is_newer_than(item.package.version)) {
+                        line = line + "  (newer: " + newest!!.text() + ")";
+                    }
+                } catch(unreachable: hone_error) {
+                    asked_failed = true;
+                    say("could not ask for newer versions: " + unreachable.get_message());
+                }
+            }
+            say(line);
+        }
+    }
+
+    private def distinct(names: list<string>) : list<string> {
+        found := new list<string>();
+        foreach(name in names) { if(!found.contains(name)) { found.add(name); } }
+        return found;
+    }
+
+    // ================================================================ link, unlink
+
+    /** `hone link <package> <folder>`: use the copy in `folder` instead of the published one */
+    def link(written: string, where: string) {
+        address : string = package_address.parse(written).text();
+        files := project();
+        target : string = files.link_path(where);
+        if(!new file(target).is_directory()) {
+            throw new hone_error("there is no folder " + where + (where == target ? "" : " (looked for " + target + ")"))
+                .with_help("the folder is written as seen from the project");
+        }
+        settings := project_files.settings_of(target);
+        if(settings == null) {
+            throw new hone_error(where + " is not a package: it has no settings.json").with_help("a package folder is a project with \"kind\": \"package\"");
+        }
+        says : string = settings!!.string_or("package", "");
+        if(says != "" && says.to_lower() != address) {
+            throw new hone_error(where + " holds the package " + says + ", not " + address);
+        }
+        links := files.read_links();
+        links.put(address, where);
+        files.write_links(links);
+        say("linked " + address + " to " + where);
+        if(!files.packages().contains_key(address)) {
+            say("note: " + address + " is not in settings.json yet: the link is used once the project (or a package it uses) asks for it");
+        }
+    }
+
+    /** `hone unlink <package>` */
+    def unlink(written: string) {
+        address : string = package_address.parse(written).text();
+        files := project();
+        links := files.read_links();
+        if(!links.contains_key(address)) {
+            throw new hone_error(address + " is not linked");
+        }
+        links.remove(address);
+        files.write_links(links);
+        say("unlinked " + address + ": the published version is used again");
+    }
+
+    // ================================================================ check
+
+    /** `hone check`: in a package's folder, is it ready to publish? */
+    def check() {
+        files := project();
+        settings := files.read_settings();
+        written : string = settings.string_or("package", "");
+        if(written == "") {
+            throw new hone_error("settings.json has no \"package\": a package says its own address there")
+                .with_help("\"kind\": \"package\", \"package\": \"github.com/<owner>/<repo>\", \"version\": \"1.0.0\", \"sharp\": \"0.7.0\"");
+        }
+        address := package_address.parse(written);
+        version : string = settings.string_or("version", "");
+        if(semver.parse(version) == null) {
+            throw new hone_error("settings.json needs \"version\": the tag the package is published at, like \"1.0.0\"");
+        }
+        problems := package_rules.problems(folder, address, version, context.sharp_version, true);
+        if(new file(files.local_path()).is_file()) {
+            say("note: packages.local (links) is not looked at: a published package uses published versions");
+        }
+        if(problems.size() > 0) {
+            throw new hone_error(address.text() + " " + version + " is not ready to publish:\n  - " + io_strings.join(problems, "\n  - "));
+        }
+        say(address.text() + " " + version + " is ready to publish");
+        say("publish it by pushing the tag v" + version);
+    }
+
+    // ================================================================ login, logout
+
+    /** `hone login`: asks for the token without showing it, and keeps it */
+    def login() {
+        print("GitHub token (it is not shown): ");
+        token : string = read_passwd().trim();
+        println();
+        login_with(token);
+    }
+
+    def login_with(token: string) {
+        if(token.size() == 0) { throw new hone_error("no token was given"); }
+        checked := context.host.check_token(token);
+        if(checked.unreachable) {
+            throw new hone_error("could not reach GitHub to check the token (" + checked.problem + ")")
+                .with_help("nothing was stored; run hone login again when you are online");
+        }
+        if(!checked.ok) {
+            throw new hone_error("GitHub did not accept this token")
+                .with_help("make a token at https://github.com/settings/tokens (no scopes are needed for public repositories) and run hone login again");
+        }
+        context.tokens.save(token);
+        if(checked.login.size() > 0) { say("hone: logged in to GitHub as " + checked.login); }
+        else { say("hone: logged in to GitHub"); }
+        if(checked.limit.size() > 0) { say("help: GitHub now allows " + checked.limit + " requests an hour"); }
+    }
+
+    /** `hone logout` */
+    def logout() {
+        if(context.tokens.forget()) { say("the token is forgotten"); }
+        else { say("there was no stored token"); }
+    }
+}

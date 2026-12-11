@@ -1,13 +1,14 @@
 # What is left before the next release
 
-Brought up to date 2026-12-01. The last release is 0.5.14 (VM 4.0.14r19, 2026-11-25); the sources
-on `develop` say 0.5.44 (VM 4.0.19r19). Everything since is under "Current development" in
-`doc/CHANGELIST.md`. Tick a line off by deleting it.
+Brought up to date 2026-12-10. The last published release is 0.6.10; 0.7.0 (VM 4.1.0r19, plugin 0.5.20) is built
+(`releases/0.7.0/`: a `.zip` for Windows, a `.tar.gz` for each Linux platform) and waits for the nightly run, the tag and the
+upload. Anything after it is under "Current development" in `doc/CHANGELIST.md`. Tick a line off by deleting it.
 
 ## Done since this list was first written (kept for one release, so it is clear what was decided)
 
-- Licence: Apache License 2.0. `LICENSE` at the top, `doc/NOTICE`, `doc/THIRD_PARTY_LICENSES.txt`;
-  every release zip carries the three.
+- Licence: Apache License 2.0. `LICENSE` at the top and `doc/THIRD_PARTY_LICENSES.txt` (the licences of
+  everything built in: a NEW library goes in there with its licence text); every release zip and every
+  snapshot carries the two.
 - The old compression code (SCZ, under the LGPL) is out of the VM; `legacy/README.md` says what the
   archive still holds.
 - The layout: `runtime/`, `debugger/`, `compiler/`, `stdlib/` at the top; `lib/` is gone.
@@ -16,17 +17,17 @@ on `develop` say 0.5.44 (VM 4.0.19r19). Everything since is under "Current devel
 - The site was rebuilt from `master` (its "source" links), with the logo, dark mode and phone width.
 - `tests/suite/known_bugs/README.md` was checked on 2026-11-25; fixed bugs left it.
 - `GETTING_STARTED.md` has `-watch`, `with ... as`, `apply` and the division rule.
-- A fresh checkout gets its first compiler by itself: `build.sh` downloads the newest release's zip.
+- A fresh checkout gets its first compiler by itself: `build.py` builds it up from the pinned release's zip, downloading it.
 
 ## To do with Claude
 
 **The release itself**
 
 0. `doc/CHANGELIST.md`: rename "Current development" to the version being released, with its version lines, and
-   put a new, empty "Current development" above it. `release.sh` stops without it; nothing is published before it.
-1. The full tests on Linux (`bash test.sh full`) on the state to be released, and the Windows half
-   (the suite on the Windows VM, sdb, the plugin's tests). ARM under qemu.
-2. A release run (`release.sh install`), from Git Bash.
+   put a new, empty "Current development" above it. `release.py` stops without it; nothing is published before it.
+1. The full tests (`python test.py full`, on Windows: the Linux half runs inside WSL, then the Windows
+   half - the suite on the Windows VM, sdb, the plugin's tests). ARM under qemu.
+2. A release run (`python build-scripts\release.py install`), on Windows.
 3. Merge `develop` into `master`; rebuild the site from `master` (the library pages, the guides).
 4. Commit and push - with `build-scripts/seed.txt`, which the release run moved to the release.
 4a. `tests/compatibility/<version>/`: a folder for the release - the newest folder's programs as
@@ -52,11 +53,21 @@ on `develop` say 0.5.44 (VM 4.0.19r19). Everything since is under "Current devel
 
 ## Only Braxton can do
 
-1. Publish on GitHub Releases, with the zip that `release.sh` makes in `releases/`. Tag it
-   `v<version>`, attach the zip, and do NOT tick "pre-release": the site's download button follows
-   the newest full release by itself.
-1a. A snapshot that `build-scripts/seed.txt` names: publish its zip (`snapshots/`) as a
-   PRE-release under the tag `snapshot-<version>`, so that another machine can build from it.
+1. Publish on GitHub Releases. A release is FOUR ARCHIVES, one per platform (a .zip for Windows, a .tar.gz for the Linux ones), which `release.py` makes in `releases/<version>/` (every release has a folder of its own):
+   `sharp-<version>-windows-x64.zip`, `-linux-x64.tar.gz`, `-linux-arm64.tar.gz`, `-linux-arm32.tar.gz` (and, optional, `-linux-x86.tar.gz`). Build all
+   four (release.py builds the ARM ones by cross compilers and the linux-x86 one with `g++ -m32`: see "What WSL needs" below; a
+   platform it could not build is SKIPPED, loudly, and its last lines say `INCOMPLETE ... NO ZIP FOR ...`; linux-x86 is never
+   required). Tag it `v<version>`, attach all the zips (these file names are the asset names), and do NOT tick "pre-release": the
+   site's download button follows the newest full release by itself. An ARM zip carries its GUI library when SDL2 for that CPU was
+   installed on the build machine (multiarch, below), else VERSION.txt says `gui library: not included`; linux-x86 never has one
+   (it is the interpreter alone, no machine-code compiler).
+1b. After packing, run `python3 tools/site/versions_json.py` to preview the manifest `hone sharp` reads (format 2: the new version must be
+   first, with a `downloads` entry for each of the four platforms and the right size and sha256 each). The site build publishes it as
+   `versions.json` with the rest. Upload the four archives `releases/<version>/sharp-<version>-<platform>.zip|.tar.gz` to the GitHub release `v<version>` BEFORE
+   publishing the site, because `versions.json` points at them. When old zips are removed from `releases/`, first copy their entry into
+   `tools/site/released_versions.json` (`{version, released, vm, notes, downloads: {<platform>: {size, sha256}}}`).
+1a. Snapshots (`snapshots/`) are not published: back up the zip that `build-scripts/seed.txt` names
+   somewhere else, since the sources can only be rebuilt from it until the next release.
 2. Play-test Sharpcraft and Abyss by hand.
 3. Decide whether Escape always lets a kept mouse go, in the library itself.
 4. Test on a real Raspberry Pi: the installer, the GUI, sdb.
@@ -67,3 +78,35 @@ on `develop` say 0.5.44 (VM 4.0.19r19). Everything since is under "Current devel
 - Tests on every push (CI). - VS Code support. - `list<decimal>` (generics over plain numbers). - A package manager.
 - Ahead-of-time compiling: the JIT is fast enough.
 - The shorter `for`.
+
+## What WSL needs for the five platforms (Ubuntu 24.04)
+
+```
+sudo apt install g++ rsync python3 libsdl2-dev qemu-user
+sudo apt install g++-aarch64-linux-gnu g++-arm-linux-gnueabihf        # linux-arm64, linux-arm32
+sudo apt install gcc-13-multilib g++-13-multilib libc6-dev-i386 lib32gcc-13-dev lib32stdc++-13-dev   # linux-x86 (g++ -m32)
+```
+
+- **Do not install `g++-multilib` or `gcc-multilib`** (the metapackages): they conflict with the ARM cross compilers and apt REMOVES
+  the cross compilers to make room. Install the versioned 32-bit pieces above instead. If the cross compilers were removed anyway:
+  reinstall them (`sudo apt install g++-aarch64-linux-gnu g++-arm-linux-gnueabihf`) and mark the 32-bit pieces as chosen by hand,
+  so a later `apt autoremove` keeps them: `sudo apt-mark manual gcc-13-multilib g++-13-multilib libc6-dev-i386 lib32gcc-13-dev lib32stdc++-13-dev`.
+- **SDL2 for the ARM GUI libraries** comes through multiarch (the ARM libraries and headers beside the x86-64 ones):
+  1. `sudo dpkg --add-architecture arm64 armhf`
+  2. Put `Architectures: amd64` in every stanza of the Ubuntu sources that exist already (`/etc/apt/sources.list.d/ubuntu.sources`:
+     the main archive and the security one), so that apt does not ask them for ARM packages.
+  3. Add a source for the ARM packages, which Ubuntu keeps on ports.ubuntu.com (a file `/etc/apt/sources.list.d/arm-ports.sources`):
+     ```
+     Types: deb
+     URIs: http://ports.ubuntu.com/ubuntu-ports
+     Suites: noble noble-updates noble-security
+     Components: main universe
+     Architectures: arm64 armhf
+     Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+     ```
+  4. `sudo apt update && sudo apt install libsdl2-dev:arm64 libsdl2-dev:armhf`
+  The build then finds `/usr/include/<triple>/SDL2` and `/usr/lib/<triple>/libSDL2.so` by itself (`steps/gui_library.py`,
+  `build_for_cross`); nothing of SDL2 is shipped, the Pi's own `libSDL2-2.0.so.0` is used. For i386 there is no SDL2: linux-x86 has no GUI library.
+- `g++ -m32` on Ubuntu without `g++-multilib` does not search the kernel headers in `/usr/include/x86_64-linux-gnu` (`asm/errno.h`
+  missing): the build scripts add `-isystem /usr/include/x86_64-linux-gnu` themselves (`places.X86_COMPILER`).
+

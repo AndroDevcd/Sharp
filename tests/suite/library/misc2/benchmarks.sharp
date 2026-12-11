@@ -1,0 +1,215 @@
+mod suite.library.misc2.benchmarks;
+
+import ( std.testing )
+
+/**
+ * std.testing benchmark: the method is tested with a clock that the code under test moves by hand, so the numbers
+ * are exact and nothing waits; one test at the end measures real time.
+ */
+
+/** a clock that only moves when the work moves it */
+class hand_clock : bench_clock {
+    now : _int64 = 0;
+    override def nanos() : _int64 { return now; }
+    def advance(by: _int64) { now = now + by; }
+}
+
+tests "suite.library.misc2.benchmarks" {
+    tests "method" {
+        test "a run that costs 1000 ns is measured as 1000 ns" {
+            clock := new hand_clock();
+            result := new benchmark("fixed", { -> clock.advance(1000); }).clock(clock).warmup(0).measure();
+            expect(result.ns_per_op).should_be(1000);
+            expect_true(result.is_stable);
+            expect(result.spread_percent).should_be(0);
+            expect(result.ops_per_second()).should_be(1000000);
+        }
+        test "the runs of a sample grow until a sample takes the sample time" {
+            clock := new hand_clock();
+            result := new benchmark("calibrate", { -> clock.advance(1000); }).clock(clock).warmup(0).sample(10).measure();
+            expect_true(result.runs_per_sample * 1000 >= 10000000);
+            expect_true(result.runs_per_sample * 1000 < 10000000 * 20);
+        }
+        test "slow code gets one run per sample" {
+            clock := new hand_clock();
+            result := new benchmark("slow", { -> clock.advance(80000000); }).clock(clock).warmup(0).sample(50).measure();
+            expect(result.runs_per_sample).should_be(1);
+            expect(result.ns_per_op).should_be(80000000);
+        }
+        test "setup and teardown run once and are not timed" {
+            clock := new hand_clock();
+            counts := new int_counter();
+            result := new benchmark("hooks", { -> clock.advance(500); }).clock(clock).warmup(0)
+                .setup({ -> counts.setups++; clock.advance(999999999); })
+                .teardown({ -> counts.teardowns++; clock.advance(999999999); })
+                .measure();
+            expect(counts.setups).should_be(1);
+            expect(counts.teardowns).should_be(1);
+            expect(result.ns_per_op).should_be(500);
+        }
+        test "before_each and after_each run around every run and are not timed" {
+            clock := new hand_clock();
+            counts := new int_counter();
+            result := new benchmark("each", { -> counts.runs++; clock.advance(200); }).clock(clock).warmup(0).sample(1).max_samples(5)
+                .before_each({ -> counts.befores++; clock.advance(5000); })
+                .after_each({ -> counts.afters++; clock.advance(7000); })
+                .measure();
+            expect(result.ns_per_op).should_be(200);
+            expect(counts.befores).should_be(counts.afters);
+            expect_true(counts.befores >= counts.runs - 1);
+        }
+        test "code that varies is reported as not stable" {
+            clock := new hand_clock();
+            calls := new int_counter();
+            result := new benchmark("noisy", { -> calls.runs++; clock.advance(1000 + (calls.runs % 7) * 300); }).clock(clock).warmup(0)
+                .sample(1).steady(0.0000001).max_samples(8).measure();
+            expect_false(result.is_stable);
+            expect(result.samples).should_be(8);
+            expect_true(result.min_ns <= result.ns_per_op);
+            expect_true(result.max_ns >= result.ns_per_op);
+        }
+        test "the median is not moved by one slow sample" {
+            clock := new hand_clock();
+            calls := new int_counter();
+            result := new benchmark("spike", { -> calls.runs++; if(calls.runs == 1) { return; } clock.advance(100); }).clock(clock).warmup(0)
+                .sample(1).measure();
+            expect(result.ns_per_op).should_be(100);
+        }
+        test "max_time stops a benchmark that never settles" {
+            clock := new hand_clock();
+            calls := new int_counter();
+            result := new benchmark("endless", { -> calls.runs++; clock.advance(1000 + (calls.runs % 13) * 50); }).clock(clock).warmup(0)
+                .sample(5).steady(0.0000001).max_samples(1000000).max_time(100).measure();
+            expect_true(result.samples >= 1);
+            expect_true(result.samples < 1000);
+        }
+        test "a sample time of zero is refused" {
+            expect_throws<illegal_argument_exception>() { new benchmark("x", { -> }).sample(0); };
+            expect_throws<illegal_argument_exception>() { new benchmark("x", { -> }).agree(1); };
+        }
+        test "a failure in the work comes out and teardown still runs" {
+            counts := new int_counter();
+            expect_throws<illegal_state_exception>() {
+                new benchmark("boom", { -> throw new illegal_state_exception("boom"); }).warmup(0).teardown({ -> counts.teardowns++; }).measure();
+            };
+            expect(counts.teardowns).should_be(1);
+        }
+    }
+
+    tests "allocation" {
+        test "bytes per run are counted when the VM can tell" {
+            result := new benchmark("allocate", { -> keep(new _int8[1000]); }).warmup(0).sample(5).max_samples(6).measure();
+            // (the heap counts in pieces of 4 KB, so the number is only near 1000 - with a collector made to run after every
+            // 40 objects it was 945 and 1260: half of it is enough to tell it from "allocates nothing", which is under 100)
+            expect_true(result.bytes_per_op == -1 || result.bytes_per_op >= 500 || result.runs_per_sample < 200);
+        }
+        test "code that allocates nothing counts few bytes" {
+            result := new benchmark("nothing", { -> }).warmup(0).sample(5).max_samples(6).measure();
+            expect_true(result.bytes_per_op == -1 || result.bytes_per_op < 100);
+        }
+    }
+
+    tests "comparing" {
+        test "the faster of two is found and the ratio is exact" {
+            clock := new hand_clock();
+            slow := new benchmark("slow", { -> clock.advance(1000); }).clock(clock).warmup(0);
+            fast := new benchmark("fast", { -> clock.advance(250); }).clock(clock).warmup(0);
+            cmp := benchmark.compare_benchmarks(slow, fast);
+            expect(cmp.speedup()).should_be(4);
+            expect_true(cmp.second_is_faster());
+            expect_true(cmp.is_clear());
+            expect(cmp.to_string()!!).should_contain("fast is 4.00 times faster than slow");
+        }
+        test "the order does not matter for the verdict" {
+            clock := new hand_clock();
+            fast := new benchmark("fast", { -> clock.advance(250); }).clock(clock).warmup(0);
+            slow := new benchmark("slow", { -> clock.advance(1000); }).clock(clock).warmup(0);
+            cmp := benchmark.compare_benchmarks(fast, slow);
+            expect_false(cmp.second_is_faster());
+            expect(cmp.speedup()).should_be(0.25);
+            expect(cmp.to_string()!!).should_contain("fast is 4.00 times faster than slow");
+        }
+        test "equal code is not a clear difference" {
+            clock := new hand_clock();
+            a := new benchmark("a", { -> clock.advance(300); }).clock(clock).warmup(0);
+            b := new benchmark("b", { -> clock.advance(300); }).clock(clock).warmup(0);
+            cmp := benchmark.compare_benchmarks(a, b);
+            expect_false(cmp.is_clear());
+        }
+    }
+
+    tests "output" {
+        test "the text of a result" {
+            clock := new hand_clock();
+            result := new benchmark("sort 1000", { -> clock.advance(38200); }).clock(clock).warmup(0).measure();
+            text := result.to_string()!!;
+            expect(text).should_start_with("sort 1000: 38.2 us/op");
+            expect(text).should_contain("samples x");
+        }
+        test "times are shown in a fitting unit" {
+            expect(benchmark_result.show_time(820)).should_be("820.0 ns");
+            expect(benchmark_result.show_time(38200)).should_be("38.2 us");
+            expect(benchmark_result.show_time(4100000)).should_be("4.1 ms");
+            expect(benchmark_result.show_time(1250000000)).should_be("1.25 s");
+        }
+        test "json is one object with the numbers" {
+            clock := new hand_clock();
+            result := new benchmark("a \"quoted\" name", { -> clock.advance(1000); }).clock(clock).warmup(0).measure();
+            json := result.to_json();
+            expect(json).should_start_with("{\"name\":\"a \\\"quoted\\\" name\",\"ns_per_op\":1000.000");
+            expect(json).should_contain("\"stable\":true");
+            expect(json).should_contain("\"ops_per_second\":1000000.0");
+        }
+        test "csv has a header and quotes the name" {
+            clock := new hand_clock();
+            result := new benchmark("a,b", { -> clock.advance(1000); }).clock(clock).warmup(0).measure();
+            expect(result.to_csv()).should_start_with("\"a,b\",1000.000,");
+            expect(benchmark_result.csv_header()).should_start_with("name,ns_per_op");
+        }
+        test "a report joins results" {
+            clock := new hand_clock();
+            report := new benchmark_report();
+            report.add(new benchmark("one", { -> clock.advance(100); }).clock(clock).warmup(0).measure());
+            report.add(new benchmark("two", { -> clock.advance(200); }).clock(clock).warmup(0).measure());
+            expect(report.size()).should_be(2);
+            expect(report.to_json()).should_start_with("[{\"name\":\"one\"");
+            expect(report.to_csv()).should_contain("\n\"two\",200.000");
+            expect(report.to_table()).should_contain("two: 200.0 ns/op");
+        }
+        test "control characters in a name are escaped in json" {
+            expect(benchmark_result.json_text("a\nb\tc")).should_be("\"a\\nb\\tc\"");
+        }
+    }
+
+    tests "real_time" {
+        test "real work takes real time and the faster loop wins" {
+            cmp := benchmark.compare("long loop", { -> spin(4000); }, "short loop", { -> spin(100); });
+            expect_true(cmp.second_is_faster());
+            expect_true(cmp.speedup() > 5);
+            expect_true(cmp.first.ns_per_op > 0);
+        }
+    }
+}
+
+class int_counter {
+    runs : _int64 = 0;
+    setups : _int64 = 0;
+    teardowns : _int64 = 0;
+    befores : _int64 = 0;
+    afters : _int64 = 0;
+}
+
+sink_value : _int64 = 0;
+
+/** the last array handed to keep(): a reference that outlives the call, so that -O cannot take the allocation away */
+last_kept : _int8[]? = null;
+
+def keep(bytes: _int8[]) { sink_value = sink_value + sizeof(bytes); last_kept = bytes; }
+
+def spin(count: _int64) {
+    total : _int64 = 0;
+    // (every pass reads `sink_value`, which the program changes while it runs: with -O the compiler cannot work the loop out
+    // while compiling and the two loops really differ in time)
+    for(i : _int64 = 0; i < count; i++) { total = total + (i ^ (sink_value & 1)); }
+    sink_value = sink_value + total;
+}

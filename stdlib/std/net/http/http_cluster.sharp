@@ -1,0 +1,250 @@
+mod std.net;
+
+import ( std.c, std.io, std.data, std.system, std.ipc, platform )
+
+/**
+ * ONE SERVER, SEVERAL PROCESSES (http_server.processes)
+ *
+ *      server := new http_server();
+ *      server.processes = 0;          // one for every processor (1, the default: this program alone)
+ *      server.workers = 1;            // threads that answer, in EACH process
+ *      server.GET("/", { it -> it.ok("served by " + process.id()); });
+ *      server.serve(8080);
+ *
+ * The program that calls start() or serve() is the MAIN one. It answers no
+ * request itself: it starts `processes` copies of the program, with the same
+ * arguments, and they serve the one port. A copy runs the program from the
+ * start - up to its call of start(), which in a copy never returns. So what
+ * is written before start() runs in every process (making routes, opening a
+ * database), and what is written after it only in the main one.
+ *
+ * Each process has its own memory: what one keeps in a variable the others do
+ * not see. Share through a database or a file.
+ *
+ * HOW THE PORT IS SHARED. On Linux every copy listens on it and the system
+ * gives each new connection to one of them. Windows cannot do that: the main
+ * program accepts, and hands each connection to the copies in turn. After
+ * that nothing goes through the main program on either.
+ *
+ * The processes talk with std.ipc: each copy serves a socket file, and the main program calls it.
+ *
+ * ENDING. stop() - in the main program or in a handler of a copy - stops all
+ * of them. A copy whose main program is gone, however it went, ends too.
+ */
+class http_cluster {
+    /** what the main program tells a copy: "file which-server application-port" ('|' between them) */
+    private static const SETTING : string = "SHARP_HTTP_CLUSTER";
+    private static looked : bool = false;
+    private static told : string = "";
+    private static servers : _int64 = 0;        // clustered servers this process has started, to tell them apart
+
+    // ---- the main program's side
+    private owner : http_server;
+    private listener : tcp_server?;             // Windows: the port. Linux: not used (the copies listen)
+    private reserved : _int64 = 0 - 1;          // Linux: a socket that holds the port's number and never listens
+    private application_port : _int64 = 0;
+    private copies : list<ipc_child> = new list<ipc_child>();
+    private turn : _int64 = 0;
+    private running : bool = false;
+
+    http_cluster(owner: http_server) { self->owner = owner; }
+
+    // ================================================================ which process is this?
+
+    private static def setting() : string {
+        if(!looked) {
+            looked = true;
+            held := new environment_hal();
+            told = held.value(SETTING) ?: "";
+            // (programs this copy starts are not copies of the server)
+            if(sizeof(told.data) > 0) { held.remove(SETTING); }
+        }
+        return told;
+    }
+
+    /** is this process one of the copies a clustered server started? */
+    static def is_copy() : bool { return sizeof(setting().data) > 0; }
+
+    /** (for http_server.start) the number of the clustered server being started, 1 for the first */
+    static def next_server() : _int64 {
+        servers = servers + 1;
+        return servers;
+    }
+
+    /** in a copy: is server number `which` the one this copy was started for? */
+    static def serves(which: _int64) : bool {
+        if(!is_copy()) { return false; }
+        return io_strings.parse_int(io_strings.split(setting(), '|').at(1)) == which;
+    }
+
+    // ================================================================ the main program
+
+    def port() : _int64 { return running ? application_port : 0; }
+
+    /** take the port, start the copies, and wait until each is serving */
+    def start(port: _int64, local_only: bool, count: _int64, which: _int64) : _int64 {
+        try {
+            take_port(port, local_only);
+            for(i : _int64 = 0; i < count; i++) {
+                file : string = ipc_system.path_of("http-" + process.id() + "-" + which + "-" + i);
+                copy := new ipc_child("http cluster", SETTING, file + "|" + which + "|" + application_port, file);
+                copy.link.timeout(5000);
+                copies.add(copy);
+            }
+            greet();
+        } catch(problem: throwable) {
+            running = false;
+            close_all();
+            throw problem;
+        }
+        running = true;
+        return application_port;
+    }
+
+    private def take_port(port: _int64, local_only: bool) {
+        if(socket_system.is_windows()) {
+            listener = new tcp_server(port, local_only);
+            application_port = listener!!.port();
+            return;
+        }
+        // Linux: a plain bind first, so that a port some other program has is refused as always
+        probe := new tcp_server(port, local_only);
+        application_port = probe.port();
+        probe.close();
+        reserved = socket_system.open();
+        yes := new _int32[1];
+        yes[0] = 1;
+        posix_sockets.setsockopt(reserved, 1, 2, yes, 4);       // SO_REUSEADDR
+        posix_sockets.setsockopt(reserved, 1, 15, yes, 4);      // SO_REUSEPORT
+        address := socket_system.address(local_only ? socket_system.address_of("127.0.0.1") : 0, application_port);
+        if(posix_sockets.bind(reserved, address, 16) != 0) {
+            throw new socket_exception("could not take port " + application_port + ": " + socket_system.last_error());
+        }
+    }
+
+    /** wait until every copy listens: it does when it has come to start() and serves */
+    private def greet() {
+        waited : _int64 = 0;
+        joined : _int64 = 0;
+        while(joined < copies.size()) {
+            if(copies.at(joined).attach()) { joined++; continue; }
+            for(i : _int64 = 0; i < copies.size(); i++) {
+                if(!copies.at(i).program.is_running()) {
+                    throw new illegal_state_exception("http_server: a copy of the program ended before it was serving (what it printed is above)");
+                }
+            }
+            if(waited >= 30000) {
+                throw new illegal_state_exception("http_server: a copy of the program did not reach start() within 30 seconds. "
+                    + "What runs before start() runs in every copy, and must come to the same start().");
+            }
+            thread.sleep(10);
+            waited = waited + 10;
+        }
+    }
+
+    /** the main program's thread: connections to hand on (Windows), and what the copies say */
+    def run() {
+        ready := new socket_readiness();
+        windows : bool = socket_system.is_windows();
+        while(running) {
+            ready.clear();
+            if(windows) { ready.add(listener!!.system_handle()); }
+            first : _int64 = windows ? 1 : 0;
+            count : _int64 = copies.size();
+            if(count == 0) { break; }                       // every copy is gone
+            for(i : _int64 = 0; i < count; i++) { ready.add(copies.at(i).life!!.system_handle()); }
+            if(ready.wait(200) <= 0 || !running) { continue; }
+            for(i : _int64 = count - 1; i >= 0; i--) {
+                if(!ready.is_ready(first + i)) { continue; }
+                said := copies.at(i).heard();
+                if(said == null) { lose(i); }
+                else if(said!!.kind == 'q') { running = false; }        // stop() was called in a handler of that copy
+            }
+            if(windows && ready.is_ready(0) && running) { hand_on(); }
+        }
+        running = false;
+        close_all();
+        owner.cluster_ended();
+    }
+
+    /** Windows: accept one connection and give it to the next copy */
+    private def hand_on() {
+        from := new socket_address();
+        length := new _int32[1];
+        length[0] = 16;
+        came : _int64 = windows_sockets.accept(listener!!.system_handle(), from, length);
+        if(came == socket_system.NONE || came < 0) { return; }
+        while(copies.size() > 0) {
+            if(turn >= copies.size()) { turn = 0; }
+            if(give(copies.at(turn), came)) { turn++; break; }
+            lose(turn);
+        }
+        // (this program's hold of the connection alone: shutdown() would end it for the copy too)
+        windows_sockets.closesocket(came);
+    }
+
+    /** false when the copy cannot take it. The call returns once the copy holds the connection itself. */
+    private def give(copy: ipc_child, connection: _int64) : bool {
+        info := ipc_system.hand_over(connection, copy.program.id());
+        if(info == null) { return false; }
+        try {
+            copy.link.ipc_ask("adopt", "[\"" + info!! + "\"]");
+            return true;
+        } catch(gone: ipc_exception) {
+            return false;
+        }
+    }
+
+    private def lose(i: _int64) {
+        gone := copies.at(i);
+        copies.remove_at(i);
+        gone.end();
+        if(running && owner.show_errors) { println("http_server: a copy of the program ended; " + copies.size() + " are left"); }
+    }
+
+    def stop() { running = false; }
+
+    private def close_all() {
+        if(listener != null) { listener!!.close(); }
+        if(reserved >= 0) { socket_system.close(reserved); reserved = 0 - 1; }
+        for(i : _int64 = 0; i < copies.size(); i++) { copies.at(i).hang_up(); }     // all told first, then waited for
+        for(i : _int64 = 0; i < copies.size(); i++) { copies.at(i).end(); }
+        copies.clear();
+    }
+
+    // ================================================================ a copy
+
+    /**
+     * What start() does in a copy: serve until the main program says no more (its end of the line closes), then end
+     * the process. Never returns.
+     */
+    static def serve_as_copy(server: http_server, local_only: bool) {
+        words := io_strings.split(setting(), '|');
+        member := new http_cluster_member();
+        member.server = server;
+        server.start_as_copy(socket_system.is_windows() ? 0 - 1 : io_strings.parse_int(words.at(2)), local_only,
+                             { -> member.tell_parent('q', ""); });
+        // (listening says "I serve": only after the server does)
+        member.listen_at(words.at(0));
+        waited : _int64 = 0;
+        while(server.is_running() && !member.has_lost_parent(waited)) {
+            thread.sleep(20);
+            waited = waited + 20;
+        }
+        server.stop();
+        member.stop();
+        exit(0);
+    }
+}
+
+/** what a copy serves the main program with */
+class http_cluster_member base ipc_host {
+    server : http_server?;
+
+    override def answer(method: string, args: json_reader, call: ipc_call) : bool {
+        if(method != "adopt" || !args.next_item()) { return false; }
+        handle : _int64 = ipc_system.take_over(args.text());
+        if(handle >= 0) { server!!.adopt(handle); }
+        return true;
+    }
+}

@@ -8,6 +8,7 @@ import ( std.testing, suite.helpers )
  * (isolated/signals.sharp). Here they are one test.
  */
 tests "suite.library.system.signals" {
+    @slow("3 s: starts a program of its own and waits for it")
     test "the signal tests pass, in a process of their own" {
         ran := run_isolated("signals");
         expect(ran.code).named("isolated_signals said:\n" + ran.said).should_be(0);

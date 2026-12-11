@@ -35,8 +35,8 @@ package sharp.ide.format
 
 import sharp.ide.lexer.SharpTokenKinds
 
-/** The atoms [first, last] stand on one line, `level` levels in. */
-internal class Line(val first: Int, val last: Int, val level: Int)
+/** The atoms [first, last] stand on one line, `level` levels in - and `pad` spaces more (a list lined up under its first item). */
+internal class Line(val first: Int, val last: Int, val level: Int, val pad: Int = 0)
 
 internal object Indentation {
     /** An operator a line may START with when it goes on from the line before. */
@@ -54,8 +54,57 @@ internal object Indentation {
     /** An open bracket: `owner` is the level of the line its statement stands on; its content is one deeper. */
     private class Open(val owner: Int, val line: Int, val isBlock: Boolean, val wrapped: Boolean)
 
+    /** What an atom is in the `on` list of an annotation declaration (annotationPlaces). */
+    const val ON_OF_SEVERAL = 1         // the `on` in front of two places or more: it starts a line of its own
+    const val LATER_PLACE = 2           // a place after the first: on a line of its own, under the first
+    const val ON_OF_ONE = 3             // the `on` in front of one place: it stays on the declaration's line
+
+    /**
+     * `annotation name(n: string) on field, class, param`: what each atom of the `on` list is (0 for
+     * every other atom). The list is laid out
+     *
+     *      annotation name(n: string)
+     *          on field,
+     *             class,
+     *             param
+     *
+     * when it names several places - one on a line, so that a place more is a line more - and stays
+     * on the declaration's line when it names one. Found by the declaration's shape (the word
+     * `annotation`, a name, its values in brackets, `on`), not by how `on` was coloured: on a line of
+     * its own it reads as a plain name to the lexer's one-line rule.
+     */
+    fun annotationPlaces(text: FormatText): IntArray {
+        val atoms = text.atoms
+        val roles = IntArray(text.size)
+        for (i in 0 until text.size) {
+            if (atoms[i].type != SharpTokenKinds.CONTEXT_KEYWORD || atoms[i].text != "annotation") continue
+            var j = text.nextCode(i)
+            if (j >= text.size || !atoms[j].isName) continue
+            j = text.nextCode(j)
+            if (j < text.size && atoms[j].type == SharpTokenKinds.LPAREN && text.match[j] > j) j = text.nextCode(text.match[j])
+            if (j >= text.size || atoms[j].text != "on") continue
+            val on = j
+            val places = ArrayList<Int>()
+            var k = text.nextCode(on)
+            while (k < text.size && (atoms[k].isName || atoms[k].isKeyword)) {
+                places.add(k)
+                val comma = text.nextCode(k)
+                if (comma >= text.size || !atoms[comma].isComma) break
+                k = text.nextCode(comma)
+            }
+            if (places.size >= 2) {
+                roles[on] = ON_OF_SEVERAL
+                for (place in places.drop(1)) roles[place] = LATER_PLACE
+            } else if (places.size == 1) {
+                roles[on] = ON_OF_ONE
+            }
+        }
+        return roles
+    }
+
     fun lines(text: FormatText): List<Line> {
         val atoms = text.atoms
+        val places = annotationPlaces(text)
         val result = ArrayList<Line>()
         val open = ArrayList<Open>()
         var first = 0
@@ -67,11 +116,15 @@ internal object Indentation {
             val lead = codeHere ?: text.nextCode(last).takeIf { it < text.size }
             val top = open.lastOrNull()
             val base = if (top == null) 0 else top.owner + 1
+            // (the places of an annotation: `on` one level in, the places after the first under the first)
+            val place = if (lead == null) 0 else places[lead]
             val level = when {
                 lead == null -> base
+                place == ON_OF_SEVERAL || place == LATER_PLACE -> base + 1
                 atoms[lead].isCloser -> if (codeHere == null || top == null) base else top.owner
                 else -> base + extraFor(text, lead, top)
             }
+            val pad = if (place == LATER_PLACE) "on ".length else 0
             // what a `{` on this line counts from: the line itself, or the line of a bracket this line closes
             var owner = level
             if (codeHere != null && atoms[codeHere].isOp("->")) owner = base
@@ -86,7 +139,7 @@ internal object Indentation {
                     if (closed.line != result.size && closed.owner < owner) owner = closed.owner
                 }
             }
-            result.add(Line(first, last, level))
+            result.add(Line(first, last, level, pad))
             first = last + 1
         }
         return result

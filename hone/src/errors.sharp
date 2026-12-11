@@ -1,0 +1,24 @@
+mod hone;
+
+/**
+ * WHAT WENT WRONG, in words for the person at the keyboard.
+ *
+ * Every refusal of hone is one of these: `message` says what is wrong, `help` (when there is one) what
+ * to do about it. The program prints them as
+ *
+ *      hone: <message>
+ *      help: <help>
+ *
+ * and ends with exit code 1.
+ */
+class hone_error base exception {
+    help : string = "";
+
+    public hone_error(message : string) -> base(message) {}
+
+    /** what to do about it (a line of its own under the error) */
+    def with_help(text: string) : self {
+        help = text;
+        return self;
+    }
+}

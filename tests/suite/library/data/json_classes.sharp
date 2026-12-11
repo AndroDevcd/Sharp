@@ -1,0 +1,178 @@
+mod suite.library.data.json_classes;
+
+import ( std.testing, std.io, std.json, std.data )
+
+/**
+ * std.json: `@json` in front of a class gives it to_json(), to_json_value(),
+ * from_json(text) and from_json(value) - written by the library's
+ * generator while this program was compiled - and `@key("x")` names a field
+ * in the text.
+ */
+
+enum sex { mail, female }
+
+@json
+class address {
+    street : string = "";
+    number : _int64 = 0;
+}
+
+@json
+class user {
+    @key("user_id") private id : _int64 = 7;
+    public label : string = "ana \"the\" first";
+    @key("time_lived") public age : int = 30;
+    public s : sex? = null;
+    public ratio : decimal = 1.5;
+    public open : bool = true;
+    public home : address? = null;
+    public work : address = new address();
+    public tags : list<string> = new list<string>();
+    public scores : list<_int64> = new list<_int64>();
+    public counts : list<int> = new list<int>();
+    public places : list<address> = new list<address>();
+    public nick : string? = null;
+    static made : _int64 = 0;
+
+    def id_of() : _int64 { return id; }
+}
+
+@json
+class small { n : _int64 = 1; }
+
+@json
+class fixed {
+    const kind : string = "fixed";
+    size : _int64 = 2;
+}
+
+@json
+class odd_names {
+    @key("a \"b\"") first : _int64 = 1;
+    @key("cost in $$") second : _int64 = 2;
+}
+
+@json
+class nothing_in_it { }
+
+def filled() : user {
+    someone := new user();
+    someone.tags.add("a");
+    someone.tags.add("b");
+    someone.scores.add(3);
+    someone.counts.add(4);
+    other := new address();
+    other.street = "main";
+    other.number = 12;
+    someone.places.add(other);
+    someone.s = sex.female;
+    return someone;
+}
+
+tests "suite.library.data.json_classes" {
+    test "a class is written: names, text with quotes, numbers, a number class, bool" {
+        text := new user().to_json();
+        expect(text).should_start_with("{\"user_id\":7,\"label\":\"ana \\\"the\\\" first\",\"time_lived\":30,");
+        expect(text).should_contain("\"ratio\":1.5,\"open\":true");
+    }
+
+    test "null for what is null; an enum by the name of its value; a class inside; lists" {
+        expect(new user().to_json()).should_contain("\"s\":null,");
+        text := filled().to_json();
+        expect(text).should_contain("\"s\":\"female\"");
+        expect(text).should_contain("\"home\":null,\"work\":{\"street\":\"\",\"number\":0}");
+        expect(text).should_contain("\"tags\":[\"a\",\"b\"],\"scores\":[3],\"counts\":[4],\"places\":[{\"street\":\"main\",\"number\":12}]");
+        expect(text).should_contain("\"nick\":null}");
+    }
+
+    test "a static field is not written" {
+        expect(!new user().to_json().find("made"));
+    }
+
+    test "there and back gives the same text" {
+        text := filled().to_json();
+        expect(user.from_json(text).to_json()).should_be(text);
+    }
+
+    test "what was read is in the fields - private ones, the enum, the list of classes" {
+        back := user.from_json(filled().to_json());
+        expect(back.id_of()).should_be(7);
+        expect(back.s!! == sex.female);
+        expect(back.places.at(0).street).should_be("main");
+        expect(back.counts.size()).should_be(1);
+        expect(back.home == null && back.nick == null);
+    }
+
+    test "a field the text does not have keeps what the constructor gave it; a null leaves it too" {
+        partly := user.from_json("{\"user_id\": 99, \"label\": null, \"home\": {\"street\": \"oak\", \"number\": 4}}");
+        expect(partly.id_of()).should_be(99);
+        expect(partly.label).should_be("ana \"the\" first");
+        expect(partly.home!!.street).should_be("oak");
+        expect(partly.open && partly.tags.size() == 0);
+    }
+
+    test "as a value: to build on, and to read from a larger text" {
+        value := new small().to_json_value();
+        value.put_string("added", "by hand");
+        expect(value.to_string()!!).should_be("{\"n\":1,\"added\":\"by hand\"}");
+        whole := json.parse("{\"items\": [{\"n\": 5}, {\"n\": 6}]}");
+        expect(small.from_json(whole.find("items")!!.at(1)).n).should_be(6);
+    }
+
+    test "a const field is written and not read" {
+        expect(new fixed().to_json()).should_be("{\"kind\":\"fixed\",\"size\":2}");
+        back := fixed.from_json("{\"kind\":\"other\",\"size\":9}");
+        expect(back.kind).should_be("fixed");
+        expect(back.size).should_be(9);
+    }
+
+    test "the class json of std.data is still the class, with both modules imported" {
+        expect(json.parse("[1, 2]").size()).should_be(2);
+    }
+
+    test "text that is not json throws" {
+        expect_throws<exception>() { user.from_json("{ not json"); };
+        expect_throws<json_exception>() { small.from_json("{\"n\": 1} more"); };
+    }
+
+    test "a value of the wrong kind throws, saying what was expected" {
+        said := "";
+        try { small.from_json("{\"n\": \"one\"}"); } catch(e: json_exception) { said = e.get_message(); }
+        expect(said).should_contain("expected a number");
+    }
+
+    test "members in any order, unknown ones stepped over - also whole objects and arrays" {
+        back := user.from_json("{\"zzz\": {\"a\": [1, 2, {\"b\": \"}\"}]}, \"open\": false, \"extra\": [], \"user_id\": 3, \"label\": \"x\"}");
+        expect(back.id_of()).should_be(3);
+        expect(back.label).should_be("x");
+        expect(!back.open);
+    }
+
+    test "write_json and read_json: several objects in one text, with no text made for each" {
+        out := new json_output();
+        out.begin_array();
+        for(i : _int64 = 0; i < 3; i++) {
+            one := new small();
+            one.n = i * 10;
+            out.next_item();
+            one.write_json(out);
+        }
+        out.end_array();
+        expect(out.build()).should_be("[{\"n\":0},{\"n\":10},{\"n\":20}]");
+
+        from := new json_reader(out.build());
+        sum : _int64 = 0;
+        from.begin_array();
+        while(from.next_item()) { sum += small.read_json(from).n; }
+        from.finish();
+        expect(sum).should_be(30);
+    }
+
+    test "a name with a quote in it, and a class without fields" {
+        expect(new odd_names().to_json()).should_be("{\"a \\\"b\\\"\":1,\"cost in $$\":2}");
+        back := odd_names.from_json("{\"cost in $$\": 9, \"a \\\"b\\\"\": 8}");
+        expect(back.first == 8 && back.second == 9);
+        expect(new nothing_in_it().to_json()).should_be("{}");
+        nothing_in_it.from_json(" { \"x\": 1 } ");
+    }
+}

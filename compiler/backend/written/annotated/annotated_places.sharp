@@ -1,0 +1,284 @@
+mod backend.written.annotated;
+
+import (
+    std.io,
+    frontend.lexer,
+    frontend.syntax.tree,
+    frontend.syntax.parser,
+    backend.postprocessor.names,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system
+)
+
+/**
+ * WHERE AN ANNOTATION STANDS - for a generator that writes code for what is
+ * annotated (backend/written/written_code.sharp)
+ *
+ *      @json class point { ... }           a generator for `std.data#json` asks:
+ *                                          which declarations have it?
+ *
+ * The compiler's own account of annotations - what each `@name(...)` is, the
+ * object it stands for - is made AFTER the bodies are analysed
+ * (backend/compiler/annotations). A generator writes long before that, from a
+ * program that was only declared. So this reads the annotations the way the
+ * three the compiler acts on itself are read (backend/annotations/
+ * library_annotations.sharp): the `@name` from the syntax tree, and what the
+ * name MEANS from the compiler's name lookup - the file's module, its
+ * imports, a module written in front, an alias. It needs the program declared
+ * up to its type names; nothing more.
+ *
+ * A place HAS the annotation when it is written in front of it,
+ *
+ *      @json class point                   written there
+ *      alias json as as_json;              ... under another name
+ *      @as_json class point
+ *      @json annotation stored             ... or carried by one that is written there,
+ *      @stored class point                 through as many as it takes
+ *
+ * - exactly the places `has<json>()` answers true for when the program runs.
+ *
+ *      name_is_written         cheap, from the text alone: could this build have any? (`has_work`)
+ *      places_annotated_with   every such place of a declared program (`write`)
+ *      class_declared_at       the class a place is - its fields with their types, its functions
+ *      text_value_at           a value of the annotation that is text in quotes, as written
+ *
+ * What is NOT read here: a value that is not written out as a literal (a
+ * default, a constant, an enum value) - that takes the analysis, which has
+ * not run. A generator that needs one says so at the place (`build.problems`).
+ */
+
+/** one declaration that has the annotation */
+class annotated_place {
+    unit : source_unit;             // the file it is in
+    node : _int64;                  // the declaration: its N_CLASS / N_INTERFACE / N_ENUM, N_VARIABLE, N_FUNCTION, N_PARAMETER ...
+    use_unit : source_unit;         // where the `@name(...)` of THIS annotation is written: `unit`, or the file that
+    use : _int64;                   //   declares the annotation that carries it - and its N_ANNOTATION there
+    carried_by : string;            // "": written at the place; else the name of the annotation written there that brings it
+
+    annotated_place(unit: source_unit, node: _int64, use_unit: source_unit, use: _int64, carried_by: string) {
+        self->unit = unit;
+        self->node = node;
+        self->use_unit = use_unit;
+        self->use = use;
+        self->carried_by = carried_by;
+    }
+
+    /** the kind of the declaration's node: N_CLASS, N_VARIABLE, N_FUNCTION, N_PARAMETER ... */
+    def kind() : _int64 {
+        return unit.parsed!!.tree.kinds!![node];
+    }
+
+    /** the declaration's name, as it is written */
+    def name() : string {
+        p : parse_state = unit.parsed!!;
+        return token_text(p.source, p.table, p.tree.tokens!![node]);
+    }
+}
+
+/**
+ * Could a file of this build have the annotation? Asked of the TEXT: is the
+ * annotation's own name written anywhere (after an `@`, in an alias, in front
+ * of another annotation - they all name it). No syntax tree is walked. An
+ * answer of 1 only means "look"; 0 means there is none.
+ *
+ * @param name  the annotation's name without its module: "json"
+ */
+def name_is_written(units: list<source_unit>, name: string) : _int64 {
+    for(i : _int64 = 0; i < units.size(); i++) {
+        unit := units.at(i);
+        if(unit.parsed == null || unit.written_by_compiler == 1) { continue; }
+        if(unit.text.find(name)) { return 1; }
+    }
+    return 0;
+}
+
+/**
+ * Every place of the declared program that has the annotation (the top of
+ * this file), in the order of the files and, in a file, of the text.
+ *
+ * @param full_name  the annotation with its module: "std.data#json"
+ */
+def places_annotated_with(prog: sharp_program, full_name: string) : list<annotated_place> {
+    found := new list<annotated_place>();
+    wanted := annotation_named(prog, full_name);
+    if(wanted == null) { return found; }
+
+    // (what each annotation met was found to bring: asked once for each)
+    known := new list<sharp_declaration>();
+    brings := new list<annotation_source?>();
+
+    for(i : _int64 = 0; i < prog.files.size(); i++) {
+        file := prog.files.at(i);
+        if(file.unit.parsed == null || file.unit.written_by_compiler == 1) { continue; }
+        tree : syntax_tree = file.unit.parsed!!.tree;
+        for(list : _int64 = 0; list < tree.count; list++) {
+            if(tree.kinds!![list] != N_ANNOTATIONS || tree.parents!![list] < 0) { continue; }
+            target : _int64 = tree.parents!![list];
+            // (in front of an `annotation` declaration: what that annotation carries - found through the places it is put)
+            if(tree.kinds!![target] == N_ANNOTATION_DECL) { continue; }
+            for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+                if(tree.kinds!![use] != N_ANNOTATION) { continue; }
+                named := annotation_at(prog, file, use);
+                if(named == null) { continue; }
+                if(named!! == wanted!!) {
+                    found.add(new annotated_place(file.unit, target, file.unit, use, ""));
+                    break;
+                }
+                source := source_of(prog, named!!, wanted!!, known, brings, 0);
+                if(source != null) {
+                    found.add(new annotated_place(file.unit, target, source!!.unit, source!!.use, named!!.name));
+                    break;
+                }
+            }
+        }
+    }
+    return found;
+}
+
+/** the class, interface or enum a place IS (its node is the class's); null for a place of another kind */
+def class_declared_at(prog: sharp_program, place: annotated_place) : sharp_class? {
+    classes : list<sharp_class> = prog.all_classes;
+    for(i : _int64 = 0; i < classes.size(); i++) {
+        declared := classes.at(i);
+        if(declared.unit == place.unit && declared.node == place.node && declared.written == declared) { return declared; }
+    }
+    return null;
+}
+
+/**
+ * The value at `position` (from 0) of the place's annotation when it is TEXT
+ * IN QUOTES written by position - `@table("users")` - as what stands between
+ * the quotes; null for anything else (not written, written by name, a number,
+ * a constant: the top of this file).
+ */
+def text_value_at(place: annotated_place, position: _int64) : string? {
+    p : parse_state = place.use_unit.parsed!!;
+    tree : syntax_tree = p.tree;
+    arguments : _int64 = tree.child_of_kind(place.use, N_ARGUMENTS);
+    if(arguments < 0) { return null; }
+    at : _int64 = 0;
+    for(value : _int64 = tree.first_child!![arguments]; value >= 0; value = tree.next_sibling!![value]) {
+        if(at == position) {
+            if(tree.kinds!![value] != N_LITERAL) { return null; }
+            token : _int64 = tree.tokens!![value];
+            if(p.kinds[token] != T_STRING) { return null; }
+            return string_value(p, token);
+        }
+        at++;
+    }
+    return null;
+}
+
+// ------------------------------------------------------------------ what a name after `@` means
+
+/** where an annotation is written: a file and the N_ANNOTATION in it */
+class annotation_source {
+    unit : source_unit;
+    use : _int64;
+
+    annotation_source(unit: source_unit, use: _int64) {
+        self->unit = unit;
+        self->use = use;
+    }
+}
+
+/** the class of the annotation `module#name`; null when the program declares none */
+def annotation_named(prog: sharp_program, full_name: string) : sharp_declaration? {
+    cut : _int64 = 0 - 1;
+    for(i : _int64 = 0; i < full_name.size(); i++) {
+        if(full_name.at(i).value == '#') { cut = i; }
+    }
+    if(cut < 0) { return null; }
+    module := prog.find_module(full_name.substring(0, cut));
+    if(module == null) { return null; }
+    found := module!!.declared.find_type(full_name.substring(cut + 1, full_name.size()));
+    if(found == null || is_annotation(found!!) == 0) { return null; }
+    return found;
+}
+
+/** is this the class the compiler wrote for an `annotation` declaration? */
+def is_annotation(declared: sharp_declaration) : _int64 {
+    return declared.kind == D_CLASS && declared.owner == null && declared.unit.annotations_of != null;
+}
+
+/** the annotation one `@name(...)` (an N_ANNOTATION of `file`) names - through an alias too; null when it names none */
+def annotation_at(prog: sharp_program, file: sharp_file, use: _int64) : sharp_declaration? {
+    name_node : _int64 = file.unit.parsed!!.tree.child_of_kind(use, N_TYPE_NAME);
+    if(name_node < 0) { return null; }
+    named := resolve_type_name(prog, file, name_node, null, 1, null);
+    for(depth : _int64 = 0; depth < 16 && named != null && named!!.kind == D_ALIAS; depth++) {
+        stands_for := (named!! as sharp_alias).target;
+        if(stands_for == null || stands_for!!.declaration == null || stands_for!!.is_array == 1 || stands_for!!.is_nullable == 1) { return null; }
+        named = stands_for!!.declaration;
+    }
+    // (the name is a class of one imported module and an annotation of another: after `@` the annotation)
+    if(named != null && is_annotation(named!!) == 0) { named = annotation_of_that_name(file, name_node); }
+    if(named == null || is_annotation(named!!) == 0) { return null; }
+    return named;
+}
+
+/**
+ * Does the annotation `from` carry `wanted` - in front of its declaration, or
+ * through one that stands there? Then where `wanted` is written; else null.
+ * (A circle among the carriers does not compile; here it simply ends.)
+ */
+def source_of(prog: sharp_program, from: sharp_declaration, wanted: sharp_declaration, known: list<sharp_declaration>,
+              brings: list<annotation_source?>, depth: _int64) : annotation_source? {
+    for(i : _int64 = 0; i < known.size(); i++) {
+        if(known.at(i) == from) { return brings.at(i); }
+    }
+    slot : _int64 = known.size();
+    known.add(from);
+    brings.add(null);               // (while it is being worked out: a circle meets this)
+    if(depth > 32) { return null; }
+
+    // the declaration: `annotation <name>` at the top of the file the class was written for
+    declared_in : source_unit? = from.unit.annotations_of;
+    if(declared_in == null || declared_in!!.parsed == null) { return null; }
+    file := prog.file_of(declared_in!!);
+    if(file == null) { return null; }
+    p : parse_state = declared_in!!.parsed!!;
+    tree : syntax_tree = p.tree;
+    for(node : _int64 = tree.first_child!![0]; node >= 0; node = tree.next_sibling!![node]) {
+        if(tree.kinds!![node] != N_ANNOTATION_DECL || token_text(p.source, p.table, tree.tokens!![node]) != from.name) { continue; }
+        list : _int64 = tree.child_of_kind(node, N_ANNOTATIONS);
+        if(list < 0) { return null; }
+        for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+            if(tree.kinds!![use] != N_ANNOTATION) { continue; }
+            carried := annotation_at(prog, file!!, use);
+            if(carried == null) { continue; }
+            if(carried!! == wanted) {
+                found := new annotation_source(declared_in!!, use);
+                brings.put(slot, found);
+                return found;
+            }
+            deeper := source_of(prog, carried!!, wanted, known, brings, depth + 1);
+            if(deeper != null) {
+                brings.put(slot, deeper);
+                return deeper;
+            }
+        }
+        return null;
+    }
+    return null;
+}
+
+/** "class point  (written)   app/point.sharp" - one line for each place: what the debug compiler's -annotated prints */
+def print_places_annotated_with(prog: sharp_program, full_name: string) {
+    if(annotation_named(prog, full_name) == null) {
+        println("-annotated: the program declares no annotation `" + full_name + "` (write it with its module: std#deprecated)");
+        return;
+    }
+    places := places_annotated_with(prog, full_name);
+    println("-annotated " + full_name + ": " + places.size() + " place(s)");
+    for(i : _int64 = 0; i < places.size(); i++) {
+        place := places.at(i);
+        how : string = "written";
+        if(place.carried_by != "") { how = "carried by " + place.carried_by; }
+        text := text_value_at(place, 0);
+        value : string = "";
+        if(text != null) { value = "   \"" + text!! + "\""; }
+        println("    " + node_kind_name(place.kind()) + " " + place.name() + "   (" + how + ")" + value + "   " + place.unit.file);
+    }
+}

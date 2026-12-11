@@ -1,0 +1,733 @@
+mod suite.library.sql.fake_mysql;
+
+import ( std.io, std.net, std.sql, std.crypto, std.data, std.time )
+
+/**
+ * A FAKE MYSQL SERVER for the tests of std.sql: a port on this machine that speaks the client/server protocol
+ * (handshake version 10, mysql_native_password, caching_sha2_password with its fast and full paths, an authentication
+ * switch, COM_QUERY with text result sets, COM_STMT_PREPARE / EXECUTE / CLOSE with binary result sets, COM_PING,
+ * COM_QUIT, OK and ERR packets, several results) and misbehaves on request (cuts, lies about lengths, wrong sequence
+ * numbers, silence, a LOCAL INFILE request).
+ *
+ * It is NOT MySQL: it knows only the statements of its rules.
+ */
+class my_rule_column {
+    name : string = "";
+    type : _int64 = 253;
+    flags : _int64 = 0;
+    charset : _int64 = 45;
+}
+
+class my_rule {
+    static const NULL_VALUE : string = "<<null>>";
+
+    text : string = "";
+    columns := new list<my_rule_column>();
+    rows := new list<list<string>>();
+    affected : _int64 = 0;
+    last_id : _int64 = 0;
+    error_code : _int64 = 0;
+    error_state : string = "HY000";
+    error_message : string = "";
+    more := new list<my_rule>();
+
+    static def of(text: string) : my_rule {
+        made := new my_rule();
+        made.text = text;
+        return made;
+    }
+
+    /** a column of this type (the numbers of the protocol: 3 int, 8 bigint, 253 varchar ...) */
+    def column(name: string, type: _int64) : my_rule {
+        c := new my_rule_column();
+        c.name = name;
+        c.type = type;
+        columns.add(c);
+        return self;
+    }
+
+    def unsigned_column(name: string, type: _int64) : my_rule {
+        c := new my_rule_column();
+        c.name = name;
+        c.type = type;
+        c.flags = 0x20;
+        columns.add(c);
+        return self;
+    }
+
+    def binary_column(name: string, type: _int64) : my_rule {
+        c := new my_rule_column();
+        c.name = name;
+        c.type = type;
+        c.charset = 63;
+        c.flags = 0x80;
+        columns.add(c);
+        return self;
+    }
+
+    def row(values: list<string>) : my_rule { rows.add(values); return self; }
+    def changes(affected: _int64, last_id: _int64) : my_rule { self->affected = affected; self->last_id = last_id; return self; }
+    def fails(code: _int64, state: string, message: string) : my_rule { error_code = code; error_state = state; error_message = message; return self; }
+    def then(next: my_rule) : my_rule { more.add(next); return self; }
+}
+
+def cells(first: string, second: string, third: string) : list<string> {
+    made := new list<string>();
+    if(first != "<<none>>") { made.add(first); }
+    if(second != "<<none>>") { made.add(second); }
+    if(third != "<<none>>") { made.add(third); }
+    return made;
+}
+
+def cell(first: string) : list<string> { return cells(first, "<<none>>", "<<none>>"); }
+def two_cells(first: string, second: string) : list<string> { return cells(first, second, "<<none>>"); }
+
+class fake_mysql_state {
+    rules := new list<my_rule>();
+    log := new list<string>();
+    cancels := new list<string>();
+    connections := new list<tcp_socket>();
+    logins : _int64 = 0;
+    user_seen : string = "";
+    database_seen : string = "";
+    flags_seen : _int64 = 0;
+    plugin_seen : string = "";
+    auth : string = "native";                   // native, sha2_fast, sha2_full, switch_to_sha2, switch_to_native, clear, unknown_plugin, old_auth
+    password : string = "secret";
+    advertise_ssl : bool = false;
+    version : string = "8.0.36-fake";
+    scramble := new _int8[20];
+    // ---- ways to misbehave
+    delay_ms : _int64 = 0;
+    cut_after_rows : _int64 = 0 - 1;
+    wrong_sequence : bool = false;
+    empty_packet : bool = false;
+    truncate_packet : bool = false;
+    oversize_row : bool = false;
+    bad_lenenc : bool = false;
+    short_row : bool = false;
+    long_row : bool = false;
+    bad_column_count : _int64 = 0 - 1;
+    local_infile_on : string = "";
+    stray_error_in_rows : bool = false;
+    greeting_error : bool = false;
+    greeting_protocol : _int64 = 10;
+    close_during_login : bool = false;
+    my_connection_id : _int64 = 99;
+}
+
+class fake_mysql {
+    private state := new fake_mysql_state();
+    private listener : tcp_server;
+
+    fake_mysql() {
+        listener = new tcp_server(0, true);
+        for(i : _int64 = 0; i < 20; i++) { state.scramble[i] = i + 1; }
+    }
+
+    def port() : _int64 { return listener.port(); }
+    def config() : fake_mysql_state { return state; }
+
+    def settings() : db_settings {
+        return new db_settings().for_driver("mysql").at("127.0.0.1", listener.port()).as_user("app", "secret").on_database("shop").with_tls(db_settings.TLS_DISABLE);
+    }
+
+    def add(rule: my_rule) : my_rule { lock(state) { state.rules.add(rule); } return rule; }
+
+    def log() : list<string> {
+        copy := new list<string>();
+        lock(state) { for(i : _int64 = 0; i < state.log.size(); i++) { copy.add(state.log.at(i)); } }
+        return copy;
+    }
+
+    def logged(prefix: string) : _int64 {
+        count : _int64 = 0;
+        entries := log();
+        for(i : _int64 = 0; i < entries.size(); i++) { if(io_strings.starts_with(entries.at(i), prefix)) { count++; } }
+        return count;
+    }
+
+    def start() {
+        accepter := new thread("fake mysql", 1, fake_mysql.accept_loop);
+        accepter.start(new object[] { listener, state });
+    }
+
+    def stop() {
+        listener.close();
+        drop_connections();
+    }
+
+    def drop_connections() {
+        lock(state) {
+            for(i : _int64 = 0; i < state.connections.size(); i++) { state.connections.at(i).close(); }
+            state.connections.clear();
+        }
+    }
+
+    static def accept_loop(args: object[]) : int {
+        listener := args[0] as tcp_server;
+        state := args[1] as fake_mysql_state;
+        while(true) {
+            try {
+                line := listener.accept();
+                lock(state) { state.connections.add(line); }
+                worker := new thread("fake mysql connection", 1, fake_mysql.serve);
+                worker.start(new object[] { line, state });
+            } catch(done: exception) { return 0; }
+        }
+        return 0;
+    }
+
+    static def note(state: fake_mysql_state, text: string) {
+        lock(state) { state.log.add(text); }
+    }
+
+    // ================================================================ packets
+
+    /** one packet with the next sequence number of the exchange (`seq` is a box) */
+    static def send(line: tcp_socket, seq: _int64[], payload: byte_buffer) {
+        out := new byte_buffer();
+        bytes : _int8[]? = payload.to_array();
+        length : _int64 = sizeof(bytes);
+        mysql_protocol.put_le(out, length, 3);
+        out.put_int8(seq[0]);
+        seq[0] = (seq[0] + 1) & 0xFF;
+        out.put_bytes(bytes);
+        flush(line, out);
+    }
+
+    static def flush(line: tcp_socket, out: byte_buffer) {
+        bytes : _int8[]? = out.to_array();
+        if(bytes != null) { line.write(bytes!!, sizeof(bytes)); }
+    }
+
+    /** a packet a client sent; the box gets its sequence number + 1 */
+    static def receive(line: tcp_socket, seq: _int64[]) : _int8[] {
+        header := line.read_exactly(4);
+        length : _int64 = db_bytes.le24(header, 0);
+        seq[0] = ((header[3] & 0xFF) + 1) & 0xFF;
+        if(length == 0) { return new _int8[0]; }
+        return line.read_exactly(length);
+    }
+
+    static def ok(affected: _int64, last_id: _int64, status: _int64) : byte_buffer {
+        b := new byte_buffer();
+        b.put_int8(0);
+        mysql_protocol.put_lenenc(b, affected);
+        mysql_protocol.put_lenenc(b, last_id);
+        mysql_protocol.put_le(b, status, 2);
+        mysql_protocol.put_le(b, 0, 2);
+        return b;
+    }
+
+    static def error(code: _int64, state: string, message: string) : byte_buffer {
+        b := new byte_buffer();
+        b.put_int8(0xFF);
+        mysql_protocol.put_le(b, code, 2);
+        b.put_int8('#');
+        b.put_string(state);
+        b.put_string(message);
+        return b;
+    }
+
+    static def eof(status: _int64) : byte_buffer {
+        b := new byte_buffer();
+        b.put_int8(0xFE);
+        mysql_protocol.put_le(b, 0, 2);
+        mysql_protocol.put_le(b, status, 2);
+        return b;
+    }
+
+    static def lenenc_text(b: byte_buffer, text: string) {
+        mysql_protocol.put_lenenc(b, sizeof(text.data));
+        b.put_string(text);
+    }
+
+    static def column_definition(c: my_rule_column) : byte_buffer {
+        b := new byte_buffer();
+        lenenc_text(b, "def");
+        lenenc_text(b, "shop");
+        lenenc_text(b, "t");
+        lenenc_text(b, "t");
+        lenenc_text(b, c.name);
+        lenenc_text(b, c.name);
+        b.put_int8(0x0c);
+        mysql_protocol.put_le(b, c.charset, 2);
+        mysql_protocol.put_le(b, 255, 4);
+        b.put_int8(c.type);
+        mysql_protocol.put_le(b, c.flags, 2);
+        b.put_int8(0);
+        mysql_protocol.put_le(b, 0, 2);
+        return b;
+    }
+
+    // ================================================================ one connection
+
+    static def serve(args: object[]) : int {
+        line := args[0] as tcp_socket;
+        state := args[1] as fake_mysql_state;
+        try {
+            if(fake_mysql.login(line, state)) { fake_mysql.conversation(line, state); }
+        } catch(gone: exception) { }
+        line.close();
+        return 0;
+    }
+
+    private static def greeting(state: fake_mysql_state, plugin: string, with_ssl: bool) : byte_buffer {
+        b := new byte_buffer();
+        b.put_int8(state.greeting_protocol);
+        b.put_string(state.version);
+        b.put_int8(0);
+        mysql_protocol.put_le(b, state.my_connection_id, 4);
+        b.put_bytes(copy(state.scramble, 0, 8));
+        b.put_int8(0);
+        caps : _int64 = 0x0000F7FF & 0xFFFFF7FF;
+        if(!with_ssl) { caps = caps & 0xF7FF; }
+        caps = 0xF7FF;
+        if(with_ssl) { caps = caps | 0x800; }
+        mysql_protocol.put_le(b, caps, 2);
+        b.put_int8(255);
+        mysql_protocol.put_le(b, 2, 2);
+        mysql_protocol.put_le(b, 0x00FF, 2);           // the upper half: multi results, ps multi results, plugin auth, lenenc client data ...
+        b.put_int8(21);
+        b.put_bytes(new _int8[10]);
+        b.put_bytes(copy(state.scramble, 8, 20));
+        b.put_int8(0);
+        b.put_string(plugin);
+        b.put_int8(0);
+        return b;
+    }
+
+    /** the token the client has to send for the plugin and password */
+    static def expected_token(plugin: string, password: string, scramble: _int8[]) : _int8[] {
+        if(plugin == "caching_sha2_password") { return mysql_protocol.sha2_token(password, scramble); }
+        return mysql_protocol.native_token(password, scramble);
+    }
+
+    static def login(line: tcp_socket, state: fake_mysql_state) : bool {
+        seq := new _int64[1];
+        seq[0] = 0;
+        if(state.greeting_error) {
+            send(line, seq, error(1040, "08004", "Too many connections"));
+            return false;
+        }
+        plugin : string = "mysql_native_password";
+        if(state.auth == "sha2_fast" || state.auth == "sha2_full" || state.auth == "switch_to_native") { plugin = "caching_sha2_password"; }
+        if(state.auth == "clear") { plugin = "mysql_clear_password"; }
+        if(state.auth == "unknown_plugin") { plugin = "dialog"; }
+        send(line, seq, greeting(state, plugin, state.advertise_ssl));
+        if(state.close_during_login) { return false; }
+
+        packet : _int8[] = receive(line, seq);
+        if(sizeof(packet) == 32) {
+            note(state, "SSLRequest");
+            return false;
+        }
+        reader := new my_reader(packet);
+        flags : _int64 = reader.int32();
+        reader.int32();
+        reader.int8();
+        reader.skip(23);
+        user : string = reader.cstring();
+        token : _int8[];
+        if((flags & mysql_protocol.CLIENT_PLUGIN_AUTH_LENENC_CLIENT_DATA) != 0) { token = reader.lenenc_bytes() ?: new _int8[0]; }
+        else { length : _int64 = reader.int8(); token = reader.bytes(length); }
+        database : string = "";
+        if((flags & mysql_protocol.CLIENT_CONNECT_WITH_DB) != 0) { database = reader.cstring(); }
+        chosen : string = "";
+        if((flags & mysql_protocol.CLIENT_PLUGIN_AUTH) != 0 && reader.remaining() > 0) { chosen = reader.cstring(); }
+        lock(state) {
+            state.user_seen = user;
+            state.database_seen = database;
+            state.flags_seen = flags;
+            state.plugin_seen = chosen;
+        }
+        note(state, "login user=" + user + " database=" + database + " plugin=" + chosen + " token=" + hex.encode_bytes(token));
+
+        if(state.auth == "old_auth") {
+            b := new byte_buffer();
+            b.put_int8(0xFE);
+            send(line, seq, b);
+            return false;
+        }
+        if(state.auth == "switch_to_sha2" || state.auth == "switch_to_native") {
+            target : string = "caching_sha2_password";
+            if(state.auth == "switch_to_native") { target = "mysql_native_password"; }
+            b := new byte_buffer();
+            b.put_int8(0xFE);
+            b.put_string(target);
+            b.put_int8(0);
+            b.put_bytes(state.scramble);
+            b.put_int8(0);
+            send(line, seq, b);
+            switched : _int8[] = receive(line, seq);
+            note(state, "switched token=" + hex.encode_bytes(switched));
+            if(!crypto.same(switched, expected_token(target, state.password, state.scramble))) { send(line, seq, error(1045, "28000", "Access denied for user '" + user + "'")); return false; }
+            if(target == "caching_sha2_password") {
+                m := new byte_buffer();
+                m.put_int8(1);
+                m.put_int8(3);
+                send(line, seq, m);
+            }
+            send(line, seq, ok(0, 0, 2));
+            lock(state) { state.logins++; }
+            return true;
+        }
+        if(state.auth == "sha2_full") {
+            m := new byte_buffer();
+            m.put_int8(1);
+            m.put_int8(4);
+            send(line, seq, m);
+            clear : _int8[] = receive(line, seq);
+            note(state, "full auth got " + sizeof(clear) + " bytes");
+            expected := new byte_buffer();
+            expected.put_string(state.password);
+            expected.put_int8(0);
+            if(!crypto.same(clear, expected.to_array())) { send(line, seq, error(1045, "28000", "Access denied for user '" + user + "'")); return false; }
+            send(line, seq, ok(0, 0, 2));
+            lock(state) { state.logins++; }
+            return true;
+        }
+        if(state.auth == "clear") {
+            expected := new byte_buffer();
+            expected.put_string(state.password);
+            expected.put_int8(0);
+            if(!crypto.same(token, expected.to_array())) { send(line, seq, error(1045, "28000", "Access denied for user '" + user + "'")); return false; }
+            send(line, seq, ok(0, 0, 2));
+            lock(state) { state.logins++; }
+            return true;
+        }
+        if(state.auth == "unknown_plugin") {
+            send(line, seq, error(1045, "28000", "Access denied: plugin dialog"));
+            return false;
+        }
+        if(!crypto.same(token, expected_token(plugin, state.password, state.scramble))) {
+            send(line, seq, error(1045, "28000", "Access denied for user '" + user + "'@'localhost' (using password: YES)"));
+            return false;
+        }
+        if(state.auth == "sha2_fast") {
+            m := new byte_buffer();
+            m.put_int8(1);
+            m.put_int8(3);
+            send(line, seq, m);
+        }
+        send(line, seq, ok(0, 0, 2));
+        lock(state) { state.logins++; }
+        return true;
+    }
+
+    // ================================================================ the conversation
+
+    private static def rule_for(state: fake_mysql_state, text: string) : my_rule? {
+        wanted : string = io_strings.trim(text);
+        lock(state) {
+            for(i : _int64 = 0; i < state.rules.size(); i++) {
+                if(io_strings.trim(state.rules.at(i).text) == wanted) { return state.rules.at(i); }
+            }
+        }
+        return null;
+    }
+
+    static def count_marks(text: string) : _int64 {
+        count : _int64 = 0;
+        for(i : _int64 = 0; i < text.size(); i++) { if(text.data!![i] == '?') { count++; } }
+        return count;
+    }
+
+    static def conversation(line: tcp_socket, state: fake_mysql_state) {
+        statements := new hash_map<_int64, string>();
+        next_id : _int64 = 1;
+        while(true) {
+            seq := new _int64[1];
+            seq[0] = 0;
+            packet : _int8[] = receive(line, seq);
+            if(sizeof(packet) == 0) { return; }
+            command : _int64 = packet[0] & 0xFF;
+            if(command == 0x01) { note(state, "QUIT"); return; }
+            if(command == 0x0E) { note(state, "PING"); send(line, seq, ok(0, 0, 2)); continue; }
+            if(command == 0x03) {
+                text : string = db_bytes.text_of(packet, 1, sizeof(packet));
+                note(state, "QUERY:" + text);
+                if(state.delay_ms > 0) { thread.sleep(state.delay_ms); }
+                if(!handle_query(line, state, seq, text)) { return; }
+                continue;
+            }
+            if(command == 0x16) {
+                text : string = db_bytes.text_of(packet, 1, sizeof(packet));
+                note(state, "PREPARE:" + text);
+                rule : my_rule? = rule_for(state, text);
+                if(rule == null) {
+                    send(line, seq, error(1064, "42000", "You have an error in your SQL syntax near `" + text + "` (the fake knows no such statement)"));
+                    continue;
+                }
+                if(rule!!.error_code != 0 && rule!!.error_message.size() > 0 && rule!!.columns.size() == 0 && rule!!.rows.size() == 0 && io_strings.starts_with(rule!!.error_message, "prepare:")) {
+                    send(line, seq, error(rule!!.error_code, rule!!.error_state, rule!!.error_message));
+                    continue;
+                }
+                id : _int64 = next_id;
+                next_id++;
+                statements.put(id, text);
+                params : _int64 = count_marks(text);
+                b := new byte_buffer();
+                b.put_int8(0);
+                mysql_protocol.put_le(b, id, 4);
+                mysql_protocol.put_le(b, rule!!.columns.size(), 2);
+                mysql_protocol.put_le(b, params, 2);
+                b.put_int8(0);
+                mysql_protocol.put_le(b, 0, 2);
+                send(line, seq, b);
+                if(params > 0) {
+                    filler := new my_rule_column();
+                    filler.name = "?";
+                    for(i : _int64 = 0; i < params; i++) { send(line, seq, column_definition(filler)); }
+                    send(line, seq, eof(2));
+                }
+                if(rule!!.columns.size() > 0) {
+                    for(i : _int64 = 0; i < rule!!.columns.size(); i++) { send(line, seq, column_definition(rule!!.columns.at(i))); }
+                    send(line, seq, eof(2));
+                }
+                continue;
+            }
+            if(command == 0x17) {
+                reader := new my_reader(packet);
+                reader.int8();
+                id : _int64 = reader.int32();
+                reader.int8();
+                reader.int32();
+                text : string = statements.at_or_default(id, "");
+                params : _int64 = count_marks(text);
+                shown := new list<string>();
+                if(params > 0) {
+                    bitmap := reader.bytes((params + 7) / 8);
+                    bound : _int64 = reader.int8();
+                    types := new list<_int64>();
+                    for(i : _int64 = 0; i < params; i++) { types.add(reader.int8()); reader.int8(); }
+                    for(i : _int64 = 0; i < params; i++) {
+                        if(((bitmap[i / 8] >> (i % 8)) & 1) != 0) { shown.add("NULL"); continue; }
+                        t : _int64 = types.at(i);
+                        if(t == 8) { shown.add("" + reader.int64()); }
+                        else if(t == 5) { raw := new byte_buffer(); raw.little_endian(); raw.put_bytes(reader.bytes(8)); shown.add(io_strings.number_to_string(raw.get_float64())); }
+                        else if(t == 252) { shown.add("bytes:" + hex.encode_bytes(reader.lenenc_bytes())); }
+                        else { shown.add(reader.lenenc_text() ?: "NULL"); }
+                    }
+                }
+                note(state, "EXECUTE:" + id + ":[" + io_strings.join(shown, "|") + "]");
+                if(state.delay_ms > 0) { thread.sleep(state.delay_ms); }
+                rule : my_rule? = rule_for(state, text);
+                if(rule == null) { send(line, seq, error(1064, "42000", "unknown statement")); continue; }
+                if(!send_results(line, state, seq, rule!!, true)) { return; }
+                continue;
+            }
+            if(command == 0x19) {
+                id : _int64 = db_bytes.le32(packet, 1);
+                note(state, "STMT_CLOSE:" + id);
+                statements.remove(id);
+                continue;
+            }
+            note(state, "UNKNOWN:" + command);
+            send(line, seq, error(1047, "08S01", "Unknown command"));
+        }
+    }
+
+    private static def handle_query(line: tcp_socket, state: fake_mysql_state, seq: _int64[], text: string) : bool {
+        shown : string = io_strings.to_upper(io_strings.trim(text));
+        if(state.local_infile_on.size() > 0 && io_strings.contains(text, state.local_infile_on)) {
+            b := new byte_buffer();
+            b.put_int8(0xFB);
+            b.put_string("/etc/passwd");
+            send(line, seq, b);
+            answer : _int8[] = receive(line, seq);
+            note(state, "infile answer " + sizeof(answer) + " bytes");
+            send(line, seq, error(1148, "42000", "The used command is not allowed with this MySQL version"));
+            return true;
+        }
+        if(io_strings.starts_with(shown, "KILL QUERY ")) {
+            lock(state) { state.cancels.add(shown.substring(11, shown.size())); }
+            send(line, seq, ok(0, 0, 2));
+            return true;
+        }
+        rule : my_rule? = rule_for(state, text);
+        if(rule == null) {
+            if(io_strings.starts_with(shown, "START TRANSACTION") || shown == "COMMIT" || shown == "ROLLBACK" || io_strings.starts_with(shown, "SET TRANSACTION")
+                || io_strings.starts_with(shown, "SAVEPOINT ") || io_strings.starts_with(shown, "RELEASE SAVEPOINT") || io_strings.starts_with(shown, "ROLLBACK TO SAVEPOINT")) {
+                status : _int64 = 2;
+                if(io_strings.starts_with(shown, "START TRANSACTION")) { status = 3; }
+                send(line, seq, ok(0, 0, status));
+                return true;
+            }
+            send(line, seq, error(1064, "42000", "You have an error in your SQL syntax near `" + text + "` (the fake knows no such statement)"));
+            return true;
+        }
+        return send_results(line, state, seq, rule!!, false);
+    }
+
+    /** a rule's answer and the answers that follow it (each but the last says that more are coming) */
+    private static def send_results(line: tcp_socket, state: fake_mysql_state, seq: _int64[], rule: my_rule, binary: bool) : bool {
+        if(!send_result(line, state, seq, rule, binary, rule.more.size() > 0)) { return false; }
+        for(i : _int64 = 0; i < rule.more.size(); i++) {
+            if(!send_result(line, state, seq, rule.more.at(i), binary, i + 1 < rule.more.size())) { return false; }
+        }
+        return true;
+    }
+
+    /** a rule's answer, with the results that follow it; false when the server is to cut the connection here */
+    private static def send_result(line: tcp_socket, state: fake_mysql_state, seq: _int64[], rule: my_rule, binary: bool, more_follow: bool) : bool {
+        if(rule.error_code != 0) {
+            send(line, seq, error(rule.error_code, rule.error_state, rule.error_message));
+            return true;
+        }
+        status : _int64 = 2;
+        if(more_follow) { status = status | 8; }
+        if(rule.columns.size() == 0) {
+            send(line, seq, ok(rule.affected, rule.last_id, status));
+        } else {
+            columns : _int64 = rule.columns.size();
+            if(state.bad_column_count >= 0) { columns = state.bad_column_count; }
+            head := new byte_buffer();
+            mysql_protocol.put_lenenc(head, columns);
+            send(line, seq, head);
+            for(i : _int64 = 0; i < rule.columns.size(); i++) { send(line, seq, column_definition(rule.columns.at(i))); }
+            send(line, seq, eof(2));
+            sent : _int64 = 0;
+            for(r : _int64 = 0; r < rule.rows.size(); r++) {
+                values := rule.rows.at(r);
+                body := new byte_buffer();
+                if(binary) { body.put_int8(0); body.put_bytes(null_bitmap(values)); }
+                for(i : _int64 = 0; i < values.size(); i++) {
+                    if(values.at(i) == my_rule.NULL_VALUE) {
+                        if(!binary) { body.put_int8(0xFB); }
+                        continue;
+                    }
+                    if(binary) { fake_binary_row.put(body, rule.columns.at(i), values.at(i)); }
+                    else { lenenc_text(body, values.at(i)); }
+                }
+                if(state.short_row && !binary) {
+                    shorter := new byte_buffer();
+                    lenenc_text(shorter, "only one");
+                    send(line, seq, shorter);
+                } else if(state.long_row) {
+                    body.put_string("extra");
+                    send(line, seq, body);
+                } else if(state.bad_lenenc) {
+                    bad := new byte_buffer();
+                    bad.put_int8(0xFF);
+                    bad.put_string("garbage");
+                    send(line, seq, bad);
+                } else if(state.oversize_row) {
+                    big := new byte_buffer();
+                    mysql_protocol.put_lenenc(big, 5000);
+                    big.put_string("abc");
+                    send(line, seq, big);
+                } else if(state.wrong_sequence) {
+                    seq[0] = (seq[0] + 5) & 0xFF;
+                    send(line, seq, body);
+                } else if(state.empty_packet) {
+                    send(line, seq, new byte_buffer());
+                } else if(state.truncate_packet) {
+                    half := new byte_buffer();
+                    mysql_protocol.put_le(half, 100, 3);
+                    half.put_int8(seq[0]);
+                    half.put_string("only ten b");
+                    flush(line, half);
+                    return false;
+                } else if(state.stray_error_in_rows && sent == 1) {
+                    send(line, seq, error(1317, "70100", "Query execution was interrupted"));
+                    return true;
+                } else {
+                    send(line, seq, body);
+                }
+                sent++;
+                if(state.cut_after_rows >= 0 && sent >= state.cut_after_rows) { return false; }
+            }
+            send(line, seq, eof(status));
+        }
+        return true;
+    }
+
+    private static def null_bitmap(values: list<string>) : _int8[] {
+        size : _int64 = (values.size() + 7 + 2) / 8;
+        bitmap := new _int8[size];
+        for(i : _int64 = 0; i < values.size(); i++) {
+            if(values.at(i) == my_rule.NULL_VALUE) {
+                bit : _int64 = i + 2;
+                bitmap[bit / 8] = (bitmap[bit / 8] & 0xFF) | (1 << (bit % 8));
+            }
+        }
+        return bitmap;
+    }
+}
+
+/** the binary encoding of a value of a column's type, as the server writes a row of a prepared statement's result */
+class fake_binary_row {
+    static def put(body: byte_buffer, column: my_rule_column, text: string) {
+        type : _int64 = column.type;
+        if(type == 1) { body.put_int8(db_value.parse_whole(text)!!); }
+        else if(type == 2 || type == 13) { mysql_protocol.put_le(body, db_value.parse_whole(text)!!, 2); }
+        else if(type == 3 || type == 9) { mysql_protocol.put_le(body, db_value.parse_whole(text)!!, 4); }
+        else if(type == 8) {
+            if(column.flags == 0x20 && text == "18446744073709551615") { mysql_protocol.put_le(body, 0 - 1, 8); }
+            else { mysql_protocol.put_le(body, db_value.parse_whole(text)!!, 8); }
+        }
+        else if(type == 5) { raw := new byte_buffer(); raw.little_endian(); raw.put_float64(io_strings.parse_number(text)); body.put_buffer(raw); }
+        else if(type == 10) { date_value(body, text, false); }
+        else if(type == 12 || type == 7) { date_value(body, text, true); }
+        else if(type == 11) { time_value(body, text); }
+        else if(column.charset == 63 && (type == 252 || type == 253 || type == 254 || type == 250 || type == 251 || type == 249)) {
+            mysql_protocol.put_lenenc_bytes(body, hex.decode_bytes(text));
+        }
+        else { mysql_protocol.put_lenenc(body, sizeof(text.data)); body.put_string(text); }
+    }
+
+    /** "2024-01-31" or "2024-01-31 10:30:00.5" as the length-prefixed binary date */
+    private static def date_value(body: byte_buffer, text: string, with_time: bool) {
+        if(text.starts_with("0000-00-00")) { body.put_int8(0); return; }
+        year : _int64 = io_strings.parse_int(text.substring(0, 4));
+        month : _int64 = io_strings.parse_int(text.substring(5, 7));
+        day : _int64 = io_strings.parse_int(text.substring(8, 10));
+        if(!with_time || text.size() <= 10) {
+            body.put_int8(4);
+            mysql_protocol.put_le(body, year, 2); body.put_int8(month); body.put_int8(day);
+            return;
+        }
+        hour : _int64 = io_strings.parse_int(text.substring(11, 13));
+        minute : _int64 = io_strings.parse_int(text.substring(14, 16));
+        second : _int64 = io_strings.parse_int(text.substring(17, 19));
+        micros : _int64 = 0;
+        if(text.size() > 20) {
+            digits : string = text.substring(20, text.size());
+            while(digits.size() < 6) { digits = digits + "0"; }
+            micros = io_strings.parse_int(digits);
+        }
+        if(micros == 0 && hour == 0 && minute == 0 && second == 0) {
+            body.put_int8(4);
+            mysql_protocol.put_le(body, year, 2); body.put_int8(month); body.put_int8(day);
+            return;
+        }
+        if(micros == 0) { body.put_int8(7); } else { body.put_int8(11); }
+        mysql_protocol.put_le(body, year, 2); body.put_int8(month); body.put_int8(day);
+        body.put_int8(hour); body.put_int8(minute); body.put_int8(second);
+        if(micros != 0) { mysql_protocol.put_le(body, micros, 4); }
+    }
+
+    /** "-12:30:15.25" as the binary time: negative flag, days, hours, minutes, seconds, microseconds */
+    private static def time_value(body: byte_buffer, text: string) {
+        negative : bool = text.starts_with("-");
+        digits : string = text;
+        if(negative) { digits = text.substring(1, text.size()); }
+        hours : _int64 = io_strings.parse_int(digits.substring(0, 2));
+        minute : _int64 = io_strings.parse_int(digits.substring(3, 5));
+        second : _int64 = io_strings.parse_int(digits.substring(6, 8));
+        micros : _int64 = 0;
+        if(digits.size() > 9) {
+            fraction : string = digits.substring(9, digits.size());
+            while(fraction.size() < 6) { fraction = fraction + "0"; }
+            micros = io_strings.parse_int(fraction);
+        }
+        if(hours == 0 && minute == 0 && second == 0 && micros == 0) { body.put_int8(0); return; }
+        if(micros == 0) { body.put_int8(8); } else { body.put_int8(12); }
+        if(negative) { body.put_int8(1); } else { body.put_int8(0); }
+        mysql_protocol.put_le(body, hours / 24, 4);
+        body.put_int8(hours % 24); body.put_int8(minute); body.put_int8(second);
+        if(micros != 0) { mysql_protocol.put_le(body, micros, 4); }
+    }
+}

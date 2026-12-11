@@ -1,0 +1,233 @@
+mod std.proto;
+
+import ( std.io )
+
+/**
+ * Writes Sharp source for a proto_schema: the classes and enums a program uses to hold the messages of a .proto file.
+ *
+ *     schema := proto_schema.load(new file("shop.proto"));
+ *     new file("shop_messages.sharp").write_text(schema.to_sharp("shop.proto"));
+ *
+ * (a tool or a build script runs this once, and the result is a source file of the program, to be read and changed.)
+ *
+ *     message Order {                          @proto_message
+ *         int32 id = 1;                        class order {
+ *         string customer = 2;                     @proto_field(1) id : _int32 = 0;
+ *         repeated Line lines = 3;                 @proto_field(2) customer : string = "";
+ *         map<string, int64> stock = 4;            @proto_field(3) lines : list<order_line> = new list<order_line>();
+ *         optional string note = 5;                @proto_field(4) stock : hash_map<string, _int64> = new hash_map<string, _int64>();
+ *         Status status = 6;                       @proto_field(5) note : string? = null;
+ *         message Line { ... }                     @proto_field(6) status : status = status.unknown;
+ *     }                                        }
+ *
+ * How the constructs are written:
+ *   - a message is a class, a nested message `outer_inner`; names are written in snake_case (`OrderLine` is `order_line`),
+ *     and a name that the language reserves gets an underscore at its end (`new_`, `type_` stays: only real keywords)
+ *   - int32 sint32 sfixed32 are `_int32`, int64 sint64 sfixed64 `_int64`, uint32 fixed32 `_uint32`, uint64 fixed64
+ *     `_uint64`, float and double `decimal`, bool, string, bytes `_int8[]`; the encodings that are not the usual one of
+ *     the Sharp type are in the second argument of @proto_field (`@proto_field(3, "sint32")`)
+ *   - proto3 fields hold their default (0, "", false, the first enum value, no bytes) and are not written then; `optional`
+ *     fields, proto2 fields and the members of a `oneof` are written as `T?`, null while they are not there; a field that is
+ *     a message is always `T?`. A `oneof` is NOT kept exclusive: all its members are fields, set one of them yourself
+ *   - repeated is `list<T>`, a map `hash_map<K, V>`
+ *   - an enum is an enum whose values are in the order of their NUMBERS, because the number on the wire is the place
+ *     among the values: values that are missing between 0 and the largest number get a place holder (`reserved_4`); an enum
+ *     with a negative value, or a number above 1000, or with a first value that is not 0 in proto3, cannot be written
+ *   - `reserved` and options are not carried over; a service is left out; `repeated bytes` and a map of bytes cannot be written
+ *     (Sharp has no list of arrays): such a field makes to_sharp throw proto_exception, naming it
+ * The classes need `import ( std.proto )`; the file starts with it.
+ *
+ * Everything is static.
+ */
+class proto_code {
+    /** the source of the schema's messages and enums in the module `module_name` */
+    static def write(schema: proto_schema, module_name: string) : string {
+        out := new char_buffer(1024);
+        out.append("mod ").append(module_name).append(";\n\nimport ( std.proto )\n\n");
+        out.append("// written by std.proto#proto_code from a .proto file: the messages as classes, the enums as enums\n\n");
+        enums := schema.all_enum_defs();
+        for(i : _int64 = 0; i < enums.size(); i++) {
+            write_enum(enums.at(i), out);
+        }
+        messages := schema.all();
+        for(i : _int64 = 0; i < messages.size(); i++) {
+            write_message(schema, messages.at(i), out);
+        }
+        return out.build();
+    }
+
+    /** `shop.Order.Line` of the package `shop` as `order_line`: the names of the messages (not the package) in snake_case, joined by `_` */
+    private static def class_name(full_name: string, package_name: string) : string {
+        relative : string = full_name;
+        if(package_name != "" && io_strings.starts_with(full_name, package_name + ".")) {
+            relative = full_name.substring(package_name.size() + 1, full_name.size());
+        }
+        parts := io_strings.split(relative, '.');
+        names := new list<string>();
+        for(i : _int64 = 0; i < parts.size(); i++) {
+            names.add(snake(parts.at(i)));
+        }
+        return safe(io_strings.join(names, "_"));
+    }
+
+    /** `OrderLine` as `order_line`, `HTTPServer` as `http_server`, `already_snake` as it is */
+    static def snake(name: string) : string {
+        buf := new char_buffer(name.size() + 4);
+        for(i : _int64 = 0; i < name.size(); i++) {
+            c : _int64 = name.at(i).value;
+            if(c >= 'A' && c <= 'Z') {
+                if(i > 0) {
+                    before : _int64 = name.at(i - 1).value;
+                    after : _int64 = 0;
+                    if(i + 1 < name.size()) {
+                        after = name.at(i + 1).value;
+                    }
+                    lower_before : bool = (before >= 'a' && before <= 'z') || (before >= '0' && before <= '9');
+                    upper_run_ends : bool = before >= 'A' && before <= 'Z' && after >= 'a' && after <= 'z';
+                    if(lower_before || upper_run_ends) {
+                        buf.append_char('_');
+                    }
+                }
+                buf.append_char(c + 32);
+            } else {
+                buf.append_char(c);
+            }
+        }
+        return buf.build();
+    }
+
+    /** a name that is a reserved word of Sharp gets an underscore */
+    private static def safe(name: string) : string {
+        if(name == "get" || name == "set" || name == "local" || name == "base" || name == "self" || name == "new" || name == "is"
+                || name == "as" || name == "in" || name == "inline" || name == "ext" || name == "single" || name == "class"
+                || name == "def" || name == "enum" || name == "mod" || name == "import" || name == "return" || name == "if"
+                || name == "else" || name == "for" || name == "while" || name == "true" || name == "false" || name == "null"
+                || name == "override" || name == "static" || name == "private" || name == "public" || name == "const"
+                || name == "interface" || name == "mutate" || name == "stable" || name == "try" || name == "catch" || name == "throw"
+                || name == "break" || name == "continue" || name == "when" || name == "foreach" || name == "annotation") {
+            return name + "_";
+        }
+        return name;
+    }
+
+    private static def write_enum(found: proto_enum_def, out: char_buffer) {
+        largest : _int64 = 0;
+        for(i : _int64 = 0; i < found.numbers.size(); i++) {
+            n := found.numbers.at(i);
+            if(n < 0) {
+                throw new proto_exception("protobuf: the enum " + found.full_name + " has a negative value (" + found.names.at(i) + " = " + io_strings.int_to_string(n) + "): a Sharp enum cannot hold it");
+            }
+            if(n > 1000) {
+                throw new proto_exception("protobuf: the enum " + found.full_name + " has the number " + io_strings.int_to_string(n) + ": too sparse for an enum that is numbered by place");
+            }
+            if(n > largest) {
+                largest = n;
+            }
+        }
+        if(found.names.size() == 0) {
+            throw new proto_exception("protobuf: the enum " + found.full_name + " has no values");
+        }
+        if(found.name_of(0) == null) {
+            throw new proto_exception("protobuf: the enum " + found.full_name + " has no value with the number 0 (proto3 requires one)");
+        }
+        values := new list<string>();
+        for(n : _int64 = 0; n <= largest; n++) {
+            name := found.name_of(n);
+            if(name == null) {
+                values.add("reserved_" + io_strings.int_to_string(n));
+            } else {
+                values.add(safe(snake(name!!)));
+            }
+        }
+        out.append("enum ").append(class_name(found.full_name, found.package_name)).append(" { ").append(io_strings.join(values, ", ")).append(" }\n\n");
+    }
+
+    /** the Sharp type of a scalar protobuf type, and the @proto_field encoding that goes with it ("" for the usual one) */
+    private static def scalar_type(type_name: string) : string[] {
+        made := new string[2];
+        made[1] = "";
+        if(type_name == "int32") { made[0] = "_int32"; }
+        else if(type_name == "sint32") { made[0] = "_int32"; made[1] = "sint32"; }
+        else if(type_name == "sfixed32") { made[0] = "_int32"; made[1] = "sfixed32"; }
+        else if(type_name == "int64") { made[0] = "_int64"; }
+        else if(type_name == "sint64") { made[0] = "_int64"; made[1] = "sint64"; }
+        else if(type_name == "sfixed64") { made[0] = "_int64"; made[1] = "sfixed64"; }
+        else if(type_name == "uint32") { made[0] = "_uint32"; }
+        else if(type_name == "fixed32") { made[0] = "_uint32"; made[1] = "fixed32"; }
+        else if(type_name == "uint64") { made[0] = "_uint64"; }
+        else if(type_name == "fixed64") { made[0] = "_uint64"; made[1] = "fixed64"; }
+        else if(type_name == "double") { made[0] = "decimal"; }
+        else if(type_name == "float") { made[0] = "decimal"; made[1] = "float"; }
+        else if(type_name == "bool") { made[0] = "bool"; }
+        else if(type_name == "string") { made[0] = "string"; }
+        else if(type_name == "bytes") { made[0] = "_int8[]"; }
+        else { made[0] = ""; }
+        return made;
+    }
+
+    private static def write_message(schema: proto_schema, message: proto_message_def, out: char_buffer) {
+        name := class_name(message.full_name, message.package_name);
+        out.append("@proto_message\nclass ").append(name).append(" {\n");
+        for(i : _int64 = 0; i < message.fields.size(); i++) {
+            field := message.fields.at(i);
+            where : string = "the field " + field.name + " of " + message.full_name;
+            scalar := scalar_type(field.type_name);
+            item_type : string = scalar[0];
+            encoding : string = scalar[1];
+            is_message : bool = false;
+            default_item : string = "";
+            if(item_type == "") {
+                full := schema.resolve_type(field.type_name, message.full_name);
+                enum_def := schema.find_enum(full);
+                if(enum_def != null) {
+                    item_type = class_name(full, enum_def!!.package_name);
+                    default_item = item_type + "." + safe(snake(enum_def!!.name_of(0)!!));
+                } else {
+                    item_type = class_name(full, schema.find_message(full)!!.package_name);
+                    is_message = true;
+                }
+            } else if(item_type == "string") {
+                default_item = "\"\"";
+            } else if(item_type == "bool") {
+                default_item = "false";
+            } else if(item_type == "_int8[]") {
+                default_item = "new _int8[0]";
+            } else {
+                default_item = "0";
+            }
+            if(item_type == "_int8[]" && (field.label == proto_field_def.repeated || field.is_map)) {
+                throw new proto_exception("protobuf: " + where + " is repeated bytes: Sharp has no list of byte arrays (hold them in a message of their own)");
+            }
+            number : string = io_strings.int_to_string(field.number);
+            mark : string = "@proto_field(" + number;
+            if(encoding != "") {
+                mark = mark + ", \"" + encoding + "\"";
+            }
+            mark = mark + ")";
+            field_name : string = safe(snake(field.name));
+            out.append("    ").append(mark).append(" ").append(field_name).append(" : ");
+            if(field.is_map) {
+                key := scalar_type(field.key_type);
+                if(key[1] != "") {
+                    // the key's encoding cannot be said: the usual one of the key's Sharp type is used
+                    throw new proto_exception("protobuf: " + where + " is a map with the key type " + field.key_type + ": only int32, int64, uint32, uint64, bool and string keys can be written");
+                }
+                held : string = item_type;
+                if(encoding != "") {
+                    throw new proto_exception("protobuf: " + where + " is a map whose values are " + field.type_name + ": only the usual encodings can be written");
+                }
+                map_type : string = "hash_map<" + key[0] + ", " + held + ">";
+                out.append(map_type).append(" = new ").append(map_type).append("();\n");
+            } else if(field.label == proto_field_def.repeated) {
+                list_type : string = "list<" + item_type + ">";
+                out.append(list_type).append(" = new ").append(list_type).append("();\n");
+            } else if(is_message || field.label == proto_field_def.optional || field.label == proto_field_def.required
+                    || field.oneof_name != "" || !schema.is_proto3(message)) {
+                out.append(item_type).append("? = null;\n");
+            } else {
+                out.append(item_type).append(" = ").append(default_item).append(";\n");
+            }
+        }
+        out.append("}\n\n");
+    }
+}

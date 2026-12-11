@@ -6,7 +6,8 @@ import (
     frontend.diagnostics,
     backend.types.declarations,
     backend.types.program,
-    backend.types.type_system
+    backend.types.type_system,
+    backend.written
 )
 
 /**
@@ -24,7 +25,10 @@ import (
  *      a class for it  which must be a declaration of the program like any
  *                      other BEFORE the declarations are worked out
  *
- * - so a program that asks for one is declared TWICE (main.sharp):
+ * - so a program that asks for one is declared TWICE. That is what every
+ * generator that needs the program's declarations gets (backend/written/
+ * written_code.sharp, the one way in for code the compiler writes; this is
+ * one of its generators - stand_in_generator, at the end of this file):
  *
  *   1. THE FIRST TIME, without the classes. The declaration stages run to
  *      the point where every member has its type. Then, here, each ask is
@@ -45,7 +49,7 @@ import (
  * stages are not touched. What IS read from the typed side is everything
  * the text says: which class T means, and every name and type in it,
  * written with its module so that it means the same wherever it stands
- * (stand_in_text.sharp).
+ * (backend/written/written_text.sharp).
  *
  *      E0717   a mock or a subject that cannot be written, with what
  *              stands in the way: a function with type parameters, a
@@ -137,6 +141,27 @@ def write_stand_ins(prog: sharp_program, asks: list<stand_in_ask>, problems: lis
         problems.add(d);
     }
     return written;
+}
+
+/** mock<T>() and subject<T>() as a generator of the compiler (backend/written/written_code.sharp) */
+class stand_in_generator : code_generator {
+    private asks : list<stand_in_ask>?;         // where the program asks for one: found by has_work
+
+    override def name() : string { return "the classes of mock<t>() and subject<t>()"; }
+
+    /** what t IS - its functions with their types, the fields it injects - is what is written */
+    override def needs_declarations() : _int64 { return 1; }
+
+    override def has_work(build: code_generation) : _int64 {
+        asks = find_stand_in_asks(build.units, build.collects_tests, build.library_folders);
+        if(asks!!.size() > 0) { return 1; }
+        return 0;
+    }
+
+    override def write(build: code_generation) {
+        units := write_stand_ins(build.declared!!, asks!!, build.problems);
+        for(i : _int64 = 0; i < units.size(); i++) { build.add(units.at(i)); }
+    }
 }
 
 /** "an interface", "an enum": what a declaration is, for a message */

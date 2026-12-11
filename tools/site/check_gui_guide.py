@@ -12,8 +12,8 @@ doc/gui_guide.md shows code. This writes that code out as programs, into <folder
 
 Then, with the Sharp being worked on:
 
-    bash test.sh try -tests <folder>/guide_tests.sharp  a tests build: must end "RESULT PASS guide (N tests)"
-    bash test.sh try <folder>/guide_window.sharp        opens a window: compiling it is the check
+    python3 test.py try -tests <folder>/guide_tests.sharp  a tests build: must end "RESULT PASS guide (N tests)"
+    python3 test.py try <folder>/guide_window.sharp        opens a window: compiling it is the check
 
 A block of the guide is taken when it begins with `class`, `def`, `component` or a /** comment and does not
 start a window; the block that begins `mod main;` and holds `set_content(` is the tests - its groups,

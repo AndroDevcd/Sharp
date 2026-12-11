@@ -31,12 +31,15 @@ def statement_parts(statement: bound_statement, expressions: list<bound_expressi
     else if(kind == BS_IF) {
         branch := statement as bound_if;
         expressions.add(branch.condition);
+        if(branch.as_when != null) { add_if_there(expressions, branch.as_when!!.text_hash); }       // (the ladder looked up: `x.hash_code()`)
         statements.add(branch.then_part);
         if(branch.else_part != null) { statements.add(branch.else_part!!); }
     }
     else if(kind == BS_WHEN) {
         choice := statement as bound_when;
         add_if_there(expressions, choice.subject);
+        if(choice.as_when != null) { add_if_there(expressions, choice.as_when!!.text_hash); }
+        add_if_there(expressions, choice.text_hash);       // (`subject.hash_code()`, when the texts are looked up by it)
         for(i : _int64 = 0; i < choice.clauses.size(); i++) {
             clause := choice.clauses.at(i);
             for(j : _int64 = 0; j < clause.tests.size(); j++) { expressions.add(clause.tests.at(j)); }

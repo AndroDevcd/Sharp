@@ -1,0 +1,306 @@
+mod suite.library.data.xml;
+
+import ( std.testing, std.io, std.data )
+
+/**
+ * std.data xml_document / xml_element: the reading of XML (elements, attributes in both kinds of quotes, text,
+ * entities and character references, CDATA, comments, declaration, the document type declaration read past,
+ * line ends, white space between elements, byte order mark), what is refused with the line and column,
+ * the entity attacks that have nothing to work with, the depth limit, walking the tree, writing it again.
+ *
+ * Works only inside /tmp/sharp_suite_xml_read: made empty before every test and removed after it.
+ */
+
+base_dir : string = "/tmp/sharp_suite_xml_read";
+
+q : string = "\"";
+
+/** the message of the parse_exception the text makes ("" when it is read) */
+def refused(text: string) : string {
+    try { xml_document.parse(text); } catch(problem: parse_exception) { return problem.get_message(); }
+    return "";
+}
+
+def root_of(text: string) : xml_element {
+    return xml_document.parse(text).root();
+}
+
+/** `levels` elements inside each other */
+def nested(levels: _int64) : string {
+    out := new string_builder("");
+    for(i : _int64 = 0; i < levels; i++) { out.append("<a>"); }
+    for(i : _int64 = 0; i < levels; i++) { out.append("</a>"); }
+    return out.build();
+}
+
+library_text : string = "<library city='Oslo'>\n  <book id='1'><title>Tom &amp; Jerry</title><year>1940</year></book>\n  <book id='2'><title>Heidi</title></book>\n  <magazine id='3'/>\n</library>\n";
+
+tests "suite.library.data.xml" {
+    before_each {
+        start := new file(base_dir);
+        start.delete_recursively();
+        start.mkdirs();
+    }
+    after_each { new file(base_dir).delete_recursively(); }
+
+    tests "reading" {
+        test "one empty element" {
+            root := root_of("<a/>");
+            expect(root.name()).should_be("a");
+            expect(root.child_count()).should_be(0);
+            expect(root.text()).should_be("");
+        }
+        test "an element with text" { expect(root_of("<a>hello</a>").text()).should_be("hello"); }
+        test "start and end tag with nothing between" { expect(root_of("<a></a>").text()).should_be(""); }
+        test "attributes in single quotes" { expect(root_of("<a x='1' y='two words'/>").attribute("y")!!).should_be("two words"); }
+        test "attributes in double quotes" { expect(root_of("<a x=" + q + "1" + q + "/>").attribute("x")!!).should_be("1"); }
+        test "a quote of the other kind inside a value" {
+            expect(root_of("<a x=" + q + "it's" + q + "/>").attribute("x")!!).should_be("it's");
+            expect(root_of("<a x='say " + q + "hi" + q + "'/>").attribute("x")!!).should_be("say " + q + "hi" + q);
+        }
+        test "white space around the = and between attributes" { expect(root_of("<a  x = '1'   y\n=\n'2' />").attribute("y")!!).should_be("2"); }
+        test "an empty attribute value" { expect(root_of("<a x=''/>").attribute("x")!!).should_be(""); }
+        test "attribute names in order" { expect(io_strings.join(root_of("<a z='1' b='2' m='3'/>").attribute_names(), "|")).should_be("z|b|m"); }
+        test "missing attribute is null" { expect_true(io_strings.is_null(root_of("<a x='1'/>").attribute("y"))); }
+        test "attribute_or" { expect(root_of("<a x='1'/>").attribute_or("y", "none")).should_be("none"); }
+        test "has_attribute" { expect_true(root_of("<a x='1'/>").has_attribute("x")); }
+        test "has_attribute missing" { expect_false(root_of("<a x='1'/>").has_attribute("X")); }
+        test "number_attribute" { expect(root_of("<a n='12.5'/>").number_attribute("n", 0)).should_be(12.5); }
+        test "number_attribute fallback" { expect(root_of("<a/>").number_attribute("n", 7)).should_be(7); }
+        test "number_attribute on text" { expect_throws<number_format_exception>() { root_of("<a n='x'/>").number_attribute("n", 0); }; }
+        test "children in the order written" {
+            root := root_of("<a><b/><c/><b/></a>");
+            names := new list<string>();
+            foreach(child in root.children()) { names.add(child.name()); }
+            expect(io_strings.join(names, "|")).should_be("b|c|b");
+        }
+        test "child is the first of that name" { expect(root_of("<a><b n='1'/><b n='2'/></a>").child("b")!!.attribute("n")!!).should_be("1"); }
+        test "child missing is null" { expect_true(root_of("<a><b/></a>").child("c") == null); }
+        test "children_named" { expect(root_of("<a><b/><c/><b/></a>").children_named("b").size()).should_be(2); }
+        test "has_child" { expect_true(root_of("<a><b/></a>").has_child("b")); }
+        test "has_child missing" { expect_false(root_of("<a><b/></a>").has_child("c")); }
+        test "find a path" { expect(root_of(library_text).find("book/title")!!.text()).should_be("Tom & Jerry"); }
+        test "find a path that leads nowhere" { expect_true(root_of(library_text).find("book/isbn") == null); }
+        test "find_all" { expect(root_of(library_text).find_all("book/title").size()).should_be(2); }
+        test "find_all across several parents" { expect(root_of("<a><b><c/></b><b><c/><c/></b></a>").find_all("b/c").size()).should_be(3); }
+        test "parent" { expect(root_of("<a><b><c/></b></a>").find("b/c")!!.parent()!!.name()).should_be("b"); }
+        test "the root has no parent" { expect_true(root_of("<a/>").parent() == null); }
+        test "children is a list of its own" {
+            root := root_of("<a><b/><c/></a>");
+            root.children().clear();
+            expect(root.child_count()).should_be(2);
+        }
+        test "prefix and local name" {
+            root := root_of("<svg:rect/>");
+            expect(root.name()).should_be("svg:rect");
+            expect(root.prefix()!!).should_be("svg");
+            expect(root.local_name()).should_be("rect");
+        }
+        test "no prefix" {
+            expect_true(root_of("<rect/>").prefix() == null);
+            expect(root_of("<rect/>").local_name()).should_be("rect");
+        }
+        test "names with dots, dashes, digits, underscores and a letter beyond ASCII" {
+            root := root_of("<a><b-1.x_y/><caf" + new string(new _int8[] { 0 - 61, 0 - 87 }) + "/></a>");
+            expect(root.children().size()).should_be(2);
+            expect_true(root.child("b-1.x_y") != null);
+        }
+        test "the library sample" {
+            root := root_of(library_text);
+            expect(root.attribute("city")!!).should_be("Oslo");
+            expect(root.child_count()).should_be(3);
+            expect(root.children_named("book").size()).should_be(2);
+            expect(root.child("magazine")!!.attribute("id")!!).should_be("3");
+            expect(root.find("book/year")!!.text()).should_be("1940");
+        }
+    }
+
+    tests "text" {
+        test "the five named entities" { expect(root_of("<a>&lt;&gt;&amp;&quot;&apos;</a>").text()).should_be("<>&\"'"); }
+        test "decimal and hex references" { expect(root_of("<a>&#65;&#x42;&#x63;</a>").text()).should_be("ABc"); }
+        test "a reference beyond ASCII is UTF-8" {
+            expect(root_of("<a>&#233;&#x20AC;&#x1F600;</a>").text()).should_be(new string(new _int8[] { 0 - 61, 0 - 87, 0 - 30, 0 - 126, 0 - 84, 0 - 16, 0 - 97, 0 - 104, 0 - 128 }));
+        }
+        test "UTF-8 written as it is stays" {
+            made := new string(new _int8[] { 0 - 61, 0 - 87 });
+            expect(root_of("<a>" + made + "</a>").text()).should_be(made);
+        }
+        test "entities in an attribute value" { expect(root_of("<a x='a&lt;b&amp;c&quot;d'/>").attribute("x")!!).should_be("a<b&c\"d"); }
+        test "CDATA is text as written" { expect(root_of("<a><![CDATA[<b> & </b>]]></a>").text()).should_be("<b> & </b>"); }
+        test "CDATA and text together" { expect(root_of("<a>x<![CDATA[<y>]]>z</a>").text()).should_be("x<y>z"); }
+        test "an empty CDATA" { expect(root_of("<a><![CDATA[]]></a>").text()).should_be(""); }
+        test "comments are not text" { expect(root_of("<a>x<!-- note -->y</a>").text()).should_be("xy"); }
+        test "a comment holding markup" { expect(root_of("<a><!-- <b>no</b> --><c/></a>").child_count()).should_be(1); }
+        test "processing instructions are not text" { expect(root_of("<a>x<?target some data?>y</a>").text()).should_be("xy"); }
+        test "mixed content is one text" { expect(root_of("<a>one<b/>two</a>").text()).should_be("onetwo"); }
+        test "all_text goes through the children" { expect(root_of("<a>1<b>2<c>3</c></b>4</a>").all_text()).should_be("1423"); }
+        test "white space between children is dropped" { expect(root_of("<a>\n  <b/>\n  <c/>\n</a>").text()).should_be(""); }
+        test "white space alone in an element is kept" { expect(root_of("<a>  </a>").text()).should_be("  "); }
+        test "white space inside text is kept" { expect(root_of("<a>  two  words \n here </a>").text()).should_be("  two  words \n here "); }
+        test "white space between children is kept when asked" {
+            root := xml_document.parse("<a>\n <b/>\n</a>", true).root();
+            expect(root.text()).should_be("\n \n");
+        }
+        test "line ends: CR LF and a lone CR are LF" { expect(root_of("<a>x\r\ny\rz\nw</a>").text()).should_be("x\ny\nz\nw"); }
+        test "a tab and line ends in an attribute are spaces" { expect(root_of("<a x='1\t2\n3\r\n4'/>").attribute("x")!!).should_be("1 2 3 4"); }
+        test "a reference in an attribute keeps what it says" { expect(root_of("<a x='1&#10;2&#9;3'/>").attribute("x")!!).should_be("1\n2\t3"); }
+        test "a greater-than sign is fine in text and in a value" {
+            expect(root_of("<a x='1>2'>3>2</a>").text()).should_be("3>2");
+            expect(root_of("<a x='1>2'/>").attribute("x")!!).should_be("1>2");
+        }
+    }
+
+    tests "prolog" {
+        test "the declaration" {
+            doc := xml_document.parse("<?xml version='1.1' encoding='ISO-8859-1'?><a/>");
+            expect(doc.version()).should_be("1.1");
+            expect(doc.encoding()!!).should_be("ISO-8859-1");
+        }
+        test "no declaration" {
+            doc := xml_document.parse("<a/>");
+            expect(doc.version()).should_be("1.0");
+            expect_true(doc.encoding() == null);
+        }
+        test "a declaration with double quotes and a standalone" {
+            doc := xml_document.parse("<?xml version=" + q + "1.0" + q + " standalone=" + q + "yes" + q + "?>\n<a/>");
+            expect(doc.version()).should_be("1.0");
+        }
+        test "white space and comments around the root" { expect(root_of("\n  <!-- first -->\n<a/>\n<!-- last -->\n  ").name()).should_be("a"); }
+        test "a processing instruction before the root" { expect(root_of("<?xml-stylesheet href='x.css'?><a/>").name()).should_be("a"); }
+        test "a byte order mark" { expect(root_of(new string(new _int8[] { 0 - 17, 0 - 69, 0 - 65 }) + "<a/>").name()).should_be("a"); }
+        test "a document type declaration is read past" { expect(root_of("<!DOCTYPE note SYSTEM 'note.dtd'><note/>").name()).should_be("note"); }
+        test "a document type declaration with an inner part" {
+            root := root_of("<!DOCTYPE note [\n<!ELEMENT note (#PCDATA)>\n<!ENTITY greeting 'hello'>\n]>\n<note>text</note>");
+            expect(root.text()).should_be("text");
+        }
+        test "a > in a quoted value of the document type declaration" { expect(root_of("<!DOCTYPE a PUBLIC 'x>y' 'z'><a/>").name()).should_be("a"); }
+    }
+
+    tests "refused" {
+        test "a mismatched end tag" { expect_true(io_strings.contains(refused("<a><b></a></b>"), "</a> where </b> was expected")); }
+        test "says the line and column" {
+            expect(refused("<a>\n  <b>\n  </c>\n</a>")).should_be("xml: line 3, column 3: </c> where </b> was expected");
+        }
+        test "an element never closed" { expect_true(io_strings.contains(refused("<a><b>"), "the element <b> is never closed")); }
+        test "an end tag with nothing open" { expect_true(refused("<a/></a>") != ""); }
+        test "an end tag not closed with >" { expect_true(refused("<a></a <b/>") != ""); }
+        test "a start tag never closed" { expect_true(io_strings.contains(refused("<a x='1'"), "never closed")); }
+        test "an attribute given twice" { expect_true(io_strings.contains(refused("<a x='1' x='2'/>"), "given twice")); }
+        test "an attribute without quotes" { expect_true(io_strings.contains(refused("<a x=1/>"), "not in quotes")); }
+        test "an attribute without a value" { expect_true(io_strings.contains(refused("<a x/>"), "no = and value")); }
+        test "an attribute value never closed" { expect_true(io_strings.contains(refused("<a x='1/>"), "never closed")); }
+        test "a < in an attribute value" { expect_true(io_strings.contains(refused("<a x='1<2'/>"), "'<'")); }
+        test "no white space between attributes" { expect_true(refused("<a x='1'y='2'/>") != ""); }
+        test "a slash not followed by >" { expect_true(refused("<a / >") != ""); }
+        test "two roots" { expect_true(io_strings.contains(refused("<a/><b/>"), "a second root element")); }
+        test "two roots, the first with content" { expect_true(refused("<a>x</a><b/>") != ""); }
+        test "text before the root" { expect_true(io_strings.contains(refused("hello<a/>"), "text outside the root element")); }
+        test "text after the root" { expect_true(io_strings.contains(refused("<a/>hello"), "text outside the root element")); }
+        test "no root" { expect_true(io_strings.contains(refused("<!-- nothing -->"), "no root element")); }
+        test "empty text" { expect_true(io_strings.contains(refused(""), "no root element")); }
+        test "only a declaration" { expect_true(io_strings.contains(refused("<?xml version='1.0'?>"), "no root element")); }
+        test "a name that is none" { expect_true(io_strings.contains(refused("<1a/>"), "a name is expected")); }
+        test "a < with nothing after it" { expect_true(refused("<a/><") != ""); }
+        test "a comment never closed" { expect_true(io_strings.contains(refused("<a><!-- x </a>"), "never closed")); }
+        test "a CDATA never closed" { expect_true(io_strings.contains(refused("<a><![CDATA[ x </a>"), "never closed")); }
+        test "a CDATA outside the root" { expect_true(refused("<![CDATA[x]]><a/>") != ""); }
+        test "a processing instruction never closed" { expect_true(io_strings.contains(refused("<a><?x </a>"), "never closed")); }
+        test "a document type declaration never closed" { expect_true(io_strings.contains(refused("<!DOCTYPE a [ <a/>"), "never closed")); }
+        test "a document type declaration inside the document" { expect_true(refused("<a><!DOCTYPE b></a>") != ""); }
+        test "a declaration never closed" { expect_true(io_strings.contains(refused("<?xml version='1.0'<a/>"), "never closed")); }
+        test "a declaration value without quotes" { expect_true(refused("<?xml version=1.0?><a/>") != ""); }
+        test "something else after <!" { expect_true(refused("<a><!x></a>") != ""); }
+    }
+
+    tests "entities" {
+        test "an entity that is not defined" { expect_true(io_strings.contains(refused("<a>&nbsp;</a>"), "an entity that is not defined: &nbsp;")); }
+        test "a bare ampersand" { expect_true(io_strings.contains(refused("<a>Tom & Jerry</a>"), "does not begin a reference")); }
+        test "an ampersand at the end of the text" { expect_true(refused("<a>x &") != ""); }
+        test "an ampersand in an attribute" { expect_true(refused("<a x='a & b'/>") != ""); }
+        test "a reference with no end" { expect_true(refused("<a>&amp</a>") != ""); }
+        test "a character reference that is none" { expect_true(io_strings.contains(refused("<a>&#xZZ;</a>"), "not a character reference")); }
+        test "a reference to nothing" { expect_true(refused("<a>&#;</a>") != ""); }
+        test "the null character" { expect_true(refused("<a>&#0;</a>") != ""); }
+        test "a surrogate" { expect_true(refused("<a>&#xD800;</a>") != ""); }
+        test "past the last code point" { expect_true(refused("<a>&#x110000;</a>") != ""); }
+        test "billion laughs has nothing to work with" {
+            bomb : string = "<!DOCTYPE lolz [<!ENTITY lol 'lol'><!ENTITY lol2 '&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;'>"
+                + "<!ENTITY lol3 '&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;'>]><lolz>&lol3;</lolz>";
+            expect_true(io_strings.contains(refused(bomb), "an entity that is not defined: &lol3;"));
+        }
+        test "an external entity is never fetched" {
+            attack : string = "<!DOCTYPE a [<!ENTITY secret SYSTEM 'file:///etc/passwd'>]><a>&secret;</a>";
+            expect_true(io_strings.contains(refused(attack), "an entity that is not defined: &secret;"));
+        }
+        test "a parameter entity declaration is read past" { expect_true(refused("<!DOCTYPE a [<!ENTITY % p SYSTEM 'http://example.com/x'> %p;]><a/>") == ""); }
+    }
+
+    tests "depth" {
+        test "1000 levels are read" {
+            root := root_of(nested(1000));
+            depth : _int64 = 1;
+            here : xml_element = root;
+            while(here.child_count() > 0) { here = here.child("a")!!; depth++; }
+            expect(depth).should_be(1000);
+        }
+        test "1001 levels are refused" { expect_true(io_strings.contains(refused(nested(1001)), "nested deeper than 1000 levels")); }
+        test "the deepest one writes its text and goes back to the root" {
+            out := new string_builder("");
+            for(i : _int64 = 0; i < 500; i++) { out.append("<a>"); }
+            out.append("deep");
+            for(i : _int64 = 0; i < 500; i++) { out.append("</a>"); }
+            root := root_of(out.build());
+            expect(root.all_text()).should_be("deep");
+            here : xml_element = root;
+            while(here.child_count() > 0) { here = here.child("a")!!; }
+            hops : _int64 = 0;
+            while(here.parent() != null) { here = here.parent()!!; hops++; }
+            expect(hops).should_be(499);
+        }
+    }
+
+    tests "writing_again" {
+        test "to_string of an element" {
+            expect(root_of("<a x='1'><b>t</b><c/></a>").to_string()!!).should_be("<a x=" + q + "1" + q + "><b>t</b><c/></a>");
+        }
+        test "escaping on the way out" {
+            expect(root_of("<a x='&lt;&amp;&quot;'>&lt;&amp;&gt;</a>").to_string()!!).should_be("<a x=" + q + "&lt;&amp;&quot;" + q + ">&lt;&amp;&gt;</a>");
+        }
+        test "a document is written with a declaration" {
+            expect(xml_document.parse("<a/>").to_string()!!).should_be("<?xml version=" + q + "1.0" + q + " encoding=" + q + "UTF-8" + q + "?>\n<a/>");
+        }
+        test "indented" {
+            expect(root_of("<a><b/><c><d/></c></a>").to_xml(2)).should_be("<a>\n  <b/>\n  <c>\n    <d/>\n  </c>\n</a>\n");
+        }
+        test "what xml_writer writes is read back" {
+            xml := new xml_writer();
+            xml.set_indent(2);
+            xml.declaration();
+            xml.start("library").attribute("city", "Oslo & \"co\"");
+            xml.start("book").attribute("id", "1");
+            xml.element("title", "Tom & Jerry <the movie>");
+            xml.end();
+            xml.start("note").cdata("a < b").end();
+            xml.start("empty").end();
+            xml.end();
+            doc := xml_document.parse(xml.to_string()!!);
+            root := doc.root();
+            expect(root.attribute("city")!!).should_be("Oslo & \"co\"");
+            expect(root.find("book/title")!!.text()).should_be("Tom & Jerry <the movie>");
+            expect(root.find("note")!!.text()).should_be("a < b");
+            expect_true(root.has_child("empty"));
+            expect(doc.encoding()!!).should_be("UTF-8");
+        }
+        test "read, written, read again: the same" {
+            first := xml_document.parse(library_text);
+            second := xml_document.parse(first.to_string()!!);
+            expect(second.root().to_string()!!).should_be(first.root().to_string()!!);
+        }
+        test "load from a file" {
+            path := new file(base_dir + "/library.xml");
+            path.write_text(library_text);
+            expect(xml_document.load(path).root().find("book/title")!!.text()).should_be("Tom & Jerry");
+        }
+        test "load of a missing file" { expect_throws<io_exception>() { xml_document.load(new file(base_dir + "/nope.xml")); }; }
+    }
+}

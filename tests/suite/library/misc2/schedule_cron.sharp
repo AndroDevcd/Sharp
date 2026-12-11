@@ -1,0 +1,314 @@
+mod suite.library.misc2.schedule_cron;
+
+import ( std.testing, std.schedule, std.time, std.io )
+
+/**
+ * std.schedule cron_expression: known answers worked out by hand (2026-12-10 is a Thursday, 2026-12-01 a Tuesday,
+ * 2027-02-01 a Monday), the rules of the day fields, errors, and a property check of next / previous / matches.
+ */
+
+def at(y: _int64, mo: _int64, d: _int64, h: _int64, mi: _int64, s: _int64) : date_time {
+    return date_time.of(y, mo, d, h, mi, s);
+}
+
+def next_of(expression: string, from: date_time) : string {
+    found := cron_expression.parse(expression).next_after(from);
+    if(found == null) { return "none"; }
+    return found!!.to_string()!!;
+}
+
+def previous_of(expression: string, from: date_time) : string {
+    found := cron_expression.parse(expression).previous_before(from);
+    if(found == null) { return "none"; }
+    return found!!.to_string()!!;
+}
+
+def refused(expression: string) : string {
+    try {
+        cron_expression.parse(expression);
+    } catch(e: cron_exception) {
+        return e.get_message();
+    }
+    return "";
+}
+
+tests "suite.library.misc2.schedule_cron" {
+    tests "next" {
+        test "every minute" { expect(next_of("* * * * *", at(2026, 12, 10, 9, 0, 0))).should_be("2026-12-10T09:01:00"); }
+        test "a fraction of a second is ignored" {
+            expect(next_of("* * * * *", date_time.of(2026, 12, 10, 9, 0, 0, 500000000))).should_be("2026-12-10T09:01:00");
+        }
+        test "strictly after, not at" {
+            expect(next_of("30 2 * * *", at(2026, 12, 10, 2, 30, 0))).should_be("2026-12-11T02:30:00");
+            expect(next_of("30 2 * * *", at(2026, 12, 10, 2, 29, 59))).should_be("2026-12-10T02:30:00");
+        }
+        test "steps" {
+            expect(next_of("*/15 * * * *", at(2026, 12, 10, 9, 7, 30))).should_be("2026-12-10T09:15:00");
+            expect(next_of("*/15 * * * *", at(2026, 12, 10, 9, 45, 0))).should_be("2026-12-10T10:00:00");
+        }
+        test "a step from a start" {
+            expect(next_of("5/20 * * * *", at(2026, 12, 10, 9, 6, 0))).should_be("2026-12-10T09:25:00");
+            expect(next_of("5/20 * * * *", at(2026, 12, 10, 9, 45, 0))).should_be("2026-12-10T10:05:00");
+        }
+        test "a stepped range" {
+            expect(next_of("0-30/10 * * * *", at(2026, 12, 10, 9, 21, 0))).should_be("2026-12-10T09:30:00");
+            expect(next_of("0-30/10 * * * *", at(2026, 12, 10, 9, 30, 0))).should_be("2026-12-10T10:00:00");
+        }
+        test "a list" {
+            expect(next_of("0,20,40 8,17 * * *", at(2026, 12, 10, 8, 20, 0))).should_be("2026-12-10T08:40:00");
+            expect(next_of("0,20,40 8,17 * * *", at(2026, 12, 10, 8, 40, 0))).should_be("2026-12-10T17:00:00");
+        }
+        test "the end of the year" {
+            expect(next_of("0 0 * * *", at(2026, 12, 31, 23, 59, 59))).should_be("2027-01-01T00:00:00");
+        }
+        test "seconds in front make six fields" {
+            expect(next_of("*/10 * * * * *", at(2026, 12, 10, 9, 0, 5))).should_be("2026-12-10T09:00:10");
+            expect(next_of("0 0 12 * * *", at(2026, 12, 10, 12, 0, 0))).should_be("2026-12-11T12:00:00");
+            expect(next_of("59 59 23 31 12 *", at(2026, 1, 1, 0, 0, 0))).should_be("2026-12-31T23:59:59");
+        }
+        test "a weekday range" {
+            expect(next_of("0 9 * * MON-FRI", at(2026, 12, 11, 9, 0, 0))).should_be("2026-12-14T09:00:00");
+        }
+        test "names in any case" {
+            expect(next_of("0 0 1 JAN,jul *", at(2026, 2, 1, 0, 0, 0))).should_be("2026-07-01T00:00:00");
+            expect(next_of("0 0 * * sun", at(2026, 12, 10, 0, 0, 0))).should_be("2026-12-13T00:00:00");
+        }
+        test "seven is Sunday as well as zero" {
+            expect(next_of("0 0 * * 7", at(2026, 12, 10, 0, 0, 0))).should_be("2026-12-13T00:00:00");
+            expect(next_of("0 0 * * 0", at(2026, 12, 10, 0, 0, 0))).should_be("2026-12-13T00:00:00");
+        }
+        test "a range that wraps" {
+            expect(next_of("0 0 * * FRI-MON", at(2026, 12, 14, 0, 0, 0))).should_be("2026-12-18T00:00:00");
+            expect(next_of("0 22-2 * * *", at(2026, 12, 10, 3, 0, 0))).should_be("2026-12-10T22:00:00");
+            expect(next_of("0 22-2 * * *", at(2026, 12, 10, 23, 0, 0))).should_be("2026-12-11T00:00:00");
+        }
+        test "the last day of the month" {
+            expect(next_of("0 0 L * *", at(2027, 2, 10, 0, 0, 0))).should_be("2027-02-28T00:00:00");
+            expect(next_of("0 0 L * *", at(2028, 2, 10, 0, 0, 0))).should_be("2028-02-29T00:00:00");
+        }
+        test "days before the last" {
+            expect(next_of("0 0 L-3 * *", at(2026, 12, 1, 0, 0, 0))).should_be("2026-12-28T00:00:00");
+        }
+        test "the weekday nearest the 15th" {
+            expect(next_of("0 12 15W * *", at(2026, 8, 1, 0, 0, 0))).should_be("2026-08-14T12:00:00");
+            expect(next_of("0 12 15W * *", at(2026, 11, 1, 0, 0, 0))).should_be("2026-11-16T12:00:00");
+            expect(next_of("0 12 15W * *", at(2026, 12, 1, 0, 0, 0))).should_be("2026-12-15T12:00:00");
+        }
+        test "the first of the month on a weekend goes to Monday and never leaves the month" {
+            // 2027-05-01 is a Saturday: 1W is Monday the 3rd
+            expect(next_of("0 0 1W * *", at(2027, 4, 15, 0, 0, 0))).should_be("2027-05-03T00:00:00");
+        }
+        test "the last weekday of the month" {
+            expect(next_of("0 0 LW * *", at(2026, 12, 1, 0, 0, 0))).should_be("2026-12-31T00:00:00");
+            expect(next_of("0 0 LW * *", at(2027, 1, 1, 0, 0, 0))).should_be("2027-01-29T00:00:00");
+        }
+        test "the nth weekday of the month" {
+            expect(next_of("0 0 * * FRI#2", at(2026, 12, 1, 0, 0, 0))).should_be("2026-12-11T00:00:00");
+            expect(next_of("0 0 * * 5#1", at(2026, 12, 5, 0, 0, 0))).should_be("2027-01-01T00:00:00");
+        }
+        test "the last weekday of a kind" {
+            expect(next_of("0 0 * * 5L", at(2026, 12, 1, 0, 0, 0))).should_be("2026-12-25T00:00:00");
+            expect(next_of("0 0 * * FRIL", at(2026, 12, 26, 0, 0, 0))).should_be("2027-01-29T00:00:00");
+        }
+        test "both day fields restricted: either one matches" {
+            c := cron_expression.parse("0 0 13 * FRI");
+            times := c.next_times(at(2026, 12, 1, 0, 0, 0), 4);
+            expect(times.at(0).to_string()!!).should_be("2026-12-04T00:00:00");
+            expect(times.at(1).to_string()!!).should_be("2026-12-11T00:00:00");
+            expect(times.at(2).to_string()!!).should_be("2026-12-13T00:00:00");
+            expect(times.at(3).to_string()!!).should_be("2026-12-18T00:00:00");
+        }
+        test "one day field a star: the other decides" {
+            expect(next_of("0 0 13 * *", at(2026, 12, 1, 0, 0, 0))).should_be("2026-12-13T00:00:00");
+            expect(next_of("0 0 * * MON", at(2026, 12, 1, 0, 0, 0))).should_be("2026-12-07T00:00:00");
+        }
+        test "a question mark is a star" {
+            expect(next_of("0 0 ? * MON", at(2026, 12, 1, 0, 0, 0))).should_be("2026-12-07T00:00:00");
+        }
+        test "months with fewer days are skipped" {
+            expect(next_of("0 0 31 * *", at(2026, 4, 15, 0, 0, 0))).should_be("2026-05-31T00:00:00");
+            expect(next_of("0 0 31 * *", at(2026, 5, 31, 0, 0, 0))).should_be("2026-07-31T00:00:00");
+        }
+        test "the 29th of February comes every fourth year, not in 2100" {
+            expect(next_of("30 2 29 2 *", at(2026, 12, 10, 0, 0, 0))).should_be("2028-02-29T02:30:00");
+            expect(next_of("0 0 29 2 *", at(2096, 3, 1, 0, 0, 0))).should_be("2104-02-29T00:00:00");
+        }
+        test "an impossible date gives null" {
+            expect(next_of("0 0 31 2 *", at(2026, 12, 10, 0, 0, 0))).should_be("none");
+            expect(next_of("0 0 31 4 *", at(2026, 12, 10, 0, 0, 0))).should_be("none");
+            expect(previous_of("0 0 31 2 *", at(2026, 12, 10, 0, 0, 0))).should_be("none");
+        }
+        test "the shorthands" {
+            from := at(2026, 12, 10, 9, 30, 0);
+            expect(next_of("@hourly", from)).should_be("2026-12-10T10:00:00");
+            expect(next_of("@daily", from)).should_be("2026-12-11T00:00:00");
+            expect(next_of("@midnight", from)).should_be("2026-12-11T00:00:00");
+            expect(next_of("@weekly", from)).should_be("2026-12-13T00:00:00");
+            expect(next_of("@monthly", from)).should_be("2027-01-01T00:00:00");
+            expect(next_of("@yearly", from)).should_be("2027-01-01T00:00:00");
+            expect(next_of("@annually", from)).should_be("2027-01-01T00:00:00");
+        }
+        test "blanks and tabs between the fields" {
+            expect(next_of("  0\t 12   *  * *  ", at(2026, 12, 10, 9, 0, 0))).should_be("2026-12-10T12:00:00");
+        }
+        test "a list of the next times" {
+            times := cron_expression.parse("0 */6 * * *").next_times(at(2026, 12, 10, 0, 0, 0), 5);
+            expect(times.size()).should_be(5);
+            expect(times.at(4).to_string()!!).should_be("2026-12-11T06:00:00");
+        }
+        test "an expression that runs out gives fewer times" {
+            times := cron_expression.parse("0 0 31 2 *").next_times(at(2026, 12, 10, 0, 0, 0), 3);
+            expect(times.size()).should_be(0);
+        }
+    }
+
+    tests "previous" {
+        test "the last time before" {
+            expect(previous_of("30 2 * * *", at(2026, 12, 10, 9, 0, 0))).should_be("2026-12-10T02:30:00");
+            expect(previous_of("30 2 * * *", at(2026, 12, 10, 2, 30, 0))).should_be("2026-12-09T02:30:00");
+            expect(previous_of("30 2 * * *", at(2026, 12, 10, 2, 30, 1))).should_be("2026-12-10T02:30:00");
+        }
+        test "steps" {
+            expect(previous_of("*/15 * * * *", at(2026, 12, 10, 9, 7, 0))).should_be("2026-12-10T09:00:00");
+            expect(previous_of("*/15 * * * *", at(2026, 12, 10, 9, 0, 0))).should_be("2026-12-10T08:45:00");
+        }
+        test "across a year" {
+            expect(previous_of("0 0 1 1 *", at(2026, 1, 1, 0, 0, 0))).should_be("2025-01-01T00:00:00");
+        }
+        test "the last day of the month" {
+            expect(previous_of("0 0 L * *", at(2026, 12, 10, 0, 0, 0))).should_be("2026-11-30T00:00:00");
+            expect(previous_of("0 0 L * *", at(2028, 3, 1, 0, 0, 0))).should_be("2028-02-29T00:00:00");
+        }
+        test "the nth weekday" {
+            expect(previous_of("0 0 * * FRI#2", at(2026, 12, 10, 0, 0, 0))).should_be("2026-11-13T00:00:00");
+        }
+        test "seconds" {
+            expect(previous_of("*/10 * * * * *", at(2026, 12, 10, 9, 0, 5))).should_be("2026-12-10T09:00:00");
+            expect(previous_of("*/10 * * * * *", at(2026, 12, 10, 9, 0, 0))).should_be("2026-12-10T08:59:50");
+        }
+        test "a fraction of a second after a firing still has that firing before it" {
+            expect(previous_of("* * * * *", date_time.of(2026, 12, 10, 9, 5, 0, 500000000))).should_be("2026-12-10T09:05:00");
+        }
+    }
+
+    tests "matches" {
+        test "a time that fires and one that does not" {
+            c := cron_expression.parse("30 2 * * *");
+            expect_true(c.matches(at(2026, 12, 10, 2, 30, 0)));
+            expect_false(c.matches(at(2026, 12, 10, 2, 30, 1)));
+            expect_false(c.matches(at(2026, 12, 10, 2, 31, 0)));
+        }
+        test "the day rules" {
+            c := cron_expression.parse("0 0 13 * FRI");
+            expect_true(c.matches(at(2026, 12, 11, 0, 0, 0)));
+            expect_true(c.matches(at(2026, 12, 13, 0, 0, 0)));
+            expect_false(c.matches(at(2026, 12, 12, 0, 0, 0)));
+        }
+        test "the extras" {
+            expect_true(cron_expression.parse("0 0 L * *").matches(at(2026, 12, 31, 0, 0, 0)));
+            expect_false(cron_expression.parse("0 0 L * *").matches(at(2026, 12, 30, 0, 0, 0)));
+            expect_true(cron_expression.parse("0 0 * * FRI#2").matches(at(2026, 12, 11, 0, 0, 0)));
+            expect_false(cron_expression.parse("0 0 * * FRI#2").matches(at(2026, 12, 18, 0, 0, 0)));
+        }
+    }
+
+    tests "errors" {
+        test "the number of fields" {
+            expect(refused("")).should_contain("5 fields");
+            expect(refused("* * *")).should_contain("has 3");
+            expect(refused("* * * * * * *")).should_contain("has 7");
+        }
+        test "values out of range name the field" {
+            expect(refused("60 * * * *")).should_contain("minute");
+            expect(refused("* 24 * * *")).should_contain("hour");
+            expect(refused("* * 0 * *")).should_contain("day of month");
+            expect(refused("* * 32 * *")).should_contain("day of month");
+            expect(refused("* * * 13 *")).should_contain("month");
+            expect(refused("* * * 0 *")).should_contain("month");
+            expect(refused("* * * * 8")).should_contain("day of week");
+            expect(refused("60 * * * * *")).should_contain("seconds");
+        }
+        test "bad steps and ranges" {
+            expect(refused("*/0 * * * *")).should_contain("step");
+            expect(refused("*/x * * * *")).should_contain("step");
+            expect(refused("1-x * * * *")).should_contain("range");
+            expect(refused("5- * * * *")).should_contain("minute");
+        }
+        test "words that are not names" {
+            expect(refused("a b c d e")).should_contain("minute");
+            expect(refused("* * * FOO *")).should_contain("month");
+            expect(refused("* * * * FUN")).should_contain("day of week");
+            expect(refused("@never")).should_contain("shorthand");
+        }
+        test "empty parts" {
+            expect(refused(",1 * * * *")).should_contain("empty");
+            expect(refused("1, * * * *")).should_contain("empty");
+        }
+        test "the extras have their limits" {
+            expect(refused("* * * * FRI#6")).should_contain("1 to 5");
+            expect(refused("* * * * FRI#0")).should_contain("1 to 5");
+            expect(refused("* * L-0 * *")).should_contain("L-");
+            expect(refused("* * 0W * *")).should_contain("W");
+            expect(refused("* * * * XYZL")).should_contain("day of week");
+        }
+        test "a cron_exception is an illegal_argument_exception" {
+            expect_throws<illegal_argument_exception>() { cron_expression.parse("nope"); };
+        }
+        test "very long numbers are refused, not wrapped" {
+            expect(refused("99999999999999999999 * * * *")).should_contain("minute");
+        }
+    }
+
+    tests "properties" {
+        test "next and previous agree with matches and with each other" {
+            expressions := new list<string>();
+            expressions.add("*/7 * * * *");
+            expressions.add("15 3,15 * * *");
+            expressions.add("0 0 1,15 * *");
+            expressions.add("30 9 * * MON-FRI");
+            expressions.add("0 0 L * *");
+            expressions.add("0 12 * * FRI#3");
+            expressions.add("0 0 13 * FRI");
+            expressions.add("45 23 29 2 *");
+            expressions.add("0 0 15W * *");
+            expressions.add("*/20 6-9 * 6-8 *");
+            random := new seeded_random(5);
+            problems : _int64 = 0;
+            foreach(text in expressions) {
+                c := cron_expression.parse(text);
+                for(trial : _int64 = 0; trial < 12; trial++) {
+                    t := at(2024 + random.next_int(0, 5), 1 + random.next_int(0, 11), 1 + random.next_int(0, 27), random.next_int(0, 23), random.next_int(0, 59), random.next_int(0, 59));
+                    n := c.next_after(t);
+                    p := c.previous_before(t);
+                    if(n == null || p == null) { problems++; continue; }
+                    if(!c.matches(n!!) || !c.matches(p!!)) { problems++; }
+                    if(!(n!! > t) || !(p!! < t)) { problems++; }
+                    // nothing fires between p and n except possibly t itself
+                    after_p := c.next_after(p!!)!!;
+                    if(after_p < t) { problems++; }
+                    if(c.previous_before(n!!)!! > t) { problems++; }
+                }
+            }
+            expect(problems).should_be(0);
+        }
+        test "no minute between two firings matches (brute force over a month)" {
+            c := cron_expression.parse("*/17 4-6 2,20 * *");
+            t := at(2026, 3, 1, 0, 0, 0);
+            fired : _int64 = 0;
+            bad : _int64 = 0;
+            minute := t;
+            end := at(2026, 4, 1, 0, 0, 0);
+            expected := c.next_after(t.minus_seconds(1));
+            while(minute < end) {
+                if(c.matches(minute)) {
+                    fired++;
+                    if(expected == null || !(expected!! == minute)) { bad++; }
+                    expected = c.next_after(minute);
+                }
+                minute = minute.plus_minutes(1);
+            }
+            expect(bad).should_be(0);
+            expect(fired).should_be(2 * 3 * 4);
+        }
+    }
+}

@@ -1,0 +1,190 @@
+mod std.net;
+
+import ( std.io )
+
+/**
+ * A COOKIE (RFC 6265): what a server puts in `Set-Cookie`, and what comes back in `Cookie`
+ *
+ *      cookie := new http_cookie("theme", "dark");
+ *      cookie.max_age = 86400;  cookie.secure = true;  cookie.http_only = true;  cookie.same_site = "Lax";
+ *      call.header("Set-Cookie", cookie.to_header());       // theme=dark; Path=/; Max-Age=86400; Secure; HttpOnly; SameSite=Lax
+ *
+ *      foreach(sent in http_cookie.parse_cookie_header(call.header("Cookie") ?: "")) { ... sent.name, sent.value ... }
+ *      http_cookie.parse_set_cookie("a=b; Path=/x; Max-Age=60")      // what an answer's header says (the cookie jar of the client uses it)
+ *
+ * THE RULES IT KEEPS (a cookie is a way to put text in a header, so every part is checked):
+ *   - the name is an HTTP token (letters, digits and !#$%&'*+-.^_`|~) and the value only the "cookie octets" of the RFC: printable ASCII
+ *     without space, double quote, comma, semicolon and backslash. Anything else - above all a CR, LF or ';' that would add attributes or a
+ *     header - is an illegal_argument_exception when the cookie is made or written. (Put text with other characters through base64 or
+ *     url_codec first.)
+ *   - the path and the domain have no ';', CR or LF either.
+ *   - `SameSite=None` needs `secure`; a name that begins with `__Secure-` needs `secure`; `__Host-` needs `secure`, path "/" and no domain
+ *     (illegal_state_exception when the cookie is written): the browser would ignore the cookie otherwise, and silently is the worst way.
+ *   - `same_site` is "Lax", "Strict", "None" or "" (none said: browsers treat that as Lax).
+ *
+ * Reading a `Cookie` header: "a=1; b=2" gives two cookies; a pair without '=' or with a bad name is skipped; a value in double quotes loses
+ * the quotes; at most 100 pairs are read. Cookie names may repeat (the first one is the more specific path, the order is the browser's).
+ *
+ *      Java comparison: java.net.HttpCookie. Go: net/http.Cookie. Python: http.cookies.SimpleCookie.
+ */
+class http_cookie {
+    name : string;
+    value : string;
+    /** "" when the cookie has no Path attribute (to_header then writes "/") */
+    path : string = "";
+    domain : string = "";
+    /** seconds; below 0: no Max-Age attribute (a session cookie); 0: delete it */
+    max_age : _int64 = 0 - 1;
+    /** the end of the cookie's life as seconds since 1970; below 0: none */
+    expires : _int64 = 0 - 1;
+    secure : bool = false;
+    http_only : bool = false;
+    same_site : string = "";
+
+    http_cookie(name: string, value: string) {
+        check_name(name);
+        check_value(value);
+        self->name = name;
+        self->value = value;
+    }
+
+    /** `name` is a token (see the top of this class) */
+    static def check_name(name: string) {
+        if(sizeof(name.data) == 0) { throw new illegal_argument_exception("a cookie needs a name"); }
+        specials : string = "()<>@,;:\\\"/[]?={} \t";
+        for(i : _int64 = 0; i < sizeof(name.data); i++) {
+            ch : _int64 = name.data!![i];
+            if(ch <= 32 || ch >= 127 || io_strings.index_of(specials, ch) >= 0) { throw new illegal_argument_exception("`" + shown(name) + "` is not a cookie name: its characters are visible ASCII without separators like ; = , space"); }
+        }
+    }
+
+    /** `value` has only cookie octets */
+    static def check_value(value: string) {
+        for(i : _int64 = 0; i < sizeof(value.data); i++) {
+            ch : _int64 = value.data!![i];
+            if(ch <= 32 || ch >= 127 || ch == '"' || ch == ',' || ch == ';' || ch == '\\') {
+                throw new illegal_argument_exception("a cookie's value cannot hold the character at " + i + " (no space, quote, comma, semicolon, backslash or control character): encode it first");
+            }
+        }
+    }
+
+    private static def check_attribute(text: string, what: string) {
+        for(i : _int64 = 0; i < sizeof(text.data); i++) {
+            ch : _int64 = text.data!![i];
+            if(ch < 32 || ch == 127 || ch == ';') { throw new illegal_argument_exception("a cookie's " + what + " cannot hold a control character or ';'"); }
+        }
+    }
+
+    private static def shown(text: string) : string {
+        if(sizeof(text.data) > 40) { return io_strings.slice(text, 0, 40) + "..."; }
+        return text;
+    }
+
+    /** the cookie as the value of a Set-Cookie header */
+    def to_header() : string {
+        check_name(name);
+        check_value(value);
+        check_attribute(path, "path");
+        check_attribute(domain, "domain");
+        kind : string = io_strings.to_lower(same_site);
+        if(kind != "" && kind != "lax" && kind != "strict" && kind != "none") { throw new illegal_argument_exception("same_site is Lax, Strict, None or empty, not `" + same_site + "`"); }
+        if(kind == "none" && !secure) { throw new illegal_state_exception("SameSite=None needs the cookie to be Secure: browsers drop it otherwise"); }
+        if(io_strings.starts_with(name, "__Secure-") && !secure) { throw new illegal_state_exception("a cookie named __Secure-... must be Secure"); }
+        if(io_strings.starts_with(name, "__Host-") && (!secure || (sizeof(path.data) > 0 && path != "/") || sizeof(domain.data) > 0)) {
+            throw new illegal_state_exception("a cookie named __Host-... must be Secure, have the path / and no domain");
+        }
+        text := new char_buffer();
+        text.append(name).append("=").append(value);
+        text.append("; Path=").append(sizeof(path.data) == 0 ? "/" : path);
+        if(sizeof(domain.data) > 0) { text.append("; Domain=").append(domain); }
+        if(max_age >= 0) { text.append("; Max-Age=").append_int(max_age); }
+        if(expires >= 0) { text.append("; Expires=").append(net_dates.http(expires)); }
+        if(secure) { text.append("; Secure"); }
+        if(http_only) { text.append("; HttpOnly"); }
+        if(kind == "lax") { text.append("; SameSite=Lax"); }
+        else if(kind == "strict") { text.append("; SameSite=Strict"); }
+        else if(kind == "none") { text.append("; SameSite=None"); }
+        return text.build();
+    }
+
+    /** a cookie that tells the browser to delete the cookie `name` (same path and domain as it was set with) */
+    static def deleting(name: string, path: string, domain: string) : http_cookie {
+        gone := new http_cookie(name, "");
+        gone.path = path;
+        gone.domain = domain;
+        gone.max_age = 0;
+        gone.expires = 0;
+        return gone;
+    }
+
+    /** the cookies of a `Cookie` request header (see the top of this class) */
+    static def parse_cookie_header(text: string) : list<http_cookie> {
+        found := new list<http_cookie>();
+        pairs := io_strings.split(text, ';');
+        for(i : _int64 = 0; i < pairs.size() && i < 100; i++) {
+            pair : string = io_strings.trim(pairs.at(i));
+            eq : _int64 = io_strings.index_of(pair, '=') as _int64;
+            if(eq <= 0) { continue; }
+            key : string = io_strings.trim(io_strings.slice(pair, 0, eq));
+            val : string = io_strings.trim(io_strings.slice_from(pair, eq + 1));
+            if(sizeof(val.data) >= 2 && val.data!![0] == '"' && val.data!![sizeof(val.data) - 1] == '"') { val = io_strings.slice(val, 1, sizeof(val.data) - 1); }
+            try {
+                found.add(new http_cookie(key, val));
+            } catch(bad: illegal_argument_exception) {
+                continue;
+            }
+        }
+        return found;
+    }
+
+    /** the first cookie of that name in a `Cookie` header, or null */
+    static def find_in(header: string?, name: string) : http_cookie? {
+        if(header == null) { return null; }
+        all : list<http_cookie> = parse_cookie_header(header!!);
+        for(i : _int64 = 0; i < all.size(); i++) { if(all.at(i).name == name) { return all.at(i); } }
+        return null;
+    }
+
+    /**
+     * The cookie a Set-Cookie header sets (RFC 6265 5.2); null when it is no cookie (no '=', a bad name, a value that is not cookie octets). Attributes that are
+     * not understood are ignored; Max-Age wins over Expires; `now` (seconds since 1970) makes a Max-Age an absolute `expires`.
+     */
+    static def parse_set_cookie(text: string, now: _int64) : http_cookie? {
+        parts := io_strings.split(text, ';');
+        first : string = io_strings.trim(parts.at(0));
+        eq : _int64 = io_strings.index_of(first, '=') as _int64;
+        if(eq <= 0) { return null; }
+        made : http_cookie? = null;
+        try {
+            made = new http_cookie(io_strings.trim(io_strings.slice(first, 0, eq)), io_strings.trim(io_strings.slice_from(first, eq + 1)));
+        } catch(bad: illegal_argument_exception) {
+            return null;
+        }
+        cookie : http_cookie = made!!;
+        for(i : _int64 = 1; i < parts.size(); i++) {
+            attribute : string = io_strings.trim(parts.at(i));
+            equals : _int64 = io_strings.index_of(attribute, '=') as _int64;
+            key : string = io_strings.to_lower(equals < 0 ? attribute : io_strings.trim(io_strings.slice(attribute, 0, equals)));
+            val : string = equals < 0 ? "" : io_strings.trim(io_strings.slice_from(attribute, equals + 1));
+            if(key == "max-age") {
+                if(sizeof(val.data) > 0 && (io_strings.is_int(val))) {
+                    seconds : _int64 = io_strings.parse_int(val) as _int64;
+                    cookie.max_age = seconds < 0 ? 0 : seconds;
+                }
+            } else if(key == "expires") {
+                at : _int64 = net_dates.parse_http(val);
+                if(at >= 0) { cookie.expires = at; }
+            } else if(key == "domain") {
+                if(sizeof(val.data) > 0) {
+                    cookie.domain = io_strings.to_lower(val.data!![0] == '.' ? io_strings.slice_from(val, 1) : val);
+                }
+            } else if(key == "path") {
+                if(sizeof(val.data) > 0 && val.data!![0] == '/') { cookie.path = val; }
+            } else if(key == "secure") { cookie.secure = true; }
+            else if(key == "httponly") { cookie.http_only = true; }
+            else if(key == "samesite") { cookie.same_site = val; }
+        }
+        if(cookie.max_age >= 0) { cookie.expires = now + cookie.max_age; }
+        return cookie;
+    }
+}

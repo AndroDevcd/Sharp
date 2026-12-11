@@ -1,0 +1,35 @@
+#!/bin/sh
+# The Linux starter of Sharp: installed as  <root>/bin/sharp  and  <root>/bin/sdb  (the same file, two names).
+#
+# It is on the PATH and NEVER CHANGES BETWEEN VERSIONS. All it does is find the version of Sharp in use
+# and run that version's program with the same arguments:
+#
+#     <root>/bin/<name>   ->   <root>/versions/<version>/<name>
+#
+#   <root>      the folder above this one (~/.sharp); SHARP_INSTALL_ROOT names another (tests)
+#   <version>   the text of <root>/current, or the environment variable SHARP_VERSION for one run
+NAME=$(basename "$0")
+SELF=$0
+if [ -L "$SELF" ]; then SELF=$(readlink -f "$SELF" 2>/dev/null || echo "$SELF"); fi
+HERE=$(cd "$(dirname "$SELF")" && pwd)
+ROOT=${SHARP_INSTALL_ROOT:-$(dirname "$HERE")}
+VER=${SHARP_VERSION:-}
+if [ -z "$VER" ] && [ -f "$ROOT/current" ]; then read -r VER < "$ROOT/current"; VER=${VER%"$(printf '\r')"}; fi
+if [ -z "$VER" ]; then
+    echo "$NAME: no Sharp version is selected: run  hone sharp use <version>" >&2
+    exit 1
+fi
+case "$VER" in
+    *[!A-Za-z0-9._+-]*|.*) echo "$NAME: '$VER' is not a version of Sharp (SHARP_VERSION or the file 'current')" >&2; exit 1 ;;
+esac
+if [ ! -d "$ROOT/versions/$VER" ]; then
+    echo "$NAME: version $VER is not installed: run  hone sharp install $VER  or  hone sharp use <another version>" >&2
+    exit 1
+fi
+if [ ! -x "$ROOT/versions/$VER/$NAME" ]; then
+    echo "$NAME: Sharp $VER has no program of that name" >&2
+    exit 1
+fi
+SHARP_ROOT=$ROOT
+export SHARP_ROOT
+exec "$ROOT/versions/$VER/$NAME" "$@"

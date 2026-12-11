@@ -7,6 +7,7 @@
 
 #include "x64_generator.h"
 #include <cstring>
+#include <algorithm>
 
 using namespace asmjit;
 
@@ -153,6 +154,7 @@ bool X64Generator::emit_instruction() {
 // ---------------------------------------------------------------------------------
 
 bool X64Generator::has_cpu_register(Int vmRegister) {
+    if(!vmRegistersAtHome) return false;            // [SIX-HOMES] this function keeps them in the array
     for(int i = 0; i < HOME_COUNT; i++)
         if(HOME_VM_REGISTER[i] == vmRegister) return true;
     return false;
@@ -222,14 +224,64 @@ void X64Generator::store_vm_register_decimal(Int vmRegister, const x86::Xmm &fro
 }
 
 void X64Generator::save_vm_registers() {
+    if(!vmRegistersAtHome) return;                  // [SIX-HOMES] the array is where they are
     for(int i = 0; i < HOME_COUNT; i++)
         a.mov(vm_register_in_memory(HOME_VM_REGISTER[i]), HOME_CPU_REGISTER[i]);
 }
 
-/** [HOMES-OWN] register mode -> memory mode from instruction code: the frame (the homes written back) and the register array made right for C++ */
+/**
+ * [HOMES-OWN] [LAZY-STATE] register mode -> memory mode from instruction code: the frame (the homes
+ * written back), the register array and the fiber's idea of what runs made right for C++
+ */
 void X64Generator::enter_memory_mode() {
     flush_slot_homes();
     save_vm_registers();
+    save_frame_state();
+}
+
+// ---------------------------------------------------------------------------------
+// WHAT RUNS, IN REGISTERS ONLY: the lazy frame state (tag [LAZY-STATE])
+//
+// The fiber says which function runs and where its frame is: task->current, task->rom, task->fp,
+// task->sp (and task->pc), and how deep the call is: task->callFramePtr, task->calls. The
+// interpreter keeps them right after every instruction. A direct call (opcode/direct_calls.cpp)
+// used to write all of them on the way in and again on the way back - a dozen stores a call that
+// nobody read, since machine code has fp and sp in registers and knows its own function; and the
+// two counters, added to in memory by every call and taken from by every return, made each call
+// wait for the one before it.
+//
+// So, like the slot homes: WHILE MACHINE CODE RUNS IN REGISTER MODE THE FIBER'S current / rom /
+// fp / sp / pc / callFramePtr / calls ARE BEHIND, and they are written the moment anything else
+// can look - enter_memory_mode(), the one way from an instruction to C++, to a memory mode
+// section, to a slow path. task->pc is set next to it by whoever knows the instruction
+// (set_current_instruction).
+//
+// How deep the call is, is kept in the machine frame (FRAME_INDEX): the caller hands it over in
+// rcx at a direct call (its own + 1), the C++ door takes it from the fiber. task->calls is always
+// callFramePtr + 2 while a function runs (the first function of a fiber has no record: -1 and 1).
+//
+// What stays right at every moment is the list of callers itself: the frame record a call writes
+// (task->frames) - so C++ that pops a frame, a stack trace, an exception going up and a fiber
+// continued later find every caller as before.
+//
+// (Keeps every register: rax and rcx carry values into some slow paths and into the computed jump.
+//  withCallDepth = false: where there is no machine frame of the body - the C++ door.)
+// ---------------------------------------------------------------------------------
+void X64Generator::save_frame_state(bool withCallDepth) {
+    a.push(rax);
+    a.mov(rax, (uint64_t)function);
+    a.mov(fiber_field(offsetof(fiber, current)), rax);
+    a.mov(rax, (uint64_t)code);
+    a.mov(fiber_field(offsetof(fiber, rom)), rax);
+    if(withCallDepth) {
+        a.mov(rax, x86::qword_ptr(x86::rsp, FRAME_INDEX + 8));     // (+ 8: the push above)
+        a.mov(fiber_field(offsetof(fiber, callFramePtr)), rax);
+        a.add(rax, 2);
+        a.mov(fiber_field(offsetof(fiber, calls)), rax);
+    }
+    a.pop(rax);
+    a.mov(fiber_field(offsetof(fiber, fp)), FP);
+    a.mov(fiber_field(offsetof(fiber, sp)), SP);
 }
 
 void X64Generator::load_vm_registers() {
@@ -238,8 +290,52 @@ void X64Generator::load_vm_registers() {
 }
 
 void X64Generator::load_vm_registers_only() {
+    if(!vmRegistersAtHome) return;                  // [SIX-HOMES] the array is where they are
     for(int i = 0; i < HOME_COUNT; i++)
         a.mov(HOME_CPU_REGISTER[i], vm_register_in_memory(HOME_VM_REGISTER[i]));
+}
+
+// ---------------------------------------------------------------------------------
+// SIX WHOLE NUMBERS: a function that takes rsi and rdi for its own numbers (tag [SIX-HOMES])
+//
+// Four registers for a function's whole numbers are not many: the loop of a checksum keeps eight
+// numbers going, a loop over a table in two dimensions six. rsi and rdi hold the VM registers ebx
+// and cmt - which code built with -O hardly uses inside a loop, since its numbers live in slots.
+// So a function whose loops have more than four busy whole numbers (pick_slot_homes decides) keeps
+// ITS ebx and cmt in the register array, like the other eight VM registers, and has six homes:
+//
+//      r8 r9 r10 r11 rsi rdi
+//
+// Every compiled function still agrees on where ebx and cmt are AT THE BORDER between two of
+// them - in rsi and rdi (opcode/direct_calls.cpp: nothing is passed, a result in ebx is simply
+// still there). Such a function therefore
+//
+//      - at its direct door writes rsi and rdi to the array            (from_agreed_registers)
+//      - before a direct call loads them from the array, and writes them back when the callee
+//        returns                                                       (to_ / from_agreed_registers)
+//      - before it returns loads them from the array                   (to_agreed_registers; the
+//        exits that leave in memory mode load them for every function: load_agreed_registers)
+//
+// - two loads or two stores at each, where its numbers are written back and read again anyway.
+// Everything else needs no change: C++ is only ever called in memory mode, with every home
+// written back first, and its arguments are taken from memory - rsi and rdi are free there,
+// as they were when they held VM registers.
+//
+// SHARP_X64_SIX_HOMES=0 in the environment: four homes for every function (to compare).
+// ---------------------------------------------------------------------------------
+void X64Generator::load_agreed_registers() {
+    for(int i = 0; i < HOME_COUNT; i++)
+        a.mov(HOME_CPU_REGISTER[i], vm_register_in_memory(HOME_VM_REGISTER[i]));
+}
+
+void X64Generator::to_agreed_registers() {
+    if(!vmRegistersAtHome) load_agreed_registers();
+}
+
+void X64Generator::from_agreed_registers() {
+    if(vmRegistersAtHome) return;
+    for(int i = 0; i < HOME_COUNT; i++)
+        a.mov(vm_register_in_memory(HOME_VM_REGISTER[i]), HOME_CPU_REGISTER[i]);
 }
 
 // ---------------------------------------------------------------------------------
@@ -305,7 +401,7 @@ void X64Generator::load_vm_registers_only() {
 // SHARP_X64_SLOT_HOMES=0 in the environment: no homes (to compare).
 // ---------------------------------------------------------------------------------
 
-static const x86::Gp WHOLE_HOME[SLOT_HOME_COUNT] = { x86::r8, x86::r9, x86::r10, x86::r11 };
+static const x86::Gp WHOLE_HOME[MOST_WHOLE_HOMES] = { x86::r8, x86::r9, x86::r10, x86::r11, x86::rsi, x86::rdi };
 static const x86::Xmm DECIMAL_HOME[10] = { x86::xmm2, x86::xmm3, x86::xmm4, x86::xmm5, x86::xmm6, x86::xmm7,
                                              x86::xmm8, x86::xmm9, x86::xmm10, x86::xmm11 };
 
@@ -325,6 +421,19 @@ x86::Xmm X64Generator::decimal_home_register(int home) { return DECIMAL_HOME[hom
 void X64Generator::load_slot_homes() {
     for(int i = 0; i < wholeHomeCount; i++) a.mov(WHOLE_HOME[i], local_number(wholeHomes[i]));
     for(int i = 0; i < decimalHomeCount; i++) a.movsd(DECIMAL_HOME[i], local_number(decimalHomes[i]));
+}
+
+/**
+ * At the two doors of a fresh call: only the parameters have a value - they are the slots up to
+ * fpOffset, which the caller filled (fp = sp - fpOffset, prepare_method()). Every other slot of
+ * the new frame holds what an earlier call left there, and the function writes it before it reads
+ * it; its home is not loaded.
+ */
+void X64Generator::load_parameter_homes() {
+    for(int i = 0; i < wholeHomeCount; i++)
+        if(wholeHomes[i] <= function->fpOffset) a.mov(WHOLE_HOME[i], local_number(wholeHomes[i]));
+    for(int i = 0; i < decimalHomeCount; i++)
+        if(decimalHomes[i] <= function->fpOffset) a.movsd(DECIMAL_HOME[i], local_number(decimalHomes[i]));
 }
 
 void X64Generator::sync_slot_home(Int slot) {
@@ -464,6 +573,7 @@ void X64Generator::store_slot_constant(Int slot, uint64_t bits) {
  */
 void X64Generator::pick_slot_homes() {
     wholeHomeCount = decimalHomeCount = 0;
+    vmRegistersAtHome = true;
     static const bool wanted = [] {
         const char *text = getenv("SHARP_X64_SLOT_HOMES");
         return text == nullptr || text[0] != '0';
@@ -489,6 +599,8 @@ void X64Generator::pick_slot_homes() {
     std::vector<weight> weights;
     double now = 1;
     double reloads = 0;         // how often the homes are read again: once per call into the function, and after every call out of it
+    double borders = 1;         // [SIX-HOMES] how often compiled code is entered or left: this call, and every call out of it
+    double throughRegisters = 0;    // [SIX-HOMES] the instructions that are no slot form: they may use ebx or cmt
     auto use = [&](Int slot, int kind) {         // kind 0: either, 1: whole, 2: decimal
         if(slot < 0 || slot > 1000) return;
         if((size_t)slot >= weights.size()) weights.resize((size_t)slot + 1);
@@ -507,6 +619,8 @@ void X64Generator::pick_slot_homes() {
             case Opcode::NEWSTRING: case Opcode::CAST: case Opcode::VARCAST: case Opcode::IS:
             case Opcode::WDIV:
                 reloads += now;
+                if(o == Opcode::CALL || o == Opcode::CALLD || o == Opcode::INVOKE_DELEGATE) borders += now;
+                throughRegisters += now;
                 break;
             // a number written through sp or the fiber's stack could be one of our slots: no homes
             case Opcode::SMOVR: case Opcode::ISADD: case Opcode::DISADD: case Opcode::MOV_ABS:
@@ -547,12 +661,17 @@ void X64Generator::pick_slot_homes() {
             case Opcode::AGETOBJ_S: use(GET_Bc(word), 1); break;
             case Opcode::JNZ_S: case Opcode::JZ_S: use(GET_Da(word), 1); break;
             case Opcode::IAND_S: case Opcode::IOR_S: case Opcode::IXOR_S: case Opcode::ISHL_S: case Opcode::ISHR_S:
+            case Opcode::IDIV_S: case Opcode::IMOD_S:
                 use(GET_Ba(word), 1); use(GET_Bb(word), 1);
                 break;
             case Opcode::JLT_K: case Opcode::JGT_K: case Opcode::JLE_K: case Opcode::JGE_K:
             case Opcode::JEQ_K: case Opcode::JNE_K:
                 use(GET_Ba(word), 1);
                 break;
+            case Opcode::JTAB_S: use(GET_Da(word), 1); break;
+            case Opcode::CLASSOF_S: use(GET_Da(word), 1); break;
+            case Opcode::STRHASH: case Opcode::STREQ: throughRegisters += now; break;
+            case Opcode::VTAB_S: use(GET_Da(word), 1); if(at + 1 < count) use((int32_t)code[at + 1], 1); break;
             case Opcode::DJLT_K: case Opcode::DJGT_K: case Opcode::DJLE_K: case Opcode::DJGE_K:
             case Opcode::DJEQ_K: case Opcode::DJNE_K:
                 use(GET_Ba(word), 2);
@@ -564,7 +683,7 @@ void X64Generator::pick_slot_homes() {
                 use(GET_Ba(word), 1); use(GET_Bb(word), 1);
                 break;
             case Opcode::RETURNVAL_S: use(GET_Da(word), 0); break;
-            case Opcode::LOADL: case Opcode::SMOVR_2: use(GET_Cb(word), 0); break;
+            case Opcode::LOADL: case Opcode::SMOVR_2: use(GET_Cb(word), 0); throughRegisters += now; break;
             case Opcode::SMOVR_4: use(GET_Da(word), 0); if(at + 1 < count) use((int32_t)code[at + 1], 0); break;
             case Opcode::IPUSHL: case Opcode::IPOPL: use(GET_Da(word), 0); break;
             case Opcode::ISTOREL: case Opcode::IADDL: case Opcode::ISUBL: case Opcode::IMULL: case Opcode::IMODL:
@@ -576,16 +695,44 @@ void X64Generator::pick_slot_homes() {
             case Opcode::ADDL: case Opcode::SUBL: case Opcode::MULL: case Opcode::MODL:
             case Opcode::ANDL: case Opcode::ORL: case Opcode::XORL:
                 use(GET_Cb(word), 1);
+                throughRegisters += now;
                 break;
             case Opcode::DADDL: case Opcode::DSUBL: case Opcode::DMULL: case Opcode::DDIVL:
                 use(GET_Cb(word), 2);
+                throughRegisters += now;
+                break;
+            case Opcode::NOP: case Opcode::JMP:
                 break;
             default:
+                throughRegisters += now;
                 break;
         }
     }
 
-    for(int round = 0; round < SLOT_HOME_COUNT + DECIMAL_HOME_COUNT; round++) {
+    // [SIX-HOMES] Is a fifth and a sixth whole number in a register worth ebx and cmt in memory?
+    // What is gained: the uses of the fifth and sixth busiest whole numbers. What it costs: an
+    // instruction that works through the VM registers may now go through memory, and every
+    // border with other compiled code is four loads or stores more. Only a clear gain counts.
+    int wholeLimit = SLOT_HOME_COUNT;
+    static const bool sixWanted = [] {
+        const char *text = getenv("SHARP_X64_SIX_HOMES");
+        return text == nullptr || text[0] != '0';
+    }();
+    if(sixWanted) {
+        std::vector<double> wholes;
+        for(const weight &w : weights)
+            if(w.decimal <= w.whole && w.whole + w.either > 1.5 + 0.5 * reloads) wholes.push_back(w.whole + w.decimal + w.either);
+        std::sort(wholes.begin(), wholes.end(), [](double x, double y) { return x > y; });
+        double gained = 0;
+        for(size_t i = SLOT_HOME_COUNT; i < wholes.size() && i < (size_t)MOST_WHOLE_HOMES; i++) gained += wholes[i];
+        const double cost = throughRegisters + 4 * borders + 2 * reloads;
+        if(gained > 2 * cost) {
+            vmRegistersAtHome = false;
+            wholeLimit = MOST_WHOLE_HOMES;
+        }
+    }
+
+    for(int round = 0; round < wholeLimit + DECIMAL_HOME_COUNT; round++) {
         int best = -1;
         // a home saves a read per use and costs one per reload: it must be used clearly more often than
         // it is reloaded (and a slot named once gains nothing)
@@ -594,7 +741,7 @@ void X64Generator::pick_slot_homes() {
             const weight &w = weights[slot];
             double total = w.whole + w.decimal + w.either;
             bool asDecimal = w.decimal > w.whole;
-            if(asDecimal ? decimalHomeCount >= DECIMAL_HOME_COUNT : wholeHomeCount >= SLOT_HOME_COUNT) continue;
+            if(asDecimal ? decimalHomeCount >= DECIMAL_HOME_COUNT : wholeHomeCount >= wholeLimit) continue;
             if(total > bestTotal) { bestTotal = total; best = (int)slot; }
         }
         if(best < 0) break;
@@ -723,14 +870,113 @@ void X64Generator::divide_for_quotient(const Label &zero) {
     a.bind(done);
 }
 
-/** ... for a divisor written in the instruction */
+// A DIVISOR WRITTEN IN THE INSTRUCTION needs no division (the processor's takes 20 to 40 times as
+// long as an addition). The remainder has the sign of the number divided and does not depend on
+// the divisor's sign (-7 % 2 and -7 % -2 are both -1), so the divisor is taken without its sign: d.
+//
+//      d a power of two        the remainder is the low bits; for a negative number d - 1 is added
+//                              first, so that the cut is toward zero:
+//                                  r = n - ((n + ((n >> 63) & (d - 1))) & -d)
+//
+//      any other d             the quotient by multiplying with a "magic" number M - about 2^(64+s) / d -
+//                              and keeping the high half of the product (Granlund & Montgomery;
+//                              Hacker's Delight 10-1, what every C compiler writes for n / 7):
+//                                  q = high64(M * n) (+ n when M does not fit a signed number)
+//                                  q = (q >> s) + (1 when q is negative)
+//                                  r = n - q * d
 bool X64Generator::constant_remainder(int64_t divisor) {
     if(divisor == 0) return false;
-    if(divisor == -1) { a.xor_(x86::edx, x86::edx); return true; }
-    a.mov(rcx, divisor);
-    a.cqo();
-    a.idiv(rcx);
+    if(divisor == -1 || divisor == 1) { a.xor_(x86::edx, x86::edx); return true; }
+    if(divisor == INT64_MIN) {              // (no instruction can hold it - the number is 32 bits - but a division is always right)
+        a.mov(rcx, divisor);
+        a.cqo();
+        a.idiv(rcx);
+        return true;
+    }
+    uint64_t d = divisor < 0 ? (uint64_t)0 - (uint64_t)divisor : (uint64_t)divisor;
+
+    if((d & (d - 1)) == 0 && d <= 0x40000000) {
+        a.mov(rdx, rax);
+        a.sar(rdx, 63);
+        a.and_(rdx, Imm((int64_t)(d - 1)));
+        a.add(rdx, rax);
+        a.and_(rdx, Imm(-(int64_t)d));
+        a.neg(rdx);
+        a.add(rdx, rax);
+        return true;
+    }
+    if(d > 0x7fffffff) {                    // (d is multiplied back as a 32-bit number below)
+        a.mov(rcx, divisor);
+        a.cqo();
+        a.idiv(rcx);
+        return true;
+    }
+
+    quotient_by_magic(d);
+    a.imul(rdx, rdx, Imm((int64_t)d));
+    a.mov(rax, rcx);
+    a.sub(rax, rdx);
+    a.mov(rdx, rax);                        // n - q * d
     return true;
+}
+
+/**
+ * rax = rax / divisor, toward zero. A division by -d is the division by d with the other sign.
+ *
+ *      d a power of two        a shift rounds down, so a negative number first gets d - 1 added:
+ *                                  q = (n + ((n >> 63) & (d - 1))) >> log2(d)
+ *      any other d             the multiplication above
+ */
+bool X64Generator::constant_quotient(int64_t divisor) {
+    if(divisor == 0 || divisor == -1 || divisor == INT64_MIN) return false;
+    if(divisor == 1) return true;
+    uint64_t d = divisor < 0 ? (uint64_t)0 - (uint64_t)divisor : (uint64_t)divisor;
+    if(d > 0x7fffffff) return false;
+
+    if((d & (d - 1)) == 0) {
+        int places = 0;
+        while(((uint64_t)1 << places) < d) places++;
+        a.mov(rdx, rax);
+        a.sar(rdx, 63);
+        a.and_(rdx, Imm((int64_t)(d - 1)));
+        a.add(rax, rdx);
+        a.sar(rax, places);
+    } else {
+        quotient_by_magic(d);
+        a.mov(rax, rdx);
+    }
+    if(divisor < 0) a.neg(rax);
+    return true;
+}
+
+/** rdx = rax / d and rcx = rax (the number divided), for 2 < d < 2^31 that is no power of two */
+void X64Generator::quotient_by_magic(uint64_t d) {
+    // the magic number and its shift (Hacker's Delight, figure 10-1, for 64 bits)
+    const uint64_t two63 = (uint64_t)1 << 63;
+    uint64_t anc = two63 - 1 - two63 % d;
+    uint64_t q1 = two63 / anc, r1 = two63 - q1 * anc;
+    uint64_t q2 = two63 / d, r2 = two63 - q2 * d;
+    uint64_t delta;
+    int p = 63;
+    do {
+        p++;
+        q1 = 2 * q1; r1 = 2 * r1;
+        if(r1 >= anc) { q1++; r1 -= anc; }
+        q2 = 2 * q2; r2 = 2 * r2;
+        if(r2 >= d) { q2++; r2 -= d; }
+        delta = d - r2;
+    } while(q1 < delta || (q1 == delta && r1 == 0));
+    int64_t magic = (int64_t)(q2 + 1);
+    int shift = p - 64;
+
+    a.mov(rcx, rax);                        // n
+    a.mov(rdx, magic);
+    a.imul(rdx);                            // rdx = high64(n * M)
+    if(magic < 0) a.add(rdx, rcx);
+    if(shift > 0) a.sar(rdx, shift);
+    a.mov(rax, rdx);
+    a.shr(rax, 63);
+    a.add(rdx, rax);                        // q
 }
 
 void X64Generator::prepare_runtime_call() {       // jit_runtime.h, rule 2
@@ -909,8 +1155,10 @@ bool X64Generator::before_conditional_jump(Int target) {
     return true;
 }
 
-/** goto the instruction whose pc is in rax (BRH / IFE / IFNE) */
+/** goto the instruction whose pc is in the adx register (BRH / IFE / IFNE) */
 void X64Generator::jump_to_computed_instruction() {
+    set_current_instruction(pc);                        // [LAZY-STATE] a pc that is no instruction declines: the interpreter takes this jump again
+    load_vm_register(rax, ADX);
     enter_memory_mode();                                // [HOMES-OWN] dispatch is a memory mode section (and loads the homes from memory)
     a.jmp(dispatch);
 }

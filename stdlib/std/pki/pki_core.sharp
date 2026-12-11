@@ -1,0 +1,229 @@
+mod std.pki;
+
+import ( std.io, std.data, std.crypto, std.time )
+
+/**
+ * Thrown by std.pki when a certificate, a certificate request or a key file cannot be read, or a chain of certificates cannot be
+ * trusted. `reason` is a short stable word the program can act on (the doc of each function names the ones it uses):
+ *
+ *      try { chain := verifier.verify(leaf); }
+ *      catch(e: certificate_exception) { if(e.reason == "expired") { ... } }
+ *
+ * Reasons: "malformed" (not DER / not a certificate), "unsupported", "signature" (a signature does not verify), "expired",
+ * "not_yet_valid", "unknown_authority" (no path to a trusted root), "not_a_ca", "path_length", "key_usage", "usage"
+ * (extended key usage), "name_constraint", "hostname", "critical_extension", "weak_algorithm", "too_deep".
+ * Java: CertificateException / CertPathValidatorException; Go: x509.CertificateInvalidError and friends.
+ */
+class certificate_exception base crypto_exception {
+    /** a short word naming what is wrong (see the class doc) */
+    reason : string;
+
+    public certificate_exception(reason: string, message: string?) -> base(message) {
+        self->reason = reason;
+    }
+}
+
+/**
+ * Thrown by the token code of std.pki (jws, jwt_verifier, jwk, jwe) for a token or key that is not acceptable. `reason` is a short
+ * stable word:
+ *
+ *      try { claims := verifier.verify(token); }
+ *      catch(e: token_exception) { if(e.reason == "expired") { refresh(); } else { reject(); } }
+ *
+ * Reasons: "malformed" (not three parts, bad Base64, not JSON, wrong types, duplicate members, too big), "algorithm" (the
+ * algorithm is not one the verifier allows, or is "none"), "key" (no key, a key of the wrong kind for the algorithm, an
+ * unknown key id), "signature" (does not verify), "expired", "not_yet_valid", "issuer", "audience", "subject", "missing_claim",
+ * "unsupported" (a critical header we do not know), "decrypt" (JWE did not open).
+ * Java: the JWT libraries' JwtException family; Go: jwt.ErrTokenXxx.
+ */
+class token_exception base crypto_exception {
+    reason : string;
+
+    public token_exception(reason: string, message: string?) -> base(message) {
+        self->reason = reason;
+    }
+}
+
+/**
+ * Small helpers shared by the std.pki files: UTF-8 checks, calendar arithmetic on seconds since 1970 and the strict Base64 of
+ * tokens. Public because the tests and the code on top of std.pki use them; not the point of the package.
+ */
+class pki_util {
+    /** the hex text (lowercase) of bytes; "" for none */
+    static def hex_of(bytes: _int8[]?) : string {
+        if(sizeof(bytes) == 0) { return ""; }
+        return hex.encode_bytes(bytes);
+    }
+
+    /** the bytes of a hex text; an empty array for "" */
+    static def bytes_of_hex(text: string) : _int8[] {
+        if(text.size() == 0) { return new _int8[0]; }
+        made : _int8[]? = hex.decode_bytes(text);
+        if(made == null) { return new _int8[0]; }
+        return made!!;
+    }
+
+    /** are these bytes well formed UTF-8 (shortest forms, no surrogates, nothing above U+10FFFF)? */
+    static def is_utf8(bytes: _int8[]?) : bool {
+        n : _int64 = sizeof(bytes);
+        i : _int64 = 0;
+        while(i < n) {
+            b : _int64 = bytes!![i] & 0xFF;
+            if(b < 0x80) { i++; continue; }
+            need : _int64 = 0;
+            code : _int64 = 0;
+            if(b >= 0xC2 && b <= 0xDF) { need = 1; code = b & 0x1F; }
+            else if(b >= 0xE0 && b <= 0xEF) { need = 2; code = b & 0x0F; }
+            else if(b >= 0xF0 && b <= 0xF4) { need = 3; code = b & 0x07; }
+            else { return false; }
+            if(i + need > n - 1) { return false; }
+            for(k : _int64 = 1; k <= need; k++) {
+                c : _int64 = bytes!![i + k] & 0xFF;
+                if((c & 0xC0) != 0x80) { return false; }
+                code = (code << 6) | (c & 0x3F);
+            }
+            if(need == 2 && (code < 0x800 || (code >= 0xD800 && code <= 0xDFFF))) { return false; }
+            if(need == 3 && (code < 0x10000 || code > 0x10FFFF)) { return false; }
+            i = i + need + 1;
+        }
+        return true;
+    }
+
+    /** the text of bytes that are UTF-8; null when they are not */
+    static def text_of(bytes: _int8[]?) : string? {
+        if(!is_utf8(bytes)) { return null; }
+        if(sizeof(bytes) == 0) { return ""; }
+        return new string(bytes!!);
+    }
+
+    /** the UTF-8 bytes of a code point */
+    static def append_utf8(out: list<_int64>, code: _int64) {
+        if(code < 0x80) { out.add(code); }
+        else if(code < 0x800) { out.add(0xC0 | (code >> 6)); out.add(0x80 | (code & 0x3F)); }
+        else if(code < 0x10000) { out.add(0xE0 | (code >> 12)); out.add(0x80 | ((code >> 6) & 0x3F)); out.add(0x80 | (code & 0x3F)); }
+        else { out.add(0xF0 | (code >> 18)); out.add(0x80 | ((code >> 12) & 0x3F)); out.add(0x80 | ((code >> 6) & 0x3F)); out.add(0x80 | (code & 0x3F)); }
+    }
+
+    /** the bytes of a list of byte values */
+    static def array_of(values: list<_int64>) : _int8[] {
+        made := new _int8[values.size()];
+        for(i : _int64 = 0; i < values.size(); i++) { made[i] = values.at(i); }
+        return made;
+    }
+
+    /** days since 1970-01-01 of a civil date (proleptic Gregorian) */
+    static def days_from_civil(year: _int64, month: _int64, day: _int64) : _int64 {
+        y : _int64 = year;
+        if(month <= 2) { y = y - 1; }
+        era : _int64 = y / 400;
+        if(y < 0) { era = (y - 399) / 400; }
+        yoe : _int64 = y - era * 400;
+        shifted : _int64 = month + 9;
+        if(month > 2) { shifted = month - 3; }
+        doy : _int64 = (153 * shifted + 2) / 5 + day - 1;
+        doe : _int64 = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        return era * 146097 + doe - 719468;
+    }
+
+    /** the civil date of a day number: { year, month, day } */
+    static def civil_from_days(days: _int64) : _int64[] {
+        z : _int64 = days + 719468;
+        era : _int64 = z / 146097;
+        if(z < 0) { era = (z - 146096) / 146097; }
+        doe : _int64 = z - era * 146097;
+        yoe : _int64 = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        y : _int64 = yoe + era * 400;
+        doy : _int64 = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        mp : _int64 = (5 * doy + 2) / 153;
+        d : _int64 = doy - (153 * mp + 2) / 5 + 1;
+        m : _int64 = mp + 3;
+        if(mp >= 10) { m = mp - 9; }
+        if(m <= 2) { y = y + 1; }
+        return new _int64[] { y, m, d };
+    }
+
+    static def is_leap(year: _int64) : bool {
+        return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    }
+
+    static def days_in_month(year: _int64, month: _int64) : _int64 {
+        if(month == 2) { if(is_leap(year)) { return 29; } return 28; }
+        if(month == 4 || month == 6 || month == 9 || month == 11) { return 30; }
+        return 31;
+    }
+
+    /** seconds since 1970 of a date and time of day in UTC; throws a certificate_exception("malformed") for a date that does not exist */
+    static def epoch_of(year: _int64, month: _int64, day: _int64, hour: _int64, minute: _int64, second: _int64) : _int64 {
+        if(month < 1 || month > 12 || day < 1 || day > days_in_month(year, month) || hour > 23 || minute > 59 || second > 59 || hour < 0 || minute < 0 || second < 0) {
+            throw new certificate_exception("malformed", "a date that does not exist");
+        }
+        return days_from_civil(year, month, day) * 86400 + hour * 3600 + minute * 60 + second;
+    }
+
+    /** "2026-12-10T09:30:00Z" for seconds since 1970 */
+    static def iso_of(epoch: _int64) : string {
+        days : _int64 = epoch / 86400;
+        rest : _int64 = epoch - days * 86400;
+        if(rest < 0) { days = days - 1; rest = rest + 86400; }
+        c : _int64[] = civil_from_days(days);
+        return two(c[0], 4) + "-" + two(c[1], 2) + "-" + two(c[2], 2) + "T" + two(rest / 3600, 2) + ":" + two((rest % 3600) / 60, 2) + ":" + two(rest % 60, 2) + "Z";
+    }
+
+    static def two(value: _int64, width: _int64) : string {
+        text : string = "" + value;
+        while(text.size() < width) { text = "0" + text; }
+        return text;
+    }
+
+    /** the current time in whole seconds since 1970 from a clock */
+    static def seconds_of(source: clock) : _int64 {
+        moment : instant = source.now();
+        return moment.epoch_second();
+    }
+
+    /**
+     * Base64url as tokens write it, STRICTLY: only the 64 characters of the URL alphabet, no padding, no line breaks, no spaces, and
+     * the unused bits of the last character zero (so one byte string has exactly one text). Throws token_exception("malformed").
+     */
+    static def base64url_decode(text: string, what: string) : _int8[] {
+        n : _int64 = text.size();
+        chars : _int8[] = text.data ?: new _int8[0];
+        for(i : _int64 = 0; i < n; i++) {
+            c : _int64 = chars[i] & 0xFF;
+            ok : bool = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 45 || c == 95;
+            if(!ok) { throw new token_exception("malformed", what + " is not Base64url (character " + i + ")"); }
+        }
+        if(n % 4 == 1) { throw new token_exception("malformed", what + " is not Base64url (impossible length)"); }
+        if(n == 0) { return new _int8[0]; }
+        try {
+            made : _int8[]? = base64.decode_bytes(text);
+            if(made == null) { return new _int8[0]; }
+            return made!!;
+        } catch(e: parse_exception) {
+            throw new token_exception("malformed", what + " is not Base64url: " + e.get_message());
+        }
+    }
+
+    /** Base64url without padding */
+    static def base64url_encode(bytes: _int8[]?) : string {
+        return base64.encode_url_bytes(bytes);
+    }
+
+    /** the position of the first `needle` in `text`, or -1 */
+    static def find(text: string, needle: string) : _int64 {
+        n : _int64 = text.size();
+        m : _int64 = needle.size();
+        if(m == 0) { return 0; }
+        for(i : _int64 = 0; i + m <= n; i++) {
+            k : _int64 = 0;
+            while(k < m && text.data!![i + k] == needle.data!![k]) { k++; }
+            if(k == m) { return i; }
+        }
+        return 0 - 1;
+    }
+
+    /** ASCII lower case of a text (other bytes unchanged) */
+    static def lower(text: string) : string {
+        return io_strings.to_lower(text);
+    }
+}

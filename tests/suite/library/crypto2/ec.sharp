@@ -1,0 +1,436 @@
+mod suite.library.crypto2.ec;
+
+import ( std.testing, std.io, std.data, std.crypto )
+
+/** std.crypto: ECDSA and ECDH on P-256, P-384 and P-521: RFC 6979 vectors, keys and signatures made by Python's cryptography package, malformed signatures and points. */
+
+def from_hex(text: string) : _int8[] {
+    if(text.size() == 0) { return new _int8[0]; }
+    return hex.decode_bytes(text)!!;
+}
+
+def to_hex(data: _int8[]?) : string { return hex.encode_bytes(data); }
+
+/** the bytes (i * 7 + 3) & 255 for i below `count` */
+def pattern(count: _int64) : _int8[] {
+    made := new _int8[count];
+    for(i : _int64 = 0; i < count; i++) { made[i] = (i * 7 + 3) & 0xFF; }
+    return made;
+}
+
+def flipped(data: _int8[], at: _int64) : _int8[] {
+    copy := new _int8[sizeof(data)];
+    for(i : _int64 = 0; i < sizeof(data); i++) { copy[i] = data[i]; }
+    copy[at] = copy[at] ^ 0x01;
+    return copy;
+}
+
+tests "suite.library.crypto2.ec" {
+    test "ecdsa p-256: RFC 6979 A.2.5, the key, the public point and the deterministic signature of sample" {
+        key : ec_private_key = ec_private_key.from_scalar(ec_curve.P256, from_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"));
+        expect(to_hex(key.ec_public().x())).should_be("60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6");
+        expect(to_hex(key.ec_public().y())).should_be("7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299");
+        expect(to_hex(key.sign_raw(hash_kind.SHA256, "sample".data))).should_be("efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8");
+        expect(to_hex(key.sign_raw(hash_kind.SHA256, "test".data))).should_be("f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d38367019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083");
+    }
+    test "ecdsa p-256: key 0 from Python (PKCS#8 and SPKI), its signature verified, our signature verified" {
+        key : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgp0cEYl6dEH8ihb7r\n" + "Xo21VMusqDgtOCilQHIRGGPOT6ChRANCAARdeDoZYONt54dNVa6Ur56N5EZ+Jmpc\n" + "AyJKXp1t/TNABmNOCLU/Va9x/0xOrv1mSh2KteIAZdVi8i1DRjR4nItq\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(key.d())).should_be("a74704625e9d107f2285beeb5e8db554cbaca8382d3828a54072111863ce4fa0");
+        expect(to_hex(key.ec_public().point())).should_be("045d783a1960e36de7874d55ae94af9e8de4467e266a5c03224a5e9d6dfd334006634e08b53f55af71ff4c4eaefd664a1d8ab5e20065d562f22d434634789c8b6a");
+        expect(to_hex(key.ec_public().to_der())).should_be("3059301306072a8648ce3d020106082a8648ce3d030107034200045d783a1960e36de7874d55ae94af9e8de4467e266a5c03224a5e9d6dfd334006634e08b53f55af71ff4c4eaefd664a1d8ab5e20065d562f22d434634789c8b6a");
+        pub : ec_public_key = ec_public_key.from_pem("-----BEGIN PUBLIC KEY-----\n" + "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXXg6GWDjbeeHTVWulK+ejeRGfiZq\n" + "XAMiSl6dbf0zQAZjTgi1P1Wvcf9MTq79ZkodirXiAGXVYvItQ0Y0eJyLag==\n" + "-----END PUBLIC KEY-----\n");
+        expect(pub.algorithm()).should_be("EC P-256");
+        expect_true(pub.verify("message 0 for P-256".data, from_hex("3045022100b1f3962ed907ed6b4aa39f4c159e466c98c7b4ed8a56083e054ccce67dda73e202202920ab6574ef7cc733a0f5b533d7b47bba8be51ecd2bae75df32ef315be8fc9a")));
+        expect_true(pub.verify_raw(hash_kind.SHA256, "message 0 for P-256".data, from_hex("b1f3962ed907ed6b4aa39f4c159e466c98c7b4ed8a56083e054ccce67dda73e22920ab6574ef7cc733a0f5b533d7b47bba8be51ecd2bae75df32ef315be8fc9a")));
+        expect_false(pub.verify("message 0 for P-256 ".data, from_hex("3045022100b1f3962ed907ed6b4aa39f4c159e466c98c7b4ed8a56083e054ccce67dda73e202202920ab6574ef7cc733a0f5b533d7b47bba8be51ecd2bae75df32ef315be8fc9a")));
+        mine : _int8[] = key.sign("message 0 for P-256".data);
+        expect_true(pub.verify("message 0 for P-256".data, mine));
+        expect(to_hex(key.sign("message 0 for P-256".data))).should_be(to_hex(mine));
+        expect_true(pub.verify_raw(hash_kind.SHA256, "message 0 for P-256".data, key.sign_raw(hash_kind.SHA256, "message 0 for P-256".data)));
+    }
+    test "ec p-256: key 0 as SEC1 (EC PRIVATE KEY) and as PKCS#8 give the same key; our bytes parse back" {
+        a : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgp0cEYl6dEH8ihb7r\n" + "Xo21VMusqDgtOCilQHIRGGPOT6ChRANCAARdeDoZYONt54dNVa6Ur56N5EZ+Jmpc\n" + "AyJKXp1t/TNABmNOCLU/Va9x/0xOrv1mSh2KteIAZdVi8i1DRjR4nItq\n" + "-----END PRIVATE KEY-----\n");
+        b : ec_private_key = ec_private_key.from_pem("-----BEGIN EC PRIVATE KEY-----\n" + "MHcCAQEEIKdHBGJenRB/IoW+616NtVTLrKg4LTgopUByERhjzk+goAoGCCqGSM49\n" + "AwEHoUQDQgAEXXg6GWDjbeeHTVWulK+ejeRGfiZqXAMiSl6dbf0zQAZjTgi1P1Wv\n" + "cf9MTq79ZkodirXiAGXVYvItQ0Y0eJyLag==\n" + "-----END EC PRIVATE KEY-----\n");
+        expect(to_hex(a.d())).should_be(to_hex(b.d()));
+        expect(to_hex(ec_private_key.from_pem(a.to_pem()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_pem(a.to_sec1_pem()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_der(a.to_der()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_der(a.to_sec1_der()).d())).should_be(to_hex(a.d()));
+        expect_true(a.to_sec1_pem().starts_with("-----BEGIN EC PRIVATE KEY-----"));
+        expect(to_hex(ec_public_key.from_der(a.ec_public().to_der()).point())).should_be(to_hex(a.ec_public().point()));
+    }
+    test "ecdsa p-256: key 1 from Python (PKCS#8 and SPKI), its signature verified, our signature verified" {
+        key : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgBUzYaNr5sqF+iLOv\n" + "GAVfNo1sCzA9tDHTaNpuFg58bUChRANCAASxslBV2vRwj5axmU0YnMYxV1vQSixR\n" + "h8ymic1QANEyyNjoSC2FWvWQVaNG5G5q50mRjcOxaUH9Fg4iQQeqdI6n\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(key.d())).should_be("054cd868daf9b2a17e88b3af18055f368d6c0b303db431d368da6e160e7c6d40");
+        expect(to_hex(key.ec_public().point())).should_be("04b1b25055daf4708f96b1994d189cc631575bd04a2c5187cca689cd5000d132c8d8e8482d855af59055a346e46e6ae749918dc3b16941fd160e224107aa748ea7");
+        expect(to_hex(key.ec_public().to_der())).should_be("3059301306072a8648ce3d020106082a8648ce3d03010703420004b1b25055daf4708f96b1994d189cc631575bd04a2c5187cca689cd5000d132c8d8e8482d855af59055a346e46e6ae749918dc3b16941fd160e224107aa748ea7");
+        pub : ec_public_key = ec_public_key.from_pem("-----BEGIN PUBLIC KEY-----\n" + "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEsbJQVdr0cI+WsZlNGJzGMVdb0Eos\n" + "UYfMponNUADRMsjY6EgthVr1kFWjRuRuaudJkY3DsWlB/RYOIkEHqnSOpw==\n" + "-----END PUBLIC KEY-----\n");
+        expect(pub.algorithm()).should_be("EC P-256");
+        expect_true(pub.verify("message 1 for P-256".data, from_hex("3044022070ec4ee214156dcfa39b0017f4c7d27937975747e40223a565a5ee43922cd892022062287baf404189af8875798692f283d0c926b24f18bbcd9469530016c5f750dc")));
+        expect_true(pub.verify_raw(hash_kind.SHA256, "message 1 for P-256".data, from_hex("70ec4ee214156dcfa39b0017f4c7d27937975747e40223a565a5ee43922cd89262287baf404189af8875798692f283d0c926b24f18bbcd9469530016c5f750dc")));
+        expect_false(pub.verify("message 1 for P-256 ".data, from_hex("3044022070ec4ee214156dcfa39b0017f4c7d27937975747e40223a565a5ee43922cd892022062287baf404189af8875798692f283d0c926b24f18bbcd9469530016c5f750dc")));
+        mine : _int8[] = key.sign("message 1 for P-256".data);
+        expect_true(pub.verify("message 1 for P-256".data, mine));
+        expect(to_hex(key.sign("message 1 for P-256".data))).should_be(to_hex(mine));
+        expect_true(pub.verify_raw(hash_kind.SHA256, "message 1 for P-256".data, key.sign_raw(hash_kind.SHA256, "message 1 for P-256".data)));
+    }
+    test "ec p-256: key 1 as SEC1 (EC PRIVATE KEY) and as PKCS#8 give the same key; our bytes parse back" {
+        a : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgBUzYaNr5sqF+iLOv\n" + "GAVfNo1sCzA9tDHTaNpuFg58bUChRANCAASxslBV2vRwj5axmU0YnMYxV1vQSixR\n" + "h8ymic1QANEyyNjoSC2FWvWQVaNG5G5q50mRjcOxaUH9Fg4iQQeqdI6n\n" + "-----END PRIVATE KEY-----\n");
+        b : ec_private_key = ec_private_key.from_pem("-----BEGIN EC PRIVATE KEY-----\n" + "MHcCAQEEIAVM2Gja+bKhfoizrxgFXzaNbAswPbQx02jabhYOfG1AoAoGCCqGSM49\n" + "AwEHoUQDQgAEsbJQVdr0cI+WsZlNGJzGMVdb0EosUYfMponNUADRMsjY6EgthVr1\n" + "kFWjRuRuaudJkY3DsWlB/RYOIkEHqnSOpw==\n" + "-----END EC PRIVATE KEY-----\n");
+        expect(to_hex(a.d())).should_be(to_hex(b.d()));
+        expect(to_hex(ec_private_key.from_pem(a.to_pem()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_pem(a.to_sec1_pem()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_der(a.to_der()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_der(a.to_sec1_der()).d())).should_be(to_hex(a.d()));
+        expect_true(a.to_sec1_pem().starts_with("-----BEGIN EC PRIVATE KEY-----"));
+        expect(to_hex(ec_public_key.from_der(a.ec_public().to_der()).point())).should_be(to_hex(a.ec_public().point()));
+    }
+    test "ecdh p-256: Python's shared secret, from both sides" {
+        a : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgSZG1fvSlXTF1PfbV\n" + "MHTyY7AdlaUWFl1HzLGCpdDuKh+hRANCAATtvvDDepixigYa41qPVZDoI+5lRzhL\n" + "SIvuQxHUL1Po0+37Oq3c1Uxr5bjnYiFIj2gv3vMftXxU/3sjIN5TA2LW\n" + "-----END PRIVATE KEY-----\n");
+        b : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgEyjS4WcfQBzbcP47\n" + "9wqrhHRw4eIQdaF7gitJzjq6Ht+hRANCAARufaj1LV2SYkTgOv0FjnB1MNVgef+A\n" + "DNXE7PzucdsNbdGIZH+ycFA1BXWpiz+2OIlujYntYVzvMBwGOBmLSvQi\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(a.agree(b.ec_public()))).should_be("07b46f147c658e42ecd6d7e31c9693923cdfda61ff5b5f5ab04c47f4454714db");
+        expect(to_hex(b.agree(a.ec_public()))).should_be("07b46f147c658e42ecd6d7e31c9693923cdfda61ff5b5f5ab04c47f4454714db");
+    }
+    test "ecdsa p-256: malformed and forged signatures are refused" {
+        pub : ec_public_key = ec_public_key.from_point(ec_curve.P256, from_hex("047e6ce94ec5fb63783be3f8e0f714a1ba6770ff5b276665b8ddf2c653c1dd88036d5c9caf0274bdb109b49617ea0937534859ae9c72d2589e4e994f2d40acf2d6"));
+        good : _int8[] = from_hex("304402204fe419c87320be71841f0f6793b71693b6d6c5d6c6d3de5f877060c36ad2eed50220159c1baf3f9a75868dce75e67e48b52d8829843c04c9c18184c1715659077871");
+        raw : _int8[] = from_hex("4fe419c87320be71841f0f6793b71693b6d6c5d6c6d3de5f877060c36ad2eed5159c1baf3f9a75868dce75e67e48b52d8829843c04c9c18184c1715659077871");
+        expect_true(pub.verify("attack me".data, good));
+        expect_true(pub.verify_raw(hash_kind.SHA256, "attack me".data, raw));
+        accepted : _int64 = 0;
+        for(i : _int64 = 0; i < sizeof(raw); i++) { if(pub.verify_raw(hash_kind.SHA256, "attack me".data, flipped(raw, i))) { accepted++; } }
+        for(i : _int64 = 0; i < sizeof(good); i++) { if(pub.verify("attack me".data, flipped(good, i))) { accepted++; } }
+        expect(accepted).should_be(0);
+        expect_false(pub.verify("attack me".data, from_hex("304402204fe419c87320be71841f0f6793b71693b6d6c5d6c6d3de5f877060c36ad2eed50220159c1baf3f9a75868dce75e67e48b52d8829843c04c9c18184c171565907787100")));
+        expect_false(pub.verify("attack me".data, new _int8[0]));
+        expect_false(pub.verify("attack me".data, null));
+        expect_false(pub.verify("attack me".data, from_hex("3000")));
+        expect_false(pub.verify("attack me".data, from_hex("30060201000201")));
+        expect_false(pub.verify_raw(hash_kind.SHA256, "attack me".data, new _int8[32]));
+        expect_false(pub.verify_raw(hash_kind.SHA256, "attack me".data, new _int8[65]));
+        expect_false(pub.verify_raw(hash_kind.SHA256, "attack me".data, null));
+    }
+    test "ecdsa p-256: r or s equal to zero or to the group order or above it are refused" {
+        pub : ec_public_key = ec_public_key.from_point(ec_curve.P256, from_hex("047e6ce94ec5fb63783be3f8e0f714a1ba6770ff5b276665b8ddf2c653c1dd88036d5c9caf0274bdb109b49617ea0937534859ae9c72d2589e4e994f2d40acf2d6"));
+        expect_false(pub.verify_raw(hash_kind.SHA256, "attack me".data, from_hex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")));
+        expect_false(pub.verify_raw(hash_kind.SHA256, "attack me".data, from_hex("0000000000000000000000000000000000000000000000000000000000000000159c1baf3f9a75868dce75e67e48b52d8829843c04c9c18184c1715659077871")));
+        expect_false(pub.verify_raw(hash_kind.SHA256, "attack me".data, from_hex("4fe419c87320be71841f0f6793b71693b6d6c5d6c6d3de5f877060c36ad2eed50000000000000000000000000000000000000000000000000000000000000000")));
+        expect_false(pub.verify_raw(hash_kind.SHA256, "attack me".data, from_hex("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551159c1baf3f9a75868dce75e67e48b52d8829843c04c9c18184c1715659077871")));
+        expect_false(pub.verify_raw(hash_kind.SHA256, "attack me".data, from_hex("4fe419c87320be71841f0f6793b71693b6d6c5d6c6d3de5f877060c36ad2eed5ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551")));
+    }
+    test "ecdsa p-256: a point that is not on the curve, an infinity, a compressed point, a short point are refused" {
+        expect_throws<crypto_exception>() { ec_public_key.from_point(ec_curve.P256, from_hex("047e6ce94ec5fb63783be3f8e0f714a1ba6770ff5b276665b8ddf2c653c1dd88036d5c9caf0274bdb109b49617ea0937534859ae9c72d2589e4e994f2d40acf2d7")); };
+        expect_throws<crypto_exception>() { ec_public_key.from_point(ec_curve.P256, from_hex("00")); };
+        expect_throws<crypto_exception>() { ec_public_key.from_point(ec_curve.P256, from_hex("027e6ce94ec5fb63783be3f8e0f714a1ba6770ff5b276665b8ddf2c653c1dd8803")); };
+        expect_throws<crypto_exception>() { ec_public_key.from_point(ec_curve.P256, from_hex("047e6ce94ec5fb63783be3f8e0f714a1ba6770ff5b276665b8ddf2c653c1dd88036d5c9caf0274bdb109b49617ea0937534859ae9c72d2589e4e994f2d40acf2")); };
+        expect_throws<crypto_exception>() { ec_public_key.from_point(ec_curve.P256, null); };
+        expect_throws<crypto_exception>() { ec_public_key.from_coordinates(ec_curve.P256, from_hex("00"), from_hex("00")); };
+    }
+    test "ecdsa p-256: a signature made by another key, and of other messages" {
+        pub : ec_public_key = ec_public_key.from_point(ec_curve.P256, from_hex("047e6ce94ec5fb63783be3f8e0f714a1ba6770ff5b276665b8ddf2c653c1dd88036d5c9caf0274bdb109b49617ea0937534859ae9c72d2589e4e994f2d40acf2d6"));
+        other : ec_private_key = ec_private_key.generate(ec_curve.P256);
+        expect_false(pub.verify("attack me".data, other.sign("attack me".data)));
+        expect_false(pub.verify("attack me!".data, from_hex("304402204fe419c87320be71841f0f6793b71693b6d6c5d6c6d3de5f877060c36ad2eed50220159c1baf3f9a75868dce75e67e48b52d8829843c04c9c18184c1715659077871")));
+        expect_false(pub.verify(null, from_hex("304402204fe419c87320be71841f0f6793b71693b6d6c5d6c6d3de5f877060c36ad2eed50220159c1baf3f9a75868dce75e67e48b52d8829843c04c9c18184c1715659077871")));
+    }
+    test "ecdsa p-256: generated keys sign and verify, with every hash, in both signature forms" {
+        for(i : _int64 = 0; i < 5; i++) {
+            key : ec_private_key = ec_private_key.generate(ec_curve.P256);
+            for(kind : _int64 = 1; kind <= 5; kind++) {
+                der_sig : _int8[] = key.sign_ecdsa(kind, pattern(i * 50));
+                expect_true(key.ec_public().verify_ecdsa(kind, pattern(i * 50), der_sig));
+                raw_sig : _int8[] = ecdsa_signature.to_raw(ec_curve.P256, der_sig)!!;
+                expect(sizeof(raw_sig)).should_be(2 * ec_curve.field_size(ec_curve.P256));
+                expect_true(key.ec_public().verify_raw(kind, pattern(i * 50), raw_sig));
+                expect(to_hex(ecdsa_signature.to_der(ec_curve.P256, raw_sig))).should_be(to_hex(der_sig));
+            }
+            expect_true(key.ec_public().verify(pattern(10), key.sign(pattern(10))));
+        }
+    }
+    test "ecdh p-256: generated pairs agree, a key of another curve is refused" {
+        for(i : _int64 = 0; i < 5; i++) {
+            a : ec_private_key = ec_private_key.generate(ec_curve.P256);
+            b : ec_private_key = ec_private_key.generate(ec_curve.P256);
+            expect(to_hex(a.agree(b.ec_public()))).should_be(to_hex(b.agree(a.ec_public())));
+        }
+        other : ec_private_key = ec_private_key.generate(ec_curve.P384);
+        expect_throws<crypto_exception>() { ec_private_key.generate(ec_curve.P256).agree(other.ec_public()); };
+    }
+    test "ecdsa p-384: key 0 from Python (PKCS#8 and SPKI), its signature verified, our signature verified" {
+        key : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIG2AgEAMBAGByqGSM49AgEGBSuBBAAiBIGeMIGbAgEBBDB0UB3Cs3ERpPEpb45v\n" + "Clxc3U1lUVmZLcUTqXDjis/tKitkvFGYpSzLyCWy5wY2VbShZANiAARvRKw5t+FD\n" + "R9ldcTcsKeY1kvI3kcFxrYA+5oBrJFal5qX3BM1OhqCCsgmiT+d0dTNfj6P1qdLR\n" + "A+Ib8yehpGD6jjc7SUUzms3DCNwHtckRIKjJwGV5vc25uAc6/AtoXdw=\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(key.d())).should_be("74501dc2b37111a4f1296f8e6f0a5c5cdd4d655159992dc513a970e38acfed2a2b64bc5198a52ccbc825b2e7063655b4");
+        expect(to_hex(key.ec_public().point())).should_be("046f44ac39b7e14347d95d71372c29e63592f23791c171ad803ee6806b2456a5e6a5f704cd4e86a082b209a24fe77475335f8fa3f5a9d2d103e21bf327a1a460fa8e373b4945339acdc308dc07b5c91120a8c9c06579bdcdb9b8073afc0b685ddc");
+        expect(to_hex(key.ec_public().to_der())).should_be("3076301006072a8648ce3d020106052b81040022036200046f44ac39b7e14347d95d71372c29e63592f23791c171ad803ee6806b2456a5e6a5f704cd4e86a082b209a24fe77475335f8fa3f5a9d2d103e21bf327a1a460fa8e373b4945339acdc308dc07b5c91120a8c9c06579bdcdb9b8073afc0b685ddc");
+        pub : ec_public_key = ec_public_key.from_pem("-----BEGIN PUBLIC KEY-----\n" + "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEb0SsObfhQ0fZXXE3LCnmNZLyN5HBca2A\n" + "PuaAayRWpeal9wTNToaggrIJok/ndHUzX4+j9anS0QPiG/MnoaRg+o43O0lFM5rN\n" + "wwjcB7XJESCoycBleb3NubgHOvwLaF3c\n" + "-----END PUBLIC KEY-----\n");
+        expect(pub.algorithm()).should_be("EC P-384");
+        expect_true(pub.verify("message 0 for P-384".data, from_hex("30650230600f114f0cfae84efceab1e1c4f916b6036c6e4a9b8d668c8bb837efd2f2fbcca55fbfdb17df9ccab00209f8598dd873023100f26d4403398e1dc7ce599fa7e46c057b5c0a851ae1224cfae336ef499d23971c5f9002077bd01bb9f974a0cc6dc6d8e1")));
+        expect_true(pub.verify_raw(hash_kind.SHA384, "message 0 for P-384".data, from_hex("600f114f0cfae84efceab1e1c4f916b6036c6e4a9b8d668c8bb837efd2f2fbcca55fbfdb17df9ccab00209f8598dd873f26d4403398e1dc7ce599fa7e46c057b5c0a851ae1224cfae336ef499d23971c5f9002077bd01bb9f974a0cc6dc6d8e1")));
+        expect_false(pub.verify("message 0 for P-384 ".data, from_hex("30650230600f114f0cfae84efceab1e1c4f916b6036c6e4a9b8d668c8bb837efd2f2fbcca55fbfdb17df9ccab00209f8598dd873023100f26d4403398e1dc7ce599fa7e46c057b5c0a851ae1224cfae336ef499d23971c5f9002077bd01bb9f974a0cc6dc6d8e1")));
+        mine : _int8[] = key.sign("message 0 for P-384".data);
+        expect_true(pub.verify("message 0 for P-384".data, mine));
+        expect(to_hex(key.sign("message 0 for P-384".data))).should_be(to_hex(mine));
+        expect_true(pub.verify_raw(hash_kind.SHA384, "message 0 for P-384".data, key.sign_raw(hash_kind.SHA384, "message 0 for P-384".data)));
+    }
+    test "ec p-384: key 0 as SEC1 (EC PRIVATE KEY) and as PKCS#8 give the same key; our bytes parse back" {
+        a : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIG2AgEAMBAGByqGSM49AgEGBSuBBAAiBIGeMIGbAgEBBDB0UB3Cs3ERpPEpb45v\n" + "Clxc3U1lUVmZLcUTqXDjis/tKitkvFGYpSzLyCWy5wY2VbShZANiAARvRKw5t+FD\n" + "R9ldcTcsKeY1kvI3kcFxrYA+5oBrJFal5qX3BM1OhqCCsgmiT+d0dTNfj6P1qdLR\n" + "A+Ib8yehpGD6jjc7SUUzms3DCNwHtckRIKjJwGV5vc25uAc6/AtoXdw=\n" + "-----END PRIVATE KEY-----\n");
+        b : ec_private_key = ec_private_key.from_pem("-----BEGIN EC PRIVATE KEY-----\n" + "MIGkAgEBBDB0UB3Cs3ERpPEpb45vClxc3U1lUVmZLcUTqXDjis/tKitkvFGYpSzL\n" + "yCWy5wY2VbSgBwYFK4EEACKhZANiAARvRKw5t+FDR9ldcTcsKeY1kvI3kcFxrYA+\n" + "5oBrJFal5qX3BM1OhqCCsgmiT+d0dTNfj6P1qdLRA+Ib8yehpGD6jjc7SUUzms3D\n" + "CNwHtckRIKjJwGV5vc25uAc6/AtoXdw=\n" + "-----END EC PRIVATE KEY-----\n");
+        expect(to_hex(a.d())).should_be(to_hex(b.d()));
+        expect(to_hex(ec_private_key.from_pem(a.to_pem()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_pem(a.to_sec1_pem()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_der(a.to_der()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_der(a.to_sec1_der()).d())).should_be(to_hex(a.d()));
+        expect_true(a.to_sec1_pem().starts_with("-----BEGIN EC PRIVATE KEY-----"));
+        expect(to_hex(ec_public_key.from_der(a.ec_public().to_der()).point())).should_be(to_hex(a.ec_public().point()));
+    }
+    test "ecdsa p-384: key 1 from Python (PKCS#8 and SPKI), its signature verified, our signature verified" {
+        key : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIG2AgEAMBAGByqGSM49AgEGBSuBBAAiBIGeMIGbAgEBBDDjkQG07JxAXG24KHt9\n" + "Cv63XSzyMstvm3/oKZsDBzpN68R2U0MrtFL2wWHyqd9cGoShZANiAATmREc6kcR7\n" + "8BgEz2ZO74qbPzI7wskVm+VICuI2WMfTsKA4Zku/cCdV653Hg7iUBOGLQ+hU/nuM\n" + "t9Jx3CD2ev+ff8vNv6oRxB05ICUsVgoBnLuAOC75n1pS+CvyEWGG2ms=\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(key.d())).should_be("e39101b4ec9c405c6db8287b7d0afeb75d2cf232cb6f9b7fe8299b03073a4debc47653432bb452f6c161f2a9df5c1a84");
+        expect(to_hex(key.ec_public().point())).should_be("04e644473a91c47bf01804cf664eef8a9b3f323bc2c9159be5480ae23658c7d3b0a038664bbf702755eb9dc783b89404e18b43e854fe7b8cb7d271dc20f67aff9f7fcbcdbfaa11c41d3920252c560a019cbb80382ef99f5a52f82bf2116186da6b");
+        expect(to_hex(key.ec_public().to_der())).should_be("3076301006072a8648ce3d020106052b8104002203620004e644473a91c47bf01804cf664eef8a9b3f323bc2c9159be5480ae23658c7d3b0a038664bbf702755eb9dc783b89404e18b43e854fe7b8cb7d271dc20f67aff9f7fcbcdbfaa11c41d3920252c560a019cbb80382ef99f5a52f82bf2116186da6b");
+        pub : ec_public_key = ec_public_key.from_pem("-----BEGIN PUBLIC KEY-----\n" + "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE5kRHOpHEe/AYBM9mTu+Kmz8yO8LJFZvl\n" + "SAriNljH07CgOGZLv3AnVeudx4O4lAThi0PoVP57jLfScdwg9nr/n3/Lzb+qEcQd\n" + "OSAlLFYKAZy7gDgu+Z9aUvgr8hFhhtpr\n" + "-----END PUBLIC KEY-----\n");
+        expect(pub.algorithm()).should_be("EC P-384");
+        expect_true(pub.verify("message 1 for P-384".data, from_hex("3066023100a40eab85a4b0352eec3992cddd88a4944cb4ed24e6301b5c7423db99f6f9b89fad1db0585024ad80cca3958501b0481b023100e06ac13fdd43802a12b532f8dab9ec0adbf7faf27880b35bc5e2ed6ab16626d50b5807571ca1d24700dfd37c35a9b75c")));
+        expect_true(pub.verify_raw(hash_kind.SHA384, "message 1 for P-384".data, from_hex("a40eab85a4b0352eec3992cddd88a4944cb4ed24e6301b5c7423db99f6f9b89fad1db0585024ad80cca3958501b0481be06ac13fdd43802a12b532f8dab9ec0adbf7faf27880b35bc5e2ed6ab16626d50b5807571ca1d24700dfd37c35a9b75c")));
+        expect_false(pub.verify("message 1 for P-384 ".data, from_hex("3066023100a40eab85a4b0352eec3992cddd88a4944cb4ed24e6301b5c7423db99f6f9b89fad1db0585024ad80cca3958501b0481b023100e06ac13fdd43802a12b532f8dab9ec0adbf7faf27880b35bc5e2ed6ab16626d50b5807571ca1d24700dfd37c35a9b75c")));
+        mine : _int8[] = key.sign("message 1 for P-384".data);
+        expect_true(pub.verify("message 1 for P-384".data, mine));
+        expect(to_hex(key.sign("message 1 for P-384".data))).should_be(to_hex(mine));
+        expect_true(pub.verify_raw(hash_kind.SHA384, "message 1 for P-384".data, key.sign_raw(hash_kind.SHA384, "message 1 for P-384".data)));
+    }
+    test "ec p-384: key 1 as SEC1 (EC PRIVATE KEY) and as PKCS#8 give the same key; our bytes parse back" {
+        a : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIG2AgEAMBAGByqGSM49AgEGBSuBBAAiBIGeMIGbAgEBBDDjkQG07JxAXG24KHt9\n" + "Cv63XSzyMstvm3/oKZsDBzpN68R2U0MrtFL2wWHyqd9cGoShZANiAATmREc6kcR7\n" + "8BgEz2ZO74qbPzI7wskVm+VICuI2WMfTsKA4Zku/cCdV653Hg7iUBOGLQ+hU/nuM\n" + "t9Jx3CD2ev+ff8vNv6oRxB05ICUsVgoBnLuAOC75n1pS+CvyEWGG2ms=\n" + "-----END PRIVATE KEY-----\n");
+        b : ec_private_key = ec_private_key.from_pem("-----BEGIN EC PRIVATE KEY-----\n" + "MIGkAgEBBDDjkQG07JxAXG24KHt9Cv63XSzyMstvm3/oKZsDBzpN68R2U0MrtFL2\n" + "wWHyqd9cGoSgBwYFK4EEACKhZANiAATmREc6kcR78BgEz2ZO74qbPzI7wskVm+VI\n" + "CuI2WMfTsKA4Zku/cCdV653Hg7iUBOGLQ+hU/nuMt9Jx3CD2ev+ff8vNv6oRxB05\n" + "ICUsVgoBnLuAOC75n1pS+CvyEWGG2ms=\n" + "-----END EC PRIVATE KEY-----\n");
+        expect(to_hex(a.d())).should_be(to_hex(b.d()));
+        expect(to_hex(ec_private_key.from_pem(a.to_pem()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_pem(a.to_sec1_pem()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_der(a.to_der()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_der(a.to_sec1_der()).d())).should_be(to_hex(a.d()));
+        expect_true(a.to_sec1_pem().starts_with("-----BEGIN EC PRIVATE KEY-----"));
+        expect(to_hex(ec_public_key.from_der(a.ec_public().to_der()).point())).should_be(to_hex(a.ec_public().point()));
+    }
+    test "ecdh p-384: Python's shared secret, from both sides" {
+        a : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIG2AgEAMBAGByqGSM49AgEGBSuBBAAiBIGeMIGbAgEBBDDnBPmkDZrQnl0/0ZOO\n" + "KjAsPDoOOkSv7QAEkBlZMSkDO0tuiS8eUqrmVtOVG4cc/FihZANiAAQ0y6K2y053\n" + "o1dkdESrF91mKjCQdvMjcRnATwpg0Wmv92AVBa8Ek6OU8FK9hUux3icEw8/Yx5b7\n" + "6wrpplSkCJYXFZy3SeHVgjQJ2TsmQymN7efoBhiyLawM22aEobjJhoI=\n" + "-----END PRIVATE KEY-----\n");
+        b : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIG2AgEAMBAGByqGSM49AgEGBSuBBAAiBIGeMIGbAgEBBDDhDSaYZewgLVh4+TqO\n" + "Gtooe2PlWGnzSnljA8Jqw2CUd0vKYYcYUcd1FrvZ2qR632qhZANiAAQ7RTRwcdtW\n" + "DkzDuvs/WyoNC7PbBclbScQhXZ6lb7Fic74Cuzlp/xW7Mal6pEbo/bBfQTnQjPt+\n" + "oocGP2rEhp2PVhyEZbXtFhFjkJcKHtTy64g4b9ABknyKnIe5/9yMgjE=\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(a.agree(b.ec_public()))).should_be("f240fb970f8731624ab8b516ec474b435cb8d9f38013dc8ece08c6f5d8b7f3fe31cbc6d5a062db8e8303c3f6b15d029b");
+        expect(to_hex(b.agree(a.ec_public()))).should_be("f240fb970f8731624ab8b516ec474b435cb8d9f38013dc8ece08c6f5d8b7f3fe31cbc6d5a062db8e8303c3f6b15d029b");
+    }
+    test "ecdsa p-384: malformed and forged signatures are refused" {
+        pub : ec_public_key = ec_public_key.from_point(ec_curve.P384, from_hex("045d322f976621f0849804329a02ff967bc6014cbb285b4f97abc291d6a33076b4b138be6e4525d587a136e4b3c9ea23286837522073dba47dfbdf1f320150316b90640760017fd0b82d81133eb9f4e4d4d488f379d9b0121301314639b3562cac"));
+        good : _int8[] = from_hex("3064023045cea9b19d17c5c786da950674dd9e24da4814fafa7b5416cdafc39d5aa0d50075c973a440607901c9343a97d075c2be02305a36fe57611deb4f89ae620f5004196cfbe012a54483d23d593265a4e85e854af0a6b02b9b1c2f5bc32b167ec52d6988");
+        raw : _int8[] = from_hex("45cea9b19d17c5c786da950674dd9e24da4814fafa7b5416cdafc39d5aa0d50075c973a440607901c9343a97d075c2be5a36fe57611deb4f89ae620f5004196cfbe012a54483d23d593265a4e85e854af0a6b02b9b1c2f5bc32b167ec52d6988");
+        expect_true(pub.verify("attack me".data, good));
+        expect_true(pub.verify_raw(hash_kind.SHA384, "attack me".data, raw));
+        accepted : _int64 = 0;
+        for(i : _int64 = 0; i < sizeof(raw); i++) { if(pub.verify_raw(hash_kind.SHA384, "attack me".data, flipped(raw, i))) { accepted++; } }
+        for(i : _int64 = 0; i < sizeof(good); i++) { if(pub.verify("attack me".data, flipped(good, i))) { accepted++; } }
+        expect(accepted).should_be(0);
+        expect_false(pub.verify("attack me".data, from_hex("3064023045cea9b19d17c5c786da950674dd9e24da4814fafa7b5416cdafc39d5aa0d50075c973a440607901c9343a97d075c2be02305a36fe57611deb4f89ae620f5004196cfbe012a54483d23d593265a4e85e854af0a6b02b9b1c2f5bc32b167ec52d698800")));
+        expect_false(pub.verify("attack me".data, new _int8[0]));
+        expect_false(pub.verify("attack me".data, null));
+        expect_false(pub.verify("attack me".data, from_hex("3000")));
+        expect_false(pub.verify("attack me".data, from_hex("30060201000201")));
+        expect_false(pub.verify_raw(hash_kind.SHA384, "attack me".data, new _int8[48]));
+        expect_false(pub.verify_raw(hash_kind.SHA384, "attack me".data, new _int8[97]));
+        expect_false(pub.verify_raw(hash_kind.SHA384, "attack me".data, null));
+    }
+    test "ecdsa p-384: r or s equal to zero or to the group order or above it are refused" {
+        pub : ec_public_key = ec_public_key.from_point(ec_curve.P384, from_hex("045d322f976621f0849804329a02ff967bc6014cbb285b4f97abc291d6a33076b4b138be6e4525d587a136e4b3c9ea23286837522073dba47dfbdf1f320150316b90640760017fd0b82d81133eb9f4e4d4d488f379d9b0121301314639b3562cac"));
+        expect_false(pub.verify_raw(hash_kind.SHA384, "attack me".data, from_hex("000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")));
+        expect_false(pub.verify_raw(hash_kind.SHA384, "attack me".data, from_hex("0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005a36fe57611deb4f89ae620f5004196cfbe012a54483d23d593265a4e85e854af0a6b02b9b1c2f5bc32b167ec52d6988")));
+        expect_false(pub.verify_raw(hash_kind.SHA384, "attack me".data, from_hex("45cea9b19d17c5c786da950674dd9e24da4814fafa7b5416cdafc39d5aa0d50075c973a440607901c9343a97d075c2be000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")));
+        expect_false(pub.verify_raw(hash_kind.SHA384, "attack me".data, from_hex("ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc529735a36fe57611deb4f89ae620f5004196cfbe012a54483d23d593265a4e85e854af0a6b02b9b1c2f5bc32b167ec52d6988")));
+        expect_false(pub.verify_raw(hash_kind.SHA384, "attack me".data, from_hex("45cea9b19d17c5c786da950674dd9e24da4814fafa7b5416cdafc39d5aa0d50075c973a440607901c9343a97d075c2beffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973")));
+    }
+    test "ecdsa p-384: a point that is not on the curve, an infinity, a compressed point, a short point are refused" {
+        expect_throws<crypto_exception>() { ec_public_key.from_point(ec_curve.P384, from_hex("045d322f976621f0849804329a02ff967bc6014cbb285b4f97abc291d6a33076b4b138be6e4525d587a136e4b3c9ea23286837522073dba47dfbdf1f320150316b90640760017fd0b82d81133eb9f4e4d4d488f379d9b0121301314639b3562cad")); };
+        expect_throws<crypto_exception>() { ec_public_key.from_point(ec_curve.P384, from_hex("00")); };
+        expect_throws<crypto_exception>() { ec_public_key.from_point(ec_curve.P384, from_hex("025d322f976621f0849804329a02ff967bc6014cbb285b4f97abc291d6a33076b4b138be6e4525d587a136e4b3c9ea2328")); };
+        expect_throws<crypto_exception>() { ec_public_key.from_point(ec_curve.P384, from_hex("045d322f976621f0849804329a02ff967bc6014cbb285b4f97abc291d6a33076b4b138be6e4525d587a136e4b3c9ea23286837522073dba47dfbdf1f320150316b90640760017fd0b82d81133eb9f4e4d4d488f379d9b0121301314639b3562c")); };
+        expect_throws<crypto_exception>() { ec_public_key.from_point(ec_curve.P384, null); };
+        expect_throws<crypto_exception>() { ec_public_key.from_coordinates(ec_curve.P384, from_hex("00"), from_hex("00")); };
+    }
+    test "ecdsa p-384: a signature made by another key, and of other messages" {
+        pub : ec_public_key = ec_public_key.from_point(ec_curve.P384, from_hex("045d322f976621f0849804329a02ff967bc6014cbb285b4f97abc291d6a33076b4b138be6e4525d587a136e4b3c9ea23286837522073dba47dfbdf1f320150316b90640760017fd0b82d81133eb9f4e4d4d488f379d9b0121301314639b3562cac"));
+        other : ec_private_key = ec_private_key.generate(ec_curve.P384);
+        expect_false(pub.verify("attack me".data, other.sign("attack me".data)));
+        expect_false(pub.verify("attack me!".data, from_hex("3064023045cea9b19d17c5c786da950674dd9e24da4814fafa7b5416cdafc39d5aa0d50075c973a440607901c9343a97d075c2be02305a36fe57611deb4f89ae620f5004196cfbe012a54483d23d593265a4e85e854af0a6b02b9b1c2f5bc32b167ec52d6988")));
+        expect_false(pub.verify(null, from_hex("3064023045cea9b19d17c5c786da950674dd9e24da4814fafa7b5416cdafc39d5aa0d50075c973a440607901c9343a97d075c2be02305a36fe57611deb4f89ae620f5004196cfbe012a54483d23d593265a4e85e854af0a6b02b9b1c2f5bc32b167ec52d6988")));
+    }
+    test "ecdsa p-384: generated keys sign and verify, with every hash, in both signature forms" {
+        for(i : _int64 = 0; i < 5; i++) {
+            key : ec_private_key = ec_private_key.generate(ec_curve.P384);
+            for(kind : _int64 = 1; kind <= 5; kind++) {
+                der_sig : _int8[] = key.sign_ecdsa(kind, pattern(i * 50));
+                expect_true(key.ec_public().verify_ecdsa(kind, pattern(i * 50), der_sig));
+                raw_sig : _int8[] = ecdsa_signature.to_raw(ec_curve.P384, der_sig)!!;
+                expect(sizeof(raw_sig)).should_be(2 * ec_curve.field_size(ec_curve.P384));
+                expect_true(key.ec_public().verify_raw(kind, pattern(i * 50), raw_sig));
+                expect(to_hex(ecdsa_signature.to_der(ec_curve.P384, raw_sig))).should_be(to_hex(der_sig));
+            }
+            expect_true(key.ec_public().verify(pattern(10), key.sign(pattern(10))));
+        }
+    }
+    test "ecdh p-384: generated pairs agree, a key of another curve is refused" {
+        for(i : _int64 = 0; i < 5; i++) {
+            a : ec_private_key = ec_private_key.generate(ec_curve.P384);
+            b : ec_private_key = ec_private_key.generate(ec_curve.P384);
+            expect(to_hex(a.agree(b.ec_public()))).should_be(to_hex(b.agree(a.ec_public())));
+        }
+        other : ec_private_key = ec_private_key.generate(ec_curve.P256);
+        expect_throws<crypto_exception>() { ec_private_key.generate(ec_curve.P384).agree(other.ec_public()); };
+    }
+    test "ecdsa p-521: key 0 from Python (PKCS#8 and SPKI), its signature verified, our signature verified" {
+        key : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIHuAgEAMBAGByqGSM49AgEGBSuBBAAjBIHWMIHTAgEBBEIB7uxL27Bft/lJgtDq\n" + "sJOjnPZI9Ka6RjtwwajEB9zxJL7Cht40b1R4j2cwD7Nm6cqkKFslDdVoRPw2GDls\n" + "cR12wvKhgYkDgYYABABVX5OlGQ3dnMg1wGzqicy/DNxCcvVcnWHWDECekT5psRIu\n" + "z6+4xMPn1cTAzA8U7BH/EzzHoFJrlm5PirSTRcom2wHAJNAi9obwCOO3hHOCfx04\n" + "r4yME5gbsZ+s/Aw+GI703ISJdlz7+4Rb1AeWLMgf2bc08qBe3jW7Y9UE2AA4HdHE\n" + "zw==\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(key.d())).should_be("01eeec4bdbb05fb7f94982d0eab093a39cf648f4a6ba463b70c1a8c407dcf124bec286de346f54788f67300fb366e9caa4285b250dd56844fc3618396c711d76c2f2");
+        expect(to_hex(key.ec_public().point())).should_be("0400555f93a5190ddd9cc835c06cea89ccbf0cdc4272f55c9d61d60c409e913e69b1122ecfafb8c4c3e7d5c4c0cc0f14ec11ff133cc7a0526b966e4f8ab49345ca26db01c024d022f686f008e3b78473827f1d38af8c8c13981bb19facfc0c3e188ef4dc8489765cfbfb845bd407962cc81fd9b734f2a05ede35bb63d504d800381dd1c4cf");
+        expect(to_hex(key.ec_public().to_der())).should_be("30819b301006072a8648ce3d020106052b81040023038186000400555f93a5190ddd9cc835c06cea89ccbf0cdc4272f55c9d61d60c409e913e69b1122ecfafb8c4c3e7d5c4c0cc0f14ec11ff133cc7a0526b966e4f8ab49345ca26db01c024d022f686f008e3b78473827f1d38af8c8c13981bb19facfc0c3e188ef4dc8489765cfbfb845bd407962cc81fd9b734f2a05ede35bb63d504d800381dd1c4cf");
+        pub : ec_public_key = ec_public_key.from_pem("-----BEGIN PUBLIC KEY-----\n" + "MIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQAVV+TpRkN3ZzINcBs6onMvwzcQnL1\n" + "XJ1h1gxAnpE+abESLs+vuMTD59XEwMwPFOwR/xM8x6BSa5ZuT4q0k0XKJtsBwCTQ\n" + "IvaG8Ajjt4Rzgn8dOK+MjBOYG7GfrPwMPhiO9NyEiXZc+/uEW9QHlizIH9m3NPKg\n" + "Xt41u2PVBNgAOB3RxM8=\n" + "-----END PUBLIC KEY-----\n");
+        expect(pub.algorithm()).should_be("EC P-521");
+        expect_true(pub.verify("message 0 for P-521".data, from_hex("30818702420174246078236bd8a031e1b5a2782ecabbef26b63a6006219ceed0ef1b9cf0041c227bcd978a5f1476e89ddaf86978be8f850dd113eea5ef426fe7f2a2423768a6300241335fc8a309f82c4b8cc7e3bf5764398a606b2e1ab00a07d2d658e4c7c939f01c48ab7466b6639dd8970bc3b01f16600757c6218ad686feecedd049cc88cea61ae3")));
+        expect_true(pub.verify_raw(hash_kind.SHA512, "message 0 for P-521".data, from_hex("0174246078236bd8a031e1b5a2782ecabbef26b63a6006219ceed0ef1b9cf0041c227bcd978a5f1476e89ddaf86978be8f850dd113eea5ef426fe7f2a2423768a63000335fc8a309f82c4b8cc7e3bf5764398a606b2e1ab00a07d2d658e4c7c939f01c48ab7466b6639dd8970bc3b01f16600757c6218ad686feecedd049cc88cea61ae3")));
+        expect_false(pub.verify("message 0 for P-521 ".data, from_hex("30818702420174246078236bd8a031e1b5a2782ecabbef26b63a6006219ceed0ef1b9cf0041c227bcd978a5f1476e89ddaf86978be8f850dd113eea5ef426fe7f2a2423768a6300241335fc8a309f82c4b8cc7e3bf5764398a606b2e1ab00a07d2d658e4c7c939f01c48ab7466b6639dd8970bc3b01f16600757c6218ad686feecedd049cc88cea61ae3")));
+        mine : _int8[] = key.sign("message 0 for P-521".data);
+        expect_true(pub.verify("message 0 for P-521".data, mine));
+        expect(to_hex(key.sign("message 0 for P-521".data))).should_be(to_hex(mine));
+        expect_true(pub.verify_raw(hash_kind.SHA512, "message 0 for P-521".data, key.sign_raw(hash_kind.SHA512, "message 0 for P-521".data)));
+    }
+    test "ec p-521: key 0 as SEC1 (EC PRIVATE KEY) and as PKCS#8 give the same key; our bytes parse back" {
+        a : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIHuAgEAMBAGByqGSM49AgEGBSuBBAAjBIHWMIHTAgEBBEIB7uxL27Bft/lJgtDq\n" + "sJOjnPZI9Ka6RjtwwajEB9zxJL7Cht40b1R4j2cwD7Nm6cqkKFslDdVoRPw2GDls\n" + "cR12wvKhgYkDgYYABABVX5OlGQ3dnMg1wGzqicy/DNxCcvVcnWHWDECekT5psRIu\n" + "z6+4xMPn1cTAzA8U7BH/EzzHoFJrlm5PirSTRcom2wHAJNAi9obwCOO3hHOCfx04\n" + "r4yME5gbsZ+s/Aw+GI703ISJdlz7+4Rb1AeWLMgf2bc08qBe3jW7Y9UE2AA4HdHE\n" + "zw==\n" + "-----END PRIVATE KEY-----\n");
+        b : ec_private_key = ec_private_key.from_pem("-----BEGIN EC PRIVATE KEY-----\n" + "MIHcAgEBBEIB7uxL27Bft/lJgtDqsJOjnPZI9Ka6RjtwwajEB9zxJL7Cht40b1R4\n" + "j2cwD7Nm6cqkKFslDdVoRPw2GDlscR12wvKgBwYFK4EEACOhgYkDgYYABABVX5Ol\n" + "GQ3dnMg1wGzqicy/DNxCcvVcnWHWDECekT5psRIuz6+4xMPn1cTAzA8U7BH/EzzH\n" + "oFJrlm5PirSTRcom2wHAJNAi9obwCOO3hHOCfx04r4yME5gbsZ+s/Aw+GI703ISJ\n" + "dlz7+4Rb1AeWLMgf2bc08qBe3jW7Y9UE2AA4HdHEzw==\n" + "-----END EC PRIVATE KEY-----\n");
+        expect(to_hex(a.d())).should_be(to_hex(b.d()));
+        expect(to_hex(ec_private_key.from_pem(a.to_pem()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_pem(a.to_sec1_pem()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_der(a.to_der()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_der(a.to_sec1_der()).d())).should_be(to_hex(a.d()));
+        expect_true(a.to_sec1_pem().starts_with("-----BEGIN EC PRIVATE KEY-----"));
+        expect(to_hex(ec_public_key.from_der(a.ec_public().to_der()).point())).should_be(to_hex(a.ec_public().point()));
+    }
+    test "ecdsa p-521: key 1 from Python (PKCS#8 and SPKI), its signature verified, our signature verified" {
+        key : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIHuAgEAMBAGByqGSM49AgEGBSuBBAAjBIHWMIHTAgEBBEIB0EW0SmPsHAgxLaB+\n" + "Cypz1xapJb1T16B0OExppr6sfvcd5V1hRp4r9eBjRpCqvWi9kdCyNO9xWIMnU/V0\n" + "ufuYZC6hgYkDgYYABADgsPKZaGOPIcxGmJvzPtKwm67yxPKltDNjYIQ4z7YQnvwI\n" + "SroT05BGlmaXacA74o9y1o3XZ3TpXNdnhRJQYAbQZQGqw0Mqp1CmgXYaMyAzJaxK\n" + "ogDeI+VSndlX9td1XlEhaVvwgVtwUV360YXEPNODooY3l0onaYyH8ddFt5Sx1w6V\n" + "IA==\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(key.d())).should_be("01d045b44a63ec1c08312da07e0b2a73d716a925bd53d7a074384c69a6beac7ef71de55d61469e2bf5e0634690aabd68bd91d0b234ef7158832753f574b9fb98642e");
+        expect(to_hex(key.ec_public().point())).should_be("0400e0b0f29968638f21cc46989bf33ed2b09baef2c4f2a5b43363608438cfb6109efc084aba13d3904696669769c03be28f72d68dd76774e95cd7678512506006d06501aac3432aa750a681761a33203325ac4aa200de23e5529dd957f6d7755e5121695bf0815b70515dfad185c43cd383a28637974a27698c87f1d745b794b1d70e9520");
+        expect(to_hex(key.ec_public().to_der())).should_be("30819b301006072a8648ce3d020106052b81040023038186000400e0b0f29968638f21cc46989bf33ed2b09baef2c4f2a5b43363608438cfb6109efc084aba13d3904696669769c03be28f72d68dd76774e95cd7678512506006d06501aac3432aa750a681761a33203325ac4aa200de23e5529dd957f6d7755e5121695bf0815b70515dfad185c43cd383a28637974a27698c87f1d745b794b1d70e9520");
+        pub : ec_public_key = ec_public_key.from_pem("-----BEGIN PUBLIC KEY-----\n" + "MIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQA4LDymWhjjyHMRpib8z7SsJuu8sTy\n" + "pbQzY2CEOM+2EJ78CEq6E9OQRpZml2nAO+KPctaN12d06VzXZ4USUGAG0GUBqsND\n" + "KqdQpoF2GjMgMyWsSqIA3iPlUp3ZV/bXdV5RIWlb8IFbcFFd+tGFxDzTg6KGN5dK\n" + "J2mMh/HXRbeUsdcOlSA=\n" + "-----END PUBLIC KEY-----\n");
+        expect(pub.algorithm()).should_be("EC P-521");
+        expect_true(pub.verify("message 1 for P-521".data, from_hex("3081880242019f95c78237eed3dd103be4f37a8a710ed7490d48834f9ca633f461900d7f11b6494ef0ba156ab82a7f7004880763537ee5c556415eaee8d2b355e97be0f6f95ce9024200fe6d412df569f9591587ca21011ff3820bb65a5fb520ed536a40285ef72efd1f1c45b8bb4c22431f039cd989ac6cb6cd994ff462aa11cdc3d5e21beb17f38cbd54")));
+        expect_true(pub.verify_raw(hash_kind.SHA512, "message 1 for P-521".data, from_hex("019f95c78237eed3dd103be4f37a8a710ed7490d48834f9ca633f461900d7f11b6494ef0ba156ab82a7f7004880763537ee5c556415eaee8d2b355e97be0f6f95ce900fe6d412df569f9591587ca21011ff3820bb65a5fb520ed536a40285ef72efd1f1c45b8bb4c22431f039cd989ac6cb6cd994ff462aa11cdc3d5e21beb17f38cbd54")));
+        expect_false(pub.verify("message 1 for P-521 ".data, from_hex("3081880242019f95c78237eed3dd103be4f37a8a710ed7490d48834f9ca633f461900d7f11b6494ef0ba156ab82a7f7004880763537ee5c556415eaee8d2b355e97be0f6f95ce9024200fe6d412df569f9591587ca21011ff3820bb65a5fb520ed536a40285ef72efd1f1c45b8bb4c22431f039cd989ac6cb6cd994ff462aa11cdc3d5e21beb17f38cbd54")));
+        mine : _int8[] = key.sign("message 1 for P-521".data);
+        expect_true(pub.verify("message 1 for P-521".data, mine));
+        expect(to_hex(key.sign("message 1 for P-521".data))).should_be(to_hex(mine));
+        expect_true(pub.verify_raw(hash_kind.SHA512, "message 1 for P-521".data, key.sign_raw(hash_kind.SHA512, "message 1 for P-521".data)));
+    }
+    test "ec p-521: key 1 as SEC1 (EC PRIVATE KEY) and as PKCS#8 give the same key; our bytes parse back" {
+        a : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIHuAgEAMBAGByqGSM49AgEGBSuBBAAjBIHWMIHTAgEBBEIB0EW0SmPsHAgxLaB+\n" + "Cypz1xapJb1T16B0OExppr6sfvcd5V1hRp4r9eBjRpCqvWi9kdCyNO9xWIMnU/V0\n" + "ufuYZC6hgYkDgYYABADgsPKZaGOPIcxGmJvzPtKwm67yxPKltDNjYIQ4z7YQnvwI\n" + "SroT05BGlmaXacA74o9y1o3XZ3TpXNdnhRJQYAbQZQGqw0Mqp1CmgXYaMyAzJaxK\n" + "ogDeI+VSndlX9td1XlEhaVvwgVtwUV360YXEPNODooY3l0onaYyH8ddFt5Sx1w6V\n" + "IA==\n" + "-----END PRIVATE KEY-----\n");
+        b : ec_private_key = ec_private_key.from_pem("-----BEGIN EC PRIVATE KEY-----\n" + "MIHcAgEBBEIB0EW0SmPsHAgxLaB+Cypz1xapJb1T16B0OExppr6sfvcd5V1hRp4r\n" + "9eBjRpCqvWi9kdCyNO9xWIMnU/V0ufuYZC6gBwYFK4EEACOhgYkDgYYABADgsPKZ\n" + "aGOPIcxGmJvzPtKwm67yxPKltDNjYIQ4z7YQnvwISroT05BGlmaXacA74o9y1o3X\n" + "Z3TpXNdnhRJQYAbQZQGqw0Mqp1CmgXYaMyAzJaxKogDeI+VSndlX9td1XlEhaVvw\n" + "gVtwUV360YXEPNODooY3l0onaYyH8ddFt5Sx1w6VIA==\n" + "-----END EC PRIVATE KEY-----\n");
+        expect(to_hex(a.d())).should_be(to_hex(b.d()));
+        expect(to_hex(ec_private_key.from_pem(a.to_pem()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_pem(a.to_sec1_pem()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_der(a.to_der()).d())).should_be(to_hex(a.d()));
+        expect(to_hex(ec_private_key.from_der(a.to_sec1_der()).d())).should_be(to_hex(a.d()));
+        expect_true(a.to_sec1_pem().starts_with("-----BEGIN EC PRIVATE KEY-----"));
+        expect(to_hex(ec_public_key.from_der(a.ec_public().to_der()).point())).should_be(to_hex(a.ec_public().point()));
+    }
+    test "ecdh p-521: Python's shared secret, from both sides" {
+        a : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIHuAgEAMBAGByqGSM49AgEGBSuBBAAjBIHWMIHTAgEBBEIAWXRhVQKSLQ4cBhKp\n" + "1nKVAAHovm8RZZitwa5c3pyslw9H9v0UuNCFaT99m1x83gKDGCmuSGGrj1q70uKM\n" + "Pmss3JihgYkDgYYABAGmzDjE+59i9iI9oZt2knrg2A9OmfPA0pR//v/U+WiXFqjt\n" + "7HpAFPrscSWaFKa8SIh035PyiP6pLDqH/NkGvP+eUAE6T8IynV0FIIAJxTnTFFE3\n" + "3NXgjs/et7rviic1UmVQrV1PUzTh9ZEvj+FpWxk8z6kQIazYolksKaeAA6gJxPqU\n" + "DQ==\n" + "-----END PRIVATE KEY-----\n");
+        b : ec_private_key = ec_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MIHuAgEAMBAGByqGSM49AgEGBSuBBAAjBIHWMIHTAgEBBEIBFIWqW8E3wCPRme+g\n" + "9SocOF27U7wrilhmorgF5oO6gJTXPx7IwZ5oLcC21Yj14LXCMFAEgqNLo9gIT1Bn\n" + "Lqr62RmhgYkDgYYABAGSWuHV07UTjQ8zJIKglXWaLd7txn4UH29ATL3MWIb+BH4x\n" + "+ITHfJCdlngWdHlT1uiqw5AEtR7T0P4zXoVRmNc9uQFxM5i010Q4ebrQkykbcSsv\n" + "y3Jydk8ahEuT96mZYyeuvFo/rCZqsP/JtPi1lt4scyGtJjKxI5nCX09gLkf3Ja45\n" + "2w==\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(a.agree(b.ec_public()))).should_be("007e76fdd4d3e368b28cd54677df311003d9316c5d4163081c3df6d52a6b53ca605e3e895f42ce205b475d8595b2c3a82f18eaa335727b573da1e1f46a6a1a441952");
+        expect(to_hex(b.agree(a.ec_public()))).should_be("007e76fdd4d3e368b28cd54677df311003d9316c5d4163081c3df6d52a6b53ca605e3e895f42ce205b475d8595b2c3a82f18eaa335727b573da1e1f46a6a1a441952");
+    }
+    test "ecdsa p-521: malformed and forged signatures are refused" {
+        pub : ec_public_key = ec_public_key.from_point(ec_curve.P521, from_hex("040168cde69f9bde4fd2c0b4b20219d0a8fd61fb4b44224bf60be41dc18b7983915ca7e1294082a292c262277d73a50bfd633293ce7ac05043eec62670a4782fdb94af00d7941aac7015fda11089a0a26ed9e8c9cb55b94b3235ec9ab36c66a438899f69d8ad0fca0c8128e181d3d5a1a9969ba8fd422b460e9d50dba1821960f3dbc82a44"));
+        good : _int8[] = from_hex("308187024201da58f85f6904374ab25618f37383a1b7e9b4f66acf6700130f6b97f273e5361b21942870f9d4d3902eebb6bf4f466a0fa7f22d1e1c47f96329d1a53d692769f58e02413051a2b90ebb26c33951e52cb4b58ddc0fca77014c1f33ad5a17fd734ecc37e9fdf418dc9b925d3f41472a60f48d350a5b5541e4aeb7f7d07db8bf8af86f4f04b1");
+        raw : _int8[] = from_hex("01da58f85f6904374ab25618f37383a1b7e9b4f66acf6700130f6b97f273e5361b21942870f9d4d3902eebb6bf4f466a0fa7f22d1e1c47f96329d1a53d692769f58e003051a2b90ebb26c33951e52cb4b58ddc0fca77014c1f33ad5a17fd734ecc37e9fdf418dc9b925d3f41472a60f48d350a5b5541e4aeb7f7d07db8bf8af86f4f04b1");
+        expect_true(pub.verify("attack me".data, good));
+        expect_true(pub.verify_raw(hash_kind.SHA512, "attack me".data, raw));
+        accepted : _int64 = 0;
+        for(i : _int64 = 0; i < sizeof(raw); i++) { if(pub.verify_raw(hash_kind.SHA512, "attack me".data, flipped(raw, i))) { accepted++; } }
+        for(i : _int64 = 0; i < sizeof(good); i++) { if(pub.verify("attack me".data, flipped(good, i))) { accepted++; } }
+        expect(accepted).should_be(0);
+        expect_false(pub.verify("attack me".data, from_hex("308187024201da58f85f6904374ab25618f37383a1b7e9b4f66acf6700130f6b97f273e5361b21942870f9d4d3902eebb6bf4f466a0fa7f22d1e1c47f96329d1a53d692769f58e02413051a2b90ebb26c33951e52cb4b58ddc0fca77014c1f33ad5a17fd734ecc37e9fdf418dc9b925d3f41472a60f48d350a5b5541e4aeb7f7d07db8bf8af86f4f04b100")));
+        expect_false(pub.verify("attack me".data, new _int8[0]));
+        expect_false(pub.verify("attack me".data, null));
+        expect_false(pub.verify("attack me".data, from_hex("3000")));
+        expect_false(pub.verify("attack me".data, from_hex("30060201000201")));
+        expect_false(pub.verify_raw(hash_kind.SHA512, "attack me".data, new _int8[66]));
+        expect_false(pub.verify_raw(hash_kind.SHA512, "attack me".data, new _int8[133]));
+        expect_false(pub.verify_raw(hash_kind.SHA512, "attack me".data, null));
+    }
+    test "ecdsa p-521: r or s equal to zero or to the group order or above it are refused" {
+        pub : ec_public_key = ec_public_key.from_point(ec_curve.P521, from_hex("040168cde69f9bde4fd2c0b4b20219d0a8fd61fb4b44224bf60be41dc18b7983915ca7e1294082a292c262277d73a50bfd633293ce7ac05043eec62670a4782fdb94af00d7941aac7015fda11089a0a26ed9e8c9cb55b94b3235ec9ab36c66a438899f69d8ad0fca0c8128e181d3d5a1a9969ba8fd422b460e9d50dba1821960f3dbc82a44"));
+        expect_false(pub.verify_raw(hash_kind.SHA512, "attack me".data, from_hex("000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")));
+        expect_false(pub.verify_raw(hash_kind.SHA512, "attack me".data, from_hex("000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003051a2b90ebb26c33951e52cb4b58ddc0fca77014c1f33ad5a17fd734ecc37e9fdf418dc9b925d3f41472a60f48d350a5b5541e4aeb7f7d07db8bf8af86f4f04b1")));
+        expect_false(pub.verify_raw(hash_kind.SHA512, "attack me".data, from_hex("01da58f85f6904374ab25618f37383a1b7e9b4f66acf6700130f6b97f273e5361b21942870f9d4d3902eebb6bf4f466a0fa7f22d1e1c47f96329d1a53d692769f58e000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")));
+        expect_false(pub.verify_raw(hash_kind.SHA512, "attack me".data, from_hex("01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409003051a2b90ebb26c33951e52cb4b58ddc0fca77014c1f33ad5a17fd734ecc37e9fdf418dc9b925d3f41472a60f48d350a5b5541e4aeb7f7d07db8bf8af86f4f04b1")));
+        expect_false(pub.verify_raw(hash_kind.SHA512, "attack me".data, from_hex("01da58f85f6904374ab25618f37383a1b7e9b4f66acf6700130f6b97f273e5361b21942870f9d4d3902eebb6bf4f466a0fa7f22d1e1c47f96329d1a53d692769f58e01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409")));
+    }
+    test "ecdsa p-521: a point that is not on the curve, an infinity, a compressed point, a short point are refused" {
+        expect_throws<crypto_exception>() { ec_public_key.from_point(ec_curve.P521, from_hex("040168cde69f9bde4fd2c0b4b20219d0a8fd61fb4b44224bf60be41dc18b7983915ca7e1294082a292c262277d73a50bfd633293ce7ac05043eec62670a4782fdb94af00d7941aac7015fda11089a0a26ed9e8c9cb55b94b3235ec9ab36c66a438899f69d8ad0fca0c8128e181d3d5a1a9969ba8fd422b460e9d50dba1821960f3dbc82a45")); };
+        expect_throws<crypto_exception>() { ec_public_key.from_point(ec_curve.P521, from_hex("00")); };
+        expect_throws<crypto_exception>() { ec_public_key.from_point(ec_curve.P521, from_hex("020168cde69f9bde4fd2c0b4b20219d0a8fd61fb4b44224bf60be41dc18b7983915ca7e1294082a292c262277d73a50bfd633293ce7ac05043eec62670a4782fdb94af")); };
+        expect_throws<crypto_exception>() { ec_public_key.from_point(ec_curve.P521, from_hex("040168cde69f9bde4fd2c0b4b20219d0a8fd61fb4b44224bf60be41dc18b7983915ca7e1294082a292c262277d73a50bfd633293ce7ac05043eec62670a4782fdb94af00d7941aac7015fda11089a0a26ed9e8c9cb55b94b3235ec9ab36c66a438899f69d8ad0fca0c8128e181d3d5a1a9969ba8fd422b460e9d50dba1821960f3dbc82a")); };
+        expect_throws<crypto_exception>() { ec_public_key.from_point(ec_curve.P521, null); };
+        expect_throws<crypto_exception>() { ec_public_key.from_coordinates(ec_curve.P521, from_hex("00"), from_hex("00")); };
+    }
+    test "ecdsa p-521: a signature made by another key, and of other messages" {
+        pub : ec_public_key = ec_public_key.from_point(ec_curve.P521, from_hex("040168cde69f9bde4fd2c0b4b20219d0a8fd61fb4b44224bf60be41dc18b7983915ca7e1294082a292c262277d73a50bfd633293ce7ac05043eec62670a4782fdb94af00d7941aac7015fda11089a0a26ed9e8c9cb55b94b3235ec9ab36c66a438899f69d8ad0fca0c8128e181d3d5a1a9969ba8fd422b460e9d50dba1821960f3dbc82a44"));
+        other : ec_private_key = ec_private_key.generate(ec_curve.P521);
+        expect_false(pub.verify("attack me".data, other.sign("attack me".data)));
+        expect_false(pub.verify("attack me!".data, from_hex("308187024201da58f85f6904374ab25618f37383a1b7e9b4f66acf6700130f6b97f273e5361b21942870f9d4d3902eebb6bf4f466a0fa7f22d1e1c47f96329d1a53d692769f58e02413051a2b90ebb26c33951e52cb4b58ddc0fca77014c1f33ad5a17fd734ecc37e9fdf418dc9b925d3f41472a60f48d350a5b5541e4aeb7f7d07db8bf8af86f4f04b1")));
+        expect_false(pub.verify(null, from_hex("308187024201da58f85f6904374ab25618f37383a1b7e9b4f66acf6700130f6b97f273e5361b21942870f9d4d3902eebb6bf4f466a0fa7f22d1e1c47f96329d1a53d692769f58e02413051a2b90ebb26c33951e52cb4b58ddc0fca77014c1f33ad5a17fd734ecc37e9fdf418dc9b925d3f41472a60f48d350a5b5541e4aeb7f7d07db8bf8af86f4f04b1")));
+    }
+    test "ecdsa p-521: generated keys sign and verify, with every hash, in both signature forms" {
+        for(i : _int64 = 0; i < 5; i++) {
+            key : ec_private_key = ec_private_key.generate(ec_curve.P521);
+            for(kind : _int64 = 1; kind <= 5; kind++) {
+                der_sig : _int8[] = key.sign_ecdsa(kind, pattern(i * 50));
+                expect_true(key.ec_public().verify_ecdsa(kind, pattern(i * 50), der_sig));
+                raw_sig : _int8[] = ecdsa_signature.to_raw(ec_curve.P521, der_sig)!!;
+                expect(sizeof(raw_sig)).should_be(2 * ec_curve.field_size(ec_curve.P521));
+                expect_true(key.ec_public().verify_raw(kind, pattern(i * 50), raw_sig));
+                expect(to_hex(ecdsa_signature.to_der(ec_curve.P521, raw_sig))).should_be(to_hex(der_sig));
+            }
+            expect_true(key.ec_public().verify(pattern(10), key.sign(pattern(10))));
+        }
+    }
+    test "ecdh p-521: generated pairs agree, a key of another curve is refused" {
+        for(i : _int64 = 0; i < 5; i++) {
+            a : ec_private_key = ec_private_key.generate(ec_curve.P521);
+            b : ec_private_key = ec_private_key.generate(ec_curve.P521);
+            expect(to_hex(a.agree(b.ec_public()))).should_be(to_hex(b.agree(a.ec_public())));
+        }
+        other : ec_private_key = ec_private_key.generate(ec_curve.P384);
+        expect_throws<crypto_exception>() { ec_private_key.generate(ec_curve.P521).agree(other.ec_public()); };
+    }
+    test "ec: bad private numbers are refused" {
+        expect_throws<crypto_exception>() { ec_private_key.from_scalar(ec_curve.P256, from_hex("0000000000000000000000000000000000000000000000000000000000000000")); };
+        expect_throws<crypto_exception>() { ec_private_key.from_scalar(ec_curve.P256, new _int8[33]); };
+        expect_throws<crypto_exception>() { ec_private_key.from_scalar(ec_curve.P256, null); };
+    }
+    test "ec: curves by name and number" {
+        expect(ec_curve.from_name("secp256r1")).should_be(ec_curve.P256);
+        expect(ec_curve.from_name("prime256v1")).should_be(ec_curve.P256);
+        expect(ec_curve.from_name("P-384")).should_be(ec_curve.P384);
+        expect(ec_curve.name_of(ec_curve.P521)).should_be("P-521");
+        expect(ec_curve.field_size(ec_curve.P521)).should_be(66);
+        expect(ec_curve.default_hash(ec_curve.P384)).should_be(hash_kind.SHA384);
+        expect_throws<crypto_exception>() { ec_curve.from_name("secp256k1"); };
+        expect_throws<crypto_exception>() { ec_curve.name_of(9); };
+    }
+    test "ec: the DER and raw forms of a signature change into each other, and bad ones are refused" {
+        raw : _int8[] = pattern(64);
+        raw[0] = 1;
+        der_form : _int8[] = ecdsa_signature.to_der(ec_curve.P256, raw);
+        expect(to_hex(ecdsa_signature.to_raw(ec_curve.P256, der_form)!!)).should_be(to_hex(raw));
+        small : _int8[] = ecdsa_signature.to_raw(ec_curve.P256, from_hex("3006020101020102"))!!;
+        expect(sizeof(small)).should_be(64);
+        expect(small[31]).should_be(1);
+        expect(small[63]).should_be(2);
+        expect(ecdsa_signature.to_raw(ec_curve.P256, from_hex("3006020101020101ff"))).should_be(null);
+        expect(ecdsa_signature.to_raw(ec_curve.P256, from_hex("3006028001020102"))).should_be(null);
+        expect(ecdsa_signature.to_raw(ec_curve.P256, from_hex("30070200020101020102"))).should_be(null);
+        expect(ecdsa_signature.to_raw(ec_curve.P256, from_hex("3006020181020102"))).should_be(null);
+        expect(ecdsa_signature.to_raw(ec_curve.P256, null)).should_be(null);
+        expect_throws<crypto_exception>() { ecdsa_signature.to_der(ec_curve.P256, new _int8[63]); };
+    }
+}

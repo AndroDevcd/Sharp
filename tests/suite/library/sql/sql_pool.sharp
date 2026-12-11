@@ -1,0 +1,654 @@
+mod suite.library.sql.sql_pool;
+
+import ( std.testing, std.io, std.data, std.sql, std.time )
+
+/**
+ * THE CONNECTION POOL (db_pool.sharp) against a driver written for the tests: it counts what the pool does to it (opens,
+ * closes, pings, the most connections open at once), can fail on demand, and the clock of the pool is moved by hand, so that
+ * idle time, lifetime and health checks are tested without waiting.
+ */
+
+class pool_log {
+    entries := new list<string>();
+    opens : _int64 = 0;
+    closes : _int64 = 0;
+    pings : _int64 = 0;
+    open_now : _int64 = 0;
+    most_open : _int64 = 0;
+    running : _int64 = 0;
+    most_running : _int64 = 0;
+    executed : _int64 = 0;
+    timeouts_seen := new list<_int64>();
+    fail_open : _int64 = 0;                      // the open with this number (1 = the first) fails
+    fail_ping : bool = false;
+    break_on : string = "";                      // a statement with this text kills its connection
+    run_ms : _int64 = 0;                         // how long a statement takes
+
+    def note(text: string) { lock(self) { entries.add(text); } }
+    def count(text: string) : _int64 {
+        total : _int64 = 0;
+        lock(self) { for(i : _int64 = 0; i < entries.size(); i++) { if(entries.at(i) == text) { total++; } } }
+        return total;
+    }
+}
+
+class pool_driver : db_driver {
+    private log : pool_log;
+    private label : string;
+
+    pool_driver(log: pool_log, label: string) {
+        self->log = log;
+        self->label = label;
+    }
+
+    override def name() : string { return label; }
+
+    override def open(settings: db_settings) : db_connection {
+        number : _int64 = 0;
+        lock(log) {
+            log.opens++;
+            number = log.opens;
+        }
+        if(log.fail_open == number) { throw new db_connection_lost("the test server refuses connection " + number); }
+        lock(log) {
+            log.open_now++;
+            if(log.open_now > log.most_open) { log.most_open = log.open_now; }
+        }
+        log.note("open " + number);
+        return new pool_connection(log, number);
+    }
+}
+
+class pool_cursor : db_cursor {
+    private at : _int64 = 0;
+
+    override def columns() : db_column[] {
+        made := new db_column[1];
+        made[0] = db_column.of("n", "int", db_value.WHOLE);
+        return made;
+    }
+
+    override def fetch() : db_value[]? {
+        if(at >= 3) { return null; }
+        at++;
+        made := new db_value[1];
+        made[0] = db_value.of_whole(at);
+        return made;
+    }
+
+    override def close() { at = 3; }
+    override def outcome() : db_outcome { return db_outcome.of(at, 0 - 1); }
+}
+
+class pool_connection : db_connection {
+    private log : pool_log;
+    private number : _int64;
+    private closed : bool = false;
+
+    pool_connection(log: pool_log, number: _int64) {
+        self->log = log;
+        self->number = number;
+    }
+
+    private def begin_statement(text: string) {
+        if(closed) { throw new db_connection_lost("connection " + number + " is closed"); }
+        lock(log) {
+            log.running++;
+            if(log.running > log.most_running) { log.most_running = log.running; }
+        }
+        if(log.run_ms > 0) { thread.sleep(log.run_ms); }
+        if(log.break_on.size() > 0 && text == log.break_on) {
+            lock(log) { log.running--; }
+            close();
+            throw new db_connection_lost("connection " + number + " broke");
+        }
+    }
+
+    private def end_statement() {
+        lock(log) { log.running--; log.executed++; }
+    }
+
+    override def execute(text: string, args: db_value[]) : db_outcome {
+        begin_statement(text);
+        end_statement();
+        log.note("execute " + number + " " + text);
+        return db_outcome.of(1, number);
+    }
+
+    override def query(text: string, args: db_value[]) : db_cursor {
+        begin_statement(text);
+        end_statement();
+        log.note("query " + number + " " + text);
+        return new pool_cursor();
+    }
+
+    override def prepare(text: string) : db_prepared { throw new db_error("not in this test driver"); }
+    override def begin(level: _int64, read_only: bool) { log.note("begin " + number); }
+    override def commit() { log.note("commit " + number); }
+    override def rollback() { log.note("rollback " + number); }
+
+    override def ping() : bool {
+        lock(log) { log.pings++; }
+        if(log.fail_ping || closed) { close(); return false; }
+        return true;
+    }
+
+    override def close() {
+        if(closed) { return; }
+        closed = true;
+        lock(log) { log.closes++; log.open_now--; }
+        log.note("close " + number);
+    }
+
+    override def is_open() : bool { return !closed; }
+    override def server_version() : string { return "test"; }
+    override def set_timeout(milliseconds: _int64) { lock(log) { log.timeouts_seen.add(milliseconds); } }
+    override def cancel() : bool { return true; }
+}
+
+class pool_fixture {
+    log := new pool_log();
+    clock := new _int64[1];
+    pool : db_pool;
+
+    pool_fixture(label: string, settings: db_pool_settings, manual_clock: bool) {
+        databases.register(new pool_driver(log, label));
+        clock[0] = 1000000;
+        if(manual_clock) { settings.set_clock({ -> clock[0] }); }
+        pool = databases.open(new db_settings().for_driver(label), settings);
+    }
+
+    def advance(milliseconds: _int64) { clock[0] = clock[0] + milliseconds; }
+}
+
+def new_fixture(label: string) : pool_fixture {
+    return new pool_fixture(label, new db_pool_settings(), true);
+}
+
+class holder_result {
+    order := new list<string>();
+}
+
+/** a thread that takes a lease, notes its name, keeps it a moment and gives it back */
+def waiter(args: object[]) : int {
+    pool := args[0] as db_pool;
+    result := args[1] as holder_result;
+    name : string = (args[2] as db_value).as_text();
+    keep : _int64 = (args[3] as db_value).as_whole();
+    try {
+        lease := pool.acquire();
+        lock(result) { result.order.add(name); }
+        thread.sleep(keep);
+        pool.release(lease);
+    } catch(problem: db_pool_error) {
+        lock(result) { result.order.add(name + " timed out"); }
+    }
+    return 0;
+}
+
+def hammer(args: object[]) : int {
+    pool := args[0] as db_pool;
+    count : _int64 = (args[1] as db_value).as_whole();
+    for(i : _int64 = 0; i < count; i++) { pool.sql("select 1").run(); }
+    return 0;
+}
+
+def start_waiter(pool: db_pool, result: holder_result, name: string, keep: _int64) : thread {
+    worker := new thread("waiter " + name, 1, waiter);
+    worker.start(new object[] { pool, result, db_value.of_text(name), db_value.of_whole(keep) });
+    return worker;
+}
+
+tests "suite.library.sql.sql_pool" {
+    tests "taking_and_giving_back" {
+        test "no connection is opened until a statement needs one" {
+            f := new_fixture("pool_t1");
+            expect(f.log.opens).should_be(0);
+            expect(f.pool.stats().open).should_be(0);
+            f.pool.sql("select 1").run();
+            expect(f.log.opens).should_be(1);
+            expect(f.pool.stats().open).should_be(1);
+            expect(f.pool.stats().idle).should_be(1);
+            f.pool.close();
+        }
+
+        test "one after the other reuse the same connection" {
+            f := new_fixture("pool_t2");
+            for(i : _int64 = 0; i < 10; i++) { f.pool.sql("select 1").run(); }
+            expect(f.log.opens).should_be(1);
+            expect(f.pool.stats().acquired).should_be(10);
+            expect(f.pool.stats().opened).should_be(1);
+            f.pool.close();
+        }
+
+        test "the most recently used connection is handed out first" {
+            f := new_fixture("pool_t3");
+            a := f.pool.acquire();
+            b := f.pool.acquire();
+            f.pool.release(a);
+            f.pool.release(b);
+            f.pool.sql("select 1").run();
+            expect(f.log.count("execute 2 select 1")).should_be(1);
+            f.pool.close();
+        }
+
+        test "a held connection runs several statements and goes back at the end of the block" {
+            f := new_fixture("pool_t4");
+            f.pool.with_connection { c ->
+                c.sql("select 1").run();
+                c.sql("select 2").run();
+                expect(f.pool.stats().in_use).should_be(1);
+            };
+            expect(f.pool.stats().in_use).should_be(0);
+            expect(f.log.opens).should_be(1);
+            f.pool.close();
+        }
+
+        test "with_connection gives the connection back when the block throws" {
+            f := new_fixture("pool_t5");
+            expect_throws<illegal_state_exception>() { f.pool.with_connection { c -> throw new illegal_state_exception("x"); }; };
+            expect(f.pool.stats().in_use).should_be(0);
+            expect(f.pool.stats().idle).should_be(1);
+            f.pool.close();
+        }
+
+        test "giving a lease back twice counts once" {
+            f := new_fixture("pool_t6");
+            lease := f.pool.acquire();
+            f.pool.release(lease);
+            f.pool.release(lease);
+            expect(f.pool.stats().in_use).should_be(0);
+            expect(f.pool.stats().idle).should_be(1);
+            f.pool.close();
+        }
+
+        test "a result left open holds the connection and closing it gives it back" {
+            f := new_fixture("pool_t7");
+            rows := f.pool.sql("select n").rows();
+            expect(f.pool.stats().in_use).should_be(1);
+            expect_true(rows.next());
+            rows.close();
+            expect(f.pool.stats().in_use).should_be(0);
+            f.pool.close();
+        }
+
+        test "a result read to its end gives the connection back by itself" {
+            f := new_fixture("pool_t8");
+            rows := f.pool.sql("select n").rows();
+            while(rows.next()) { }
+            expect(f.pool.stats().in_use).should_be(0);
+            f.pool.close();
+        }
+
+        test "the timeout of a statement reaches the connection, the settings' is the default" {
+            label := "pool_t9";
+            log := new pool_log();
+            databases.register(new pool_driver(log, label));
+            pool := databases.open(new db_settings().for_driver(label).with_query_timeout(7000), new db_pool_settings());
+            pool.sql("select 1").run();
+            pool.sql("select 1").timeout(250).run();
+            expect(log.timeouts_seen.at(0)).should_be(7000);
+            expect(log.timeouts_seen.at(1)).should_be(250);
+            pool.close();
+        }
+    }
+
+    tests "waiting" {
+        test "when every connection is in use the next caller waits for one and then gets it" {
+            f := fixture_of_one("pool_w1");
+            held := f.pool.acquire();
+            result := new holder_result();
+            worker := start_waiter(f.pool, result, "A", 1);
+            thread.sleep(100);
+            expect(f.pool.stats().waiting).should_be(1);
+            expect(result.order.size()).should_be(0);
+            f.pool.release(held);
+            worker.join();
+            expect(result.order.size()).should_be(1);
+            expect(f.log.opens).should_be(1);
+            expect(f.pool.stats().waited).should_be(1);
+            expect_true(f.pool.stats().wait_total_ms >= 50);
+            f.pool.close();
+        }
+
+        test "waiting is fair: the first to ask is the first served" {
+            f := fixture_of_one("pool_w2");
+            held := f.pool.acquire();
+            result := new holder_result();
+            names := new list<string>();
+            names.add("A"); names.add("B"); names.add("C"); names.add("D");
+            workers := new list<thread>();
+            for(i : _int64 = 0; i < 4; i++) {
+                workers.add(start_waiter(f.pool, result, names.at(i), 20));
+                thread.sleep(60);
+            }
+            expect(f.pool.stats().waiting).should_be(4);
+            f.pool.release(held);
+            for(i : _int64 = 0; i < 4; i++) { workers.at(i).join(); }
+            expect(io_strings.join(result.order, ",")).should_be("A,B,C,D");
+            f.pool.close();
+        }
+
+        test "a wait that runs out is a db_pool_error that says what was waited for" {
+            f := fixture_with_timeout("pool_w3", 100);
+            held := f.pool.acquire();
+            started := system_clock.instance.millis();
+            try {
+                f.pool.acquire();
+                expect(false, "should throw");
+            } catch(problem: db_pool_error) {
+                expect(problem.get_message()).should_contain("100 ms");
+            }
+            expect_true(system_clock.instance.millis() - started >= 90);
+            expect(f.pool.stats().timeouts).should_be(1);
+            expect(f.pool.stats().waiting).should_be(0);
+            f.pool.release(held);
+            f.pool.sql("select 1").run();
+            f.pool.close();
+        }
+
+        test "a caller that gave up does not block the one behind it" {
+            f := fixture_with_timeout("pool_w4", 150);
+            held := f.pool.acquire();
+            result := new holder_result();
+            first := start_waiter(f.pool, result, "A", 1);
+            thread.sleep(100);
+            second := start_waiter(f.pool, result, "B", 1);
+            thread.sleep(80);
+            // A has given up by now (150 ms), B is still waiting (it has until 250 ms)
+            f.pool.release(held);
+            first.join();
+            second.join();
+            expect(io_strings.join(result.order, ",")).should_be("A timed out,B");
+            expect(f.pool.stats().timeouts).should_be(1);
+            expect(f.pool.stats().waiting).should_be(0);
+            f.pool.close();
+        }
+
+        test "many threads on a few connections never use more than the pool allows" {
+            label := "pool_w6";
+            log := new pool_log();
+            log.run_ms = 2;
+            databases.register(new pool_driver(log, label));
+            pool := databases.open(new db_settings().for_driver(label), new db_pool_settings().max_open(3).max_idle(3));
+            workers := new list<thread>();
+            for(i : _int64 = 0; i < 8; i++) {
+                worker := new thread("hammer " + i, 1, hammer);
+                worker.start(new object[] { pool, db_value.of_whole(40) });
+                workers.add(worker);
+            }
+            for(i : _int64 = 0; i < 8; i++) { workers.at(i).join(); }
+            expect(log.executed).should_be(320);
+            expect_true(log.most_open <= 3);
+            expect_true(log.most_running <= 3);
+            expect(pool.stats().in_use).should_be(0);
+            expect(pool.stats().waiting).should_be(0);
+            expect(pool.stats().acquired).should_be(320);
+            pool.close();
+        }
+    }
+
+    tests "ageing" {
+        test "max_idle: connections beyond it are closed when they come back" {
+            f := new pool_fixture("pool_a1", new db_pool_settings().max_open(5).max_idle(1), true);
+            a := f.pool.acquire();
+            b := f.pool.acquire();
+            c := f.pool.acquire();
+            f.pool.release(a);
+            f.pool.release(b);
+            f.pool.release(c);
+            expect(f.pool.stats().idle).should_be(1);
+            expect(f.pool.stats().open).should_be(1);
+            expect(f.pool.stats().closed_over_idle_limit).should_be(2);
+            expect(f.log.closes).should_be(2);
+            f.pool.close();
+        }
+
+        test "max_idle of 0 keeps nothing" {
+            f := new pool_fixture("pool_a2", new db_pool_settings().max_idle(0), true);
+            f.pool.sql("select 1").run();
+            f.pool.sql("select 1").run();
+            expect(f.log.opens).should_be(2);
+            expect(f.pool.stats().idle).should_be(0);
+            f.pool.close();
+        }
+
+        test "idle_timeout: a connection unused for too long is closed and a new one opened" {
+            f := new pool_fixture("pool_a3", new db_pool_settings().idle_timeout(5000).health_check_after(0), true);
+            f.pool.sql("select 1").run();
+            f.advance(4000);
+            f.pool.sql("select 1").run();
+            expect(f.log.opens).should_be(1);
+            f.advance(6000);
+            f.pool.sql("select 1").run();
+            expect(f.log.opens).should_be(2);
+            expect(f.pool.stats().closed_idle).should_be(1);
+            f.pool.close();
+        }
+
+        test "prune closes the idle connections that have expired, and says how many" {
+            f := new pool_fixture("pool_a4", new db_pool_settings().max_open(5).max_idle(5).idle_timeout(5000), true);
+            a := f.pool.acquire();
+            b := f.pool.acquire();
+            f.pool.release(a);
+            f.advance(3000);
+            f.pool.release(b);
+            f.advance(3000);
+            expect(f.pool.prune()).should_be(1);
+            expect(f.pool.stats().idle).should_be(1);
+            f.advance(3000);
+            expect(f.pool.prune()).should_be(1);
+            expect(f.pool.stats().open).should_be(0);
+            expect(f.pool.prune()).should_be(0);
+            f.pool.close();
+        }
+
+        test "max_lifetime: an old connection is closed when it comes back, however busy it is" {
+            f := new pool_fixture("pool_a5", new db_pool_settings().max_lifetime(10000).idle_timeout(0).health_check_after(0), true);
+            lease := f.pool.acquire();
+            f.advance(11000);
+            f.pool.release(lease);
+            expect(f.pool.stats().idle).should_be(0);
+            expect(f.pool.stats().closed_lifetime).should_be(1);
+            f.pool.sql("select 1").run();
+            expect(f.log.opens).should_be(2);
+            f.pool.close();
+        }
+
+        test "max_lifetime also applies to an idle connection when it is taken" {
+            f := new pool_fixture("pool_a6", new db_pool_settings().max_lifetime(10000).idle_timeout(0).health_check_after(0), true);
+            f.pool.sql("select 1").run();
+            f.advance(10001);
+            f.pool.sql("select 1").run();
+            expect(f.log.opens).should_be(2);
+            expect(f.pool.stats().closed_lifetime).should_be(1);
+            f.pool.close();
+        }
+
+        test "health check: a connection idle for a while is pinged, and one that answers is reused" {
+            f := new pool_fixture("pool_a7", new db_pool_settings().health_check_after(1000).idle_timeout(0).max_lifetime(0), true);
+            f.pool.sql("select 1").run();
+            f.pool.sql("select 1").run();
+            expect(f.log.pings).should_be(0);
+            f.advance(2000);
+            f.pool.sql("select 1").run();
+            expect(f.log.pings).should_be(1);
+            expect(f.log.opens).should_be(1);
+            f.pool.close();
+        }
+
+        test "health check: a connection that does not answer is replaced and the caller never knows" {
+            f := new pool_fixture("pool_a8", new db_pool_settings().health_check_after(1000).idle_timeout(0).max_lifetime(0), true);
+            f.pool.sql("select 1").run();
+            f.advance(2000);
+            f.log.fail_ping = true;
+            expect(f.pool.sql("select 2").run()).should_be(1);
+            expect(f.log.opens).should_be(2);
+            expect(f.pool.stats().failed_health_checks).should_be(1);
+            expect(f.pool.stats().open).should_be(1);
+            f.pool.close();
+        }
+
+        test "ping through the pool" {
+            f := new_fixture("pool_a9");
+            expect_true(f.pool.ping());
+            f.log.fail_open = 2;
+            f.pool.with_connection { c -> };
+            expect_true(f.pool.ping());
+            f.pool.close();
+        }
+    }
+
+    tests "failures" {
+        test "a statement that kills its connection: the error, the connection thrown away, the next statement on a new one" {
+            f := new_fixture("pool_f1");
+            f.log.break_on = "kill me";
+            f.pool.sql("select 1").run();
+            expect_throws<db_connection_lost>() { f.pool.sql("kill me").run(); };
+            expect(f.pool.stats().closed_broken).should_be(1);
+            expect(f.pool.stats().open).should_be(0);
+            expect(f.pool.stats().in_use).should_be(0);
+            f.pool.sql("select 1").run();
+            expect(f.log.opens).should_be(2);
+            f.pool.close();
+        }
+
+        test "a connection that is closed when it comes back is not kept" {
+            f := new_fixture("pool_f2");
+            lease := f.pool.acquire();
+            lease.connection().close();
+            f.pool.release(lease);
+            expect(f.pool.stats().idle).should_be(0);
+            expect(f.pool.stats().closed_broken).should_be(1);
+            f.pool.close();
+        }
+
+        test "a failed open frees its place: with one connection allowed, the next try can still open" {
+            f := new pool_fixture("pool_f3", new db_pool_settings().max_open(1), true);
+            f.log.fail_open = 1;
+            expect_throws<db_connection_lost>() { f.pool.sql("select 1").run(); };
+            expect(f.pool.stats().open).should_be(0);
+            expect(f.pool.stats().in_use).should_be(0);
+            expect(f.pool.stats().failed_opens).should_be(1);
+            expect(f.pool.sql("select 1").run()).should_be(1);
+            f.pool.close();
+        }
+
+        test "the on_connect hook runs on every new connection" {
+            seen := new _int64[1];
+            f := new pool_fixture("pool_f4", new db_pool_settings().max_idle(0).on_connect({ c -> seen[0] = seen[0] + 1; }), true);
+            f.pool.sql("select 1").run();
+            f.pool.sql("select 1").run();
+            expect(seen[0]).should_be(2);
+            f.pool.close();
+        }
+
+        test "an on_connect hook that throws closes the connection and frees the place" {
+            f := new pool_fixture("pool_f5", new db_pool_settings().max_open(1).on_connect({ c -> throw new db_error("no session setup for you"); }), true);
+            expect_throws<db_error>() { f.pool.sql("select 1").run(); };
+            expect(f.log.closes).should_be(1);
+            expect(f.pool.stats().open).should_be(0);
+            expect_throws<db_error>() { f.pool.sql("select 1").run(); };
+            expect(f.pool.stats().in_use).should_be(0);
+            f.pool.close();
+        }
+
+        test "a transaction left open is rolled back before the connection is handed to anyone else" {
+            f := new_fixture("pool_f6");
+            f.pool.with_connection { c ->
+                tx := c.begin_transaction();
+                tx.sql("insert").run();
+            };
+            expect(f.log.count("begin 1")).should_be(1);
+            expect(f.log.count("rollback 1")).should_be(1);
+            expect(f.pool.stats().idle).should_be(1);
+            f.pool.close();
+        }
+
+        test "the transaction block commits and the connection goes back clean" {
+            f := new_fixture("pool_f7");
+            f.pool.transaction { tx -> tx.sql("insert").run(); };
+            expect(f.log.count("commit 1")).should_be(1);
+            expect(f.log.count("rollback 1")).should_be(0);
+            f.pool.close();
+        }
+
+        test "a transaction whose connection dies is lost and the connection is discarded" {
+            f := new_fixture("pool_f8");
+            f.log.break_on = "die";
+            expect_throws<db_connection_lost>() { f.pool.transaction { tx -> tx.sql("die").run(); }; };
+            expect(f.pool.stats().closed_broken).should_be(1);
+            expect(f.pool.stats().in_use).should_be(0);
+            f.pool.close();
+        }
+
+        test "a lease can be told to be discarded" {
+            f := new_fixture("pool_f9");
+            f.pool.with_connection { c -> c.discard_on_release(); };
+            expect(f.pool.stats().idle).should_be(0);
+            expect(f.log.closes).should_be(1);
+            f.pool.close();
+        }
+    }
+
+    tests "closing" {
+        test "close shuts the idle connections now and the others when they come back" {
+            f := new pool_fixture("pool_c1", new db_pool_settings().max_open(3).max_idle(3), true);
+            a := f.pool.acquire();
+            b := f.pool.acquire();
+            f.pool.release(a);
+            f.pool.close();
+            expect(f.log.closes).should_be(1);
+            expect_true(f.pool.is_closed());
+            f.pool.release(b);
+            expect(f.log.closes).should_be(2);
+            expect(f.pool.stats().open).should_be(0);
+        }
+
+        test "after close, taking a connection is a db_pool_error and closing again is harmless" {
+            f := new_fixture("pool_c2");
+            f.pool.close();
+            f.pool.close();
+            expect_throws<db_pool_error>() { f.pool.acquire(); };
+            expect_throws<db_pool_error>() { f.pool.sql("select 1").run(); };
+        }
+
+        test "those who wait when the pool is closed are told" {
+            f := fixture_of_one("pool_c3");
+            held := f.pool.acquire();
+            result := new holder_result();
+            worker := start_waiter(f.pool, result, "A", 1);
+            thread.sleep(100);
+            f.pool.close();
+            worker.join();
+            expect(io_strings.join(result.order, ",")).should_be("A timed out");
+            f.pool.release(held);
+        }
+    }
+
+    tests "settings" {
+        test "the numbers are checked" {
+            expect_throws<illegal_argument_exception>() { new db_pool_settings().max_open(0); };
+            expect_throws<illegal_argument_exception>() { new db_pool_settings().max_idle(0 - 1); };
+        }
+
+        test "the pool says what it is made of" {
+            f := new_fixture("pool_s1");
+            expect(f.pool.driver_name()).should_be("pool_s1");
+            expect(f.pool.settings_of().driver).should_be("pool_s1");
+            f.pool.sql("select 1").run();
+            text := "" + f.pool.stats();
+            expect(text).should_contain("open 1/10");
+            expect(text).should_contain("handed out 1");
+            f.pool.close();
+        }
+    }
+}
+
+def fixture_of_one(label: string) : pool_fixture {
+    return new pool_fixture(label, new db_pool_settings().max_open(1).acquire_timeout(0), false);
+}
+
+def fixture_with_timeout(label: string, timeout: _int64) : pool_fixture {
+    return new pool_fixture(label, new db_pool_settings().max_open(1).acquire_timeout(timeout), false);
+}

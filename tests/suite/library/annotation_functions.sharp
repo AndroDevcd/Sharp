@@ -1,0 +1,140 @@
+mod suite.library.annotation_functions;
+
+import ( std.testing, std.reflect )
+
+/**
+ * AN ANNOTATION THAT HOLDS A FUNCTION
+ *
+ *      annotation check_with(check: (_int64)(bool))
+ *
+ *      @check_with(positive)                   a function of a module, by its name
+ *      @check_with(even)                       a `static` function of the class it stands in
+ *      @check_with({ n -> n == 42 })           a lambda written right there
+ *      @checks_with({ positive, small })       an array of them
+ *
+ * The value is a function that needs no object, of the type the annotation
+ * declares; whoever reads the annotation can call it.
+ */
+
+annotation check_with(check: (_int64)(bool)) on function, class, field
+annotation checks_with(checks: (_int64)(bool)[]) on function
+annotation named_and(label: string, work: (string)(string), times: _int64 = 1) on function
+annotation told(tell: (string)()) on function
+
+def positive(n: _int64) : bool { return n > 0; }
+def small(n: _int64) : bool { return n < 10; }
+
+class heard { static last : string = ""; }
+def remember(text: string) { heard.last = text; }
+
+@check_with(positive)
+class number_rules {
+    static def even(n: _int64) : bool { return n % 2 == 0; }
+
+    @check_with(small)
+    limit : _int64 = 0;
+
+    @check_with(positive)
+    def by_name() { }
+
+    @check_with(even)
+    def by_a_static_of_its_class() { }
+
+    @check_with(number_rules.even)
+    def by_a_static_with_its_class() { }
+
+    @checks_with({ positive, small, even })
+    def several() { }
+
+    @checks_with({ })
+    def none() { }
+
+    @check_with({ n -> n == 42 })
+    def by_a_lambda() { }
+
+    @checks_with({ positive, { n -> n % 3 == 0 } })
+    def a_name_and_a_lambda() { }
+
+    @named_and("shout", { text -> text + "!" })
+    def with_other_values() { }
+
+    @named_and(work: { text -> text + text }, label: "twice", times: 3)
+    def by_the_names_of_the_values() { }
+
+    @told(remember)
+    def gives_nothing() { }
+
+    @check_with(positive) @check_with(positive)
+    def the_same_one_twice() { }
+}
+
+def of(name: string) : function_info {
+    // (the functions are called, so that they are in the program: an annotation is not a use)
+    made := new number_rules();
+    made.by_name(); made.by_a_static_of_its_class(); made.by_a_static_with_its_class(); made.several(); made.none();
+    made.by_a_lambda(); made.a_name_and_a_lambda(); made.with_other_values(); made.by_the_names_of_the_values();
+    made.gives_nothing(); made.the_same_one_twice();
+    return reflect.of<number_rules>().function(name)!!;
+}
+
+tests "suite.library.annotation_functions" {
+    test "a function of a module, by its name: read back and called" {
+        check := of("by_name").find<check_with>()!!.check;
+        expect(check(5));
+        expect(!check(0 - 5));
+    }
+
+    test "a static function of the class the annotation stands in, by its plain name or with the class" {
+        plain := of("by_a_static_of_its_class").find<check_with>()!!.check;
+        expect(plain(4));
+        expect(!plain(5));
+        named := of("by_a_static_with_its_class").find<check_with>()!!.check;
+        expect(named(4));
+        expect(plain == named);                         // the same function
+    }
+
+    test "an array of functions, in the order written; an empty one" {
+        checks := of("several").find<checks_with>()!!.checks;
+        expect(sizeof(checks)).should_be(3);
+        expect(checks[0](0 - 4) == false && checks[1](0 - 4) && checks[2](0 - 4));
+        expect(sizeof(of("none").find<checks_with>()!!.checks)).should_be(0);
+    }
+
+    test "a lambda written in the annotation" {
+        check := of("by_a_lambda").find<check_with>()!!.check;
+        expect(check(42));
+        expect(!check(41));
+        both := of("a_name_and_a_lambda").find<checks_with>()!!.checks;
+        expect(both[0](9) && both[1](9));
+        expect(both[0](10) && !both[1](10));
+    }
+
+    test "beside other values, by place and by name" {
+        note := of("with_other_values").find<named_and>()!!;
+        expect(note.label).should_be("shout");
+        expect(note.work("hey")).should_be("hey!");
+        expect(note.times).should_be(1);
+        named := of("by_the_names_of_the_values").find<named_and>()!!;
+        expect(named.label).should_be("twice");
+        expect(named.work("ab")).should_be("abab");
+        expect(named.times).should_be(3);
+    }
+
+    test "a function that gives nothing" {
+        heard.last = "";
+        tell := of("gives_nothing").find<told>()!!.tell;
+        tell("called");
+        expect(heard.last).should_be("called");
+    }
+
+    test "on a class and on a field" {
+        expect(reflect.of<number_rules>().find<check_with>()!!.check(1));
+        of_field := reflect.of<number_rules>().field("limit")!!.find<check_with>()!!.check;
+        expect(of_field(3));
+        expect(!of_field(30));
+    }
+
+    test "the same function named twice is one annotation" {
+        expect(of("the_same_one_twice").annotations().size()).should_be(1);
+    }
+}

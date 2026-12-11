@@ -1,0 +1,613 @@
+mod suite.library.misc2.caches;
+
+import ( std.testing, std.cache, std.time, std.io )
+
+/**
+ * std.cache: cache (LRU, weights, expiry, single flight, callbacks, stats), ring_buffer, bloom_filter, expiring_set.
+ * Time is a manual_clock; the threads test uses real threads.
+ */
+
+class gone_log {
+    lines := new list<string>();
+    def add(key: string, value: string, why: string) { lines.add(key + "=" + value + ":" + why); }
+    def text() : string {
+        text := "";
+        foreach(l in lines) { if(text != "") { text = text + " "; } text = text + l; }
+        return text;
+    }
+}
+
+class shared_cache {
+    static users : cache<string, string> = new cache<string, string>(100);
+    static loads : _int64 = 0;
+    static answers := new list<string>();
+    static failures : _int64 = 0;
+
+    static def reset() {
+        users = new cache<string, string>(100);
+        loads = 0;
+        answers = new list<string>();
+        failures = 0;
+    }
+
+    static def slow_load(key: string) : string {
+        lock(users) { loads++; }
+        thread.sleep(200);
+        return "value of " + key;
+    }
+
+    static def asking(args: object[]) : int {
+        got : string = users.load("same", slow_load);
+        lock(answers) { answers.add(got); }
+        return 0;
+    }
+
+    static def failing_load(key: string) : string {
+        lock(users) { loads++; }
+        thread.sleep(150);
+        throw new io_exception("database down");
+    }
+
+    static def asking_failing(args: object[]) : int {
+        try {
+            users.load("bad", failing_load);
+        } catch(e: io_exception) {
+            lock(answers) { answers.add(e.get_message()); }
+        }
+        return 0;
+    }
+
+    static def hammering(args: object[]) : int {
+        for(i : _int64 = 0; i < 500; i++) {
+            key : string = "k" + (i % 37);
+            users.put(key, "v" + i);
+            users.at("k" + ((i * 7) % 37));
+            if(i % 50 == 0) { users.remove(key); }
+        }
+        return 0;
+    }
+}
+
+tests "suite.library.misc2.caches" {
+    tests "lru" {
+        test "the least recently used entry goes when it is full" {
+            c := new cache<string, string>(2);
+            c.put("a", "1");
+            c.put("b", "2");
+            c.put("c", "3");
+            expect(c.size()).should_be(2);
+            expect(c.at("a")).should_be(null);
+            expect(c.at("b")!!).should_be("2");
+            expect(c.at("c")!!).should_be("3");
+        }
+        test "reading an entry saves it" {
+            c := new cache<string, string>(2);
+            c.put("a", "1");
+            c.put("b", "2");
+            c.at("a");
+            c.put("c", "3");
+            expect(c.at("a")!!).should_be("1");
+            expect(c.at("b")).should_be(null);
+        }
+        test "peek and contains_key are not a use" {
+            c := new cache<string, string>(2);
+            c.put("a", "1");
+            c.put("b", "2");
+            c.peek("a");
+            c.contains_key("a");
+            c.put("c", "3");
+            expect(c.at("a")).should_be(null);
+        }
+        test "keys come most recent first" {
+            c := new cache<string, string>(5);
+            c.put("a", "1");
+            c.put("b", "2");
+            c.put("c", "3");
+            c.at("a");
+            keys := c.keys();
+            expect(keys.at(0)).should_be("a");
+            expect(keys.at(1)).should_be("c");
+            expect(keys.at(2)).should_be("b");
+        }
+        test "put over a key replaces the value without growing" {
+            c := new cache<string, string>(2);
+            c.put("a", "1");
+            c.put("a", "2");
+            expect(c.size()).should_be(1);
+            expect(c.at("a")!!).should_be("2");
+        }
+        test "a cache of one" {
+            c := new cache<string, string>(1);
+            c.put("a", "1");
+            c.put("b", "2");
+            expect(c.size()).should_be(1);
+            expect(c.at("b")!!).should_be("2");
+        }
+        test "without a limit it holds everything" {
+            c := new cache<string, string>(0);
+            for(i : _int64 = 0; i < 1000; i++) { c.put("k" + i, "v"); }
+            expect(c.size()).should_be(1000);
+        }
+        test "numbers as keys and values" {
+            c := new cache<_int64, _int64>(3);
+            c.put(1, 10);
+            c.put(2, 20);
+            expect(c.at(2)!!).should_be(20);
+            expect_true(c.at(5) == null);
+        }
+        test "remove and clear" {
+            c := new cache<string, string>(5);
+            c.put("a", "1");
+            c.put("b", "2");
+            expect_true(c.remove("a"));
+            expect_false(c.remove("a"));
+            expect(c.size()).should_be(1);
+            c.clear();
+            expect(c.size()).should_be(0);
+            expect(c.at("b")).should_be(null);
+            c.put("c", "3");
+            expect(c.at("c")!!).should_be("3");
+        }
+        test "a negative size is refused" {
+            expect_throws<illegal_argument_exception>() { new cache<string, string>(0 - 1); };
+        }
+        test "a long run keeps the list and the map in step" {
+            c := new cache<string, string>(10);
+            for(i : _int64 = 0; i < 2000; i++) {
+                c.put("k" + (i * 13 % 50), "v");
+                if(i % 3 == 0) { c.at("k" + (i % 50)); }
+                if(i % 7 == 0) { c.remove("k" + (i % 50)); }
+            }
+            expect_true(c.size() <= 10);
+            expect(c.keys().size()).should_be(c.size());
+        }
+    }
+
+    tests "weight" {
+        test "the sum of weights is limited" {
+            c := new cache<string, string>(0).max_weight(10, { v: string -> v.size() });
+            c.put("a", "1234");
+            c.put("b", "1234");
+            c.put("c", "1234");
+            expect(c.weight()).should_be(8);
+            expect(c.at("a")).should_be(null);
+            expect(c.at("b")!!).should_be("1234");
+        }
+        test "a value heavier than the limit is not stored" {
+            log := new gone_log();
+            c := new cache<string, string>(0).max_weight(5, { v: string -> v.size() }).on_evict({ k: string, v: string, w: string -> log.add(k, v, w); });
+            c.put("big", "123456789");
+            expect(c.size()).should_be(0);
+            expect(log.text()).should_be("big=123456789:too_heavy");
+        }
+        test "replacing a value changes the weight" {
+            c := new cache<string, string>(0).max_weight(100, { v: string -> v.size() });
+            c.put("a", "1234567890");
+            c.put("a", "12");
+            expect(c.weight()).should_be(2);
+        }
+        test "both limits work together" {
+            c := new cache<string, string>(3).max_weight(100, { v: string -> v.size() });
+            c.put("a", "1");
+            c.put("b", "1");
+            c.put("c", "1");
+            c.put("d", "1");
+            expect(c.size()).should_be(3);
+        }
+        test "a weight limit below one is refused" {
+            expect_throws<illegal_argument_exception>() { new cache<string, string>(0).max_weight(0, { v: string -> 1 }); };
+        }
+    }
+
+    tests "expiry" {
+        test "an entry expires after the time since writing" {
+            clock := new manual_clock();
+            c := new cache<string, string>(10).expire_after_write(1000).use_clock(clock);
+            c.put("a", "1");
+            clock.advance_millis(999);
+            expect(c.at("a")!!).should_be("1");
+            clock.advance_millis(1);
+            expect(c.at("a")).should_be(null);
+        }
+        test "reading does not extend expire_after_write" {
+            clock := new manual_clock();
+            c := new cache<string, string>(10).expire_after_write(1000).use_clock(clock);
+            c.put("a", "1");
+            clock.advance_millis(600);
+            c.at("a");
+            clock.advance_millis(600);
+            expect(c.at("a")).should_be(null);
+        }
+        test "reading extends expire_after_access" {
+            clock := new manual_clock();
+            c := new cache<string, string>(10).expire_after_access(1000).use_clock(clock);
+            c.put("a", "1");
+            clock.advance_millis(600);
+            c.at("a");
+            clock.advance_millis(600);
+            expect(c.at("a")!!).should_be("1");
+            clock.advance_millis(1000);
+            expect(c.at("a")).should_be(null);
+        }
+        test "an entry with a lifetime of its own" {
+            clock := new manual_clock();
+            c := new cache<string, string>(10).expire_after_write(10000).use_clock(clock);
+            c.put("short", "1", 100);
+            c.put("long", "2");
+            clock.advance_millis(200);
+            expect(c.at("short")).should_be(null);
+            expect(c.at("long")!!).should_be("2");
+        }
+        test "an expired entry is not found by peek or contains_key" {
+            clock := new manual_clock();
+            c := new cache<string, string>(10).expire_after_write(100).use_clock(clock);
+            c.put("a", "1");
+            clock.advance_millis(100);
+            expect(c.peek("a")).should_be(null);
+            expect_false(c.contains_key("a"));
+        }
+        test "purge_expired removes them and counts" {
+            clock := new manual_clock();
+            c := new cache<string, string>(10).expire_after_write(100).use_clock(clock);
+            c.put("a", "1");
+            c.put("b", "2");
+            clock.advance_millis(50);
+            c.put("c", "3");
+            clock.advance_millis(60);
+            expect(c.purge_expired()).should_be(2);
+            expect(c.size()).should_be(1);
+        }
+        test "expired entries are removed in passing while writing" {
+            clock := new manual_clock();
+            c := new cache<string, string>(0).expire_after_write(100).use_clock(clock);
+            for(i : _int64 = 0; i < 200; i++) { c.put("old" + i, "x"); }
+            clock.advance_millis(1000);
+            for(i : _int64 = 0; i < 300; i++) { c.put("new" + i, "y"); }
+            expect_true(c.size() < 300 + 100);
+        }
+        test "the callback is told about expiry" {
+            clock := new manual_clock();
+            log := new gone_log();
+            c := new cache<string, string>(10).expire_after_write(100).use_clock(clock).on_evict({ k: string, v: string, w: string -> log.add(k, v, w); });
+            c.put("a", "1");
+            clock.advance_millis(100);
+            c.at("a");
+            expect(log.text()).should_be("a=1:expired");
+            expect(c.stats().expirations).should_be(1);
+        }
+        test "without expiry nothing ever expires" {
+            clock := new manual_clock();
+            c := new cache<string, string>(10).use_clock(clock);
+            c.put("a", "1");
+            clock.advance_seconds(1000000);
+            expect(c.at("a")!!).should_be("1");
+        }
+        test "the clock moving backwards does not expire anything" {
+            clock := new manual_clock();
+            clock.advance_millis(5000);
+            c := new cache<string, string>(10).expire_after_write(1000).use_clock(clock);
+            c.put("a", "1");
+            clock.advance_millis(0 - 3000);
+            expect(c.at("a")!!).should_be("1");
+        }
+    }
+
+    tests "callbacks_and_stats" {
+        test "every way out is told with its reason" {
+            log := new gone_log();
+            c := new cache<string, string>(2).on_evict({ k: string, v: string, w: string -> log.add(k, v, w); });
+            c.put("a", "1");
+            c.put("b", "2");
+            c.put("c", "3");
+            c.put("b", "4");
+            c.remove("c");
+            c.clear();
+            expect(log.text()).should_be("a=1:size b=2:replaced c=3:removed b=4:cleared");
+        }
+        test "the callback runs outside the lock and may use the cache" {
+            holder := new cache_holder();
+            holder.target = new cache<string, string>(1).on_evict({ k: string, v: string, why: string -> if(!k.starts_with("echo-")) { holder.target.put("echo-" + k, "x"); } });
+            holder.target.put("a", "1");
+            holder.target.put("b", "2");
+            expect_true(holder.target.size() >= 1);
+        }
+        test "stats count hits, misses, writes and evictions" {
+            c := new cache<string, string>(2);
+            c.put("a", "1");
+            c.put("b", "2");
+            c.put("c", "3");
+            c.at("c");
+            c.at("c");
+            c.at("a");
+            s := c.stats();
+            expect(s.hits).should_be(2);
+            expect(s.misses).should_be(1);
+            expect(s.writes).should_be(3);
+            expect(s.evictions).should_be(1);
+            expect(s.hit_rate()).should_be_near(0.6667, 0.001);
+            expect(s.to_string()!!).should_contain("hits 2");
+        }
+        test "the hit rate of nothing is zero" {
+            expect(new cache<string, string>(2).stats().hit_rate()).should_be(0);
+        }
+    }
+
+    tests "loading" {
+        test "a missing value is loaded and kept" {
+            c := new cache<string, string>(10);
+            count := new gone_log();
+            first := c.load("a", { k: string -> (string) count.add(k, "", "load"); return "loaded " + k; });
+            second := c.load("a", { k: string -> (string) count.add(k, "", "load"); return "loaded again " + k; });
+            expect(first).should_be("loaded a");
+            expect(second).should_be("loaded a");
+            expect(count.lines.size()).should_be(1);
+            expect(c.stats().loads).should_be(1);
+        }
+        test "an expired value is loaded again" {
+            clock := new manual_clock();
+            c := new cache<string, string>(10).expire_after_write(100).use_clock(clock);
+            c.load("a", { k: string -> "one" });
+            clock.advance_millis(200);
+            expect(c.load("a", { k: string -> "two" })).should_be("two");
+        }
+        test "a failing loader throws, caches nothing, and the next call tries again" {
+            c := new cache<string, string>(10);
+            expect_throws<io_exception>() { c.load("a", { k: string -> (string) throw new io_exception("down"); }); };
+            expect(c.at("a")).should_be(null);
+            expect(c.stats().load_failures).should_be(1);
+            expect(c.load("a", { k: string -> "ok" })).should_be("ok");
+        }
+        test "many threads asking for one key load it once" {
+            shared_cache.reset();
+            threads := new list<thread>();
+            for(i : _int64 = 0; i < 8; i++) {
+                t := new thread("asker " + i, 1, shared_cache.asking);
+                threads.add(t);
+                t.start(new object[0]);
+            }
+            foreach(t in threads) { t.join(); }
+            expect(shared_cache.loads).should_be(1);
+            expect(shared_cache.answers.size()).should_be(8);
+            foreach(a in shared_cache.answers) { expect(a).should_be("value of same"); }
+        }
+        test "every waiting thread gets the loader's exception" {
+            shared_cache.reset();
+            threads := new list<thread>();
+            for(i : _int64 = 0; i < 5; i++) {
+                t := new thread("asker " + i, 1, shared_cache.asking_failing);
+                threads.add(t);
+                t.start(new object[0]);
+            }
+            foreach(t in threads) { t.join(); }
+            expect(shared_cache.loads).should_be(1);
+            expect(shared_cache.answers.size()).should_be(5);
+            expect(shared_cache.answers.at(0)).should_be("database down");
+        }
+        test "different keys load at the same time" {
+            c := new cache<string, string>(10);
+            expect(c.load("a", { k: string -> "x" })).should_be("x");
+            expect(c.load("b", { k: string -> "y" })).should_be("y");
+            expect(c.size()).should_be(2);
+        }
+        test "threads hammering one cache leave it consistent" {
+            shared_cache.reset();
+            threads := new list<thread>();
+            for(i : _int64 = 0; i < 6; i++) {
+                t := new thread("hammer " + i, 1, shared_cache.hammering);
+                threads.add(t);
+                t.start(new object[0]);
+            }
+            foreach(t in threads) { t.join(); }
+            expect_true(shared_cache.users.size() <= 37);
+            expect(shared_cache.users.keys().size()).should_be(shared_cache.users.size());
+        }
+    }
+
+    tests "ring_buffer" {
+        test "push and pop in order" {
+            r := new ring_buffer<string>(3, false);
+            expect_true(r.push("a"));
+            expect_true(r.push("b"));
+            expect(r.pop()!!).should_be("a");
+            expect(r.pop()!!).should_be("b");
+            expect(r.pop()).should_be(null);
+        }
+        test "a full buffer that refuses says no and changes nothing" {
+            r := new ring_buffer<string>(2, false);
+            r.push("a");
+            r.push("b");
+            expect_false(r.push("c"));
+            expect_true(r.is_full());
+            expect(r.pop()!!).should_be("a");
+            expect_true(r.push("c"));
+            expect(r.latest(10).size()).should_be(2);
+        }
+        test "a full buffer that overwrites drops the oldest" {
+            r := new ring_buffer<string>(3, true);
+            for(i : _int64 = 0; i < 10; i++) { r.push("m" + i); }
+            expect(r.size()).should_be(3);
+            expect(r.lost()).should_be(7);
+            expect(r.at(0)!!).should_be("m7");
+            expect(r.at(2)!!).should_be("m9");
+            expect(r.at(3)).should_be(null);
+        }
+        test "latest gives the last ones oldest first" {
+            r := new ring_buffer<string>(5, true);
+            for(i : _int64 = 0; i < 8; i++) { r.push("m" + i); }
+            last := r.latest(2);
+            expect(last.size()).should_be(2);
+            expect(last.at(0)!!).should_be("m6");
+            expect(last.at(1)!!).should_be("m7");
+            expect(r.latest(100).size()).should_be(5);
+        }
+        test "peek, drain and clear" {
+            r := new ring_buffer<string>(4, true);
+            r.push("a");
+            r.push("b");
+            expect(r.peek()!!).should_be("a");
+            drained := r.drain();
+            expect(drained.size()).should_be(2);
+            expect_true(r.is_empty());
+            r.push("c");
+            r.clear();
+            expect(r.size()).should_be(0);
+            expect(r.pop()).should_be(null);
+        }
+        test "wrapping around many times" {
+            r := new ring_buffer<string>(3, false);
+            for(i : _int64 = 0; i < 100; i++) {
+                r.push("n" + i);
+                expect(r.pop()!!).should_be("n" + i);
+            }
+            expect_true(r.is_empty());
+        }
+        test "a capacity below one is refused" {
+            expect_throws<illegal_argument_exception>() { new ring_buffer<string>(0, true); };
+        }
+    }
+
+    tests "bloom_filter" {
+        test "what was added is found" {
+            b := new bloom_filter(1000, 0.01);
+            for(i : _int64 = 0; i < 1000; i++) { b.add("item-" + i); }
+            missing : _int64 = 0;
+            for(i : _int64 = 0; i < 1000; i++) { if(!b.might_contain("item-" + i)) { missing++; } }
+            expect(missing).should_be(0);
+        }
+        test "the false positive rate is near the one asked for" {
+            b := new bloom_filter(2000, 0.01);
+            for(i : _int64 = 0; i < 2000; i++) { b.add("in-" + i); }
+            wrong : _int64 = 0;
+            for(i : _int64 = 0; i < 10000; i++) { if(b.might_contain("out-" + i)) { wrong++; } }
+            expect_true(wrong < 250);
+            expect_true(b.estimated_error() < 0.03);
+        }
+        test "an empty filter finds nothing" {
+            b := new bloom_filter(100, 0.01);
+            expect_false(b.might_contain("anything"));
+            expect(b.fill()).should_be(0);
+        }
+        test "add says whether it was new" {
+            b := new bloom_filter(100, 0.001);
+            expect_true(b.add("x"));
+            expect_false(b.add("x"));
+            expect(b.added_count()).should_be(1);
+        }
+        test "the size follows the formula" {
+            b := new bloom_filter(1000, 0.01);
+            expect_true(b.size_in_bits() > 9000 && b.size_in_bits() < 10000);
+            expect(b.hashes()).should_be(7);
+        }
+        test "overfilling raises the estimated error" {
+            b := new bloom_filter(100, 0.01);
+            for(i : _int64 = 0; i < 1000; i++) { b.add("x" + i); }
+            expect_true(b.estimated_error() > 0.5);
+        }
+        test "bytes and the empty text" {
+            b := new bloom_filter(10, 0.01);
+            b.add("");
+            expect_true(b.might_contain(""));
+            expect_true(b.add_bytes(fuzz_bytes_of("ab")));
+            expect_true(b.might_contain_bytes(fuzz_bytes_of("ab")));
+        }
+        test "filters merge" {
+            a := new bloom_filter(100, 0.01);
+            b := new bloom_filter(100, 0.01);
+            a.add("one");
+            b.add("two");
+            a.merge(b);
+            expect_true(a.might_contain("one"));
+            expect_true(a.might_contain("two"));
+            expect_throws<illegal_argument_exception>() { a.merge(new bloom_filter(5000, 0.01)); };
+        }
+        test "a filter survives to_bytes and from_bytes" {
+            a := new bloom_filter(100, 0.01);
+            a.add("kept");
+            back := bloom_filter.from_bytes(a.to_bytes());
+            expect_true(back.might_contain("kept"));
+            expect_false(back.might_contain("not kept"));
+            expect(back.size_in_bits()).should_be(a.size_in_bits());
+            expect(back.hashes()).should_be(a.hashes());
+        }
+        test "bad bytes are refused" {
+            expect_throws<illegal_argument_exception>() { bloom_filter.from_bytes(new _int8[5]); };
+            good := new bloom_filter(100, 0.01).to_bytes();
+            short := new _int8[sizeof(good) - 1];
+            for(i : _int64 = 0; i < sizeof(short); i++) { short[i] = good[i]; }
+            expect_throws<illegal_argument_exception>() { bloom_filter.from_bytes(short); };
+        }
+        test "bad settings are refused" {
+            expect_throws<illegal_argument_exception>() { new bloom_filter(0, 0.01); };
+            expect_throws<illegal_argument_exception>() { new bloom_filter(10, 0); };
+            expect_throws<illegal_argument_exception>() { new bloom_filter(10, 1); };
+        }
+    }
+
+    tests "expiring_set" {
+        test "a member is there until its time is up" {
+            clock := new manual_clock();
+            s := new expiring_set<string>(1000).use_clock(clock);
+            expect_true(s.add("a"));
+            clock.advance_millis(999);
+            expect_true(s.contains("a"));
+            clock.advance_millis(1);
+            expect_false(s.contains("a"));
+        }
+        test "add says whether it was new" {
+            clock := new manual_clock();
+            s := new expiring_set<string>(1000).use_clock(clock);
+            expect_true(s.add("a"));
+            expect_false(s.add("a"));
+            clock.advance_millis(1000);
+            expect_true(s.add("a"));
+        }
+        test "adding again gives a new lifetime" {
+            clock := new manual_clock();
+            s := new expiring_set<string>(1000).use_clock(clock);
+            s.add("a");
+            clock.advance_millis(800);
+            s.add("a");
+            clock.advance_millis(800);
+            expect_true(s.contains("a"));
+        }
+        test "a member with a lifetime of its own" {
+            clock := new manual_clock();
+            s := new expiring_set<string>(1000).use_clock(clock);
+            s.add("brief", 10);
+            clock.advance_millis(20);
+            expect_false(s.contains("brief"));
+        }
+        test "size does not count the expired and remove works" {
+            clock := new manual_clock();
+            s := new expiring_set<string>(100).use_clock(clock);
+            s.add("a");
+            s.add("b");
+            clock.advance_millis(50);
+            s.add("c");
+            clock.advance_millis(60);
+            expect(s.size()).should_be(1);
+            expect_true(s.remove("c"));
+            expect_false(s.remove("c"));
+            s.add("d");
+            s.clear();
+            expect(s.size()).should_be(0);
+        }
+        test "a limit on the number of members" {
+            s := new expiring_set<string>(100000, 2);
+            s.add("a");
+            s.add("b");
+            s.add("c");
+            expect(s.size()).should_be(2);
+            expect_false(s.contains("a"));
+        }
+        test "a lifetime below one is refused" {
+            expect_throws<illegal_argument_exception>() { new expiring_set<string>(0); };
+        }
+    }
+}
+
+class cache_holder {
+    target : cache<string, string> = new cache<string, string>(1);
+}
+
+def fuzz_bytes_of(text: string) : _int8[] { return text.data!!; }

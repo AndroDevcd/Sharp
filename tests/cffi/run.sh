@@ -2,7 +2,7 @@
 # Calls to C, tested from Sharp: builds the test C library and runs every program of tests/cffi
 # against it.   (Linux / WSL and Git Bash)
 #
-#     bash tests/cffi/run.sh                  the VM and the compiler of the last build (build-scripts/build.sh)
+#     bash tests/cffi/run.sh                  the VM and the compiler of the last build (build-scripts/build.py)
 #     VM=<sharp> COMPILER=<sharpc> bash tests/cffi/run.sh
 #
 # The engine itself is tested without the VM by tests/cffi/engine_test.sh. The last line is
@@ -10,7 +10,7 @@
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 LIBRARY="$ROOT/stdlib"
 if [ -n "$WINDIR" ]; then
-    source "$ROOT/build-scripts/windows/mingw.sh"
+    source "$ROOT/tests/cffi/mingw.sh"
     VM=${VM:-$ROOT/cmake-build-windows-vm/sharp.exe}
     COMPILER=${COMPILER:-$(ls "$LOCALAPPDATA"/Sharp/compiler/sharpc-v* 2>/dev/null | grep -v debug | sort -V | tail -1)}
     WORK=${WORK:-$ROOT/build/cffi-test}
@@ -51,7 +51,7 @@ if [ -f "$WORK/mistakes" ]; then
         else echo "FAIL  $which: the crash was not reported as a crash inside C:"; tail -12 "$WORK/$which.txt" | cut -c1-200; bad=1; fi
     done
 fi
-# a project: settings.json says where its C libraries are ("c_libraries"), and the program is started
+# a project: settings.json lists its ready-made C library ("native": "libraries"), and the program is started
 # from another folder - a place that is not absolute is looked for in the project's folder too
 if [ -z "$ONLY" ]; then
     rm -rf "$WORK/project"; cp -r "$ROOT/tests/cffi/project" "$WORK/project"; mkdir -p "$WORK/project/libs"

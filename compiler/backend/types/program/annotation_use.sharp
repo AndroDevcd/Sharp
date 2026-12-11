@@ -1,0 +1,187 @@
+mod backend.types.program;
+
+import (
+    std.io,
+    frontend.syntax.tree,
+    backend.types.declarations,
+    backend.types.type_system,
+    backend.types.typed_tree
+)
+
+/**
+ * ANNOTATIONS, RESOLVED
+ *
+ *      annotation json(name: string = "", optional: bool = false) on field      annotation_declaration
+ *
+ *      @json("user_name")                                                      annotation_use
+ *      name : string = "";
+ *
+ * A declaration is a class the compiler wrote (backend/annotations/
+ * annotation_classes.sharp) plus what the class cannot say: where the
+ * annotation may go, the names of its values and their defaults.
+ *
+ * A use is one `@name(...)` in front of a class, a field, a function or a
+ * parameter of one, with
+ * the object it stands for as a typed `new json("user_name", false)` - every
+ * value in place, the defaults filled in. Code generation writes that object
+ * into the program's start-up code for each class, field and function that
+ * is kept (backend/finalizer/generation/setup/annotation_parts.sharp); the
+ * uses of a declaration are found by its place in the tree
+ * (`sharp_file.annotations`, annotations_of below).
+ *
+ * The checks that make both: backend/compiler/annotations.
+ */
+
+/** where a use stands, the way std.reflect#annotation counts them */
+const USE_ON_CLASS    : _int64 = 1;
+const USE_ON_FIELD    : _int64 = 2;
+const USE_ON_FUNCTION : _int64 = 4;
+const USE_ON_TEST     : _int64 = 8;     // a `test "..." { }` (std.testing reads it: the running test's own annotations)
+const USE_ON_PARAM    : _int64 = 16;    // a parameter of a function or a constructor
+const USE_CARRIED     : _int64 = 32;    // in front of an `annotation` declaration: what that annotation carries (no place of `on`)
+
+/** one value of an annotation declaration */
+class annotation_value {
+    name : string;
+    node : _int64;                      // its N_PARAMETER in the declaration
+    default_node : _int64 = 0 - 1;      // the expression after `=`; -1: the value must be written
+    type : resolved_type?;              // null: the type could not be read (reported)
+    default_value : bound_expression?;  // the default, converted to `type`; null without one or when it is wrong (reported)
+
+    annotation_value(name: string, node: _int64) {
+        self->name = name;
+        self->node = node;
+    }
+}
+
+class annotation_declaration {
+    name : string;
+    unit : source_unit;                 // the file that declares it
+    node : _int64;                      // its N_ANNOTATION_DECL there
+    class_of : sharp_class;             // the class written for it
+    places : _int64 = 0;                // USE_ON_... added up; 0: everywhere
+    values : list<annotation_value>;
+    is_broken : _int64 = 0;             // 1: something in the declaration was reported; its uses stay quiet about values
+    carried : list<annotation_use>;     // `@slow @flaky(2) annotation slow_network`: the ones written in front of it
+    in_a_circle : _int64 = 0;           // 1: it carries itself, through others or directly (E0990, reported)
+
+    annotation_declaration(name: string, unit: source_unit, node: _int64, class_of: sharp_class) {
+        self->name = name;
+        self->unit = unit;
+        self->node = node;
+        self->class_of = class_of;
+        values = new list<annotation_value>();
+        carried = new list<annotation_use>();
+    }
+}
+
+class annotation_use {
+    unit : source_unit;
+    node : _int64;                      // the N_ANNOTATION
+    target_node : _int64;               // the declaration it stands in front of
+    target_kind : _int64;               // USE_ON_...
+    target_name : string;
+    declaration : annotation_declaration;
+    made : bound_expression?;           // new json("user_name", false); null when a value was wrong (reported)
+
+    annotation_use(unit: source_unit, node: _int64, target_node: _int64, target_kind: _int64, target_name: string,
+                   declaration: annotation_declaration) {
+        self->unit = unit;
+        self->node = node;
+        self->target_node = target_node;
+        self->target_kind = target_kind;
+        self->target_name = target_name;
+        self->declaration = declaration;
+    }
+}
+
+/** the uses in front of one declaration of a file */
+class annotation_uses {
+    uses : list<annotation_use>;
+
+    annotation_uses() {
+        uses = new list<annotation_use>();
+    }
+}
+
+/** `@suppress("W1036")` in front of a class or a function: the text it covers and the codes it names */
+class suppressed_span {
+    from : _int64;
+    to : _int64;
+    codes : string;
+
+    suppressed_span(from: _int64, to: _int64, codes: string) {
+        self->from = from;
+        self->to = to;
+        self->codes = codes;
+    }
+}
+
+/**
+ * The declaration as it is WRITTEN: for a class of a generic instance the
+ * blueprint, for a member of one (or an instance of a generic function) the
+ * member it was copied from. Annotations are written once, there.
+ */
+def as_written(declared: sharp_declaration) : sharp_declaration {
+    current : sharp_declaration = declared;
+    for(depth : _int64 = 0; depth < 64; depth++) {
+        next : sharp_declaration? = null;
+        if(current.kind == D_CLASS || current.kind == D_INTERFACE || current.kind == D_ENUM) {
+            made := current as sharp_class;
+            if(made.written != made) { next = made.written; }
+        } else if(current.kind == D_FIELD) {
+            next = (current as sharp_field).origin;
+        } else if(current.kind == D_FUNCTION || current.kind == D_CONSTRUCTOR) {
+            function := current as sharp_function;
+            next = function.origin;
+            if(next == null) { next = function.blueprint; }
+        }
+        if(next == null) { return current; }
+        current = next!!;
+    }
+    return current;
+}
+
+/**
+ * The annotations written in front of a class (`kind` USE_ON_CLASS), a field
+ * of a class or a function; null when it has none. Asked for a declaration
+ * the compiler made itself (a closure class, `static_init<C>` - they borrow
+ * the tree node of something written) the answer is null too: the kind and
+ * the name must be the written ones.
+ */
+def annotations_of(prog: sharp_program, declared: sharp_declaration, kind: _int64) : list<annotation_use>? {
+    written : sharp_declaration = as_written(declared);
+    file := prog.file_of(written.unit);
+    if(file == null || file!!.annotations == null) { return null; }
+    if(written.node < 0 || written.node >= sizeof(file!!.annotations)) { return null; }
+    found := file!!.annotations!![written.node];
+    if(found == null) { return null; }
+    uses : list<annotation_use> = found!!.uses;
+    if(uses.size() == 0) { return null; }
+    first := uses.at(0);
+    if(first.target_kind != kind || first.target_name != written.name) { return null; }
+    return uses;
+}
+
+/**
+ * The annotations written in front of the parameter at `index` of a function
+ * or a constructor (`def user(@path("id") id: _int64)`); null when it has none.
+ * A function of a generic class, and an instance of a generic function, have
+ * the ones written in the blueprint.
+ */
+def annotations_of_parameter(prog: sharp_program, function: sharp_function, index: _int64) : list<annotation_use>? {
+    declared : sharp_declaration = function;
+    written := as_written(declared) as sharp_function;
+    if(index < 0 || index >= written.parameters.size()) { return null; }
+    parameter := written.parameters.at(index);
+    file := prog.file_of(written.unit);
+    if(file == null || file!!.annotations == null) { return null; }
+    if(parameter.node < 0 || parameter.node >= sizeof(file!!.annotations)) { return null; }
+    found := file!!.annotations!![parameter.node];
+    if(found == null) { return null; }
+    uses : list<annotation_use> = found!!.uses;
+    if(uses.size() == 0) { return null; }
+    first := uses.at(0);
+    if(first.target_kind != USE_ON_PARAM || first.target_name != parameter.name) { return null; }
+    return uses;
+}

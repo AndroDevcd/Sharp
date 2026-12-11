@@ -32,7 +32,7 @@ set(CMAKE_CXX_FLAGS_RELEASE   "${REDZONE_FLAG} -pthread ${STDLIB_FLAG} -O3 -Ofas
 #set(CMAKE_RUNTIME_CXX_FLAGS_DEBUG  "-std=c++17 -g ${STDLIB_FLAG} -DASMJIT_STATIC ${PLATFORM_FLAGS} ${CMAKE_C_FLAGS_DEBUG}")
 #set(CMAKE_RUNTIME_CXX_FLAGS_RELEASE   "-std=c++17 ${REDZONE_FLAG} -Werror ${STDLIB_FLAG} -DASMJIT_STATIC ${PLATFORM_FLAGS} -O3 -g ${CMAKE_C_FLAGS_RELEASE}")
 
-# The VM. (The compiler is a Sharp program, in compiler/: build-scripts/build.sh builds both.)
+# The VM. (The compiler is a Sharp program, in compiler/: build-scripts/build.py builds both.)
 add_definitions(-DDEBUGGING)
 
 file(GLOB runtime_SRC
@@ -84,11 +84,21 @@ file(GLOB runtime_SRC
         "runtime/jit/asmjit/src/asmjit/x86/*.h"
         "runtime/interrupts/native/*.h"
         "runtime/interrupts/native/*.cpp"
+        "runtime/interrupts/native/pcre2/src/*.h"
+        "runtime/interrupts/native/pcre2/src/*.c"
+        "runtime/interrupts/native/yyjson/*.h"
+        "runtime/interrupts/native/yyjson/*.c"
+        "runtime/native_library/*.h"
+        "runtime/native_library/*.cpp"
         )
 
 set(SOURCE_FILES runtime/entry/main.cpp ${runtime_SRC}
         )
 add_executable(Sharp ${SOURCE_FILES})
+# the libraries in C: PCRE2 (regular expressions) and yyjson (JSON), runtime/interrupts/native
+enable_language(C)
+target_include_directories(Sharp PRIVATE runtime/interrupts/native/pcre2/src)
+target_compile_definitions(Sharp PRIVATE HAVE_CONFIG_H PCRE2_CODE_UNIT_WIDTH=8 PCRE2_STATIC)
 
 # Link libraries based on platform  
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")

@@ -1,0 +1,118 @@
+mod std.io.fiber;
+
+import (
+    std.io,
+    platform.kernel
+)
+
+mutate waiter {
+    /**
+     * Rule 2: "if(w.wake == 0) suspend this fiber" WITHOUT a branch.
+     *
+     * The id handed to the suspend call is computed from `wake`:
+     *     wake == 0  ->  id               the fiber goes to sleep
+     *     wake == 1  ->  -1               no such fiber, the call does nothing
+     * Between the read of w.wake and the `int` instruction there is only
+     * arithmetic, so the thread cannot switch to another fiber in between.
+     * DO NOT add an if, a call or an object creation to this function.
+     *
+     * C++ equivalent of what happens inside the runtime:
+     *     if(!w->wake) suspend_task(id);   // as one indivisible step
+     */
+    private static def suspend_unless_woken(w: waiter, id: _int64) {
+        target : _int64 = id - ((id + 1) * w.wake);
+
+        asm {
+            ipushl [target]
+            int 0x46
+        }
+    }
+
+    /**
+     * The same trick for a sleep with a time limit:
+     *     wake == 0  ->  delay(ms)        asleep until unsuspended or the time is up
+     *     wake == 1  ->  delay(0)         only gives other fibers a turn
+     * DO NOT add an if, a call or an object creation to this function.
+     */
+    private static def delay_unless_woken(w: waiter, ms: _int64) {
+        mills : _int64 = ms - (ms * w.wake);
+
+        asm {
+            loadl ebx, [mills]
+            int 0x44
+        }
+    }
+
+    /**
+     * unsuspend_task(id) without creating a number object for the result.
+     * @return 0 the fiber was suspended and may run again (or there is no such fiber),
+     *         1 the fiber is not suspended
+     */
+    private static def unsuspend_raw(id: _int64) : _int64 {
+        result : _int64 = 0;
+
+        asm {
+            ipushl [id]
+            int 0x47
+            smovr2 [result], ebx
+        }
+
+        return result;
+    }
+
+    /** the runtime state of fiber `id`: 0 created, 1 running, 2 suspended, 3 killed, -1 no such fiber */
+    private static def state_raw(id: _int64) : _int64 {
+        result : _int64 = 0;
+
+        asm {
+            ipushl [id]
+            int 0x4b
+            smovr2 [result], ebx
+        }
+
+        return result;
+    }
+
+    /** let the operating system run another thread for a moment (std::this_thread::yield) */
+    static def yield_os_thread() {
+        asm {
+            int 0x1c
+        }
+    }
+
+    /** give the other fibers of this thread a turn; no cancellation check (the raw delay(0)) */
+    static def yield_fiber() {
+        mills : _int64 = 0;
+
+        asm {
+            loadl ebx, [mills]
+            int 0x44
+        }
+    }
+
+    /**
+     * Sleep `ms` milliseconds with the plain runtime timer: no waiter, no
+     * cancellation, cannot be woken early. For the insides of the library only;
+     * user code calls delay().
+     */
+    static def sleep_raw(ms: decimal) {
+        mills : _int64 = ms;
+
+        asm {
+            loadl ebx, [mills]
+            int 0x44
+        }
+    }
+
+    /** wall clock in milliseconds, as a native number */
+    static def now_millis() : decimal {
+        now : _int64 = 0;
+
+        asm {
+            int 0xb
+            smovr2 [now], bmr
+        }
+
+        return now / 1000000.0;
+    }
+}

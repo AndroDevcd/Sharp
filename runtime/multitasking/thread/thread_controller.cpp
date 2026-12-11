@@ -400,19 +400,22 @@ uInt suspend_thread(uInt id) {
 }
 
 uInt join_thread(sharp_thread* thread) {
-    if(thread->state == THREAD_STARTED)
-        wait_for_thread_start(thread);
-
     // A thread that has already finished needs no waiting: joining it is a
     // success. (This used to fall through to "join failed", so join() on a
     // short thread reported an error although the work was done.)
     if (thread->state == THREAD_KILLED || thread->exited)
         return RESULT_OK;
 
-    // Running, suspended, or put to sleep by the scheduler (THREAD_SCHED - a
-    // thread waiting in delay() or on a lock is as joinable as a running one,
-    // but was refused before).
-    if (thread->state == THREAD_RUNNING
+    // Started (created, but the operating system has not run it yet), running,
+    // suspended, or put to sleep by the scheduler (THREAD_SCHED - a thread
+    // waiting in delay() or on a lock is as joinable as a running one). A
+    // started thread HAS its handle (start_thread only sets the state before
+    // creating it, and join is called after start returned), so it is joined
+    // like the rest. It used to wait up to 50 ms for the thread to begin and,
+    // when a busy machine had not scheduled it by then, to answer "join failed"
+    // WITHOUT waiting: the caller went on as if the thread had finished.
+    if (thread->state == THREAD_STARTED
+        || thread->state == THREAD_RUNNING
         || thread->state == THREAD_SUSPENDED
         || thread->state == THREAD_SCHED)
     {
@@ -422,9 +425,11 @@ uInt join_thread(sharp_thread* thread) {
         return RESULT_OK;
 #endif
 #ifdef POSIX_
-        if(pthread_join(thread->thread, NULL) != 0)
-            return RESULT_THREAD_JOIN_FAILED;
-        else return RESULT_OK;
+        // The thread is detached (start_thread): there is no pthread_join, and its stack is free the moment it ends.
+        // The caller holds the struct (hold_thread), so it stays until this returns.
+        std::unique_lock<std::recursive_mutex> ending(thread->mut);
+        thread->exitSignal.wait(ending, [&] { return thread->exited || thread->state == THREAD_KILLED; });
+        return RESULT_OK;
 #endif
     }
 
@@ -630,7 +635,14 @@ uInt start_thread(sharp_thread* thread, size_t stackSize) {
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr,thread->stackSize + STACK_OVERFLOW_BUF);
-    if(pthread_create( &thread->thread, &attr, vm_thread_entry, (void*) thread))
+    // DETACHED: a joinable thread that nobody joins keeps its whole stack mapped after it ended (glibc frees it only
+    // in pthread_join). A program that starts thousands of threads without joining them - a server that makes
+    // workers for every start - ran out of address space on 32-bit systems (about 1500 threads of 2 MB). join()
+    // waits on thread->exitSignal instead (join_thread).
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    int created = pthread_create( &thread->thread, &attr, vm_thread_entry, (void*) thread);
+    pthread_attr_destroy(&attr);
+    if(created)
         return RESULT_THREAD_NOT_STARTED; // thread was not started
     else {
         return wait_for_thread_start(thread);
@@ -705,7 +717,7 @@ void setup_thread(sharp_thread* thread) {
 #ifdef SHARP_PROF_
     tprof = new Profiler();
     tprof->init(this_fiber->stackLimit);
-    tprof->starttm=Clock::realTimeInNSecs();
+    tprof->starttm=Clock::steadyTimeInNSecs();
     for(size_t i = 0; i < vm.manifest.methods; i++) {
         funcProf prof = funcProf(vm.methods+i);
         tprof->functions.push_back(prof);
@@ -750,7 +762,7 @@ void __os_sleep(uInt time) {
 }
 
 void shutdown_thread(sharp_thread* thread) {
-    if (thread->id == main_threadid && thread->task && thread->task->stack != NULL
+    if (thread->id == main_threadid && !vm.exitCalled && thread->task && thread->task->stack != NULL
         && thread->task->stack[vm.mf.threadLocals].obj.o != NULL
         && thread->task->stack[vm.mf.threadLocals].obj.o->has_class()
         && thread->task->stack[vm.mf.threadLocals].obj.o->class_id() == vm.int_class->address) {
@@ -760,8 +772,9 @@ void shutdown_thread(sharp_thread* thread) {
          * copies task->exitVal into vm.exitVal BEFORE it calls this function, so
          * the value just read never got there: every program ended with 0,
          * whatever its `def main() : int` returned. (An explicit exit(n) sets
-         * task->exitVal earlier and is not affected: platform.srt_init has not
-         * returned then, and the slot holds the argument array, not an int.)
+         * task->exitVal earlier and is not affected: vm.exitCalled keeps this read away from it - the slot
+         * of a start function that has not returned holds the argument array, until the optimizer packs
+         * another variable into it.)
          */
         vm.exitVal = thread->task->exitVal;
     }
@@ -789,6 +802,8 @@ void shutdown_thread(sharp_thread* thread) {
         thread->signal = tsig_empty;
         thread->exited = true;
     }
+    // (whoever joins waits for this; the struct is still there: THREAD_KILLED is not published yet)
+    thread->exitSignal.notify_all();
 
     // Publishing THREAD_KILLED must be the very last thing this function does,
     // with no lock of the thread held: the scheduler monitor frees the thread
@@ -828,12 +843,12 @@ void wait_for_thread_exit(sharp_thread* thread) {
     // stop and is still inside a native function after the grace time is ABANDONED: nobody waits for
     // it any more. It is never killed there - it may hold a lock or be half way through changing
     // memory. If it ever comes back it stops at the boundary; else it ends with the process.
-    uint64_t waitingSince = Clock::realTimeInNSecs();
+    uint64_t waitingSince = Clock::steadyTimeInNSecs();
 
     while (!thread->exited)
     {
         if(sni_was_abandoned(thread)) return;           // (said once already: nobody waits for it)
-        if(sni_in_native(thread) && NANO_TOMILL(Clock::realTimeInNSecs() - waitingSince) >= (uint64_t) sni_grace_millis) {
+        if(sni_in_native(thread) && NANO_TOMILL(Clock::steadyTimeInNSecs() - waitingSince) >= (uint64_t) sni_grace_millis) {
             cerr << "sharp: warning: thread `" << thread->name << "` was asked to stop " << sni_grace_millis
                  << " ms ago and is still inside the native function `" << sni_native_name(thread)
                  << "`; not waiting for it any longer (a native loop should ask env->should_stop())" << endl;
@@ -864,8 +879,8 @@ void wait_for_thread_exit(sharp_thread* thread) {
  * This function forces the current thread to wait for the thread to offically start,
  * however it is not garunteed to to wait for the thread if there was a problem with starting it.
  *
- * In theory this function depending on CPU clock speeds and other factors should not wait
- * longer than 50ms for any given thread to be started.
+ * It waits for as long as the thread needs: a busy machine can take far longer than 50 ms to run a new thread,
+ * and the thread exists, so it will run.
  *
  * @param thread
  * @return
@@ -890,10 +905,9 @@ uInt wait_for_thread_start(sharp_thread* thread) {
         if (retryCount++ == sMaxRetries)
         {
             retryCount = 0;
-            if(++spinCount >= sMaxSpinCount)
-            {
-                return RESULT_MAX_SPIN_GIVEUP;
-            }
+            // (the thread EXISTS - it was created before this is called - so it will run: waiting longer is right,
+            // and giving up here answered "255" for a thread that started fine, a few ms later, on a busy machine)
+            if(spinCount < sMaxSpinCount) ++spinCount;
 
 #ifdef WIN32_
             Sleep(1);
@@ -980,7 +994,7 @@ void unsuspend_and_wait(sharp_thread* thread, bool sendSignal) {
 void wait_for_unsuspend_release(sharp_thread* thread) {
     gc_safe_region suspended; // a suspended thread touches no objects
     const long sMaxRetries = 1000;
-    uint64_t past= Clock::realTimeInNSecs(),now;
+    uint64_t past= Clock::steadyTimeInNSecs(),now;
 
     long spinCount = 0;
     long retryCount = 0;
@@ -998,7 +1012,7 @@ void wait_for_unsuspend_release(sharp_thread* thread) {
         } else if(thread->state == THREAD_KILLED) {
             thread->suspended = false;
 #ifdef COROUTINE_DEBUGGING
-        now= Clock::realTimeInNSecs();
+        now= Clock::steadyTimeInNSecs();
         thread->timeSleeping += NANO_TOMICRO(now-past);
 #endif
             return;
@@ -1007,7 +1021,7 @@ void wait_for_unsuspend_release(sharp_thread* thread) {
             guard_mutex(thread->mut)
             sendSignal(thread->signal, tsig_kill, 1);
 #ifdef COROUTINE_DEBUGGING
-        now= Clock::realTimeInNSecs();
+        now= Clock::steadyTimeInNSecs();
         thread->timeSleeping += NANO_TOMICRO(now-past);
 #endif
             return;
@@ -1017,7 +1031,7 @@ void wait_for_unsuspend_release(sharp_thread* thread) {
     {
         guard_mutex(thread->mut);
 #ifdef COROUTINE_DEBUGGING
-        now= Clock::realTimeInNSecs();
+        now= Clock::steadyTimeInNSecs();
         thread->timeSleeping += NANO_TOMICRO(now-past);
 #endif
         thread->state = THREAD_RUNNING;

@@ -1,0 +1,437 @@
+mod std.net;
+
+import ( std.io, std.data, std.crypto )
+
+/**
+ * AN E-MAIL ADDRESS: the address and the name that goes with it ("Ann Lee" <ann@example.com>)
+ *
+ *      mail_address.parse("ann@example.com")
+ *      mail_address.parse("Ann Lee <ann@example.com>")
+ *      new mail_address("ann@example.com", "Ann Lee").to_header()      // Ann Lee <ann@example.com>
+ *
+ * The address must be one a plain SMTP server takes: ASCII only (no internationalised addresses: SMTPUTF8 is not
+ * done), `mailbox@domain` with exactly one `@`, a mailbox part of letters, digits and ! # $ % & ' * + - / = ? ^ _ ` { | } ~
+ * separated by single dots (no quoted mailbox parts, no comments), a domain of letters, digits, hyphens and dots (labels of
+ * 1 to 63 characters not starting or ending with a hyphen), at most 254 characters in all. Anything else throws
+ * illegal_argument_exception - above all anything with a space, `<`, `>`, a quote, a line break: those are how mail is
+ * redirected and headers are injected. The name may hold any text but a line break; non-ASCII names are written as
+ * encoded words (RFC 2047) and names with specials are quoted.
+ */
+class mail_address {
+    private address_text : string;
+    private display_name : string;
+
+    mail_address(address: string, name: string) {
+        check(address);
+        mail_mime.check_value(name, "the name of an address");
+        address_text = address;
+        display_name = name;
+    }
+
+    /** `text` is a mail address as the rules at the top of this class say (throws illegal_argument_exception with the reason) */
+    static def check(text: string) {
+        n : _int64 = sizeof(text.data);
+        if(n < 3 || n > 254) { throw new illegal_argument_exception("`" + shown(text) + "` is not a mail address: it is " + (n < 3 ? "too short" : "longer than 254 characters")); }
+        at : _int64 = io_strings.index_of(text, '@') as _int64;
+        if(at < 1 || at != io_strings.last_index_of(text, '@')) { throw new illegal_argument_exception("`" + shown(text) + "` is not a mail address: it needs exactly one @ with something before it"); }
+        mailbox : string = io_strings.slice(text, 0, at);
+        domain : string = io_strings.slice_from(text, at + 1);
+        if(sizeof(mailbox.data) > 64) { throw new illegal_argument_exception("`" + shown(text) + "` is not a mail address: the part before @ is longer than 64 characters"); }
+        atoms : string = "!#$%&'*+-/=?^_`{|}~";
+        for(i : _int64 = 0; i < sizeof(mailbox.data); i++) {
+            ch : _int64 = mailbox.data!![i];
+            ok : bool = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '.' || io_strings.index_of(atoms, ch) >= 0;
+            if(!ok) { throw new illegal_argument_exception("`" + shown(text) + "` is not a mail address: the character at " + i + " cannot be in it"); }
+        }
+        if(mailbox.data!![0] == '.' || mailbox.data!![sizeof(mailbox.data) - 1] == '.' || io_strings.contains(mailbox, "..")) {
+            throw new illegal_argument_exception("`" + shown(text) + "` is not a mail address: dots at the edge of the part before @ or two in a row");
+        }
+        if(sizeof(domain.data) == 0 || !io_strings.contains(domain, ".")) { throw new illegal_argument_exception("`" + shown(text) + "` is not a mail address: the domain needs a dot"); }
+        labels := io_strings.split(domain, '.');
+        for(i : _int64 = 0; i < labels.size(); i++) {
+            label : string = labels.at(i);
+            size : _int64 = sizeof(label.data);
+            if(size < 1 || size > 63 || label.data!![0] == '-' || label.data!![size - 1] == '-') {
+                throw new illegal_argument_exception("`" + shown(text) + "` is not a mail address: a label of the domain is empty, too long, or starts or ends with a hyphen");
+            }
+            for(k : _int64 = 0; k < size; k++) {
+                ch : _int64 = label.data!![k];
+                if(!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '-')) {
+                    throw new illegal_argument_exception("`" + shown(text) + "` is not a mail address: the domain has a character that cannot be in it");
+                }
+            }
+        }
+    }
+
+    private static def shown(text: string) : string {
+        if(sizeof(text.data) > 60) { return io_strings.slice(text, 0, 60) + "..."; }
+        return text;
+    }
+
+    /** "ann@example.com" or "Ann Lee <ann@example.com>" */
+    static def parse(text: string) : mail_address {
+        mail_mime.check_value(text, "an address");
+        trimmed : string = io_strings.trim(text);
+        open : _int64 = io_strings.last_index_of(trimmed, '<') as _int64;
+        if(open < 0) { return new mail_address(trimmed, ""); }
+        if(trimmed.data!![sizeof(trimmed.data) - 1] != '>') { throw new illegal_argument_exception("`" + shown(text) + "` is not an address: a < without the > at the end"); }
+        name : string = io_strings.trim(io_strings.slice(trimmed, 0, open));
+        if(sizeof(name.data) >= 2 && name.data!![0] == '"' && name.data!![sizeof(name.data) - 1] == '"') {
+            name = unquote(io_strings.slice(name, 1, sizeof(name.data) - 1));
+        }
+        return new mail_address(io_strings.slice(trimmed, open + 1, sizeof(trimmed.data) - 1), name);
+    }
+
+    private static def unquote(text: string) : string {
+        out := new char_buffer();
+        for(i : _int64 = 0; i < sizeof(text.data); i++) {
+            if(text.data!![i] == '\\' && i + 1 < sizeof(text.data)) { i++; }
+            out.append_char(text.data!![i]);
+        }
+        return out.build();
+    }
+
+    def address() : string { return address_text; }
+    def name() : string { return display_name; }
+
+    /** as a header writes it: the bare address, or `Name <address>` with the name quoted or as encoded words when it needs that */
+    def to_header() : string {
+        if(sizeof(display_name.data) == 0) { return address_text; }
+        if(!mail_mime.is_ascii_text(display_name)) { return mail_mime.encode_words(display_name) + " <" + address_text + ">"; }
+        specials : string = "()<>[]:;@\\,.\"";
+        needs_quotes : bool = false;
+        for(i : _int64 = 0; i < sizeof(display_name.data); i++) {
+            if(io_strings.index_of(specials, display_name.data!![i]) >= 0) { needs_quotes = true; }
+        }
+        if(!needs_quotes) { return display_name + " <" + address_text + ">"; }
+        escaped := new char_buffer();
+        for(i : _int64 = 0; i < sizeof(display_name.data); i++) {
+            ch : _int64 = display_name.data!![i];
+            if(ch == '"' || ch == '\\') { escaped.append_char('\\'); }
+            escaped.append_char(ch);
+        }
+        return "\"" + escaped.build() + "\" <" + address_text + ">";
+    }
+
+    override def to_string() : string? { return to_header(); }
+}
+
+/** a file that goes with a mail: what the reader sees as a download, or (with a content id) an image the html shows */
+class mail_attachment {
+    name : string;
+    type : string;
+    data : _int8[];
+    /** "" for a download; else the id the html's `cid:` link names */
+    content_id : string = "";
+
+    mail_attachment(name: string, type: string, data: _int8[]) {
+        self->name = name;
+        self->type = type;
+        self->data = data;
+    }
+}
+
+/**
+ * AN E-MAIL MESSAGE to build (RFC 5322 headers, MIME bodies)
+ *
+ *      mail := new mail_message();
+ *      mail.from("noreply@example.com", "Example Shop");
+ *      mail.to("ann@example.org", "Ann Lee");
+ *      mail.cc("sales@example.com");
+ *      mail.subject("Your order - Bestellung bestätigt");        // non-ASCII is written as encoded words
+ *      mail.text("Thank you!\nYour order is on its way.");
+ *      mail.html("<p>Thank you!</p><img src=\"cid:logo\">");        // with `text`: a multipart/alternative
+ *      mail.inline_image("logo", "image/png", logo_bytes);           // the image the html shows
+ *      mail.attach("invoice.pdf", "application/pdf", pdf_bytes);
+ *      mail.header("X-Order", "4711");
+ *      smtp.send(mail);                                              // smtp_client, or mail.build() for the bytes
+ *
+ * WHAT build() WRITES: Date (now, in UTC; `date(seconds)` fixes it), From, To, Cc, Reply-To, Subject, Message-ID (random,
+ * ending in the sender's domain; `message_id(...)` fixes it), MIME-Version: 1.0, your own headers, and a body whose
+ * structure is the smallest that fits:
+ *
+ *      text only, or html only                   one part
+ *      text and html                             multipart/alternative (the reader's program shows the last one it can)
+ *      + inline images                           the html and its images in a multipart/related
+ *      + attachments                             all of it and the attachments in a multipart/mixed
+ *
+ * Bcc recipients get the message but their addresses are in no header (envelope_recipients() has them).
+ *
+ * THE RULES IT KEEPS: every line at most 998 characters and headers folded at 78 (mail_mime.fold); text is 7bit when
+ * it is plain ASCII with short lines, else quoted-printable (utf-8); attachments are base64 in lines of 76; headers with
+ * non-ASCII (the subject, names) are encoded words; a file name with non-ASCII is written as `filename*=UTF-8''...`
+ * (RFC 2231). The message is plain ASCII all through. A CR, LF or NUL in a header name or value, in an address or a
+ * file name is an illegal_argument_exception when it is set - not at the send.
+ *
+ * Not done: signing (DKIM, S/MIME, PGP), reading mail (this only writes it), calendar parts, `Sender` / `Resent-*`,
+ * Content-ID on the html. Limit: `most_size` (50 MB) for what build() makes.
+ *
+ *      Java comparison: Jakarta Mail's MimeMessage / the Simple Java Mail builder. Python: email.message.EmailMessage.
+ */
+class mail_message {
+    /** the biggest message build() writes, in bytes; more throws illegal_state_exception (0: no limit) */
+    most_size : _int64 = 50 * 1024 * 1024;
+
+    private sender : mail_address? = null;
+    private to_list := new list<mail_address>();
+    private cc_list := new list<mail_address>();
+    private bcc_list := new list<mail_address>();
+    private reply_list := new list<mail_address>();
+    private subject_text : string = "";
+    private text_body : string? = null;
+    private html_body : string? = null;
+    private attachments := new list<mail_attachment>();
+    private extra_names := new list<string>();
+    private extra_values := new list<string>();
+    private date_seconds : _int64 = 0 - 1;
+    private id_text : string = "";
+
+    def from(address: string) : self { sender = mail_address.parse(address); return self; }
+    def from(address: string, name: string) : self { sender = new mail_address(address, name); return self; }
+    def to(address: string) : self { to_list.add(mail_address.parse(address)); return self; }
+    def to(address: string, name: string) : self { to_list.add(new mail_address(address, name)); return self; }
+    def cc(address: string) : self { cc_list.add(mail_address.parse(address)); return self; }
+    def cc(address: string, name: string) : self { cc_list.add(new mail_address(address, name)); return self; }
+    def bcc(address: string) : self { bcc_list.add(mail_address.parse(address)); return self; }
+    def reply_to(address: string) : self { reply_list.add(mail_address.parse(address)); return self; }
+
+    def subject(text: string) : self {
+        mail_mime.check_value(text, "the subject");
+        subject_text = text;
+        return self;
+    }
+
+    /** the plain text body (any line ends; written with CRLF) */
+    def text(body: string) : self { text_body = body; return self; }
+    /** the html body */
+    def html(body: string) : self { html_body = body; return self; }
+
+    /** a download; `type` like "application/pdf" (a parameter after ; is dropped); throws for a name with a line break */
+    def attach(name: string, type: string, data: _int8[]) : self {
+        mail_mime.check_value(name, "the name of an attachment");
+        attachments.add(new mail_attachment(name, media_type(type), data));
+        return self;
+    }
+
+    /** an image (or other file) the html refers to as `cid:<id>` */
+    def inline_image(id: string, type: string, data: _int8[]) : self {
+        mail_mime.check_value(id, "a content id");
+        if(sizeof(id.data) == 0 || io_strings.contains(id, " ") || io_strings.contains(id, "<") || io_strings.contains(id, ">")) {
+            throw new illegal_argument_exception("a content id is a word without spaces or angle brackets");
+        }
+        made := new mail_attachment(id, media_type(type), data);
+        made.content_id = id;
+        attachments.add(made);
+        return self;
+    }
+
+    private static def media_type(type: string) : string {
+        semicolon : _int64 = io_strings.index_of(type, ';') as _int64;
+        plain : string = io_strings.trim(semicolon >= 0 ? io_strings.slice(type, 0, semicolon) : type);
+        mail_mime.check_value(plain, "a media type");
+        if(io_strings.index_of(plain, '/') < 1 || io_strings.contains(plain, " ")) { throw new illegal_argument_exception("`" + plain + "` is not a media type like text/plain"); }
+        return plain;
+    }
+
+    /** a header of your own (not one this class writes: Date, From, To, Cc, Reply-To, Subject, Message-ID, MIME-Version, Content-*, Bcc) */
+    def header(name: string, value: string) : self {
+        mail_mime.check_header(name, value);
+        lowered : string = io_strings.to_lower(name);
+        reserved := new list<string>();
+        reserved.add("date"); reserved.add("from"); reserved.add("to"); reserved.add("cc"); reserved.add("bcc"); reserved.add("reply-to");
+        reserved.add("subject"); reserved.add("message-id"); reserved.add("mime-version");
+        for(i : _int64 = 0; i < reserved.size(); i++) {
+            if(reserved.at(i) == lowered) { throw new illegal_argument_exception("the header " + name + " is written by mail_message itself: use its own function"); }
+        }
+        if(io_strings.starts_with(lowered, "content-")) { throw new illegal_argument_exception("the Content-* headers belong to the parts of the message"); }
+        extra_names.add(name);
+        extra_values.add(mail_mime.encode_words(value));
+        return self;
+    }
+
+    /** the time of the Date header, in seconds since 1970 (now without saying) */
+    def date(epoch_seconds: _int64) : self { date_seconds = epoch_seconds; return self; }
+
+    /** the Message-ID (with or without the angle brackets); a random one without saying */
+    def message_id(id: string) : self {
+        mail_mime.check_value(id, "the message id");
+        text : string = id;
+        if(!io_strings.starts_with(text, "<")) { text = "<" + text + ">"; }
+        if(io_strings.contains(text, " ") || io_strings.index_of(text, '@') < 0) { throw new illegal_argument_exception("a message id is <something@domain> without spaces"); }
+        id_text = text;
+        return self;
+    }
+
+    /** the address the message is sent from (null before from() was called) */
+    def sender_address() : mail_address? { return sender; }
+
+    /** the address for the SMTP envelope: MAIL FROM */
+    def envelope_from() : string {
+        if(sender == null) { throw new illegal_state_exception("the message has no sender: call from()"); }
+        return sender!!.address();
+    }
+
+    /** the addresses for the SMTP envelope: To, Cc and Bcc, each once */
+    def envelope_recipients() : list<string> {
+        made := new list<string>();
+        lists := new list<list<mail_address>>();
+        lists.add(to_list); lists.add(cc_list); lists.add(bcc_list);
+        for(k : _int64 = 0; k < lists.size(); k++) {
+            for(i : _int64 = 0; i < lists.at(k).size(); i++) {
+                address : string = lists.at(k).at(i).address();
+                known : bool = false;
+                for(j : _int64 = 0; j < made.size(); j++) { if(io_strings.equals_ignore_case(made.at(j), address)) { known = true; } }
+                if(!known) { made.add(address); }
+            }
+        }
+        return made;
+    }
+
+    // ================================================================ writing it
+
+    private static def list_header(name: string, people: list<mail_address>) : string {
+        values := new list<string>();
+        for(i : _int64 = 0; i < people.size(); i++) { values.add(people.at(i).to_header()); }
+        return mail_mime.fold(name, io_strings.join(values, ", ") );
+    }
+
+    private static def random_token(bytes: _int64) : string { return secure_random.hex(bytes); }
+
+    /** one part: its header lines, an empty line, its body (all CRLF) */
+    private static def part(lines: list<string>, body: string) : string {
+        out := new char_buffer(sizeof(body.data) + 256);
+        for(i : _int64 = 0; i < lines.size(); i++) { out.append(lines.at(i)).append("\r\n"); }
+        out.append("\r\n").append(body);
+        return out.build();
+    }
+
+    private static def text_part(subtype: string, content: string) : string {
+        body : string = mail_mime.crlf(content);
+        lines := new list<string>();
+        lines.add("Content-Type: text/" + subtype + "; charset=utf-8");
+        if(mail_mime.is_ascii_text(io_strings.replace_text(body, "\r\n", "")) && mail_mime.longest_line(body.data!!) <= 998) {
+            lines.add("Content-Transfer-Encoding: 7bit");
+            return part(lines, body);
+        }
+        lines.add("Content-Transfer-Encoding: quoted-printable");
+        return part(lines, mail_mime.quoted_printable(body.data!!));
+    }
+
+    /** the parameter that names a file: filename="x" for plain ASCII, else filename*=UTF-8''percent-encoded */
+    private static def file_name_parameter(name: string) : string {
+        if(mail_mime.is_ascii_text(name) && !io_strings.contains(name, "\"") && !io_strings.contains(name, "\\")) { return "filename=\"" + name + "\""; }
+        fallback := new char_buffer();
+        for(i : _int64 = 0; i < sizeof(name.data); i++) {
+            ch : _int64 = name.data!![i];
+            if((ch & 0xC0) == 0x80) { continue; }          // the rest of a character that was written as one '_' already
+            fallback.append_char((ch < 32 || ch > 126 || ch == '"' || ch == '\\') ? '_' : ch);
+        }
+        return "filename=\"" + fallback.build() + "\"; filename*=UTF-8''" + url_codec.encode(name);
+    }
+
+    private static def file_part(file: mail_attachment) : string {
+        lines := new list<string>();
+        if(sizeof(file.content_id.data) > 0) {
+            lines.add(mail_mime.fold("Content-Type", file.type + "; name=\"" + (mail_mime.is_ascii_text(file.name) ? file.name : "image") + "\""));
+            lines.add("Content-Transfer-Encoding: base64");
+            lines.add("Content-ID: <" + file.content_id + ">");
+            lines.add("Content-Disposition: inline");
+        } else {
+            lines.add(mail_mime.fold("Content-Type", file.type + "; name=\"" + (mail_mime.is_ascii_text(file.name) && !io_strings.contains(file.name, "\"") ? file.name : "attachment") + "\""));
+            lines.add("Content-Transfer-Encoding: base64");
+            lines.add(mail_mime.fold("Content-Disposition", "attachment; " + file_name_parameter(file.name)));
+        }
+        return part(lines, mail_mime.base64_lines(file.data));
+    }
+
+    /** a multipart: its boundary is made so that no part holds it */
+    private static def multipart(subtype: string, parts: list<string>) : string {
+        boundary : string = "";
+        clash : bool = true;
+        while(clash) {
+            boundary = "sharp-" + random_token(12);
+            clash = false;
+            for(i : _int64 = 0; i < parts.size(); i++) { if(io_strings.contains(parts.at(i), boundary)) { clash = true; } }
+        }
+        out := new char_buffer();
+        out.append("Content-Type: multipart/").append(subtype).append("; boundary=\"").append(boundary).append("\"\r\n\r\n");
+        for(i : _int64 = 0; i < parts.size(); i++) {
+            out.append("--").append(boundary).append("\r\n").append(parts.at(i)).append("\r\n");
+        }
+        out.append("--").append(boundary).append("--\r\n");
+        return out.build();
+    }
+
+    /**
+     * The message as bytes, CRLF line ends, plain ASCII. Throws illegal_state_exception when there is no sender, no
+     * recipient or no body, or the message is larger than `most_size`.
+     */
+    def build() : _int8[] {
+        if(sender == null) { throw new illegal_state_exception("the message has no sender: call from()"); }
+        if(to_list.size() + cc_list.size() + bcc_list.size() == 0) { throw new illegal_state_exception("the message has no recipient: call to(), cc() or bcc()"); }
+        if(text_body == null && html_body == null) { throw new illegal_state_exception("the message has no body: call text() or html()"); }
+
+        inline_files := new list<mail_attachment>();
+        downloads := new list<mail_attachment>();
+        for(i : _int64 = 0; i < attachments.size(); i++) {
+            if(sizeof(attachments.at(i).content_id.data) > 0) { inline_files.add(attachments.at(i)); } else { downloads.add(attachments.at(i)); }
+        }
+        // the body, from the inside out
+        body : string = "";
+        if(text_body != null && html_body != null) {
+            alternatives := new list<string>();
+            alternatives.add(text_part("plain", text_body!!));
+            alternatives.add(text_part("html", html_body!!));
+            body = multipart("alternative", alternatives);
+        } else if(text_body != null) { body = text_part("plain", text_body!!); }
+        else { body = text_part("html", html_body!!); }
+        if(inline_files.size() > 0) {
+            related := new list<string>();
+            related.add(body);
+            for(i : _int64 = 0; i < inline_files.size(); i++) { related.add(file_part(inline_files.at(i))); }
+            body = multipart("related", related);
+        }
+        if(downloads.size() > 0) {
+            mixed := new list<string>();
+            mixed.add(body);
+            for(i : _int64 = 0; i < downloads.size(); i++) { mixed.add(file_part(downloads.at(i))); }
+            body = multipart("mixed", mixed);
+        }
+
+        head := new char_buffer();
+        seconds : _int64 = date_seconds >= 0 ? date_seconds : net_dates.now_seconds();
+        head.append("Date: ").append(net_dates.mail(seconds)).append("\r\n");
+        head.append(list_header("From", one_of(sender!!))).append("\r\n");
+        if(to_list.size() > 0) { head.append(list_header("To", to_list)).append("\r\n"); }
+        if(cc_list.size() > 0) { head.append(list_header("Cc", cc_list)).append("\r\n"); }
+        if(reply_list.size() > 0) { head.append(list_header("Reply-To", reply_list)).append("\r\n"); }
+        head.append(mail_mime.fold("Subject", mail_mime.encode_words(subject_text))).append("\r\n");
+        id : string = id_text;
+        if(sizeof(id.data) == 0) {
+            domain : string = io_strings.slice_from(sender!!.address(), io_strings.index_of(sender!!.address(), '@') + 1);
+            id = "<" + random_token(12) + "." + seconds + "@" + domain + ">";
+        }
+        head.append(mail_mime.fold("Message-ID", id)).append("\r\n");
+        head.append("MIME-Version: 1.0\r\n");
+        for(i : _int64 = 0; i < extra_names.size(); i++) { head.append(mail_mime.fold(extra_names.at(i), extra_values.at(i))).append("\r\n"); }
+        head.append(body);
+        if(!io_strings.ends_with(body, "\r\n")) { head.append("\r\n"); }
+        result : _int8[] = head.to_array() ?: new _int8[0];
+        if(most_size > 0 && sizeof(result) > most_size) {
+            throw new illegal_state_exception("the message is " + sizeof(result) + " bytes, more than most_size (" + most_size + ")");
+        }
+        return result;
+    }
+
+    private static def one_of(address: mail_address) : list<mail_address> {
+        made := new list<mail_address>();
+        made.add(address);
+        return made;
+    }
+
+    /** build() as text */
+    def to_text() : string {
+        bytes : _int8[] = build();
+        return new string(bytes, 0, sizeof(bytes));
+    }
+}

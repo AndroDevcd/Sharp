@@ -1,0 +1,318 @@
+mod std.data;
+
+import ( std.io, std.math )
+
+/**
+ * Turns a table (a json_value object) into TOML text, which toml_reader reads back as the same table.
+ *
+ *     toml_writer.to_toml(table)                       // title = "x"\n\n[owner]\nname = "Tom"\n
+ *     w := new toml_writer();
+ *     w.set_skip_nulls(true);
+ *     text := w.write(table);
+ *     text := w.write_document(document);             // a toml_document: dates and whole floats keep their types
+ *
+ * What is written:
+ *   - the simple values of a table first (`key = value`), then its subtables as `[a.b]` headers and the arrays of
+ *     tables as `[[a.b]]`, so the order of the members can change between the table and its children; a table that
+ *     holds nothing but subtables gets no header of its own
+ *   - strings as "basic" strings with the escapes TOML wants (\" \\ \n \t \r \b \f, \u00XX for other control
+ *     characters); keys bare when they are letters, digits, '_' and '-', else quoted
+ *   - whole numbers up to 2^53 as integers, other numbers as floats (always with a point or an exponent: `2.5`,
+ *     `1e+21`, `inf`, `-inf`, `nan`)
+ *   - an array of tables (every element a table) as `[[...]]`; any other array as `[a, b]`, its tables inline
+ *     `{ a = 1 }`
+ *   - with write_document(): the strings that the document knows as dates are written as dates (not quoted) and
+ *     the numbers it knows as floats get their `.0`. Without a document a date is a string and 2.0 is 2.
+ *
+ * TOML has no null. A null throws toml_exception, unless set_skip_nulls(true): then a table's null member is left
+ * out, and a null in an array still throws. The root has to be a table.
+ *
+ * Throws toml_exception for nesting deeper than set_max_depth() (256 levels). A writer object can be used again
+ * and again. Not thread safe.
+ */
+class toml_writer {
+    private skip_nulls : bool = false;
+    private max_depth : _int64 = 256;
+    private known : toml_document = toml_document.of(json_value.new_object());
+    private out : char_buffer = new char_buffer(256);
+    private depth : _int64 = 0;
+
+    /** a writer that refuses null */
+    toml_writer() {
+    }
+
+    /** the TOML text of the table `value` */
+    static def to_toml(value: json_value) : string {
+        return new toml_writer().write(value);
+    }
+
+    /** true: a null member of a table is left out; false (the default): it is an error. Returns this writer. */
+    def set_skip_nulls(enabled: bool) : toml_writer {
+        skip_nulls = enabled;
+        return self;
+    }
+
+    /** the deepest nesting that is written (256 by default). Returns this writer. */
+    def set_max_depth(levels: _int64) : toml_writer {
+        if(levels < 1) {
+            throw new illegal_argument_exception("set_max_depth: at least 1");
+        }
+        max_depth = levels;
+        return self;
+    }
+
+    /** the table `value` as TOML; dates are strings, whole floats are integers */
+    def write(value: json_value) : string {
+        known = toml_document.of(value);
+        return run(value);
+    }
+
+    /** the document as TOML, with its dates and floats as what they are */
+    def write_document(document: toml_document) : string {
+        known = document;
+        return run(document.root());
+    }
+
+    /** the file `target` gets the table `value` as TOML */
+    def write_file(value: json_value, target: file) {
+        target.write_text(write(value));
+    }
+
+    private def run(value: json_value) : string {
+        if(!value.is_object()) {
+            throw new toml_exception("toml: the root of a TOML document is a table, not " + value.kind_name());
+        }
+        out = new char_buffer(256);
+        depth = 0;
+        table(value, new list<string>());
+        return out.build();
+    }
+
+    private def enter() {
+        depth++;
+        if(depth > max_depth) {
+            throw new toml_exception("toml: the value is nested deeper than " + io_strings.int_to_string(max_depth) + " levels");
+        }
+    }
+
+    private static def is_bare(text: string) : bool {
+        d : _int8[] = text.data!!;
+        if(sizeof(d) == 0) {
+            return false;
+        }
+        for(i : _int64 = 0; i < sizeof(d); i++) {
+            c : _int64 = d[i];
+            if(!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static def key_text(name: string) : string {
+        if(is_bare(name)) {
+            return name;
+        }
+        return quoted(name);
+    }
+
+    private static def quoted(text: string) : string {
+        d : _int8[] = text.data!!;
+        n : _int64 = sizeof(d);
+        buf := new char_buffer(n + 4);
+        buf.append_char('"');
+        for(i : _int64 = 0; i < n; i++) {
+            c : _int64 = d[i];
+            if(c == '"') { buf.append("\\\""); }
+            else if(c == 92) { buf.append("\\\\"); }
+            else if(c == '\n') { buf.append("\\n"); }
+            else if(c == '\t') { buf.append("\\t"); }
+            else if(c == '\r') { buf.append("\\r"); }
+            else if(c == 8) { buf.append("\\b"); }
+            else if(c == 12) { buf.append("\\f"); }
+            else if(c >= 0 && (c < 32 || c == 127)) {
+                buf.append("\\u00");
+                buf.append(io_strings.int_to_hex(c, 2));
+            } else {
+                buf.append_char(c);
+            }
+        }
+        buf.append_char('"');
+        return buf.build();
+    }
+
+    private def path_text(path: list<string>) : string {
+        parts := new list<string>();
+        for(i : _int64 = 0; i < path.size(); i++) {
+            parts.add(key_text(path.at(i)));
+        }
+        return io_strings.join(parts, ".");
+    }
+
+    /** true when `v` is an array that is not empty and has tables only: it is written as [[...]] */
+    private static def is_table_array(v: json_value) : bool {
+        if(!v.is_array() || v.size() == 0) {
+            return false;
+        }
+        for(i : _int64 = 0; i < v.size(); i++) {
+            if(!v.at(i).is_object()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** the members of `table` (found under `path`): simple ones, then the subtables and the arrays of tables */
+    private def table(value: json_value, path: list<string>) {
+        enter();
+        names := value.keys();
+        simple : _int64 = 0;
+        for(i : _int64 = 0; i < names.size(); i++) {
+            member := value.member(names.at(i));
+            if(member.is_object() || is_table_array(member)) {
+                continue;
+            }
+            if(member.is_null() && skip_nulls) {
+                continue;
+            }
+            out.append(key_text(names.at(i)));
+            out.append(" = ");
+            inline_value(member, names.at(i));
+            out.append_char('\n');
+            simple++;
+        }
+        for(i : _int64 = 0; i < names.size(); i++) {
+            member := value.member(names.at(i));
+            if(member.is_object()) {
+                path.add(names.at(i));
+                if(simple_members(member) > 0 || member.size() == 0) {
+                    block_header(path, false);
+                }
+                table(member, path);
+                path.remove_at(path.size() - 1);
+            } else if(is_table_array(member)) {
+                path.add(names.at(i));
+                for(k : _int64 = 0; k < member.size(); k++) {
+                    block_header(path, true);
+                    table(member.at(k), path);
+                }
+                path.remove_at(path.size() - 1);
+            }
+        }
+        depth--;
+    }
+
+    /** how many members of `value` are written as `key = value` lines */
+    private def simple_members(value: json_value) : _int64 {
+        count : _int64 = 0;
+        names := value.keys();
+        for(i : _int64 = 0; i < names.size(); i++) {
+            member := value.member(names.at(i));
+            if(member.is_object() || is_table_array(member)) {
+                continue;
+            }
+            if(member.is_null() && skip_nulls) {
+                continue;
+            }
+            count++;
+        }
+        return count;
+    }
+
+    private def block_header(path: list<string>, array: bool) {
+        if(out.length() > 0) {
+            out.append_char('\n');
+        }
+        if(array) {
+            out.append("[[").append(path_text(path)).append("]]\n");
+        } else {
+            out.append("[").append(path_text(path)).append("]\n");
+        }
+    }
+
+    private static def float_text(x: decimal) : string {
+        if(is_nan(x)) {
+            return "nan";
+        }
+        if(is_infinite(x)) {
+            if(x > 0) {
+                return "inf";
+            }
+            return "-inf";
+        }
+        text := io_strings.number_to_string(x);
+        d : _int8[] = text.data!!;
+        for(i : _int64 = 0; i < sizeof(d); i++) {
+            if(d[i] == '.' || d[i] == 'e' || d[i] == 'E') {
+                return text;
+            }
+        }
+        return text + ".0";
+    }
+
+    /** a value after `key = ` or inside an array or inline table; `where` is the key, for errors */
+    private def inline_value(v: json_value, where: string) {
+        if(v.is_null()) {
+            throw new toml_exception("toml: TOML has no null (at \"" + where + "\"): leave the member out, or use set_skip_nulls(true) for a table's members");
+        }
+        if(v.is_bool()) {
+            if(v.as_bool()) {
+                out.append("true");
+            } else {
+                out.append("false");
+            }
+        } else if(v.is_number()) {
+            x := v.as_number();
+            if(!known.is_float(v) && x == floor(x) && x < 9007199254740992.0 && x > -9007199254740992.0) {
+                if(x == 0) {
+                    out.append("0");
+                } else {
+                    out.append(io_strings.int_to_string(x));
+                }
+            } else {
+                out.append(float_text(x));
+            }
+        } else if(v.is_string()) {
+            if(known.date_kind(v) != 0) {
+                out.append(v.as_string());
+            } else {
+                out.append(quoted(v.as_string()));
+            }
+        } else if(v.is_array()) {
+            enter();
+            out.append_char('[');
+            for(i : _int64 = 0; i < v.size(); i++) {
+                if(i > 0) {
+                    out.append(", ");
+                }
+                inline_value(v.at(i), where);
+            }
+            out.append_char(']');
+            depth--;
+        } else {
+            enter();
+            names := v.keys();
+            out.append_char('{');
+            first : bool = true;
+            for(i : _int64 = 0; i < names.size(); i++) {
+                member := v.member(names.at(i));
+                if(member.is_null() && skip_nulls) {
+                    continue;
+                }
+                if(!first) {
+                    out.append_char(',');
+                }
+                out.append_char(' ');
+                first = false;
+                out.append(key_text(names.at(i)));
+                out.append(" = ");
+                inline_value(member, names.at(i));
+            }
+            if(!first) {
+                out.append_char(' ');
+            }
+            out.append_char('}');
+            depth--;
+        }
+    }
+}

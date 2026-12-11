@@ -1,0 +1,60 @@
+mod suite.library.generate.classes;
+
+import ( std.testing, std.reflect, suite.library.generate.classes_kit )
+
+/**
+ * A class named in an annotation: a value at run time (the class_info), and a whole class to a generator.
+ * Two classes that name each other, a class that names itself, an enum and an interface: all are classes.
+ */
+
+enum colour { red, green }
+interface speaker { def speak(); }
+
+class author {
+    @named("author_id") id : _int64 = 0;
+    @links_to(book) latest : _int64 = 0;
+    name : string = "";
+}
+
+class book {
+    id : _int64 = 0;
+    @links_to(author) writer : _int64 = 0;
+    @links_to(book) sequel : _int64 = 0;
+    @links_to(colour) cover : _int64 = 0;
+    @links_to(speaker) reader : _int64 = 0;
+    title : string = "";
+}
+
+@schema(3, { author, book })
+class library { }
+
+tests "suite.library.generate.classes" {
+    test "at run time a class in an annotation is its class_info" {
+        note := reflect.of<library>().find<schema>()!!;
+        expect(note.version).should_be(3);
+        expect(sizeof(note.entities)).should_be(2);
+        expect(note.entities[0].name).should_be("author");
+        expect(note.entities[1].full_name).should_be("suite.library.generate.classes#book");
+        expect(note.entities[0] == reflect.of<author>());
+        link := reflect.of<book>().field("writer")!!.find<links_to>()!!;
+        expect(link.target.name).should_be("author");
+        expect(reflect.of<book>().field("cover")!!.find<links_to>()!!.target.is_enum).should_be(1);
+    }
+
+    test "a generator is handed every class named, and the classes they name" {
+        told : string = library.describe_schema();
+        expect(told).should_be(
+            "class suite.library.generate.classes#author (3 fields, 0 functions)\n"
+            + "  id : _int64 as author_id\n"
+            + "  latest : _int64 -> suite.library.generate.classes#book [id writer sequel cover reader title ]\n"
+            + "  name : std#string\n"
+            + "class suite.library.generate.classes#book (6 fields, 0 functions)\n"
+            + "  id : _int64\n"
+            + "  writer : _int64 -> suite.library.generate.classes#author [id latest name ]\n"
+            + "  sequel : _int64 -> suite.library.generate.classes#book [id writer sequel cover reader title ]\n"
+            + "  cover : _int64 -> suite.library.generate.classes#colour []\n"
+            + "  reader : _int64 -> suite.library.generate.classes#speaker []\n"
+            + "  title : std#string\n"
+            + "no such value: true\n");
+    }
+}

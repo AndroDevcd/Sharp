@@ -31,6 +31,9 @@ import (
  * `operator==` of the subject's class is a call); without one, the written
  * condition. A decimal condition is first made a whole number by its truth (6.3).
  *
+ * A `when` over whole-number constants alone is not tried value by value: the
+ * subject is looked up (number_when.sharp).
+ *
  *      C++ comparison: if_statement.cpp and when_statement.cpp in
  *      compiler/functions/statements.
  */
@@ -44,6 +47,7 @@ import (
  * Every rung jumps to the one `finish` label behind the whole ladder.
  */
 def generate_if(g: generator, statement: bound_if) {
+    if(statement.as_when != null && generate_looked_up(g, statement.as_when!!)) { return; }
     finish : _int64 = g.b.new_label();
     rung : bound_if = statement;
     while(true) {
@@ -70,8 +74,26 @@ def generate_if(g: generator, statement: bound_if) {
     g.b.place(finish);
 }
 
+/**
+ * A ladder of `if`s, or a `when` without a subject, that analysis found to
+ * ask one variable the same kind of question all the way down
+ * (compiler/statements/branches/looked_up_ladders.sharp): as the `when` over
+ * that variable, looked up (number_when.sharp). 0: it is not looked up after
+ * all (too few values that are known here), and nothing was written.
+ */
+def generate_looked_up(g: generator, chosen: bound_when) : _int64 {
+    variable := chosen.subject_variable!!;
+    if(variable.is_captured == 1 || variable.is_localized == 1 || variable.slot < 0) { return 0; }
+    slot : _int64 = g.slot_of(variable, chosen.unit, chosen.node);
+    plan := number_when_plan_of(g, chosen, slot);
+    if(plan == null) { return 0; }
+    generate_number_when(g, chosen, slot, plan!!);
+    return 1;
+}
+
 /** `when(subject) { ... }` and `when { ... }`: the shape at the top of this file */
 def generate_when(g: generator, statement: bound_when) {
+    if(statement.as_when != null && generate_looked_up(g, statement.as_when!!)) { return; }
     if(statement.subject != null) {
         if(statement.subject_variable == null) { g.stop("a `when` subject without its variable", statement.unit, statement.node); }
         variable := statement.subject_variable!!;
@@ -79,6 +101,11 @@ def generate_when(g: generator, statement: bound_when) {
         value : _int64 = value_of(g, statement.subject!!);
         g.b.copy(slot, value, narrowing_of(variable.type));
         g.b.release(value);
+        plan := number_when_plan_of(g, statement, slot);
+        if(plan != null) {
+            generate_number_when(g, statement, slot, plan!!);
+            return;
+        }
     }
     finish : _int64 = g.b.new_label();
     for(i : _int64 = 0; i < statement.clauses.size(); i++) {

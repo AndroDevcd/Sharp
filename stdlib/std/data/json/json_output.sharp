@@ -1,0 +1,170 @@
+mod std.data;
+
+import ( std.io )
+
+/**
+ * JSON TEXT WRITTEN PIECE BY PIECE
+ *
+ *      out := new json_output();
+ *      out.raw("{\"id\":");   out.number(7);
+ *      out.raw(",\"name\":"); out.text("ana \"the\" first");
+ *      out.raw(",\"tags\":"); out.begin_array();
+ *      foreach(tag in tags) { out.next_item(); out.text(tag); }
+ *      out.end_array();
+ *      out.raw("}");
+ *      text := out.build();            // {"id":7,"name":"ana \"the\" first","tags":["a","b"]}
+ *
+ * The fast way to write JSON whose shape is known where the code is written:
+ * no json_value is made, the text goes straight into one buffer. It is what
+ * `@json` (std.json) writes for a class. For a value whose shape is only
+ * known when the program runs, build a json_value and use json_writer.
+ *
+ * `raw` puts text in as it is - the braces, the commas and the member names,
+ * which the caller knows are right. `text`, `number`, `flag` and `nothing`
+ * write one value, escaped and checked. Nothing checks that the pieces
+ * together are JSON: that is the caller's part.
+ *
+ * Not thread safe.
+ */
+class json_output {
+    private buf : char_buffer;
+    /* 1 right after begin_array: the next item is the first and gets no comma in front */
+    private fresh : bool = false;
+    /* where the digits of a whole number are put together, last digit first */
+    private digits : _int8[];
+
+    json_output() {
+        buf = new char_buffer(256);
+        digits = new _int8[20];
+    }
+
+    /** text put in as it is: `{`, `,"name":`, `}` */
+    def raw(piece: string) {
+        buf.append(piece);
+    }
+
+    /** a text value: in double quotes, with everything escaped that has to be (as json_writer does) */
+    def text(value: string) {
+        data : _int8[]? = value.data;
+        n : _int64 = sizeof(data);
+        buf.append_char('"');
+
+        // the pieces between characters that need an escape are copied whole - most text is one piece
+        from : _int64 = 0;
+        for(i : _int64 = 0; i < n; i++) {
+            ch : _int64 = data!![i];
+            if(ch >= 32 && ch != '"' && ch != 92 && ch != 127) { continue; }
+            if(ch < 0) { continue; }                // a byte of a character outside ASCII: as it is
+            if(i > from) { buf.append_range(data!!, from, i); }
+            from = i + 1;
+            buf.append_char(92);
+            if(ch == '"') { buf.append_char('"'); }
+            else if(ch == 92) { buf.append_char(92); }
+            else if(ch == 10) { buf.append_char('n'); }
+            else if(ch == 13) { buf.append_char('r'); }
+            else if(ch == 9) { buf.append_char('t'); }
+            else if(ch == 8) { buf.append_char('b'); }
+            else if(ch == 12) { buf.append_char('f'); }
+            else {
+                buf.append_char('u');
+                buf.append(io_strings.int_to_hex(ch, 4));
+            }
+        }
+        if(n > from) {
+            if(from == 0) { buf.append(value); }
+            else { buf.append_range(data!!, from, n); }
+        }
+        buf.append_char('"');
+    }
+
+    /**
+     * A number, the short way ("3", "0.1", "2.5").
+     * Throws json_exception for a number JSON cannot express (infinity, not-a-number).
+     */
+    def number(value: decimal) {
+        // a whole number (most are): its digits, straight into the buffer
+        if(value > -1000000000000000 && value < 1000000000000000) {
+            whole : _int64 = value;
+            if(whole == value) {
+                if(whole < 0) {
+                    buf.append_char('-');
+                    whole = 0 - whole;
+                }
+                if(whole < 10) {
+                    buf.append_char('0' + whole);
+                    return;
+                }
+                at : _int64 = 20;
+                while(whole > 0) {
+                    at--;
+                    digits[at] = '0' + (whole % 10);
+                    whole = whole / 10;
+                }
+                buf.append_range(digits, at, 20);
+                return;
+            }
+        }
+        if(value - value != 0) {
+            throw new json_exception("JSON cannot express the number " + io_strings.number_to_string(value));
+        }
+        buf.append_number(value);
+    }
+
+    /** `true` or `false` */
+    def flag(value: bool) {
+        if(value) { buf.append("true"); } else { buf.append("false"); }
+    }
+
+    /** `null` */
+    def nothing() {
+        buf.append("null");
+    }
+
+    /** `[` - the items follow, each after a next_item() */
+    def begin_array() {
+        buf.append_char('[');
+        fresh = true;
+    }
+
+    /** in front of every item of an array: the comma between two of them */
+    def next_item() {
+        if(fresh) { fresh = false; }
+        else { buf.append_char(','); }
+    }
+
+    /** `]` */
+    def end_array() {
+        buf.append_char(']');
+        fresh = false;
+    }
+
+    /** `{` of an object whose member names are only known when the program runs (a map) */
+    def begin_object() {
+        buf.append_char('{');
+        fresh = true;
+    }
+
+    /** in front of every member's value: the comma between two members, the name in quotes, the colon */
+    def next_name(name: string) {
+        if(fresh) { fresh = false; }
+        else { buf.append_char(','); }
+        text(name);
+        buf.append_char(':');
+    }
+
+    /** `}` */
+    def end_object() {
+        buf.append_char('}');
+        fresh = false;
+    }
+
+    /** how many characters are written so far */
+    def length() : _int64 {
+        return buf.length();
+    }
+
+    /** the text written so far */
+    def build() : string {
+        return buf.build();
+    }
+}

@@ -65,7 +65,10 @@ def label_facts_of(code: ir_function) : label_facts {
     total : _int64 = code.instructions.size();
     for(i : _int64 = 0; i < total; i++) {
         made := code.instructions.at(i);
-        if(is_jump(made)) { facts.jumps_to.replace(made.number, facts.jumps_to.at(made.number) + 1); }
+        for(k : _int64 = 0; k < targets_of(made); k++) {
+            to : _int64 = target_of(made, k);
+            facts.jumps_to.replace(to, facts.jumps_to.at(to) + 1);
+        }
     }
     return facts;
 }

@@ -4,6 +4,7 @@
 // See scheduler.h for the overview of how the scheduler works.
 //
 
+#include "../../interrupts/timings.h"
 #include "scheduler.h"
 #include "../../util/time.h"
 #include "../../memory/garbage_collector.h"
@@ -92,6 +93,10 @@ static void kick_monitor() {
     monitor_cv.notify_one();
 }
 
+#ifdef _WIN32
+extern "C" __declspec(dllimport) void __stdcall Sleep(unsigned long milliseconds);      // (kernel32; windows.h is not needed for this)
+#endif
+
 void __usleep(unsigned int usec)
 {
     // a sleeping thread touches no objects: the collector need not wait for it
@@ -99,6 +104,16 @@ void __usleep(unsigned int usec)
 #ifdef COROUTINE_DEBUGGING
     if(thread_self)
         thread_self->timeSleeping += usec;
+#endif
+
+#ifdef _WIN32
+    // Windows sleeps in whole milliseconds, and MinGW's sleep_for() of less than one returns AT
+    // ONCE: a loop that sleeps 500us between two looks (the collector's helper thread) never
+    // slept at all and used a whole core for as long as the program ran, idle or not. Nor does
+    // sleep_for() follow the timer resolution the VM asks for at its start (entry/main.cpp): a
+    // sleep of 1 ms took 15. Sleep() does, so it is the one that is called.
+    Sleep(usec == 0 ? 0 : (usec + 999) / 1000);
+    return;
 #endif
 
     std::this_thread::sleep_for(std::chrono::microseconds(usec));
@@ -374,6 +389,7 @@ static void detach_current(sharp_thread *thread) {
         fib->delayTime = -1;
     }
 
+    timings_switched_out(fib);      // (-profile: from here on it does not run)
     file_fiber(fib, false);
 }
 
@@ -383,6 +399,7 @@ static void attach(sharp_thread *thread, fiber *fib) {
     thread->state = THREAD_RUNNING;
     enable_context_switch(thread, false);
     set_task_state(thread, fib, FIB_RUNNING, NO_DELAY);
+    timings_switched_in(fib);
     SDB_FIBER_ON_THREAD(fib)
 }
 

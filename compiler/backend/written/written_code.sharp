@@ -1,0 +1,268 @@
+mod backend.written;
+
+import (
+    std.io,
+    frontend.syntax.tree,
+    frontend.syntax.parser,
+    frontend.diagnostics,
+    backend.types.program
+)
+
+/**
+ * CODE THE COMPILER WRITES - THE ONE WAY IN
+ *
+ *      annotation json(name: string)       a class `json` is written for it
+ *      store := mock<note_store>();        a class `mock_of_note_store` is written for it
+ *
+ * Some things a program says need Sharp code nobody typed. The compiler
+ * writes that code as SOURCE TEXT, and the text joins the program as one more
+ * file: it goes through the same parser, the same checks and the same code
+ * generator as a file a person wrote, and none of those stages knows the
+ * difference. Whatever writes such text is a GENERATOR, and every generator
+ * goes through what is here - so there is one place where written text is
+ * parsed, marked and reported, and a mistake found in it is fixed for all.
+ *
+ *      code_generator      what a generator is: four answers (below)
+ *      code_generation     what one build hands every generator, and takes back
+ *      written_unit        text -> a unit of the program, parsed and marked
+ *      written_text.sharp  writing names and types so that they mean the same in every file
+ *      annotated/          which declarations have an annotation (for generators that go by one)
+ *      driver/             the list of generators, and when each one runs (main.sharp calls it)
+ *
+ * TWO MOMENTS a generator can write at, because of what it needs to know:
+ *
+ *   - FROM THE SYNTAX alone (`needs_declarations` 0), right after parsing:
+ *     the classes of `annotation` declarations (backend/annotations). What it
+ *     writes is there for everything after it - also for the generators of
+ *     the second moment.
+ *   - FROM WHAT THE PROGRAM DECLARES (`needs_declarations` 1): the classes
+ *     of mock<t>() and subject<t>() (backend/stand_ins) need every member of
+ *     t with its type. So a build that has such work is DECLARED A FIRST TIME
+ *     - the declaration stages run to the point where every member has its
+ *     type - the generators write, and the compile proper starts again with
+ *     their units among the program's files. A build without such work is
+ *     declared once, as ever: `has_work` reads the syntax trees and costs
+ *     next to nothing.
+ *
+ * WHAT A WRITTEN UNIT IS TO THE REST. `source_unit.written_by_compiler` is 1:
+ * nobody's source file. Its warnings are not given (compiler/program/
+ * warning_options.sharp), a coverage report leaves it out (finalizer/output/
+ * sections.sharp), and its name is a label - "mock<store> written for
+ * shop/store.sharp" - which is where a syntax error in it is reported. Such
+ * an error is the generator's mistake, never the programmer's: the build
+ * stops and shows it. What a generator CANNOT write for a reason in the
+ * program (a class that cannot be mocked) goes to `problems`, reported at the
+ * place in the program that asked.
+ *
+ * TO BE READ. In a project build every written unit is also put in a file of
+ * its own, in `build/generated/` beside `build/outputs/`: the text exactly as
+ * it was compiled, under a name that says what it is and which file it is for
+ * (`mock_note_store__store.sharp`, `annotations__user.sharp`). The folder is
+ * emptied at the start of each build and is never read back - it is left out
+ * of the project's source files (project.sharp) - so it shows what THIS build
+ * wrote. A build of single files has no build folder and writes none.
+ *
+ * WRITTEN CODE IS CODE LIKE ANY OTHER. Nothing is allowed to it, or
+ * forbidden, because the compiler wrote it: it is checked by the rules a
+ * person's file is checked by. A written `mutate` of a `stable` class is
+ * refused as a typed one is (E0381); what a written member may reach of its
+ * class is what a member added by `mutate` may reach (its private fields and
+ * functions too, as a typed `mutate` block's does). A generator that would
+ * write something the language refuses reports that at the place in the
+ * program that asked for it (`problems`), before it writes.
+ * (The one mark that exists - `stands_in_for_class`, which lets the class of
+ * `mock<t>()` override functions that have a body - is older than this rule
+ * and is the mock's alone.)
+ *
+ * WHAT IS ANNOTATED. A generator that writes code for the declarations that
+ * have some annotation asks annotated/annotated_places.sharp:
+ * `name_is_written` for `has_work`, `places_annotated_with` for `write`
+ * (written there, under an alias, or carried by another annotation). The
+ * debug compiler lists the same with `-annotated <module#name>`.
+ *
+ * NOT HERE, on purpose: a `test "..." { }` becoming its call, the tests'
+ * entry function, the program's start-up code. Those are made as typed nodes
+ * or IR at stages where there is no source text any more (compiler/testing,
+ * finalizer/generation/setup), from facts only those stages have.
+ *
+ * THE PROGRAM'S OWN GENERATORS. A program - or a library it uses - writes
+ * code too: a class that extends std.generate#generator<t> is run by the
+ * compiler for every class that has the annotation t, and what it hands back
+ * is compiled with the program. That is one more generator of this list
+ * (generators/library_generators.sharp), the last one: it builds the
+ * program's generators as a small program of their own and runs it.
+ *
+ * A NEW GENERATOR OF THE COMPILER: a class that implements code_generator,
+ * added to the list in driver/written_code_driver.sharp. It builds its text with
+ * written_text.sharp and hands each unit to `code_generation.add`.
+ */
+
+/**
+ * A unit of source the compiler wrote, parsed like a file. Its name says what
+ * it is and which file it is for: "<what> written for <for_file>".
+ */
+def written_unit(what: string, for_file: string, text: string) : source_unit {
+    unit := new source_unit(what + " written for " + for_file);
+    unit.text = text;
+    characters : _int8[]? = text.data;
+    if(characters == null) { characters = new _int8[0]; }
+    unit.parsed = parse_source(unit.file, characters!!);
+    unit.written_by_compiler = 1;
+    unit.written_name = name_for_reading(what, for_file);
+    return unit;
+}
+
+/**
+ * The file a written unit is put in for reading: what it is, then the file it
+ * is for, with everything that is no letter or digit made an underscore -
+ * `mock<note_store>` for `shop/store.sharp` is `mock_note_store__store.sharp`.
+ */
+def name_for_reading(what: string, for_file: string) : string {
+    name := new string_builder("");
+    append_plain(name, what, 0, what.size());
+    // the file's own name: after the last / or \, without `.sharp`
+    from : _int64 = 0;
+    for(i : _int64 = 0; i < for_file.size(); i++) {
+        c : _int64 = for_file.at(i).value;
+        if(c == '/' || c == '\\') { from = i + 1; }
+    }
+    to : _int64 = for_file.size();
+    if(for_file.ends_with(".sharp")) { to = to - 6; }
+    name.append("__");
+    append_plain(name, for_file, from, to);
+    name.append(".sharp");
+    return name.build();
+}
+
+/** text[from..to) with every run of characters that are no letter or digit as one underscore (none at the end) */
+def append_plain(name: string_builder, text: string, from: _int64, to: _int64) {
+    waiting : _int64 = 0;           // 1: an underscore is owed before the next letter
+    wrote : _int64 = 0;
+    for(i : _int64 = from; i < to; i++) {
+        c : _int64 = text.at(i).value;
+        plain : _int64 = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        if(plain == 0) {
+            waiting = wrote;
+            continue;
+        }
+        if(waiting == 1) { name.append_char('_'); }
+        waiting = 0;
+        wrote = 1;
+        name.append_char(c);
+    }
+}
+
+/** what a generator is */
+interface code_generator {
+    /** what it writes, for a message: "the classes of `annotation` declarations" */
+    def name() : string;
+
+    /** 0: it writes from the syntax trees alone. 1: it needs what the program declares (the top of this file) */
+    def needs_declarations() : _int64;
+
+    /** is there anything in this build for it to write? Read from the syntax trees (`build.units`) */
+    def has_work(build: code_generation) : _int64;
+
+    /**
+     * Write: `build.add` for every unit, `build.problems` for what cannot be
+     * written. Asked only after `has_work` said 1, and - for one that needs
+     * declarations - with `build.declared` set.
+     */
+    def write(build: code_generation);
+}
+
+/** one build's written code: what every generator is handed, and what they hand back */
+class code_generation {
+    units : list<source_unit>;              // the program's files, with what was written before this generator
+    collects_tests : _int64;                // 1: the build collects the tests written as declarations
+    library_folders : list<string>;         // the folders whose files are a library's
+    declared : sharp_program?;              // the program declared a first time: set while the generators that need it write
+
+    written := new list<source_unit>();     // what the generator at work has added (taken into `units` after it)
+    problems := new list<diagnostic>();     // what could not be written, for a reason in the program
+    syntax_errors := new list<diagnostic>();    // a written unit that does not parse: a generator's own mistake
+    declarations_failed : _int64 = 0;       // 1: the first declaration found mistakes; nothing that needs it was written
+
+    read_in : string = "";                  // the folder every written unit is also put in, to be read ("": nowhere)
+    private names_used := new list<string>();
+
+    code_generation(units: list<source_unit>, collects_tests: _int64, library_folders: list<string>) {
+        self->units = units;
+        self->collects_tests = collects_tests;
+        self->library_folders = library_folders;
+    }
+
+    /**
+     * From now on every unit that is written is also put in `folder` as a
+     * file (the top of this file). The folder is made, and what an earlier
+     * build left in it is taken away. A folder that cannot be made or written
+     * to is left alone: the build does not depend on it.
+     */
+    def put_for_reading_in(folder: string) {
+        read_in = "";
+        try {
+            target := new file(folder);
+            if(target.exists()) {
+                old : list<file> = target.list_files();
+                for(i : _int64 = 0; i < old.size(); i++) {
+                    if(old.at(i).path.ends_with(".sharp")) { old.at(i).remove(); }
+                }
+            } else if(!target.mkdirs()) {
+                return;
+            }
+            read_in = folder;
+        } catch(problem: exception) { }
+    }
+
+    /** the unit's text as a file in the folder for reading; a name used already gets a number */
+    private def put_for_reading(unit: source_unit) {
+        if(read_in == "" || unit.written_name == "") { return; }
+        name : string = unit.written_name;
+        for(again : _int64 = 2; names_used.contains(name); again++) {
+            name = unit.written_name.substring(0, unit.written_name.size() - 6) + "_" + again + ".sharp";
+        }
+        names_used.add(name);
+        try {
+            new file(read_in + "/" + name).write_text(unit.text);
+            unit.read_at = read_in + "/" + name;
+        } catch(problem: exception) {
+            read_in = "";               // (the folder cannot be written to: no more is tried)
+        }
+    }
+
+    /** a unit a generator wrote (written_unit) */
+    def add(unit: source_unit) {
+        written.add(unit);
+    }
+
+    /**
+     * What was added joins the program's files. 0 when one of them does not
+     * parse (its errors are kept in `syntax_errors`): the build stops.
+     */
+    def take_written() : _int64 {
+        good : _int64 = 1;
+        for(i : _int64 = 0; i < written.size(); i++) {
+            unit := written.at(i);
+            if(!unit.is_good()) {
+                good = 0;
+                if(unit.parsed != null) { syntax_errors.add_all(unit.parsed!!.errors); }
+            }
+            put_for_reading(unit);
+            units.add(unit);
+        }
+        written = new list<source_unit>();
+        return good;
+    }
+
+    /** 1: the build cannot go on - something could not be written, or what was written does not parse */
+    def stopped() : _int64 {
+        if(count_errors(problems) > 0 || syntax_errors.size() > 0) { return 1; }
+        return 0;
+    }
+
+    /** what stopped it, to print: what could not be written; else the syntax errors of what was */
+    def errors() : list<diagnostic> {
+        if(count_errors(problems) > 0) { return problems; }
+        return syntax_errors;
+    }
+}

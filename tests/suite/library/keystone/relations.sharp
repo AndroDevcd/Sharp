@@ -1,0 +1,228 @@
+mod suite.library.keystone.relations;
+
+import ( std.testing, std.io, std.data, std.keystone )
+
+/**
+ * Keystone: classes embedded in a table (`@embedded`), and rows of other tables loaded with a row
+ * (`@relation`: one to many and one to one, `@relation_via`: many to many through a table of links).
+ * Written by the compiler while this program was built. Without the SQLite library of the system every
+ * test is skipped.
+ */
+
+class address {
+    street : string = "";
+    city : string = "";
+    zip : _int32 = 0;
+}
+
+class contact {
+    @embedded(of: address, prefix: "work_") office : address = new address();
+    phone : string? = null;
+}
+
+@entity
+class author {
+    @primary_key(auto: true) id : _int64 = 0;
+    name : string = "";
+    @embedded(of: address, prefix: "home_") home : address = new address();
+    @embedded(of: contact) reach : contact = new contact();
+}
+
+@entity
+class book {
+    @primary_key(auto: true) id : _int64 = 0;
+    @foreign_key(parent: author, on_delete: foreign_action.cascade) @index author_id : _int64 = 0;
+    title : string = "";
+}
+
+@entity
+class tag {
+    @primary_key(auto: true) id : _int64 = 0;
+    @index(unique: true) label : string = "";
+}
+
+@entity
+class book_tag {
+    @primary_key(place: 1) @foreign_key(parent: book, on_delete: foreign_action.cascade) book_id : _int64 = 0;
+    @primary_key(place: 2) @foreign_key(parent: tag, on_delete: foreign_action.cascade) @index tag_id : _int64 = 0;
+}
+
+class author_with_books {
+    id : _int64 = 0;
+    name : string = "";
+    @relation(entity: book, parent_column: "id", child_column: "author_id") books : list<book> = new list<book>();
+}
+
+class book_with_author {
+    id : _int64 = 0;
+    title : string = "";
+    author_id : _int64 = 0;
+    @relation(entity: author, parent_column: "author_id", child_column: "id") writer : author? = null;
+}
+
+class book_with_tags {
+    id : _int64 = 0;
+    title : string = "";
+    @relation_via(entity: tag, parent_column: "id", link: book_tag, link_parent: "book_id", link_child: "tag_id", child_column: "id") tags : list<tag> = new list<tag>();
+}
+
+@dao(results: { author_with_books, book_with_author, book_with_tags })
+class library_dao {
+    @insert def add_author(person: author) : _int64;
+    @insert def add_book(item: book) : _int64;
+    @insert def add_tag(label: tag) : _int64;
+    @insert def link(pair: book_tag);
+    @query("select * from author where id = :id") def author_of(id: _int64) : author?;
+    @query("select id, name from author order by id") def authors_with_books() : list<author_with_books>;
+    @query("select id, name from author where id = :id") def one_author_with_books(id: _int64) : author_with_books?;
+    @query("select id, title, author_id from book order by id") def books_with_writer() : list<book_with_author>;
+    @query("select id, title from book order by id") def books_with_tags() : list<book_with_tags>;
+    @query("select * from author where home_city = :city") def living_in(city: string) : list<author>;
+}
+
+@keystone(version: 1, entities: { author, book, tag, book_tag }, daos: { library_dao }, schema_dir: "")
+class shelves base keystone_database {
+    def library() : library_dao;
+}
+
+def sqlite_there() : bool {
+    try {
+        sqlite.version();
+    } catch(none: throwable) {
+        return false;
+    }
+    return true;
+}
+
+def author_named(name: string, city: string) : author {
+    made := new author();
+    made.name = name;
+    made.home.city = city;
+    made.home.street = "1 Main";
+    made.home.zip = 12345;
+    return made;
+}
+
+def book_of(owner: _int64, title: string) : book {
+    made := new book();
+    made.author_id = owner;
+    made.title = title;
+    return made;
+}
+
+tests "suite.library.keystone.relations" {
+    data : shelves;
+    before_each {
+        if(!sqlite_there()) { skip_test("this machine has no SQLite library: nothing to test"); }
+        data = shelves.memory();
+    }
+    after_each {
+        if(data != null) { data.close(); }
+    }
+
+    test "the fields of an embedded class are columns, with the prefix in front" {
+        columns := data.connection().sql("select * from author").columns();
+        names := "";
+        for(i : _int64 = 0; i < sizeof(columns); i++) { names = names + columns[i] + " "; }
+        expect(names).should_be("id name home_street home_city home_zip work_street work_city work_zip phone ");
+    }
+
+    test "embedded objects are written and read back, also one inside another" {
+        ann := author_named("ann", "Oslo");
+        ann.reach.phone = "555";
+        ann.reach.office.city = "Bergen";
+        ann.reach.office.zip = 54321;
+        id := data.library().add_author(ann);
+        back := data.library().author_of(id)!!;
+        expect(back.home.city).should_be("Oslo");
+        expect(back.home.zip).should_be(12345);
+        expect(back.reach.phone!!).should_be("555");
+        expect(back.reach.office.city).should_be("Bergen");
+        expect(back.reach.office.zip).should_be(54321);
+    }
+
+    test "a query can ask by an embedded column" {
+        data.library().add_author(author_named("ann", "Oslo"));
+        data.library().add_author(author_named("bob", "Rome"));
+        found := data.library().living_in("Rome");
+        expect(found.size()).should_be(1);
+        expect(found.at(0).name).should_be("bob");
+    }
+
+    test "a relation brings the children of every parent, in one more query" {
+        ann := data.library().add_author(author_named("ann", "Oslo"));
+        bob := data.library().add_author(author_named("bob", "Rome"));
+        data.library().add_author(author_named("cy", "Nice"));
+        data.library().add_book(book_of(ann, "one"));
+        data.library().add_book(book_of(bob, "two"));
+        data.library().add_book(book_of(ann, "three"));
+        all := data.library().authors_with_books();
+        expect(all.size()).should_be(3);
+        expect(all.at(0).books.size()).should_be(2);
+        expect(all.at(0).books.at(0).title).should_be("one");
+        expect(all.at(0).books.at(1).title).should_be("three");
+        expect(all.at(1).books.size()).should_be(1);
+        expect(all.at(2).books.size()).should_be(0);
+    }
+
+    test "one parent with its children, and none when it is not there" {
+        ann := data.library().add_author(author_named("ann", "Oslo"));
+        data.library().add_book(book_of(ann, "one"));
+        mine := data.library().one_author_with_books(ann)!!;
+        expect(mine.books.size()).should_be(1);
+        expect(data.library().one_author_with_books(99) == null);
+    }
+
+    test "a relation to one row fills one object" {
+        ann := data.library().add_author(author_named("ann", "Oslo"));
+        data.library().add_book(book_of(ann, "one"));
+        books := data.library().books_with_writer();
+        expect(books.at(0).writer!!.name).should_be("ann");
+    }
+
+    test "a many to many relation goes through the table of links" {
+        ann := data.library().add_author(author_named("ann", "Oslo"));
+        one := data.library().add_book(book_of(ann, "one"));
+        two := data.library().add_book(book_of(ann, "two"));
+        red := new tag();
+        red.label = "red";
+        blue := new tag();
+        blue.label = "blue";
+        red.id = data.library().add_tag(red);
+        blue.id = data.library().add_tag(blue);
+        first := new book_tag();
+        first.book_id = one;
+        first.tag_id = red.id;
+        data.library().link(first);
+        second := new book_tag();
+        second.book_id = one;
+        second.tag_id = blue.id;
+        data.library().link(second);
+        third := new book_tag();
+        third.book_id = two;
+        third.tag_id = blue.id;
+        data.library().link(third);
+        books := data.library().books_with_tags();
+        expect(books.at(0).tags.size()).should_be(2);
+        expect(books.at(1).tags.size()).should_be(1);
+        expect(books.at(1).tags.at(0).label).should_be("blue");
+    }
+
+    test "a composite key makes one row per pair" {
+        ann := data.library().add_author(author_named("ann", "Oslo"));
+        one := data.library().add_book(book_of(ann, "one"));
+        red := new tag();
+        red.label = "red";
+        tid := data.library().add_tag(red);
+        pair := new book_tag();
+        pair.book_id = one;
+        pair.tag_id = tid;
+        data.library().link(pair);
+        try {
+            data.library().link(pair);
+            fail_test("no exception");
+        } catch(wrong: sql_exception) {
+            expect(wrong.get_message()).should_contain("UNIQUE");
+        }
+    }
+}

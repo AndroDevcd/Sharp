@@ -17,6 +17,7 @@ void free_struct(sharp_thread *thread) {
     release_bytes(sizeof(sharp_thread));
     copy_object(&thread->currentThread, (sharp_object*) nullptr);
     copy_object(&thread->args, (sharp_object*) nullptr);
+    thread->exitSignal.~condition_variable_any();
 }
 
 void init_struct(sharp_thread *thread) {
@@ -24,6 +25,7 @@ void init_struct(sharp_thread *thread) {
     new(&thread->boundFibers) atomic<Int>();
     new(&thread->queue) atomic<fiber*>(nullptr);
     new (&thread->mut) recursive_mutex();
+    new (&thread->exitSignal) condition_variable_any();   // (the struct comes from malloc: members that are objects are made here)
     thread->id = 0;
     thread->stackSize = 0;
     thread->nativeStackFloor = 0;

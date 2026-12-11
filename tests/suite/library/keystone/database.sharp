@@ -1,0 +1,320 @@
+mod suite.library.keystone.database;
+
+import ( std.testing, std.io, std.data, std.keystone )
+
+/**
+ * std.keystone, a whole database: entities, DAOs, queries - all written by the compiler while this
+ * program was built (keystone_generator.sharp) - run on SQLite in memory. Without the SQLite library of the
+ * system every test is skipped.
+ */
+
+enum role { guest, member, admin }
+
+@entity
+class user {
+    @primary_key(auto: true) id : _int64 = 0;
+    name : string = "";
+    @index(unique: true) email : string? = null;
+    age : _int32 = 0;
+    active : bool = true;
+    score : decimal = 0;
+    level : role = role.guest;
+    avatar : _int8[]? = null;
+    @ignore note : string = "";
+}
+
+@entity
+class post {
+    @primary_key(auto: true) id : _int64 = 0;
+    @foreign_key(parent: user, on_delete: foreign_action.cascade) @index owner_id : _int64 = 0;
+    title : string = "";
+    @column(name: "body_text", default_value: "''") body : string = "";
+}
+
+/** some of the columns of a user */
+class user_card {
+    id : _int64 = 0;
+    name : string = "";
+}
+
+@dao(results: { user_card })
+class user_dao base keystone_dao {
+    @insert def add(person: user) : _int64;
+    @insert def add_all(people: list<user>) : list<_int64>;
+    @insert(on_conflict: conflict.ignore) def add_quietly(person: user);
+    @update def change(person: user) : _int64;
+    @delete def remove(person: user) : _int64;
+    @upsert def save(person: user) : _int64;
+
+    @query("select * from user where id = :id") def find(id: _int64) : user?;
+    @query("select * from user where id = :id") def must_find(id: _int64) : user;
+    @query("select * from user where name like :pattern order by name") def named(pattern: string) : list<user>;
+    @query("select * from user where id in (:ids) order by id") def by_ids(ids: list<_int64>) : list<user>;
+    @query("select count(*) from user") def how_many() : _int64;
+    @query("select name from user order by name") def names() : list<string>;
+    @query("select max(age) from user") def oldest() : _int32?;
+    @query("select id, name from user where id = :id") def card(id: _int64) : user_card?;
+    @query("select * from user where age >= :least and age <= :most and active = :active") def between(least: _int32, most: _int32, active: bool) : list<user>;
+    @query("select * from user where level = :level order by id") def with_level(level: role) : list<user>;
+    @query("delete from user where name = :name") def remove_named(name: string) : _int64;
+    @query("select * from user where name = :name or email = :name") def by_name_or_email(name: string) : list<user>;
+
+    def rename_both(from: user, to: user) {
+        database().transaction {
+            change(from);
+            change(to);
+        };
+    }
+
+    @transaction @query("select count(*) from user where age > :age") def count_older(age: _int32) : _int64;
+}
+
+@dao
+class post_dao {
+    @insert def add(entry: post) : _int64;
+    @query("select * from post where owner_id = :owner order by id") def of(owner: _int64) : list<post>;
+    @query("select count(*) from post") def how_many() : _int64;
+}
+
+@keystone(version: 1, entities: { user, post }, daos: { user_dao, post_dao }, schema_dir: "")
+class app_data base keystone_database {
+    def users() : user_dao;
+    def posts() : post_dao;
+}
+
+def sqlite_there() : bool {
+    try {
+        sqlite.version();
+    } catch(none: throwable) {
+        return false;
+    }
+    return true;
+}
+
+def person(name: string, age: _int32) : user {
+    made := new user();
+    made.name = name;
+    made.age = age;
+    return made;
+}
+
+def users_of(a: user, b: user) : list<user> {
+    found := new list<user>();
+    found.add(a);
+    found.add(b);
+    return found;
+}
+
+def numbers(a: _int64, b: _int64) : list<_int64> {
+    found := new list<_int64>();
+    found.add(a);
+    found.add(b);
+    return found;
+}
+
+tests "suite.library.keystone.database" {
+    data : app_data;
+    before_each {
+        if(!sqlite_there()) { skip_test("this machine has no SQLite library: nothing to test"); }
+        data = app_data.memory();
+    }
+    after_each {
+        if(data != null) { data.close(); }
+    }
+
+    test "the tables are there, made from the entities" {
+        names := data.connection().sql("select name from sqlite_master where type = 'table' order by name").rows();
+        expect(names.at(0).text_at(0)).should_be("keystone_master");
+        expect(data.connection().has_table("user"));
+        expect(data.connection().has_table("post"));
+    }
+
+    test "insert gives the id SQLite chose, and the row can be read again" {
+        ann := person("ann", 31);
+        ann.email = "ann@example.com";
+        ann.score = 9.5;
+        ann.level = role.admin;
+        ann.active = false;
+        ann.avatar = new _int8[] { 1, 2, 3 };
+        ann.id = data.users().add(ann);
+        expect(ann.id).should_be(1);
+        back := data.users().find(ann.id)!!;
+        expect(back.name).should_be("ann");
+        expect(back.email!!).should_be("ann@example.com");
+        expect(back.age).should_be(31);
+        expect(!back.active);
+        expect(back.score).should_be(9.5);
+        expect(back.level == role.admin);
+        expect(sizeof(back.avatar)).should_be(3);
+        expect(back.avatar!![2]).should_be(3);
+        expect(back.note).should_be("");
+    }
+
+    test "a nullable column comes back null" {
+        data.users().add(person("bob", 17));
+        back := data.users().find(1)!!;
+        expect(back.email == null);
+        expect(back.avatar == null);
+    }
+
+    test "a maybe that finds nothing is null; a sure one that finds nothing says so" {
+        expect(data.users().find(99) == null);
+        try {
+            data.users().must_find(99);
+            fail_test("no exception");
+        } catch(wrong: keystone_exception) {
+            expect(wrong.get_message()).should_contain("The query result was empty, but expected a single row to return of type user");
+        }
+    }
+
+    test "a list of entities is inserted together, with their ids" {
+        ids := data.users().add_all(users_of(person("a", 1), person("b", 2)));
+        expect(ids.size()).should_be(2);
+        expect(ids.at(0)).should_be(1);
+        expect(ids.at(1)).should_be(2);
+        expect(data.users().how_many()).should_be(2);
+    }
+
+    test "update and delete find the row by its key and say how many rows changed" {
+        cid := data.users().add(person("cy", 20));
+        cy := data.users().find(cid)!!;
+        cy.name = "cyrus";
+        expect(data.users().change(cy)).should_be(1);
+        expect(data.users().find(cid)!!.name).should_be("cyrus");
+        expect(data.users().remove(cy)).should_be(1);
+        expect(data.users().remove(cy)).should_be(0);
+        expect(data.users().how_many()).should_be(0);
+    }
+
+    test "upsert inserts a new row and updates the row of a known key" {
+        made := person("di", 40);
+        expect(data.users().save(made)).should_be(1);          // inserted: its id
+        made.id = 1;
+        made.name = "dee";
+        expect(data.users().save(made)).should_be(0 - 1);      // updated
+        expect(data.users().how_many()).should_be(1);
+        expect(data.users().find(1)!!.name).should_be("dee");
+    }
+
+    test "a conflict that is ignored leaves the table as it was; one that aborts throws" {
+        first := person("ed", 1);
+        first.email = "ed@example.com";
+        data.users().add(first);
+        second := person("ed2", 2);
+        second.email = "ed@example.com";
+        data.users().add_quietly(second);
+        expect(data.users().how_many()).should_be(1);
+        try {
+            data.users().add(second);
+            fail_test("no exception");
+        } catch(wrong: sql_exception) {
+            expect(wrong.get_message()).should_contain("UNIQUE");
+        }
+    }
+
+    test "queries take values, and lists" {
+        data.users().add(person("ann", 31));
+        data.users().add(person("bob", 17));
+        data.users().add(person("cy", 40));
+        expect(data.users().named("%o%").size()).should_be(1);
+        expect(data.users().named("%").size()).should_be(3);
+        expect(data.users().by_ids(numbers(1, 3)).size()).should_be(2);
+        expect(data.users().by_ids(new list<_int64>()).size()).should_be(0);
+        expect(data.users().between(18, 35, true).size()).should_be(1);
+        expect(data.users().oldest()!!).should_be(40);
+        names := data.users().names();
+        expect(names.at(0)).should_be("ann");
+        expect(names.at(2)).should_be("cy");
+    }
+
+    test "a value written twice in the query is bound twice" {
+        mine := person("fay", 3);
+        mine.email = "fay";
+        data.users().add(mine);
+        expect(data.users().by_name_or_email("fay").size()).should_be(1);
+    }
+
+    test "an enum is found by its name" {
+        guest := person("g", 1);
+        data.users().add(guest);
+        admin := person("a", 2);
+        admin.level = role.admin;
+        data.users().add(admin);
+        expect(data.users().with_level(role.admin).size()).should_be(1);
+        expect(data.users().with_level(role.admin).at(0).name).should_be("a");
+        expect(data.users().with_level(role.member).size()).should_be(0);
+    }
+
+    test "some of the columns go into a class of their own" {
+        data.users().add(person("gus", 5));
+        card := data.users().card(1)!!;
+        expect(card.id).should_be(1);
+        expect(card.name).should_be("gus");
+    }
+
+    test "a query that deletes says how many rows" {
+        data.users().add(person("x", 1));
+        data.users().add(person("x", 2));
+        data.users().add(person("y", 3));
+        expect(data.users().remove_named("x")).should_be(2);
+        expect(data.users().how_many()).should_be(1);
+    }
+
+    test "a foreign key with cascade: deleting the parent deletes the children" {
+        owner := data.users().add(person("hal", 9));
+        entry := new post();
+        entry.owner_id = owner;
+        entry.title = "first";
+        data.posts().add(entry);
+        expect(data.posts().of(owner).size()).should_be(1);
+        expect(data.posts().of(owner).at(0).body).should_be("");
+        data.users().remove(data.users().find(owner)!!);
+        expect(data.posts().how_many()).should_be(0);
+    }
+
+    test "a foreign key to a row that is not there is refused" {
+        entry := new post();
+        entry.owner_id = 77;
+        try {
+            data.posts().add(entry);
+            fail_test("no exception");
+        } catch(wrong: sql_exception) {
+            expect(wrong.get_message()).should_contain("FOREIGN KEY");
+        }
+    }
+
+    test "a function of the DAO can run several as one transaction, through database()" {
+        first := person("one", 1);
+        first.id = data.users().add(first);
+        second := person("two", 2);
+        second.id = data.users().add(second);
+        first.name = "uno";
+        second.name = "dos";
+        data.users().rename_both(first, second);
+        expect(data.users().find(first.id)!!.name).should_be("uno");
+        expect(data.users().find(second.id)!!.name).should_be("dos");
+    }
+
+    test "a transaction of the database rolls back when its block throws" {
+        try {
+            data.transaction {
+                data.users().add(person("kept?", 1));
+                throw new illegal_state_exception("no");
+            };
+        } catch(none: illegal_state_exception) {
+        }
+        expect(data.users().how_many()).should_be(0);
+    }
+
+    test "close is safe twice; a closed database refuses" {
+        data.close();
+        data.close();
+        expect(!data.is_open());
+        try {
+            data.users().how_many();
+            fail_test("no exception");
+        } catch(wrong: keystone_exception) {
+            expect(wrong.get_message()).should_contain("is closed");
+        }
+    }
+}

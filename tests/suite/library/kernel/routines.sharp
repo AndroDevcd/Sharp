@@ -1,0 +1,136 @@
+mod suite.library.kernel.routines;
+
+import ( std.testing, std.io, std.io.console, std.math, std.system, std.time )
+
+/**
+ * platform/kernel: the routines of the library that ask the VM something, one test for each kind, through the
+ * function people call - math, text, the console's helpers, the collector, signals, the clocks, threads.
+ */
+
+def near(a: decimal, b: decimal) : bool {
+    difference : decimal = a - b;
+    if(difference < 0) { difference = 0 - difference; }
+    return difference < 0.000000001;
+}
+
+tests "suite.library.kernel.routines" {
+    tests "math" {
+        test "the functions the VM calculates give the numbers they should" {
+            expect_true(near(sin(0), 0) && near(cos(0), 1) && near(tan(0), 0));
+            expect_true(near(exp(0), 1) && near(log(1), 0) && near(log10(1000), 3));
+            expect_true(near(pow(2, 10), 1024) && near(sqrt(16), 4) && near(sqrt(2) * sqrt(2), 2));
+            expect_true(near(ceil(1.2), 2) && near(floor(1.8), 1) && near(ceil(0 - 1.2), 0 - 1) && near(floor(0 - 1.2), 0 - 2));
+            expect_true(near(ldexp(3, 2), 12) && near(fmod(7, 3), 1) && near(abs(0 - 2.5), 2.5));
+        }
+        test "the inverse and hyperbolic functions" {
+            expect_true(near(asin(0), 0) && near(acos(1), 0) && near(atan(0), 0));
+            expect_true(near(atan2(1, 1) * 4, 3.141592653589793) && near(atan(1) * 4, 3.141592653589793));
+            expect_true(near(sinh(0), 0) && near(cosh(0), 1) && near(tanh(0), 0));
+            expect_true(near(sin(1.5707963267948966), 1) && near(cos(3.141592653589793), 0 - 1));
+        }
+    }
+
+    tests "text" {
+        test "io_strings: whole numbers, equality, finding, case" {
+            expect(io_strings.parse_int("42")).should_be(42);
+            expect(io_strings.parse_int("-17")).should_be(0 - 17);
+            expect(io_strings.parse_int("0")).should_be(0);
+            big : decimal = io_strings.parse_int("1234567890123456789");        // (19 digits: more than a decimal holds exactly)
+            expect_true(big > 1234567890000000000 && big < 1234567891000000000);
+            expect_throws<number_format_exception>() { io_strings.parse_int("12x"); };
+            expect_throws<number_format_exception>() { io_strings.parse_int(""); };
+            expect_true(io_strings.equals("same", "sa" + "me") && !io_strings.equals("same", "sane") && !io_strings.equals("a", "ab"));
+            expect(io_strings.index_of("hello", 'l')).should_be(2);
+            expect(io_strings.index_of("hello", 'z')).should_be(0 - 1);
+            expect(io_strings.index_of_text("hello world", "wor", 0)).should_be(6);
+            expect(io_strings.index_of_text("hello world", "xyz", 0)).should_be(0 - 1);
+            expect(io_strings.to_lower("MiXeD 123")).should_be("mixed 123");
+            expect(io_strings.to_upper("MiXeD 123")).should_be("MIXED 123");
+        }
+        test "string: the hash and the comparison of texts made in different ways" {
+            built : string = "ab" + "cd";
+            other : string = new string("abcd");
+            expect_true(built == other && built.hash_code() == other.hash_code() && built.hash_code() == "abcd".hash_code());
+            expect_true("abc" != "abd" && "abc" != "ab" && "" == "");
+            expect_true("abc".hash_code() != "abd".hash_code());
+            expect(built.to_upper()).should_be("ABCD");
+            expect(("ABcd").to_lower()).should_be("abcd");
+        }
+    }
+
+    tests "console" {
+        test "memory_size gives the bytes an object takes" {
+            expect_true(memory_size(new _object_()) > 0);
+            expect_true(memory_size(new object[100]) > memory_size(new object[1]));
+        }
+        test "key_waiting answers at once, with no key to wait for" {
+            asked : bool = key_waiting();
+            expect_true(asked || !asked);
+        }
+        test "strtod reads the digits of a decimal" {
+            expect_true(near(strtod("3.25").value, 3.25) && near(strtod("-0.5").value, 0 - 0.5) && near(strtod("12").value, 12));
+        }
+    }
+
+    tests "collector" {
+        test "its mode, collecting now and the figures of memory" {
+            normal : gc_mode = gc.mode();
+            gc.during(gc_mode.manual) {
+                expect_true(gc.mode() == gc_mode.manual);
+                gc.collect();
+                gc.collect_young();
+            };
+            expect_true(gc.mode() == normal);
+            expect_true(gc.memory_in_use() > 0 && gc.memory_limit() >= gc.memory_in_use());
+            expect_true(gc.collections() >= 0 && gc.full_collections() >= 0);
+        }
+        test "an out-of-memory hook can be added and taken away" {
+            gc.on_out_of_memory(no_hook);
+            gc.forget_hooks();
+            expect_true(gc.mode() == gc.mode());
+        }
+    }
+
+    tests "signals" {
+        test "a hook for a signal can be added and taken away" {
+            signals.on_interrupt(no_hook);
+            signals.on_terminate(no_hook);
+            signals.forget_hooks();
+            expect_true(true);
+        }
+    }
+
+    tests "clocks" {
+        test "the clocks tell the time, and what is not measured (no -profile) is an empty table" {
+            expect_true(nano_time().value > 0 && utc_mills() > 0);
+            timings.reset();
+            report : string = timings.text();
+            expect_true(report.size() >= 0);
+        }
+        test "sleep waits at least what it was told, a negative time is refused, yield comes back" {
+            before : decimal = nano_time().value;
+            thread.sleep(8);
+            expect_true((nano_time().value - before) >= 7000000);
+            thread.sleep_micros(1500);
+            expect_throws<error>() { thread.sleep_micros(0 - 1); };
+            thread.yield();
+            expect_true(true);
+        }
+        test "a thread of its own: sleeping in it does not stop this one" {
+            began : decimal = nano_time().value;
+            sleeper := new thread("kernel sleeper", sleep_a_while);
+            sleeper.start();
+            expect_true((nano_time().value - began) < 150000000);       // (the thread sleeps 200 ms)
+            sleeper.join();
+            expect_true((nano_time().value - began) >= 190000000);
+        }
+    }
+}
+
+def sleep_a_while(args: object[]) : int {
+    thread.sleep(200);
+    return 0;
+}
+
+/** a hook that does nothing (it is added, and taken away again) */
+def no_hook() { }

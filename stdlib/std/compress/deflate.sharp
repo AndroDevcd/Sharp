@@ -1,8 +1,6 @@
 mod std.compress;
 
-import ( std.io )
-
-/**
+import (std.io, platform.kernel)/**
  * DEFLATE: the compression inside gzip, zip, png and https
  *
  *      small := deflate.compress(bytes);
@@ -26,8 +24,10 @@ import ( std.io )
  * bytes were last seen and writes the format's FIXED codes: a little larger
  * than what zlib makes (it builds codes for each block), read by everything.
  *
- * Written in Sharp: nothing to install on any system. Megabytes take a
- * moment; for a great deal of data call the system's zlib through extern.
+ * The VM does both in its native library (runtime/native_library): there
+ * compress() builds codes for each block, as zlib does, and megabytes take
+ * milliseconds. All of it is written in Sharp here as well - what a VM without
+ * that library uses: it reads every stream, and writes the FIXED codes.
  *
  * Throws compress_exception when data to decompress is damaged or cut off.
  *
@@ -38,12 +38,42 @@ class compress_exception base exception {
 }
 
 class deflate {
+    /** how hard compress() looks for repeats: 1 (quick) to 9 (small); 6 is the usual */
+    static level : _int64 = 6;
+
+    /**
+     * The VM's native library, asked to compress (`work` 20; `number` the
+     * level) or to decompress (`work` 21; `number` where the stream begins).
+     * found[0]: what it made (null: no bytes); found[1]: for 21, the bytes of
+     * the stream it took, -1 when the stream is damaged. False when the VM
+     * has no native library.
+     */
+    static def natively(work: _int64, data: _int8[], number: _int64, found: object[]) : bool {
+        if(!native_library.is_used()) { return false; }
+        done : native_answer = native_door.deflate(work, data, number);
+        found[0] = done.made;
+        found[1] = new long(done.answer);
+        return true;
+    }
+
+    /** the bare stream decompressed; throws compress_limit_exception when it gives more than `compress_limits.output` bytes (256 MiB) */
     static def decompress(data: _int8[]?) : _int8[] {
         work := new inflater(data, 0);
         return work.run();
     }
 
+    /** the same with a limit of your own: at most `limit` bytes (a decompression bomb is stopped there; -1: no limit) */
+    static def decompress(data: _int8[]?, limit: _int64) : _int8[] {
+        work := new inflater(data, 0);
+        work.limit = limit;
+        return work.run();
+    }
+
     static def compress(data: _int8[]?) : _int8[] {
+        if(sizeof(data) > 0) {
+            found := new object[2];
+            if(natively(20, data!!, level, found) && found[0] != null) { return found[0] as _int8[]; }
+        }
         work := new deflater(data);
         return work.run();
     }
@@ -103,6 +133,8 @@ class inflater {
     private held_bits : _int64 = 0;         // ... and how many
     private out := new _int8[4096];
     private made : _int64 = 0;
+    /** the most bytes it may give (a decompression bomb ends in compress_limit_exception); -1: no limit */
+    limit : _int64 = compress_limits.output;
 
     private static fixed_lengths : huffman_codes?;
     private static fixed_distances : huffman_codes?;
@@ -137,6 +169,7 @@ class inflater {
     }
 
     private def grow(least: _int64) {
+        if(limit >= 0 && least > limit) { throw new compress_limit_exception("the data decompresses to more than " + limit + " bytes, the limit set for it"); }
         bigger : _int64 = sizeof(out) * 2;
         while(bigger < least) { bigger = bigger * 2; }
         next := new _int8[bigger];
@@ -162,6 +195,18 @@ class inflater {
     }
 
     def run() : _int8[] {
+        // the VM's native library reads the stream, when the VM has one (std.compress area, `which` 241: whole blocks, at most `limit` bytes)
+        if(at < size && native_compress.is_there()) {
+            most : _int64 = limit;
+            if(most < 0) { most = 4294967296; }
+            found : native_answer = compress_door.with_two(241, new _int8[0], source, at * 8, most);
+            if(found.answer == -1) { throw new compress_exception("the compressed data is damaged"); }
+            if(found.answer == -2) { throw new compress_limit_exception("the data decompresses to more than " + limit + " bytes, the limit set for it"); }
+            if(((found.answer >> 48) & 1) == 0) { throw new compress_exception("the compressed data ends in the middle"); }
+            at = ((found.answer & 0xFFFFFFFFFFFF) + 7) / 8;
+            if(found.made == null) { return new _int8[0]; }
+            return found.made as _int8[];
+        }
         last : _int64 = 0;
         while(last == 0) {
             last = need(1);

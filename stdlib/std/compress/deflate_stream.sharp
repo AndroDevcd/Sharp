@@ -1,0 +1,589 @@
+mod std.compress;
+
+import ( std.io, std.util, platform.kernel )
+
+/** the three ways a DEFLATE stream travels: bare (RFC 1951), in zlib's wrapper (RFC 1950) or in gzip's (RFC 1952) */
+class deflate_format {
+    static const RAW : _int64 = 0;
+    static const ZLIB : _int64 = 1;
+    static const GZIP : _int64 = 2;
+
+    static def name_of(format: _int64) : string {
+        if(format == RAW) { return "deflate"; }
+        if(format == ZLIB) { return "zlib"; }
+        return "gzip";
+    }
+}
+
+/**
+ * What a gzip member says about itself ahead of its data (RFC 1952): the name of the file it was made from, a comment, the time
+ * the file was last changed, the system that wrote it. A compressor writes what it is given here; a decompressor reads what the
+ * first member says.
+ *
+ *      packer := new deflate_compressor(deflate_format.GZIP, 6)
+ *                   .with_header(new gzip_header().named("report.txt").changed_at(1700000000));
+ *      ...
+ *      unpacker.header().name                              // "report.txt"
+ */
+class gzip_header {
+    /** the name of the original file (null: none given) */
+    name : string? = null;
+    /** a comment (null: none) */
+    comment : string? = null;
+    /** the time of the last change of the original, in seconds since 1970 (0: not given) */
+    mtime : _int64 = 0;
+    /** the system that made it: 255 unknown, 3 Unix, 0 FAT, 11 NTFS, ... (RFC 1952) */
+    os : _int64 = 255;
+    /** an extra field, as the bytes of subfields (null: none) */
+    extra : _int8[]? = null;
+    /** the original is text */
+    text : bool = false;
+
+    def named(file_name: string) : self { name = file_name; return self; }
+    def commented(words: string) : self { comment = words; return self; }
+    def changed_at(seconds: _int64) : self { mtime = seconds; return self; }
+    def made_on(system: _int64) : self { os = system; return self; }
+    def with_extra(bytes: _int8[]) : self { extra = bytes; return self; }
+    def as_text() : self { text = true; return self; }
+}
+
+/**
+ * DEFLATE COMPRESSION IN PIECES: raw, zlib or gzip.
+ *
+ *      packer := new deflate_compressor(deflate_format.GZIP, 6);
+ *      a := packer.write(chunk_one);   b := packer.write(chunk_two);   c := packer.finish();
+ *      // a + b + c is a .gz file
+ *
+ * The input is gathered up to 64 KiB and compressed as a block of its own, with the 32 KiB before it as history, so the
+ * result is as small as a single pass makes it, to within a few per cent. flush() ends the block early and makes a "sync
+ * flush" point (an empty stored block): every byte written so far can be decoded, which is what protocols that send
+ * compressed messages over one long stream need. The checksum (CRC-32 for gzip, Adler-32 for zlib) and the length are kept as
+ * the data passes and written by finish().
+ *
+ * zlib streams may start from a PRESET DICTIONARY (bytes both sides know, such as a typical header block): `with_dictionary`.
+ * The level is 0 (stored, no compression) or 1 (fast) to 9 (small); 6 is the usual.
+ *
+ * Without the native library (a VM that has none) the data is written as stored blocks: valid, but not smaller.
+ *
+ *      Java comparison: Deflater with SYNC_FLUSH; Python: zlib.compressobj / gzip.GzipFile; Go: compress/gzip.Writer.
+ */
+class deflate_compressor : stream_compressor {
+    private format : _int64;
+    private level_value : _int64;
+    private header_value := new gzip_header();
+    private dictionary_value : _int8[]? = null;
+    private history : _int8[] = new _int8[0];
+    private pending := new _int8[65536];
+    private pending_size : _int64 = 0;
+    private started : bool = false;
+    private finished : bool = false;
+    private dirty : bool = false;
+    private crc := new crc32_running();
+    private adler := new adler32_running();
+    private total_in : _int64 = 0;
+    private total_out : _int64 = 0;
+
+    private static const PART : _int64 = 65536;
+    private static const WINDOW : _int64 = 32768;
+
+    /** a compressor for raw DEFLATE at the usual level */
+    deflate_compressor() {
+        format = deflate_format.RAW;
+        level_value = 6;
+    }
+
+    /** a compressor for `format` (deflate_format.RAW, ZLIB or GZIP) at `level` 0 - 9 */
+    deflate_compressor(format: _int64, level: _int64) {
+        if(format < 0 || format > 2) { throw new illegal_argument_exception("the format of a DEFLATE stream is deflate_format.RAW, ZLIB or GZIP"); }
+        if(level < 0 || level > 9) { throw new illegal_argument_exception("the level of a DEFLATE compressor is 0 to 9, not " + level); }
+        self->format = format;
+        level_value = level;
+    }
+
+    /** the header a gzip stream starts with (before the first write) */
+    def with_header(header: gzip_header) : self {
+        if(started) { throw new illegal_state_exception("the header has to be set before the first write"); }
+        header_value = header;
+        return self;
+    }
+
+    /** a preset dictionary (zlib only; before the first write): the decompressor has to be given the same bytes */
+    def with_dictionary(bytes: _int8[]) : self {
+        if(started) { throw new illegal_state_exception("the dictionary has to be set before the first write"); }
+        if(format != deflate_format.ZLIB) { throw new illegal_state_exception("only a zlib stream has a preset dictionary"); }
+        dictionary_value = bytes;
+        history = compress_bytes.tail_of(new _int8[0], bytes, WINDOW);
+        return self;
+    }
+
+    override def bytes_in() : _int64 { return total_in; }
+    override def bytes_out() : _int64 { return total_out; }
+    override def is_finished() : bool { return finished; }
+
+    private def put_header(out: byte_buffer) {
+        started = true;
+        if(format == deflate_format.ZLIB) {
+            flevel : _int64 = 2;
+            if(level_value <= 1) { flevel = 0; }
+            else if(level_value <= 5) { flevel = 1; }
+            else if(level_value >= 7) { flevel = 3; }
+            flags : _int64 = flevel << 6;
+            if(dictionary_value != null) { flags = flags | 0x20; }
+            first : _int64 = 0x78;
+            flags = flags + (31 - ((first * 256 + flags) % 31)) % 31;
+            out.put_int8(first);
+            out.put_int8(flags);
+            if(dictionary_value != null) {
+                id : _int64 = hashing.adler32(dictionary_value);
+                out.put_int8((id >> 24) & 0xFF).put_int8((id >> 16) & 0xFF).put_int8((id >> 8) & 0xFF).put_int8(id & 0xFF);
+            }
+        } else if(format == deflate_format.GZIP) {
+            h : gzip_header = header_value;
+            flags : _int64 = 0;
+            if(h.text) { flags = flags | 1; }
+            if(h.extra != null) { flags = flags | 4; }
+            if(h.name != null) { flags = flags | 8; }
+            if(h.comment != null) { flags = flags | 16; }
+            out.put_int8(0x1f).put_int8(0x8b).put_int8(8).put_int8(flags);
+            out.put_int8(h.mtime & 0xFF).put_int8((h.mtime >> 8) & 0xFF).put_int8((h.mtime >> 16) & 0xFF).put_int8((h.mtime >> 24) & 0xFF);
+            xfl : _int64 = 0;
+            if(level_value == 9) { xfl = 2; }
+            else if(level_value == 1) { xfl = 4; }
+            out.put_int8(xfl).put_int8(h.os & 0xFF);
+            if(h.extra != null) {
+                n : _int64 = sizeof(h.extra);
+                if(n > 65535) { throw new illegal_argument_exception("the extra field of a gzip header is at most 65535 bytes"); }
+                out.put_int8(n & 0xFF).put_int8((n >> 8) & 0xFF).put_bytes(h.extra);
+            }
+            if(h.name != null) { put_zero_text(out, h.name!!); }
+            if(h.comment != null) { put_zero_text(out, h.comment!!); }
+        }
+    }
+
+    private def put_zero_text(out: byte_buffer, text: string) {
+        bytes : _int8[] = text.data!!;
+        for(i : _int64 = 0; i < sizeof(bytes); i++) {
+            if(bytes[i] == 0) { throw new illegal_argument_exception("a name or comment in a gzip header cannot hold a 0 byte"); }
+        }
+        out.put_bytes(bytes);
+        out.put_int8(0);
+    }
+
+    /** the gathered input as one part of the stream: the last one (with its end marked) or one that ends with a sync flush */
+    private def emit_part(out: byte_buffer, last: bool) {
+        piece : _int8[] = compress_bytes.slice(pending, 0, pending_size);
+        if(level_value == 0 || !native_compress.is_there()) {
+            store_part(out, piece, last);
+        } else {
+            joined : _int8[] = compress_bytes.join(history, piece);
+            flags : _int64 = level_value;
+            if(last) { flags = flags + 16; }
+            done : native_answer = compress_door.with_one(240, joined, flags, sizeof(history));
+            if(done.answer != 1) { throw new compress_exception("the native library could not compress"); }
+            if(done.made != null) { out.put_bytes(done.made as _int8[]); }
+        }
+        history = compress_bytes.tail_of(history, piece, WINDOW);
+        pending_size = 0;
+        dirty = false;
+    }
+
+    /** the part as stored blocks (65535 bytes at most each); the last one ends the stream, the others are not marked */
+    private def store_part(out: byte_buffer, piece: _int8[], last: bool) {
+        size : _int64 = sizeof(piece);
+        at : _int64 = 0;
+        first : bool = true;
+        while(first || at < size) {
+            first = false;
+            n : _int64 = size - at;
+            if(n > 65535) { n = 65535; }
+            more : bool = at + n < size;
+            out.put_int8((last && !more) ? 1 : 0);
+            out.put_int8(n & 0xFF).put_int8((n >> 8) & 0xFF).put_int8((n ^ 0xFFFF) & 0xFF).put_int8(((n ^ 0xFFFF) >> 8) & 0xFF);
+            if(n > 0) { out.put_bytes(compress_bytes.slice(piece, at, at + n)); }
+            at = at + n;
+        }
+    }
+
+    override def write(data: _int8[]?) : _int8[] {
+        if(finished) { throw new illegal_state_exception("the compressor is finished: nothing can be written after finish()"); }
+        n : _int64 = sizeof(data);
+        out := new byte_buffer();
+        if(!started) { put_header(out); }
+        if(n > 0) {
+            bytes : _int8[] = data!!;
+            if(format == deflate_format.GZIP) { crc.update(bytes); }
+            else if(format == deflate_format.ZLIB) { adler.update(bytes); }
+            total_in = total_in + n;
+            at : _int64 = 0;
+            while(at < n) {
+                take : _int64 = PART - pending_size;
+                if(take > n - at) { take = n - at; }
+                memcopy(bytes, pending, pending_size, at, at + take);
+                pending_size = pending_size + take;
+                at = at + take;
+                dirty = true;
+                if(pending_size == PART) { emit_part(out, false); }
+            }
+        }
+        return give(out);
+    }
+
+    override def flush() : _int8[] {
+        if(finished) { return new _int8[0]; }
+        out := new byte_buffer();
+        if(!started) { put_header(out); }
+        if(dirty) { emit_part(out, false); }
+        return give(out);
+    }
+
+    override def finish() : _int8[] {
+        if(finished) { throw new illegal_state_exception("finish() was called already"); }
+        out := new byte_buffer();
+        if(!started) { put_header(out); }
+        emit_part(out, true);
+        finished = true;
+        if(format == deflate_format.ZLIB) {
+            sum : _int64 = adler.value();
+            out.put_int8((sum >> 24) & 0xFF).put_int8((sum >> 16) & 0xFF).put_int8((sum >> 8) & 0xFF).put_int8(sum & 0xFF);
+        } else if(format == deflate_format.GZIP) {
+            sum : _int64 = crc.value();
+            out.put_int8(sum & 0xFF).put_int8((sum >> 8) & 0xFF).put_int8((sum >> 16) & 0xFF).put_int8((sum >> 24) & 0xFF);
+            n : _int64 = total_in & 0xFFFFFFFF;
+            out.put_int8(n & 0xFF).put_int8((n >> 8) & 0xFF).put_int8((n >> 16) & 0xFF).put_int8((n >> 24) & 0xFF);
+        }
+        return give(out);
+    }
+
+    private def give(out: byte_buffer) : _int8[] {
+        made : _int8[] = out.to_array() ?: new _int8[0];
+        total_out = total_out + sizeof(made);
+        return made;
+    }
+}
+
+/**
+ * DEFLATE DECOMPRESSION IN PIECES: raw, zlib or gzip.
+ *
+ *      unpacker := new deflate_decompressor(deflate_format.GZIP).limit(100 * 1024 * 1024);
+ *      foreach(piece in pieces) { out.put_bytes(unpacker.feed(piece)); }
+ *      out.put_bytes(unpacker.finish());
+ *
+ * Data may be cut anywhere, in the middle of a header, a block, a code, the checksum. What a piece completes is decoded at
+ * once, in whole blocks (the encoder's blocks are 16 - 64 KiB); a block that is not all there is read again when the rest has
+ * come (the work of re-reading is kept linear: a block of more than a megabyte is looked at again only when its bytes have grown
+ * by half). The checksum and the length are checked: wrong ones throw compress_exception (finish() or the feed that
+ * completes the trailer). A gzip stream may hold several members, one after the other (what `cat a.gz b.gz` makes): their
+ * contents join, unless `single_member()` is called; whatever follows a complete stream and is not one is kept in `unused()`.
+ *
+ * `limit(n)`: at most n output bytes, `ratio(n)`: at most n bytes out for each byte in (compress_limit_exception).
+ * `with_dictionary(bytes)`: the preset dictionary of a zlib stream that needs one.
+ *
+ *      Java comparison: Inflater (needsInput / needsDictionary); Python: zlib.decompressobj (unused_data); Go: compress/gzip.Reader.
+ */
+class deflate_decompressor : stream_decompressor {
+    private format : _int64;
+    private guard := new output_guard();
+    private dictionary_value : _int8[]? = null;
+    private multi : bool = true;
+    private header_value : gzip_header? = null;
+    private members_read : _int64 = 0;
+
+    private static const HEAD : _int64 = 0;
+    private static const BODY : _int64 = 1;
+    private static const TAIL : _int64 = 2;
+    private static const DONE : _int64 = 3;
+
+    private state : _int64 = HEAD;
+    private source : _int8[] = new _int8[0];
+    private at : _int64 = 0;                // the first byte of `source` not used yet ...
+    private size : _int64 = 0;              // ... and how many bytes of it are in use
+    private bit : _int64 = 0;               // bits of that byte already used
+    private history : _int8[] = new _int8[0];
+    private crc := new crc32_running();
+    private adler := new adler32_running();
+    private member_out : _int64 = 0;
+    private stuck_at : _int64 = 0;          // the number of bytes held when a block was last found to be not all there
+    private total_in : _int64 = 0;
+    private total_out : _int64 = 0;
+
+    deflate_decompressor() {
+        format = deflate_format.RAW;
+    }
+
+    deflate_decompressor(format: _int64) {
+        if(format < 0 || format > 2) { throw new illegal_argument_exception("the format of a DEFLATE stream is deflate_format.RAW, ZLIB or GZIP"); }
+        self->format = format;
+    }
+
+    def limit(most: _int64) : self { guard.limit(most); return self; }
+    def ratio(most: _int64) : self { guard.ratio(most); return self; }
+    def with_dictionary(bytes: _int8[]) : self { dictionary_value = bytes; return self; }
+
+    /** read only the first gzip member; what follows it is `unused()` */
+    def single_member() : self { multi = false; return self; }
+
+    /** what the first gzip member said about itself (null until its header is read, and for the other formats) */
+    def header() : gzip_header? { return header_value; }
+
+    /** how many gzip members were read completely */
+    def members() : _int64 { return members_read; }
+
+    override def bytes_in() : _int64 { return total_in; }
+    override def bytes_out() : _int64 { return total_out; }
+    override def is_done() : bool { return state == DONE; }
+
+    override def unused() : _int8[] {
+        if(state != DONE) { return new _int8[0]; }
+        return compress_bytes.slice(source, at, size);
+    }
+
+    private def available() : _int64 { return size - at; }
+
+    private def byte_at(index: _int64) : _int64 { return source[at + index] & 0xFF; }
+
+    private def add_input(data: _int8[]) {
+        n : _int64 = sizeof(data);
+        if(n == 0) { return; }
+        total_in = total_in + n;
+        if(at > 0 && (at >= sizeof(source) / 2 || size + n > sizeof(source))) {
+            source = compress_bytes.slice(source, at, size);
+            size = size - at;
+            at = 0;
+            if(sizeof(source) < size) { source = new _int8[0]; size = 0; }
+        }
+        if(size + n > sizeof(source)) {
+            bigger : _int64 = sizeof(source) * 2;
+            if(bigger < size + n) { bigger = size + n; }
+            if(bigger < 256) { bigger = 256; }
+            next := new _int8[bigger];
+            if(size > 0) { memcopy(source, next, 0, 0, size); }
+            source = next;
+        }
+        memcopy(data, source, size, 0, n);
+        size = size + n;
+    }
+
+    override def feed(data: _int8[]?) : _int8[] {
+        d : _int8[] = compress_bytes.or_empty(data);
+        add_input(d);
+        guard.put_in(sizeof(d));
+        out := new byte_buffer();
+        advance(out);
+        return give(out);
+    }
+
+    override def finish() : _int8[] {
+        out := new byte_buffer();
+        advance(out);
+        if(state != DONE) {
+            throw new compress_exception("the " + deflate_format.name_of(format) + " data ends in the middle (cut off)");
+        }
+        return give(out);
+    }
+
+    private def give(out: byte_buffer) : _int8[] {
+        made : _int8[] = out.to_array() ?: new _int8[0];
+        total_out = total_out + sizeof(made);
+        return made;
+    }
+
+    /** go on as far as the bytes held allow */
+    private def advance(out: byte_buffer) {
+        while(true) {
+            if(state == HEAD) {
+                if(!read_header()) { return; }
+                state = BODY;
+                bit = 0;
+                stuck_at = 0;
+                member_out = 0;
+            } else if(state == BODY) {
+                if(!read_blocks(out)) { return; }
+                state = TAIL;
+            } else if(state == TAIL) {
+                if(!read_trailer()) { return; }
+                state = DONE;
+                members_read++;
+            } else {
+                // a complete stream: another gzip member may follow
+                if(format == deflate_format.GZIP && multi && available() >= 2 && byte_at(0) == 0x1f && byte_at(1) == 0x8b) {
+                    state = HEAD;
+                    history = new _int8[0];
+                    crc = new crc32_running();
+                } else { return; }
+            }
+        }
+    }
+
+    /** the header of the format, when all of it is here; false when more bytes are needed */
+    private def read_header() : bool {
+        if(format == deflate_format.RAW) { return true; }
+        if(format == deflate_format.ZLIB) {
+            if(available() < 2) { return false; }
+            first : _int64 = byte_at(0);
+            second : _int64 = byte_at(1);
+            if((first & 0x0F) != 8 || ((first * 256 + second) % 31) != 0 || (first >> 4) > 7) {
+                throw new compress_exception("this is not zlib data");
+            }
+            need : _int64 = 2;
+            if((second & 0x20) != 0) {
+                if(available() < 6) { return false; }
+                need = 6;
+                wanted : _int64 = (byte_at(2) << 24) | (byte_at(3) << 16) | (byte_at(4) << 8) | byte_at(5);
+                if(dictionary_value == null) { throw new compress_exception("the zlib data needs a preset dictionary (with_dictionary)"); }
+                if(hashing.adler32(dictionary_value) != wanted) { throw new compress_exception("the preset dictionary is not the one the zlib data was made with"); }
+                history = compress_bytes.tail_of(new _int8[0], dictionary_value!!, 32768);
+            }
+            at = at + need;
+            adler = new adler32_running();
+            return true;
+        }
+        // gzip: 10 bytes, then the parts the flags name
+        have : _int64 = available();
+        if(have < 10) {
+            if(have >= 1 && byte_at(0) != 0x1f) { throw new compress_exception("this is not gzip data"); }
+            if(have >= 2 && byte_at(1) != 0x8b) { throw new compress_exception("this is not gzip data"); }
+            return false;
+        }
+        if(byte_at(0) != 0x1f || byte_at(1) != 0x8b) { throw new compress_exception("this is not gzip data"); }
+        if(byte_at(2) != 8) { throw new compress_exception("gzip data compressed in a way that is not deflate"); }
+        flags : _int64 = byte_at(3);
+        if((flags & 0xE0) != 0) { throw new compress_exception("the gzip header has flags that do not exist"); }
+        position : _int64 = 10;
+        extra : _int8[]? = null;
+        if((flags & 4) != 0) {
+            if(have < position + 2) { return false; }
+            n : _int64 = byte_at(position) | (byte_at(position + 1) << 8);
+            if(have < position + 2 + n) { return false; }
+            extra = compress_bytes.slice(source, at + position + 2, at + position + 2 + n);
+            position = position + 2 + n;
+        }
+        name : string? = null;
+        comment : string? = null;
+        if((flags & 8) != 0) {
+            stop : _int64 = zero_after(position);
+            if(stop < 0) { return false; }
+            name = text_of(at + position, at + stop);
+            position = stop + 1;
+        }
+        if((flags & 16) != 0) {
+            stop : _int64 = zero_after(position);
+            if(stop < 0) { return false; }
+            comment = text_of(at + position, at + stop);
+            position = stop + 1;
+        }
+        if((flags & 2) != 0) {
+            if(have < position + 2) { return false; }
+            wanted : _int64 = byte_at(position) | (byte_at(position + 1) << 8);
+            check := new crc32_running();
+            check.update(compress_bytes.slice(source, at, at + position));
+            if((check.value() & 0xFFFF) != wanted) { throw new compress_exception("the gzip header is damaged: its checksum does not fit"); }
+            position = position + 2;
+        }
+        if(header_value == null) {
+            h := new gzip_header();
+            h.name = name;
+            h.comment = comment;
+            h.extra = extra;
+            h.mtime = byte_at(4) | (byte_at(5) << 8) | (byte_at(6) << 16) | (byte_at(7) << 24);
+            h.os = byte_at(9);
+            h.text = (flags & 1) != 0;
+            header_value = h;
+        }
+        at = at + position;
+        return true;
+    }
+
+    /** the place of the next 0 byte at or after `from` (counted from `at`); -1 when it is not here yet (throws when the header is absurdly long) */
+    private def zero_after(from: _int64) : _int64 {
+        have : _int64 = available();
+        for(i : _int64 = from; i < have; i++) {
+            if(source[at + i] == 0) { return i; }
+            if(i - from > 65536) { throw new compress_exception("the gzip header is damaged: a name or comment that does not end"); }
+        }
+        return -1;
+    }
+
+    private def text_of(from: _int64, to: _int64) : string {
+        if(to <= from) { return ""; }
+        return new string(source, from, to);
+    }
+
+    /** decode the whole blocks held; true when the last block of the stream was among them */
+    private def read_blocks(out: byte_buffer) : bool {
+        have : _int64 = available();
+        if(have <= 0) { return false; }
+        // a block that was not all there is looked at again when enough has come to make that worthwhile
+        if(stuck_at > 0 && have > 1048576 && have < stuck_at + stuck_at / 2) { return false; }
+        most : _int64 = guard.room();
+        if(most > 1073741824) { most = 1073741824; }
+        view : _int8[] = compress_bytes.slice(source, at, size);
+        if(native_compress.is_there()) {
+            found : native_answer = compress_door.with_two(241, history, view, bit, most);
+            if(found.answer == -1) { throw new compress_exception("the compressed data is damaged"); }
+            if(found.answer == -2) {
+                guard.put_out(most + 1);        // (throws: it is over the limit)
+                throw new compress_limit_exception("the data decompresses to more than the limit set for it");
+            }
+            end_bit : _int64 = found.answer & 0xFFFFFFFFFFFF;
+            last : bool = ((found.answer >> 48) & 1) != 0;
+            if(found.made != null) { take_output(out, found.made as _int8[]); }
+            if(end_bit == bit && !last) {
+                stuck_at = have;
+                return false;
+            }
+            stuck_at = 0;
+            at = at + end_bit / 8;
+            bit = end_bit % 8;
+            if(last) {
+                if(bit > 0) { at++; bit = 0; }
+                return true;
+            }
+            return false;
+        }
+        // no native library: the whole stream in Sharp, when all of it is here
+        return read_blocks_in_sharp(out);
+    }
+
+    private def take_output(out: byte_buffer, made: _int8[]) {
+        guard.put_out(sizeof(made));
+        member_out = member_out + sizeof(made);
+        if(format == deflate_format.GZIP) { crc.update(made); }
+        else if(format == deflate_format.ZLIB) { adler.update(made); }
+        out.put_bytes(made);
+        history = compress_bytes.tail_of(history, made, 32768);
+    }
+
+    /** the fallback: the Sharp inflater reads from the start of the member once all of it is held (not a stream: it waits) */
+    private def read_blocks_in_sharp(out: byte_buffer) : bool {
+        if(bit != 0) { return false; }
+        view : _int8[] = compress_bytes.slice(source, at, size);
+        work := new inflater(view, 0);
+        made : _int8[] = new _int8[0];
+        try {
+            made = work.run();
+        } catch(cut: compress_exception) {
+            return false;       // (cut off or damaged: tell them apart at the end)
+        }
+        at = at + work.position();
+        take_output(out, made);
+        return true;
+    }
+
+    private def read_trailer() : bool {
+        if(format == deflate_format.RAW) { return true; }
+        if(format == deflate_format.ZLIB) {
+            if(available() < 4) { return false; }
+            wanted : _int64 = (byte_at(0) << 24) | (byte_at(1) << 16) | (byte_at(2) << 8) | byte_at(3);
+            if(wanted != adler.value()) { throw new compress_exception("the zlib data is damaged: its checksum does not fit"); }
+            at = at + 4;
+            return true;
+        }
+        if(available() < 8) { return false; }
+        wanted_crc : _int64 = byte_at(0) | (byte_at(1) << 8) | (byte_at(2) << 16) | (byte_at(3) << 24);
+        wanted_size : _int64 = byte_at(4) | (byte_at(5) << 8) | (byte_at(6) << 16) | (byte_at(7) << 24);
+        if(wanted_crc != crc.value()) { throw new compress_exception("the gzip data is damaged: its checksum does not fit"); }
+        if(wanted_size != (member_out & 0xFFFFFFFF)) { throw new compress_exception("the gzip data is damaged: its length does not fit"); }
+        at = at + 8;
+        return true;
+    }
+}

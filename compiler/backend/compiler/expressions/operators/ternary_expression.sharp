@@ -22,7 +22,9 @@ import (
  *
  *      what the branches are                   the type of the whole
  *      --------------------------------------  ---------------------------------------
- *      b converts to a's type                  a's type        flag ? 1 : 2.5  is an _int32
+ *      two plain numbers                       the one that holds both: a decimal when either is
+ *                                              (flag ? 1 : 2.5  is a decimal), else the wider whole number
+ *      b converts to a's type                  a's type
  *      otherwise a converts to b's type        b's type
  *      one of them is `null`                   the other's type, with `?`
  *      they differ only in `?`                 the type with `?`   flag ? node : maybe_node
@@ -31,7 +33,7 @@ import (
  *
  * "Converts" here means WITHOUT building an object through a constructor -
  * `flag ? 1 : a_string` is a mistake, not "a string built from 1". The FIRST
- * branch decides when both directions work: `flag ? 1 : 2.5` gives 1 or 2.
+ * branch decides when both directions work (two classes, not two numbers).
  * Both branches are converted to the result type in the typed tree.
  *
  * A CHAIN  `a ? 1 : b ? 2 : c ? 3 : 4`  is a `? :` in the last branch of a
@@ -173,6 +175,16 @@ def common_type_of(context: analysis_context, first: bound_expression, second: b
     either_may_be_null : _int64 = a.is_nullable == 1 || b.is_nullable == 1;
     plain_a : resolved_type = a.as_non_null();
     plain_b : resolved_type = b.as_non_null();
+
+    // two plain numbers: the one that holds both, as `a + b` would - a decimal next to a whole number is a decimal
+    if(a.is_number() && b.is_number() && a.is_boolean() == 0 && b.is_boolean() == 0) {
+        if(a.kind != b.kind) {
+            if(a.kind == RT_DECIMAL) { return a; }
+            return b;
+        }
+        if(a.kind == RT_INTEGER && b.bits > a.bits) { return b; }
+        return a;
+    }
 
     chosen : resolved_type? = null;
     if(find_conversion(session, plain_b, plain_a, 0).converts()) { chosen = plain_a; }

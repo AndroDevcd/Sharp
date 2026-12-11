@@ -25,6 +25,9 @@
  *                          between them. The arrows in the gutter of a test file fill this in.
  *     measure coverage     the run also says which lines of the program's own files ran: the program is
  *                          built with `-coverage-build` and run on sdb (sharp.ide.coverage shows the result)
+ *     profile              the run also says where its time went: the program is built with `-profile all`
+ *                          (or as the compiler options say, when they name `-profile` themselves) and
+ *                          writes its table for the Sharp Profile panel (sharp.ide.profile)
  *
  * The pieces, in the platform's terms:
  *
@@ -107,6 +110,7 @@ class SharpRunOptions : RunConfigurationOptions() {
     var projectTests by property(false)
     var testFilter by string("")
     var coverage by property(false)
+    var profile by property(false)
 }
 
 class SharpRunConfiguration(project: Project, factory: ConfigurationFactory, name: String) :
@@ -161,6 +165,7 @@ class SharpRunSettingsEditor(private val project: Project) : SettingsEditor<Shar
     private val projectTests = JBCheckBox("Run the tests (tests \"group\" { } in the folder's files, its tests folder too) instead of the program")
     private val testFilter = JBTextField()
     private val coverage = JBCheckBox("Measure coverage: which lines of the program's own files ran (shown in the Sharp Coverage panel)")
+    private val profile = JBCheckBox("Profile: time every function (shown in the Sharp Profile panel); `-profile marked` in the compiler options: only what @profile marks")
 
     override fun createEditor(): JComponent {
         programFolder.addBrowseFolderListener(project, FileChooserDescriptorFactory.createSingleFolderDescriptor().withTitle("Sharp Program Folder"))
@@ -179,6 +184,7 @@ class SharpRunSettingsEditor(private val project: Project) : SettingsEditor<Shar
             .addTooltip("With the project's tests: a group, or `group > test`; several with ` || ` between them. Empty: every test.")
             .addComponent(testProgram)
             .addComponent(coverage)
+            .addComponent(profile)
             .addComponent(buildOnly)
             .addComponent(alwaysRebuild)
             .addComponent(unoptimized)
@@ -198,6 +204,7 @@ class SharpRunSettingsEditor(private val project: Project) : SettingsEditor<Shar
         projectTests.isSelected = fields.projectTests
         testFilter.text = fields.testFilter ?: ""
         coverage.isSelected = fields.coverage
+        profile.isSelected = fields.profile
     }
 
     override fun applyEditorTo(configuration: SharpRunConfiguration) {
@@ -213,5 +220,6 @@ class SharpRunSettingsEditor(private val project: Project) : SettingsEditor<Shar
         fields.projectTests = projectTests.isSelected
         fields.testFilter = testFilter.text.trim()
         fields.coverage = coverage.isSelected
+        fields.profile = profile.isSelected
     }
 }

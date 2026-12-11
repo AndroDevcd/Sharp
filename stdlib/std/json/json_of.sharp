@@ -1,0 +1,55 @@
+mod std.json;
+
+import ( std.io, std.data, std.time )
+
+/**
+ * JSON for a value whose type is a type parameter: what `@json` writes for
+ * a field of type `t` in `class page<t>`.
+ *
+ *      json_of<t>.write(out, value);       // into text that is being written
+ *      value := json_of<t>.read(from);     // from text that is being read
+ *
+ * Which type `t` is, is known where `page<user>` is written, so each of the
+ * questions below is decided while the program is compiled and one line is
+ * left of each function. `t` can be text, bool, a number, a number class,
+ * one of std.time's classes (as its text), or a class with `@json`. For any
+ * other type the compiler says that it has no `write_json`.
+ */
+class json_of<t> {
+    static def write(out: json_output, value: t) {
+        if(t is string) { out.text(value); }
+        else if(t is bool) { out.flag(value); }
+        else if(t is _int64 || t is decimal || t is _int32 || t is _int16 || t is _int8
+                || t is _uint64 || t is _uint32 || t is _uint16 || t is _uint8) { out.number(value); }
+        else if(t is int || t is long || t is short || t is double || t is uint
+                || t is ulong || t is ushort || t is char || t is uchar || t is byte) { out.number(value.value); }
+        else if(t is date || t is date_time || t is instant || t is duration
+                || t is time_of_day || t is offset_date_time || t is period) { out.text(value.to_string()!!); }
+        else { value.write_json(out); }
+    }
+
+    static def read(from: json_reader) : t {
+        if(t is string) { return from.text(); }
+        else if(t is bool) { return from.flag(); }
+        else if(t is _int64 || t is decimal || t is _int32 || t is _int16 || t is _int8
+                || t is _uint64 || t is _uint32 || t is _uint16 || t is _uint8) { return from.number(); }
+        else if(t is int) { return new int(from.number()); }
+        else if(t is long) { return new long(from.number()); }
+        else if(t is short) { return new short(from.number()); }
+        else if(t is double) { return new double(from.number()); }
+        else if(t is uint) { return new uint(from.number()); }
+        else if(t is ulong) { return new ulong(from.number()); }
+        else if(t is ushort) { return new ushort(from.number()); }
+        else if(t is char) { return new char(from.number()); }
+        else if(t is uchar) { return new uchar(from.number()); }
+        else if(t is byte) { return new byte(from.number()); }
+        else if(t is date) { return date.parse(from.text()); }
+        else if(t is date_time) { return date_time.parse(from.text()); }
+        else if(t is instant) { return instant.parse(from.text()); }
+        else if(t is duration) { return duration.parse(from.text()); }
+        else if(t is time_of_day) { return time_of_day.parse(from.text()); }
+        else if(t is offset_date_time) { return offset_date_time.parse(from.text()); }
+        else if(t is period) { return period.parse(from.text()); }
+        else { return t.read_json(from); }
+    }
+}

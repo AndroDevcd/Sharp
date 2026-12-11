@@ -1,0 +1,585 @@
+mod std.pki;
+
+import ( std.io, std.data, std.crypto )
+
+/**
+ * Strict JSON for tokens and keys: parsing that also refuses an object with the same member name twice (the parser of std.data keeps
+ * the last, which is how a token that says one thing to one library and another to another is made) at ANY depth, and checks
+ * what the caller expects the top to be.
+ *
+ *      header := jws_json.parse_object("{\"alg\":\"ES256\"}", "the header");          // json_value; throws token_exception("malformed")
+ *      jws_json.has_duplicate_names(text);                                     // true for {"a":1,"a":2}, also for escaped spellings ("a")
+ *
+ * Member names are compared after their escapes are resolved. Nesting deeper than 32 levels is refused.
+ */
+class jws_json {
+    /** the most levels of nesting a token's JSON may have */
+    static const most_depth : _int64 = 32;
+
+    /** `text` as a JSON object; token_exception("malformed") when it is not JSON, not an object, nested too deep or repeats a name */
+    static def parse_object(text: string, what: string) : json_value {
+        parsed : json_value;
+        try {
+            parsed = new json_parser().set_max_depth(most_depth).parse_text(text);
+        } catch(e: json_exception) {
+            throw new token_exception("malformed", what + " is not JSON: " + e.get_message());
+        }
+        if(!parsed.is_object()) { throw new token_exception("malformed", what + " is not a JSON object"); }
+        if(has_duplicate_names(text)) { throw new token_exception("malformed", what + " has a member name twice"); }
+        return parsed;
+    }
+
+    /** does valid JSON text have an object with a repeated member name anywhere in it? */
+    static def has_duplicate_names(text: string) : bool {
+        chars : _int8[] = text.data ?: new _int8[0];
+        n : _int64 = sizeof(chars);
+        kinds := new list<_int64>();            // 1 object, 2 array
+        names := new list<list<string>>();      // for each object on the stack (arrays get an empty list)
+        previous : _int64 = 0;
+        i : _int64 = 0;
+        while(i < n) {
+            c : _int64 = chars[i] & 0xFF;
+            if(c == 32 || c == 9 || c == 10 || c == 13) { i++; continue; }
+            if(c == 34) {
+                start : _int64 = i + 1;
+                i++;
+                raw := new list<_int64>();
+                while(i < n && (chars[i] & 0xFF) != 34) {
+                    d : _int64 = chars[i] & 0xFF;
+                    if(d == 92 && i + 1 < n) {
+                        e : _int64 = chars[i + 1] & 0xFF;
+                        i = i + 2;
+                        if(e == 117 && i + 3 < n) {
+                            code : _int64 = hex4(chars, i);
+                            i = i + 4;
+                            if(code >= 0xD800 && code <= 0xDBFF && i + 5 < n && (chars[i] & 0xFF) == 92 && (chars[i + 1] & 0xFF) == 117) {
+                                low : _int64 = hex4(chars, i + 2);
+                                if(low >= 0xDC00 && low <= 0xDFFF) { code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00); i = i + 6; }
+                            }
+                            pki_util.append_utf8(raw, code);
+                        } else if(e == 110) { raw.add(10); } else if(e == 116) { raw.add(9); } else if(e == 114) { raw.add(13); }
+                        else if(e == 98) { raw.add(8); } else if(e == 102) { raw.add(12); } else { raw.add(e); }
+                        continue;
+                    }
+                    raw.add(d);
+                    i++;
+                }
+                i++;
+                if(kinds.size() > 0 && kinds.at(kinds.size() - 1) == 1 && (previous == 123 || previous == 44)) {
+                    key : string = new string(pki_util.array_of(raw));
+                    current : list<string> = names.at(names.size() - 1);
+                    if(current.contains(key)) { return true; }
+                    current.add(key);
+                }
+                previous = 34;
+                continue;
+            }
+            if(c == 123) { kinds.add(1); names.add(new list<string>()); previous = 123; i++; continue; }
+            if(c == 91) { kinds.add(2); names.add(new list<string>()); previous = 91; i++; continue; }
+            if(c == 125 || c == 93) {
+                if(kinds.size() > 0) { kinds.pop_back(); names.pop_back(); }
+                previous = 125;
+                i++;
+                continue;
+            }
+            if(c == 44 || c == 58) { previous = c; i++; continue; }
+            // a number or true / false / null
+            while(i < n) {
+                d : _int64 = chars[i] & 0xFF;
+                if(d == 44 || d == 125 || d == 93 || d == 32 || d == 9 || d == 10 || d == 13) { break; }
+                i++;
+            }
+            previous = 118;
+        }
+        return false;
+    }
+
+    private static def hex4(chars: _int8[], at: _int64) : _int64 {
+        value : _int64 = 0;
+        for(k : _int64 = 0; k < 4; k++) {
+            c : _int64 = chars[at + k] & 0xFF;
+            d : _int64 = 0;
+            if(c >= 48 && c <= 57) { d = c - 48; } else if(c >= 97 && c <= 102) { d = c - 87; } else if(c >= 65 && c <= 70) { d = c - 55; }
+            value = value * 16 + d;
+        }
+        return value;
+    }
+}
+
+/**
+ * A JSON WEB KEY (RFC 7517): a key in the JSON form tokens and key sets use. Holds one of four kinds (`kty`):
+ *
+ *      "RSA"   an RSA public key (n, e), or a private one with the CRT numbers (d, p, q, dp, dq, qi)
+ *      "EC"    an elliptic curve key on P-256, P-384 or P-521 (crv, x, y, d for a private key)
+ *      "OKP"   an Ed25519 key (crv "Ed25519", x, d) - RFC 8037 - or an X25519 key
+ *      "oct"   a symmetric key (k): the secret of HS256 / HS384 / HS512
+ *
+ *      key := jwk.parse(text);                                       // one key from JSON
+ *      key := jwk.of_public(cert.public_key()).with_kid("2026-12");  // from the keys of std.crypto
+ *      key.thumbprint();                                             // RFC 7638, SHA-256, base64url: a stable name for a key
+ *      key.to_string();                                              // the public JSON (private numbers never in it)
+ *      key.to_json(true);                                            // with the private numbers, for storing
+ *
+ * A jwk is a value: it does not change after it is made (`with_kid` and the like give a changed copy), so it can be shared
+ * between threads. Reading is strict: Base64url without padding, members of the right type, coordinates no longer than the curve's size (RFC 7518 wants
+ * exactly that size, but some libraries drop leading zeros, so shorter ones are padded; the point is checked), an EC point on its curve, a private key that matches its public numbers; `use` must be "sig" or "enc" and `key_ops` an array of texts.
+ * Failures are token_exception with reason "key" ("malformed" for bad JSON).
+ *
+ * `alg` and `use` are what the key's owner says it is for; a verifier honours them (a key marked "enc" does not verify, a key
+ * with `alg` "RS256" does not verify an "RS384" token). Not read: x5c / x5t chains (kept out on purpose: nothing in a key set is
+ * trusted because it carries a certificate), encrypted keys, other curves.
+ */
+class jwk {
+    static const RSA : string = "RSA";
+    static const EC : string = "EC";
+    static const OKP : string = "OKP";
+    static const OCT : string = "oct";
+
+    kty : string;
+    kid : string?;
+    usage : string?;
+    alg : string?;
+    key_ops : list<string>;
+
+    private public_part : public_key?;
+    private private_part : private_key?;
+    private secret_bytes : _int8[]?;
+
+    private jwk(kty: string, public_part: public_key?, private_part: private_key?, secret_bytes: _int8[]?) {
+        self->kty = kty;
+        self->public_part = public_part;
+        self->private_part = private_part;
+        self->secret_bytes = secret_bytes;
+        self->key_ops = new list<string>();
+    }
+
+    // ---------------------------------------------------------------- making
+
+    /** a key from std.crypto's public key (RSA, EC, Ed25519 or X25519) */
+    static def of_public(key: public_key) : jwk {
+        return new jwk(kty_of(key), key, null, null);
+    }
+
+    /** a private key (it carries its public part too) */
+    static def of_private(key: private_key) : jwk {
+        return new jwk(kty_of(key.public_part()), key.public_part(), key, null);
+    }
+
+    /** a symmetric key (for HS256 / HS384 / HS512): at least one byte */
+    static def of_secret(bytes: _int8[]) : jwk {
+        if(sizeof(bytes) < 1) { throw new token_exception("key", "a secret needs at least one byte"); }
+        return new jwk(OCT, null, null, native_crypto.copy_of(bytes));
+    }
+
+    private static def kty_of(key: public_key) : string {
+        if(key is rsa_public_key) { return RSA; }
+        if(key is ec_public_key) { return EC; }
+        if(key is ed25519_public_key || key is x25519_public_key) { return OKP; }
+        throw new token_exception("key", "a key of kind " + key.algorithm() + " has no JWK form");
+    }
+
+    /** a copy with another key id */
+    def with_kid(id: string?) : jwk { return copy(id, usage, alg, key_ops); }
+
+    /** a copy with `use`: "sig" or "enc" */
+    def with_usage(value: string?) : jwk { return copy(kid, value, alg, key_ops); }
+
+    /** a copy that is only for this algorithm ("RS256", "ES256", "EdDSA" ...) */
+    def with_alg(value: string?) : jwk { return copy(kid, usage, value, key_ops); }
+
+    /** a copy with key_ops ("sign", "verify" ...) */
+    def with_key_ops(ops: list<string>) : jwk { return copy(kid, usage, alg, ops); }
+
+    private def copy(id: string?, use_value: string?, alg_value: string?, ops: list<string>) : jwk {
+        made := new jwk(kty, public_part, private_part, secret_bytes);
+        made.kid = id;
+        made.usage = use_value;
+        made.alg = alg_value;
+        for(i : _int64 = 0; i < ops.size(); i++) { made.key_ops.add(ops.at(i)); }
+        return made;
+    }
+
+    // ---------------------------------------------------------------- what it holds
+
+    /** the public key (the public half of a private key); null for a symmetric key */
+    def public_key() : public_key? { return public_part; }
+
+    /** the private key; null when this is a public or symmetric key */
+    def private_key() : private_key? { return private_part; }
+
+    /** the secret of a symmetric key (a copy); null for the other kinds */
+    def secret() : _int8[]? {
+        if(secret_bytes == null) { return null; }
+        return native_crypto.copy_of(secret_bytes);
+    }
+
+    /** does it hold private numbers or a secret? */
+    def is_private() : bool { return private_part != null || secret_bytes != null; }
+
+    /** "P-256", "P-384", "P-521", "Ed25519", "X25519"; null for RSA and oct */
+    def curve() : string? {
+        if(public_part is ec_public_key) { return ec_curve.name_of((public_part as ec_public_key).curve()); }
+        if(public_part is ed25519_public_key) { return "Ed25519"; }
+        if(public_part is x25519_public_key) { return "X25519"; }
+        return null;
+    }
+
+    /** the size of the key in bits (RSA modulus, 8 * secret length, field size of a curve) */
+    def bits() : _int64 {
+        if(public_part is rsa_public_key) { return (public_part as rsa_public_key).bits(); }
+        if(secret_bytes != null) { return sizeof(secret_bytes) * 8; }
+        if(public_part is ec_public_key) { return ec_curve.field_size((public_part as ec_public_key).curve()) * 8; }
+        return 256;
+    }
+
+    /** can this key be used with this JWS algorithm (kind and curve, not `alg` or `use`)? */
+    def suits(algorithm: string) : bool {
+        if(algorithm == "HS256" || algorithm == "HS384" || algorithm == "HS512") { return kty == OCT; }
+        if(algorithm == "RS256" || algorithm == "RS384" || algorithm == "RS512" || algorithm == "PS256" || algorithm == "PS384" || algorithm == "PS512") { return kty == RSA; }
+        if(algorithm == "ES256") { return curve() == "P-256"; }
+        if(algorithm == "ES384") { return curve() == "P-384"; }
+        if(algorithm == "ES512") { return curve() == "P-521"; }
+        if(algorithm == "EdDSA") { return curve() == "Ed25519"; }
+        return false;
+    }
+
+    // ---------------------------------------------------------------- thumbprint
+
+    /** RFC 7638: the Base64url of the SHA-256 of the key's required members in a fixed form (the same key always has the same one) */
+    def thumbprint() : string { return pki_util.base64url_encode(hash_kind.digest(hash_kind.SHA256, thumbprint_input().data)); }
+
+    /** the thumbprint with another hash (hash_kind.SHA384 ...) */
+    def thumbprint(kind: _int64) : string { return pki_util.base64url_encode(hash_kind.digest(kind, thumbprint_input().data)); }
+
+    /** the JSON text the thumbprint is the hash of: members in alphabetical order, no spaces */
+    def thumbprint_input() : string {
+        if(kty == RSA) {
+            r : rsa_public_key = public_part as rsa_public_key;
+            return "{\"e\":\"" + b64(trim_zeros(r.e())) + "\",\"kty\":\"RSA\",\"n\":\"" + b64(trim_zeros(r.n())) + "\"}";
+        }
+        if(kty == EC) {
+            e : ec_public_key = public_part as ec_public_key;
+            return "{\"crv\":\"" + curve()!! + "\",\"kty\":\"EC\",\"x\":\"" + b64(e.x()) + "\",\"y\":\"" + b64(e.y()) + "\"}";
+        }
+        if(kty == OKP) {
+            return "{\"crv\":\"" + curve()!! + "\",\"kty\":\"OKP\",\"x\":\"" + b64(okp_public_bytes()) + "\"}";
+        }
+        return "{\"k\":\"" + b64(secret_bytes) + "\",\"kty\":\"oct\"}";
+    }
+
+    private def okp_public_bytes() : _int8[] {
+        if(public_part is ed25519_public_key) { return (public_part as ed25519_public_key).bytes(); }
+        return (public_part as x25519_public_key).bytes();
+    }
+
+    private static def b64(bytes: _int8[]?) : string { return pki_util.base64url_encode(bytes); }
+
+    private static def trim_zeros(bytes: _int8[]) : _int8[] {
+        first : _int64 = 0;
+        while(first < sizeof(bytes) - 1 && bytes[first] == 0) { first++; }
+        return native_crypto.slice(bytes, first, sizeof(bytes) - first);
+    }
+
+    // ---------------------------------------------------------------- JSON
+
+    /** the key as JSON; `with_private` adds the private numbers (or the secret) when there are any. Without it, a symmetric key has no JSON form. */
+    def to_json(with_private: bool) : json_value {
+        out := json_value.new_object();
+        out.put_string("kty", kty);
+        if(kty == RSA) {
+            r : rsa_public_key = public_part as rsa_public_key;
+            out.put_string("n", b64(trim_zeros(r.n())));
+            out.put_string("e", b64(trim_zeros(r.e())));
+            if(with_private && private_part != null) {
+                k : rsa_private_key = private_part as rsa_private_key;
+                parts : rsa_crt_numbers = rsa_crt_numbers.of(k);
+                out.put_string("d", b64(parts.d)).put_string("p", b64(parts.p)).put_string("q", b64(parts.q));
+                out.put_string("dp", b64(parts.dp)).put_string("dq", b64(parts.dq)).put_string("qi", b64(parts.qi));
+            }
+        } else if(kty == EC) {
+            e : ec_public_key = public_part as ec_public_key;
+            out.put_string("crv", curve()!!).put_string("x", b64(e.x())).put_string("y", b64(e.y()));
+            if(with_private && private_part != null) { out.put_string("d", b64((private_part as ec_private_key).d())); }
+        } else if(kty == OKP) {
+            out.put_string("crv", curve()!!).put_string("x", b64(okp_public_bytes()));
+            if(with_private && private_part != null) {
+                if(private_part is ed25519_private_key) { out.put_string("d", b64((private_part as ed25519_private_key).seed())); }
+                else { out.put_string("d", b64((private_part as x25519_private_key).bytes())); }
+            }
+        } else {
+            if(!with_private) { throw new token_exception("key", "a symmetric key has no public JSON form (to_json(true) writes its secret)"); }
+            out.put_string("k", b64(secret_bytes));
+        }
+        if(kid != null) { out.put_string("kid", kid!!); }
+        if(usage != null) { out.put_string("use", usage!!); }
+        if(alg != null) { out.put_string("alg", alg!!); }
+        if(key_ops.size() > 0) {
+            ops := json_value.new_array();
+            for(i : _int64 = 0; i < key_ops.size(); i++) { ops.add_string(key_ops.at(i)); }
+            out.put("key_ops", ops);
+        }
+        return out;
+    }
+
+    /** the public JSON text (throws for a symmetric key: it has no public form) */
+    override def to_string() : string? { return to_json(false).to_string(); }
+
+    /** one key from JSON text; token_exception ("malformed" for bad JSON, "key" for a key that is not acceptable) */
+    static def parse(text: string) : jwk {
+        return from_json(jws_json.parse_object(text, "the key"));
+    }
+
+    /** one key from a parsed JSON object */
+    static def from_json(source: json_value) : jwk {
+        if(!source.is_object()) { throw new token_exception("key", "a JWK is a JSON object"); }
+        kty : string = text_member(source, "kty", true)!!;
+        made : jwk;
+        if(kty == RSA) { made = read_rsa(source); }
+        else if(kty == EC) { made = read_ec(source); }
+        else if(kty == OKP) { made = read_okp(source); }
+        else if(kty == OCT) {
+            k : _int8[] = bytes_member(source, "k", true)!!;
+            if(sizeof(k) < 1) { throw new token_exception("key", "an empty symmetric key"); }
+            made = new jwk(OCT, null, null, k);
+        }
+        else { throw new token_exception("key", "a key of kind " + kty + " is not supported"); }
+        made.kid = text_member(source, "kid", false);
+        made.usage = text_member(source, "use", false);
+        made.alg = text_member(source, "alg", false);
+        if(made.usage != null && made.usage != "sig" && made.usage != "enc") { throw new token_exception("key", "use must be sig or enc"); }
+        ops : json_value? = source.find("key_ops");
+        if(ops != null) {
+            if(!ops!!.is_array()) { throw new token_exception("key", "key_ops must be an array"); }
+            for(i : _int64 = 0; i < ops!!.size(); i++) {
+                if(!ops!!.at(i).is_string()) { throw new token_exception("key", "key_ops must hold texts"); }
+                made.key_ops.add(ops!!.at(i).as_string());
+            }
+        }
+        return made;
+    }
+
+    private static def text_member(source: json_value, name: string, required: bool) : string? {
+        v : json_value? = source.find(name);
+        if(v == null || v!!.is_null()) {
+            if(required) { throw new token_exception("key", "the key has no " + name); }
+            return null;
+        }
+        if(!v!!.is_string()) { throw new token_exception("key", name + " must be a text"); }
+        return v!!.as_string();
+    }
+
+    private static def bytes_member(source: json_value, name: string, required: bool) : _int8[]? {
+        text : string? = text_member(source, name, required);
+        if(text == null) { return null; }
+        try {
+            return pki_util.base64url_decode(text!!, name);
+        } catch(e: token_exception) {
+            throw new token_exception("key", e.get_message());
+        }
+    }
+
+    private static def read_rsa(source: json_value) : jwk {
+        n : _int8[] = bytes_member(source, "n", true)!!;
+        e : _int8[] = bytes_member(source, "e", true)!!;
+        try {
+            pub : rsa_public_key = rsa_public_key.from_components(n, e);
+            if(source.find("d") == null) { return new jwk(RSA, pub, null, null); }
+            d : _int8[] = bytes_member(source, "d", true)!!;
+            p : _int8[]? = bytes_member(source, "p", false);
+            q : _int8[]? = bytes_member(source, "q", false);
+            dp : _int8[]? = bytes_member(source, "dp", false);
+            dq : _int8[]? = bytes_member(source, "dq", false);
+            qi : _int8[]? = bytes_member(source, "qi", false);
+            if(p == null || q == null || dp == null || dq == null || qi == null) { throw new token_exception("key", "a private RSA key needs p, q, dp, dq and qi"); }
+            priv : rsa_private_key = rsa_private_key.from_components(n, e, d, p!!, q!!, dp!!, dq!!, qi!!);
+            return new jwk(RSA, priv.public_part(), priv, null);
+        } catch(x: token_exception) {
+            throw x;
+        } catch(x: crypto_exception) {
+            throw new token_exception("key", "the RSA key is not usable: " + x.get_message());
+        }
+    }
+
+    private static def read_ec(source: json_value) : jwk {
+        crv : string = text_member(source, "crv", true)!!;
+        curve : _int64 = 0;
+        if(crv == "P-256") { curve = ec_curve.P256; } else if(crv == "P-384") { curve = ec_curve.P384; } else if(crv == "P-521") { curve = ec_curve.P521; }
+        else { throw new token_exception("key", "the curve " + crv + " is not supported"); }
+        x : _int8[] = bytes_member(source, "x", true)!!;
+        y : _int8[] = bytes_member(source, "y", true)!!;
+        size : _int64 = ec_curve.field_size(curve);
+        if(sizeof(x) > size || sizeof(y) > size || sizeof(x) == 0 || sizeof(y) == 0) { throw new token_exception("key", "the coordinates of " + crv + " are " + size + " bytes"); }
+        x = pad_to(x, size);
+        y = pad_to(y, size);
+        try {
+            pub : ec_public_key = ec_public_key.from_coordinates(curve, x, y);
+            d : _int8[]? = bytes_member(source, "d", false);
+            if(d == null) { return new jwk(EC, pub, null, null); }
+            if(sizeof(d!!) > size || sizeof(d!!) == 0) { throw new token_exception("key", "the private number of " + crv + " is " + size + " bytes"); }
+            priv : ec_private_key = ec_private_key.from_scalar(curve, pad_to(d!!, size));
+            if(!crypto.same(priv.ec_public().point(), pub.point())) { throw new token_exception("key", "the private number does not belong to the public point"); }
+            return new jwk(EC, pub, priv, null);
+        } catch(e: token_exception) {
+            throw e;
+        } catch(e: crypto_exception) {
+            throw new token_exception("key", "the EC key is not usable: " + e.get_message());
+        }
+    }
+
+    /** a number's bytes with zeros in front up to `size` (some producers drop the leading zeros of coordinates; RFC 7518 says not to) */
+    private static def pad_to(bytes: _int8[], size: _int64) : _int8[] {
+        if(sizeof(bytes) == size) { return bytes; }
+        made := new _int8[size];
+        for(i : _int64 = 0; i < sizeof(bytes); i++) { made[size - sizeof(bytes) + i] = bytes[i]; }
+        return made;
+    }
+
+    private static def read_okp(source: json_value) : jwk {
+        crv : string = text_member(source, "crv", true)!!;
+        x : _int8[] = bytes_member(source, "x", true)!!;
+        d : _int8[]? = bytes_member(source, "d", false);
+        try {
+            if(crv == "Ed25519") {
+                pub : ed25519_public_key = ed25519_public_key.from_bytes(x);
+                if(d == null) { return new jwk(OKP, pub, null, null); }
+                priv : ed25519_private_key = ed25519_private_key.from_seed(d!!);
+                if(!crypto.same(priv.ed25519_public().bytes(), x)) { throw new token_exception("key", "the private seed does not belong to the public key"); }
+                return new jwk(OKP, pub, priv, null);
+            }
+            if(crv == "X25519") {
+                pub : x25519_public_key = x25519_public_key.from_bytes(x);
+                if(d == null) { return new jwk(OKP, pub, null, null); }
+                priv : x25519_private_key = x25519_private_key.from_bytes(d!!);
+                return new jwk(OKP, priv.public_part(), priv, null);
+            }
+        } catch(e: token_exception) {
+            throw e;
+        } catch(e: crypto_exception) {
+            throw new token_exception("key", "the OKP key is not usable: " + e.get_message());
+        }
+        throw new token_exception("key", "the curve " + crv + " is not supported");
+    }
+}
+
+/** The six private numbers of an RSA key, read out of its PKCS#1 file form. */
+class rsa_crt_numbers {
+    d : _int8[];
+    p : _int8[];
+    q : _int8[];
+    dp : _int8[];
+    dq : _int8[];
+    qi : _int8[];
+
+    private rsa_crt_numbers(d: _int8[], p: _int8[], q: _int8[], dp: _int8[], dq: _int8[], qi: _int8[]) {
+        self->d = d;
+        self->p = p;
+        self->q = q;
+        self->dp = dp;
+        self->dq = dq;
+        self->qi = qi;
+    }
+
+    static def of(key: rsa_private_key) : rsa_crt_numbers {
+        top : der_reader = der_reader.top(key.to_pkcs1_der());
+        top.read_small_integer();
+        top.read_integer();
+        top.read_integer();
+        return new rsa_crt_numbers(top.read_integer(), top.read_integer(), top.read_integer(), top.read_integer(), top.read_integer(), top.read_integer());
+    }
+}
+
+/**
+ * A JSON WEB KEY SET (RFC 7517 section 5): `{"keys":[ ... ]}`, what an identity provider publishes at its jwks_uri.
+ *
+ *      set := jwk_set.parse(text);                      // lenient: a key of a kind we cannot read is skipped and counted
+ *      set := jwk_set.parse(text, true);                // strict: one bad key throws
+ *      key := set.find("2026-12");                      // by key id; null when there is none
+ *      set.size();   set.skipped();   set.keys();
+ *
+ * Lenient is the default because key sets on the web carry keys for other uses (encryption keys, curves we do not have) and a
+ * verifier must not stop working when a provider adds one. Two keys with the same `kid` are both kept (a rotation in progress): `find_all(kid)`
+ * gives them all, `find(kid)` the first. Not thread safe to change; build a set once and share it.
+ */
+class jwk_set {
+    /** the most keys a set may hold when read from text */
+    static const most_keys : _int64 = 1000;
+
+    private all : list<jwk> = new list<jwk>();
+    private skipped_count : _int64 = 0;
+
+    jwk_set() {}
+
+    /** a set of these keys */
+    static def of(items: list<jwk>) : jwk_set {
+        made := new jwk_set();
+        for(i : _int64 = 0; i < items.size(); i++) { made.add(items.at(i)); }
+        return made;
+    }
+
+    static def parse(text: string) : jwk_set { return parse(text, false); }
+
+    static def parse(text: string, strict: bool) : jwk_set {
+        doc : json_value = jws_json.parse_object(text, "the key set");
+        list_value : json_value? = doc.find("keys");
+        if(list_value == null || !list_value!!.is_array()) { throw new token_exception("key", "a key set has an array named keys"); }
+        if(list_value!!.size() > most_keys) { throw new token_exception("key", "a key set of more than " + most_keys + " keys"); }
+        made := new jwk_set();
+        for(i : _int64 = 0; i < list_value!!.size(); i++) {
+            try {
+                made.add(jwk.from_json(list_value!!.at(i)));
+            } catch(e: token_exception) {
+                if(strict) { throw e; }
+                made.skipped_count++;
+            }
+        }
+        return made;
+    }
+
+    def add(key: jwk) : self {
+        all.add(key);
+        return self;
+    }
+
+    def size() : _int64 { return all.size(); }
+
+    /** how many keys of the text were not readable (lenient parse) */
+    def skipped() : _int64 { return skipped_count; }
+
+    def keys() : list<jwk> {
+        made := new list<jwk>();
+        for(i : _int64 = 0; i < all.size(); i++) { made.add(all.at(i)); }
+        return made;
+    }
+
+    /** the first key with this key id; null when there is none */
+    def find(kid: string) : jwk? {
+        for(i : _int64 = 0; i < all.size(); i++) { if(all.at(i).kid != null && all.at(i).kid!! == kid) { return all.at(i); } }
+        return null;
+    }
+
+    /** every key with this key id */
+    def find_all(kid: string) : list<jwk> {
+        made := new list<jwk>();
+        for(i : _int64 = 0; i < all.size(); i++) { if(all.at(i).kid != null && all.at(i).kid!! == kid) { made.add(all.at(i)); } }
+        return made;
+    }
+
+    /** the key with this thumbprint (RFC 7638, SHA-256); null when there is none */
+    def find_by_thumbprint(value: string) : jwk? {
+        for(i : _int64 = 0; i < all.size(); i++) { if(all.at(i).thumbprint() == value) { return all.at(i); } }
+        return null;
+    }
+
+    /** the public JSON of the set (symmetric keys are left out: they have no public form) */
+    def to_json() : json_value {
+        out := json_value.new_object();
+        arr := json_value.new_array();
+        for(i : _int64 = 0; i < all.size(); i++) {
+            if(all.at(i).kty != jwk.OCT) { arr.add(all.at(i).to_json(false)); }
+        }
+        out.put("keys", arr);
+        return out;
+    }
+
+    override def to_string() : string? { return to_json().to_string(); }
+}

@@ -3,7 +3,11 @@ mod backend.compiler.program;
 import (
     std.io,
     frontend.diagnostics,
-    backend.types.program
+    frontend.syntax.tree,
+    backend.types.declarations,
+    backend.types.program,
+    backend.annotations,
+    backend.compiler.context
 )
 
 /**
@@ -93,6 +97,7 @@ def apply_warning_settings(found: list<diagnostic>, settings: warning_settings, 
         if(d.severity == SEVERITY_WARNING) {
             if(settings.enabled == 0 || settings.kinds[warning_kind_of(d.code)] == 0) { continue; }
             if(is_in_written_text(prog, d)) { continue; }
+            if(is_suppressed(prog, d)) { continue; }
             if(settings.library == 0 && is_in_library(prog, d)) {
                 settings.hidden_in_library++;
                 continue;
@@ -108,6 +113,46 @@ def apply_warning_settings(found: list<diagnostic>, settings: warning_settings, 
 }
 
 /**
+ * Is the warning inside a class or a function marked `@suppress("W....")` with its code?
+ *
+ *      @suppress("W1036")
+ *      def load(name: string) { ... }      a local named like a field: not said in here
+ *
+ * `std#suppress` (backend/annotations/library_annotations.sharp) takes the codes as one text -
+ * several are separated by spaces or commas - and silences them from its `@` to the end of what
+ * it stands in front of. Asked here, where every warning passes whichever stage found it; a
+ * file that never says `suppress` is not looked at.
+ */
+def is_suppressed(prog: sharp_program, d: diagnostic) : _int64 {
+    file := prog.files_by_path.at(d.file);
+    if(file == null) { return 0; }
+    if(file!!.suppressed == null) { file!!.suppressed = suppressed_spans_of(prog, file!!); }
+    spans : list<suppressed_span> = file!!.suppressed!!;
+    for(i : _int64 = 0; i < spans.size(); i++) {
+        span := spans.at(i);
+        if(d.from >= span.from && d.from < span.to && span.codes.find(d.code)) { return 1; }
+    }
+    return 0;
+}
+
+/** every `@suppress(...)` of a file as the stretch of text it covers */
+def suppressed_spans_of(prog: sharp_program, file: sharp_file) : list<suppressed_span> {
+    spans := new list<suppressed_span>();
+    unit := file.unit;
+    if(unit.parsed == null || !unit.text.find("suppress")) { return spans; }
+    p : parse_state = unit.parsed!!;
+    tree : syntax_tree = p.tree;
+    for(use : _int64 = 0; use < tree.count; use++) {
+        if(tree.kinds!![use] != N_ANNOTATION || tree.parents!![use] < 0) { continue; }
+        holder : _int64 = tree.parents!![tree.parents!![use]];
+        if(holder < 0 || library_mark_at(prog, file, use) != MARK_SUPPRESS) { continue; }
+        spans.add(new suppressed_span(p.start_of(first_token_of(tree, holder)), p.end_of(last_token_of(tree, holder)),
+                                      first_text_of(unit, use)));
+    }
+    return spans;
+}
+
+/**
  * Is the diagnostic located in a file of the standard library? Such a
  * warning is about code the programmer did not write and cannot change: on
  * every build of every program it would stand between the programmer's own
@@ -117,7 +162,10 @@ def apply_warning_settings(found: list<diagnostic>, settings: warning_settings, 
  */
 def is_in_library(prog: sharp_program, d: diagnostic) : _int64 {
     file := prog.files_by_path.at(d.file);
-    return file != null && file!!.module.is_library();
+    if(file != null && file!!.module.is_library()) { return 1; }
+    // (the files of a package are library source too: code the programmer did not write here)
+    if(prog.packages.size() > 0 && prog.package_of(d.file) != null) { return 1; }
+    return 0;
 }
 
 /**

@@ -1,0 +1,105 @@
+mod main;
+
+import ( std.reflect )
+
+// output:
+// 1
+// 1
+// 2
+// 3
+// 1
+// 2
+// 0
+// 1
+// 1
+// 1
+// 0
+
+// renamed: main#user
+// renamed: main#user.name
+// renamed: main#user.create
+// renamed: main#json
+// renamed: main#json.name
+// renamed: main#table
+// renamed: main#ignore
+
+/*
+ * Annotations under -obf (doc/annotations.md 3): every name in the file is
+ * replaced - the annotated classes, fields and functions AND the annotations'
+ * own classes and their values - and the program reads every annotation back
+ * as before. Nothing about an annotation is found by a name when the program
+ * runs: the start-up code names each class, field and function by its number,
+ * `has<t>()` / `find<t>()` compare classes, and `reflect.of<t>()` asks the VM
+ * for the class of a type by number too.
+ *
+ * (Looking a member up by ITS name - `field("count")` - cannot work in an
+ * obfuscated build unless an `obfuscate -keep` block keeps that name: the
+ * program below walks the lists instead.)
+ */
+enum level { low, high }
+
+annotation ignore on field
+annotation json(name: string = "", optional: bool = false)
+annotation table(name: string) on class
+annotation route(path: string, method: string = "GET") on function
+annotation graded(at: level = level.low)
+
+@table("users") @graded(level.high)
+class user {
+    @json("user_name") name : string = "";
+    @json(optional: true) @ignore nickname : string = "";
+    @ignore private secret : _int64 = 7;
+    @json("n") static count : _int64 = 0;
+    plain : _int64 = 0;
+
+    @route("/users", "POST") static def create() : user { return new user(); }
+    @route("/find") def find() : string { return name; }
+    def bare() { }
+}
+
+def main() {
+    shape := reflect.of<user>();
+    show(shape.find<table>()!!.name == "users" ? 1 : 0);                // 1
+    show(shape.find<graded>()!!.at == level.high ? 1 : 0);              // 1
+
+    ignored : _int64 = 0;
+    with_json : _int64 = 0;
+    foreach(field in shape.fields()) {
+        if(field.has<ignore>()) { ignored++; }
+        with(field.find<json>()) as how {
+            if(how.name == "user_name" || how.optional) { with_json++; }
+        }
+    }
+    foreach(field in shape.static_fields()) {
+        with(field.find<json>()) as how { if(how.name == "n") { with_json++; } }
+    }
+    show(ignored);                                                      // 2
+    show(with_json);                                                    // 3
+
+    posts : _int64 = 0;
+    routes : _int64 = 0;
+    foreach(function in shape.functions()) {
+        with(function.find<route>()) as found {
+            routes++;
+            if(found.method == "POST" && found.path == "/users") { posts++; }
+        }
+    }
+    show(posts);                                                        // 1
+    show(routes);                                                       // 2
+
+    // changing them while the program runs: the same one put on again is the one that is there
+    // (two annotations that say the same are one), and the two refusals
+    first := shape.fields().at(0);
+    first.annotate(new ignore());
+    refused : _int64 = 0;
+    try { first.annotate(new ignore()); } catch(twice: illegal_state_exception) { refused++; }
+    show(refused);                                                      // 0
+    refused = 0;
+    try { first.annotate(new table("t")); } catch(place: illegal_state_exception) { refused++; }
+    show(refused);                                                      // 1
+    refused = 0;
+    try { reflect.of<json>().annotate(new ignore()); } catch(own: illegal_state_exception) { refused++; }
+    show(refused);                                                      // 1
+    show(first.remove<ignore>() ? 1 : 0);                               // 1
+    show(first.remove<ignore>() ? 1 : 0);                               // 0
+}

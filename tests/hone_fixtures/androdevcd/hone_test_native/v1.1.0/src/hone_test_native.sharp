@@ -1,0 +1,26 @@
+mod hone_test_native;
+
+import ( platform )
+import ( std.c )
+import ( hone_test_dep )
+
+/** C++ through the SNI: the library is hone_test_native.dll / libhone_test_native.so, named from the repository */
+native "hone_test_native" {
+    def greeting(name: string) : string;
+    def add(a: _int32, b: _int32) : _int32;
+}
+
+/** a ready-made library shipped in native/windows and native/linux: hone_shipped.dll / libhone_shipped.so */
+extern "hone_shipped" {
+    def hone_shipped_add(a: _int32, b: _int32) : _int32;
+}
+
+def native_report() : string {
+    load_library(program_folder() + "/hone_test_native");
+    return dep_text() + " | " + dep_extra() + " | " + greeting("hone") + " | 2+3=" + add(2, 3);
+}
+
+/** 1 + 2 + 100 = 103 */
+def shipped_sum() : _int32 {
+    return hone_shipped_add(1, 2);
+}

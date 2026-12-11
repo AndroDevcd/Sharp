@@ -1,0 +1,295 @@
+mod suite.library.pki.x509_verify;
+
+import ( std.testing, std.io, std.data, std.crypto, std.time, std.pki, suite.library.pki.fixtures )
+
+/**
+ * std.pki: chain building and verification against a throwaway PKI made with OpenSSL, the failures one by one (expired, wrong key
+ * usage, bad signature, name mismatch, path length, name constraints ...), host name rules and trust stores.
+ */
+
+/** 2026-12-10 12:00 UTC */
+def today() : _int64 { return pki_util.epoch_of(2026, 12, 10, 12, 0, 0); }
+
+def cert(text: string) : x509_certificate { return x509_certificate.parse_pem(text); }
+
+def roots_of(text: string) : trust_store { return new trust_store().add(cert(text)); }
+
+def rsa_verifier() : x509_verifier {
+    return new x509_verifier(roots_of(pki_fixtures.rsa_root)).add_intermediate(cert(pki_fixtures.rsa_inter)).at_time(today());
+}
+
+/** the reason a verification fails for, "ok" when it works */
+def reason_of(verifier: x509_verifier, leaf: x509_certificate) : string {
+    try {
+        verifier.verify(leaf);
+        return "ok";
+    } catch(e: certificate_exception) {
+        return e.reason;
+    }
+}
+
+def constrained() : x509_verifier {
+    return new x509_verifier(roots_of(pki_fixtures.nc_root)).add_intermediate(cert(pki_fixtures.nc_inter)).at_time(today());
+}
+
+tests "suite.library.pki.x509_verify" {
+    tests "chains" {
+        test "the RSA chain verifies and the answer lists leaf, intermediate and root" {
+            chain : x509_chain = rsa_verifier().verify(cert(pki_fixtures.rsa_leaf));
+            expect(chain.size()).should_be(3);
+            expect(chain.leaf().subject().common_name()!!).should_be("example.test");
+            expect(chain.root().subject().common_name()!!).should_be("Test RSA Root CA");
+            expect(chain.to_string()!!).should_be("C=US,O=Example Test,CN=example.test <- C=US,O=Example Test,CN=Test RSA Intermediate CA <- C=US,O=Example Test,CN=Test RSA Root CA");
+        }
+        test "without the intermediate the chain cannot be built" {
+            verifier := new x509_verifier(roots_of(pki_fixtures.rsa_root)).at_time(today());
+            expect(reason_of(verifier, cert(pki_fixtures.rsa_leaf))).should_be("unknown_authority");
+        }
+        test "an untrusted root in the intermediates does not make a chain" {
+            verifier := new x509_verifier(new trust_store()).add_intermediate(cert(pki_fixtures.rsa_inter)).add_intermediate(cert(pki_fixtures.rsa_root)).at_time(today());
+            expect(reason_of(verifier, cert(pki_fixtures.rsa_leaf))).should_be("unknown_authority");
+        }
+        test "the root may also be sent among the intermediates" {
+            verifier := new x509_verifier(roots_of(pki_fixtures.rsa_root)).add_intermediate(cert(pki_fixtures.rsa_root)).add_intermediate(cert(pki_fixtures.rsa_inter)).at_time(today());
+            expect(verifier.verify(cert(pki_fixtures.rsa_leaf)).size()).should_be(3);
+        }
+        test "intermediates in any order and with strangers among them" {
+            verifier := new x509_verifier(roots_of(pki_fixtures.rsa_root)).at_time(today());
+            verifier.add_intermediate(cert(pki_fixtures.ec_inter)).add_intermediate(cert(pki_fixtures.rsa_inter)).add_intermediate(cert(pki_fixtures.pl_a));
+            expect(verifier.verify(cert(pki_fixtures.rsa_leaf)).size()).should_be(3);
+        }
+        test "intermediates from a PEM text" {
+            verifier := new x509_verifier(roots_of(pki_fixtures.rsa_root)).add_intermediates_pem("sent by the server\n" + pki_fixtures.rsa_inter).at_time(today());
+            expect(reason_of(verifier, cert(pki_fixtures.rsa_leaf))).should_be("ok");
+        }
+        test "the EC chain: a P-384 root, SHA-384 and SHA-256 signatures" {
+            verifier := new x509_verifier(roots_of(pki_fixtures.ec_root)).add_intermediate(cert(pki_fixtures.ec_inter)).at_time(today());
+            expect(verifier.verify(cert(pki_fixtures.ec_leaf)).size()).should_be(3);
+        }
+        test "the Ed25519 chain" {
+            verifier := new x509_verifier(roots_of(pki_fixtures.ed_root)).at_time(today());
+            expect(verifier.verify(cert(pki_fixtures.ed_leaf)).size()).should_be(2);
+        }
+        test "an RSASSA-PSS signed certificate" {
+            verifier := new x509_verifier(roots_of(pki_fixtures.rsa_root)).at_time(today());
+            expect(reason_of(verifier, cert(pki_fixtures.pss_leaf))).should_be("ok");
+        }
+        test "a leaf of one PKI does not verify against the roots of another" {
+            verifier := new x509_verifier(roots_of(pki_fixtures.ec_root)).add_intermediate(cert(pki_fixtures.rsa_inter)).at_time(today());
+            expect(reason_of(verifier, cert(pki_fixtures.rsa_leaf))).should_be("unknown_authority");
+        }
+        test "a trusted root verifies as a chain of one" {
+            verifier := new x509_verifier(roots_of(pki_fixtures.ed_root)).at_time(today()).any_usage();
+            expect(verifier.verify(cert(pki_fixtures.ed_root)).size()).should_be(1);
+        }
+        test "a self-signed certificate that is not trusted" {
+            verifier := new x509_verifier(roots_of(pki_fixtures.rsa_root)).at_time(today());
+            expect(reason_of(verifier, cert(pki_fixtures.ed_root))).should_be("unknown_authority");
+        }
+        test "try_verify and is_valid" {
+            expect_true(rsa_verifier().is_valid(cert(pki_fixtures.rsa_leaf)));
+            expect_false(rsa_verifier().is_valid(cert(pki_fixtures.expired_leaf)));
+            expect_true(rsa_verifier().try_verify(cert(pki_fixtures.expired_leaf)) == null);
+        }
+        test "most_depth limits the intermediates" {
+            expect(reason_of(rsa_verifier().most_depth(0), cert(pki_fixtures.rsa_leaf))).should_be("too_deep");
+            expect(reason_of(rsa_verifier().most_depth(1), cert(pki_fixtures.rsa_leaf))).should_be("ok");
+        }
+        test "the clock is used when no time is set" {
+            clock_at := new fixed_clock(instant.of_epoch_second(today()));
+            verifier := new x509_verifier(roots_of(pki_fixtures.rsa_root)).add_intermediate(cert(pki_fixtures.rsa_inter)).use_clock(clock_at);
+            expect(reason_of(verifier, cert(pki_fixtures.rsa_leaf))).should_be("ok");
+            later := new fixed_clock(instant.of_epoch_second(pki_util.epoch_of(2046, 1, 1, 0, 0, 0)));
+            expect(reason_of(verifier.use_clock(later), cert(pki_fixtures.rsa_leaf))).should_be("expired");
+        }
+    }
+
+    tests "times" {
+        test "an expired leaf" {
+            expect(reason_of(rsa_verifier(), cert(pki_fixtures.expired_leaf))).should_be("expired");
+        }
+        test "a leaf that is not valid yet, and valid when the time comes" {
+            expect(reason_of(rsa_verifier(), cert(pki_fixtures.future_leaf))).should_be("not_yet_valid");
+            expect(reason_of(rsa_verifier().at_time(pki_util.epoch_of(2040, 6, 1, 0, 0, 0)), cert(pki_fixtures.future_leaf))).should_be("ok");
+        }
+        test "the first and the last second are valid, the ones around them are not" {
+            leaf := cert(pki_fixtures.rsa_leaf);
+            expect(reason_of(rsa_verifier().at_time(leaf.not_before()), leaf)).should_be("ok");
+            expect(reason_of(rsa_verifier().at_time(leaf.not_before() - 1), leaf)).should_be("not_yet_valid");
+            expect(reason_of(rsa_verifier().at_time(leaf.not_after()), leaf)).should_be("ok");
+            expect(reason_of(rsa_verifier().at_time(leaf.not_after() + 1), leaf)).should_be("expired");
+        }
+        test "an expired root fails the whole chain" {
+            expect(reason_of(rsa_verifier().at_time(pki_util.epoch_of(2046, 1, 1, 0, 0, 0)), cert(pki_fixtures.rsa_leaf))).should_be("expired");
+        }
+    }
+
+    tests "signatures_and_algorithms" {
+        test "a flipped signature byte" {
+            expect(reason_of(rsa_verifier(), cert(pki_fixtures.rsa_leaf_badsig))).should_be("signature");
+        }
+        test "a name changed inside the signed part" {
+            expect(reason_of(rsa_verifier(), cert(pki_fixtures.rsa_leaf_edited))).should_be("signature");
+        }
+        test "a SHA-1 signature is refused, unless allowed" {
+            expect(reason_of(rsa_verifier(), cert(pki_fixtures.sha1_leaf))).should_be("weak_algorithm");
+            expect(reason_of(rsa_verifier().allow_sha1(true), cert(pki_fixtures.sha1_leaf))).should_be("ok");
+        }
+    }
+
+    tests "what_the_certificates_may_be_used_for" {
+        test "a client-only certificate is refused for a server, accepted for a client" {
+            leaf := cert(pki_fixtures.clientonly_leaf);
+            expect(reason_of(rsa_verifier(), leaf)).should_be("usage");
+            expect(reason_of(rsa_verifier().usage(x509_certificate.CLIENT_AUTH), leaf)).should_be("ok");
+            expect(reason_of(rsa_verifier().any_usage(), leaf)).should_be("ok");
+        }
+        test "a key usage that does not fit the purpose" {
+            expect(reason_of(rsa_verifier(), cert(pki_fixtures.nosign_leaf))).should_be("key_usage");
+            expect(reason_of(rsa_verifier().any_usage(), cert(pki_fixtures.nosign_leaf))).should_be("ok");
+        }
+        test "a critical extension nobody understands" {
+            expect(reason_of(rsa_verifier(), cert(pki_fixtures.critical_unknown_leaf))).should_be("critical_extension");
+        }
+        test "an issuer that is not a CA" {
+            roots := roots_of(pki_fixtures.bad_root);
+            verifier := new x509_verifier(roots).add_intermediate(cert(pki_fixtures.notca_inter)).at_time(today());
+            expect(reason_of(verifier, cert(pki_fixtures.notca_leaf))).should_be("not_a_ca");
+        }
+        test "an issuer without the keyCertSign usage" {
+            roots := roots_of(pki_fixtures.bad_root);
+            verifier := new x509_verifier(roots).add_intermediate(cert(pki_fixtures.nocertsign_inter)).at_time(today());
+            expect(reason_of(verifier, cert(pki_fixtures.nocertsign_leaf))).should_be("key_usage");
+        }
+    }
+
+    tests "path_length" {
+        test "a root that allows no intermediate" {
+            verifier := new x509_verifier(roots_of(pki_fixtures.pl_root)).add_intermediate(cert(pki_fixtures.pl_a)).add_intermediate(cert(pki_fixtures.pl_b)).at_time(today());
+            expect(reason_of(verifier, cert(pki_fixtures.pl_leaf))).should_be("path_length");
+        }
+        test "an intermediate with pathlen 0 that has another intermediate below it" {
+            verifier := new x509_verifier(roots_of(pki_fixtures.pl2_root)).add_intermediate(cert(pki_fixtures.pl2_a)).add_intermediate(cert(pki_fixtures.pl2_b)).at_time(today());
+            expect(reason_of(verifier, cert(pki_fixtures.pl2_leaf))).should_be("path_length");
+        }
+        test "the same intermediates without the leaf's extra level are fine" {
+            verifier := new x509_verifier(roots_of(pki_fixtures.pl2_root)).add_intermediate(cert(pki_fixtures.pl2_a)).at_time(today()).any_usage();
+            expect(reason_of(verifier, cert(pki_fixtures.pl2_b))).should_be("ok");
+        }
+        test "the RSA root with pathlen 2 and an intermediate with pathlen 0 are within their limits" {
+            expect(reason_of(rsa_verifier(), cert(pki_fixtures.rsa_leaf))).should_be("ok");
+        }
+    }
+
+    tests "name_constraints" {
+        test "names inside the permitted subtrees" {
+            expect(reason_of(constrained(), cert(pki_fixtures.nc_ok_leaf))).should_be("ok");
+        }
+        test "an excluded subtree" {
+            expect(reason_of(constrained(), cert(pki_fixtures.nc_secret_leaf))).should_be("name_constraint");
+        }
+        test "a name outside the permitted subtrees" {
+            expect(reason_of(constrained(), cert(pki_fixtures.nc_outside_leaf))).should_be("name_constraint");
+        }
+        test "an IP address outside the permitted range" {
+            expect(reason_of(constrained(), cert(pki_fixtures.nc_ip_leaf))).should_be("name_constraint");
+        }
+    }
+
+    tests "host_names" {
+        test "names of the certificate, wildcards and case" {
+            leaf := cert(pki_fixtures.rsa_leaf);
+            expect_true(x509_hostname.matches(leaf, "example.test"));
+            expect_true(x509_hostname.matches(leaf, "www.example.test"));
+            expect_true(x509_hostname.matches(leaf, "EXAMPLE.Test"));
+            expect_true(x509_hostname.matches(leaf, "example.test."));
+            expect_true(x509_hostname.matches(leaf, "a.wild.example.test"));
+            expect_false(x509_hostname.matches(leaf, "wild.example.test"));
+            expect_false(x509_hostname.matches(leaf, "a.b.wild.example.test"));
+            expect_false(x509_hostname.matches(leaf, "other.test"));
+            expect_false(x509_hostname.matches(leaf, "sub.example.test"));
+            expect_false(x509_hostname.matches(leaf, ""));
+            expect_false(x509_hostname.matches(leaf, "xexample.test"));
+        }
+        test "IP addresses are matched against iPAddress entries only" {
+            leaf := cert(pki_fixtures.rsa_leaf);
+            expect_true(x509_hostname.matches(leaf, "192.0.2.7"));
+            expect_false(x509_hostname.matches(leaf, "192.0.2.8"));
+            expect_true(x509_hostname.matches(leaf, "2001:db8::1"));
+            expect_true(x509_hostname.matches(leaf, "2001:0db8:0:0:0:0:0:1"));
+            expect_false(x509_hostname.matches(leaf, "2001:db8::2"));
+        }
+        test "the verifier checks the host name and names the reason" {
+            leaf := cert(pki_fixtures.rsa_leaf);
+            expect(reason_of(rsa_verifier().hostname("www.example.test"), leaf)).should_be("ok");
+            expect(reason_of(rsa_verifier().hostname("evil.test"), leaf)).should_be("hostname");
+            expect(reason_of(rsa_verifier().hostname("192.0.2.7"), leaf)).should_be("ok");
+        }
+        test "the common name is never used" {
+            leaf := cert(pki_fixtures.cn_only_leaf);
+            expect(leaf.subject().common_name()!!).should_be("example.test");
+            expect(reason_of(rsa_verifier().hostname("example.test"), leaf)).should_be("hostname");
+        }
+        test "wildcard patterns that never match" {
+            leaf := cert(pki_fixtures.wild_bad_leaf);
+            expect_false(x509_hostname.matches(leaf, "example.com"));
+            expect_false(x509_hostname.matches(leaf, "x.com"));
+            expect_false(x509_hostname.matches(leaf, "foo.example.test"));
+            expect_false(x509_hostname.matches(leaf, "a.b.example.test"));
+        }
+        test "pattern rules" {
+            expect_true(x509_hostname.pattern_matches("*.example.com", "a.example.com"));
+            expect_false(x509_hostname.pattern_matches("*.example.com", "example.com"));
+            expect_false(x509_hostname.pattern_matches("*.example.com", "a.b.example.com"));
+            expect_false(x509_hostname.pattern_matches("*.example.com", ".example.com"));
+            expect_false(x509_hostname.pattern_matches("*.com", "example.com"));
+            expect_false(x509_hostname.pattern_matches("*", "example"));
+            expect_false(x509_hostname.pattern_matches("a*.example.com", "ab.example.com"));
+            expect_false(x509_hostname.pattern_matches("*b.example.com", "ab.example.com"));
+            expect_false(x509_hostname.pattern_matches("www.*.example.com", "www.a.example.com"));
+            expect_false(x509_hostname.pattern_matches("*.*.example.com", "a.b.example.com"));
+            expect_true(x509_hostname.pattern_matches("Example.COM", "example.com"));
+            expect_true(x509_hostname.pattern_matches("example.com.", "example.com"));
+            expect_false(x509_hostname.pattern_matches("example.com", "example.com.evil.test"));
+            expect_false(x509_hostname.pattern_matches("example.com", "a..com"));
+            expect_false(x509_hostname.pattern_matches("a..com", "a..com"));
+            expect_false(x509_hostname.pattern_matches("*.example.com", "*.example.com"));
+            expect_false(x509_hostname.pattern_matches("example.com", "exam ple.com"));
+            expect_true(x509_hostname.pattern_matches("xn--bcher-kva.example", "xn--bcher-kva.example"));
+            expect_false(x509_hostname.pattern_matches("example.com", "example.com\0.evil.test"));
+        }
+    }
+
+    tests "trust_stores" {
+        test "a bundle with comments, duplicates and a block that is not a certificate" {
+            junk : string = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
+            bundle : string = "# my roots\n" + pki_fixtures.rsa_root + "\n" + junk + pki_fixtures.ec_root + pki_fixtures.rsa_root;
+            store : trust_store = trust_store.from_pem(bundle);
+            expect(store.size()).should_be(2);
+            expect(store.skipped()).should_be(1);
+            expect_true(store.contains(cert(pki_fixtures.ec_root)));
+            expect_false(store.contains(cert(pki_fixtures.ed_root)));
+        }
+        test "strict loading throws on the bad block" {
+            junk : string = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
+            expect_throws<certificate_exception>() { trust_store.from_pem(pki_fixtures.rsa_root + junk, true); };
+        }
+        test "a bundle in a file" {
+            files := new memory_fs();
+            files.write_file("roots/ca.pem", (pki_fixtures.rsa_root + pki_fixtures.ed_root).data!!);
+            store : trust_store = trust_store.from_file(files, "roots/ca.pem");
+            expect(store.size()).should_be(2);
+            expect_throws<io_exception>() { trust_store.from_file(files, "roots/none.pem"); };
+        }
+        test "the verifier works with a store loaded from PEM" {
+            store : trust_store = trust_store.from_pem(pki_fixtures.rsa_root + pki_fixtures.ec_root);
+            verifier := new x509_verifier(store).add_intermediate(cert(pki_fixtures.rsa_inter)).add_intermediate(cert(pki_fixtures.ec_inter)).at_time(today());
+            expect(reason_of(verifier, cert(pki_fixtures.rsa_leaf))).should_be("ok");
+            expect(reason_of(verifier, cert(pki_fixtures.ec_leaf))).should_be("ok");
+        }
+        test "an empty store trusts nothing" {
+            verifier := new x509_verifier(new trust_store()).add_intermediate(cert(pki_fixtures.rsa_inter)).at_time(today());
+            expect(reason_of(verifier, cert(pki_fixtures.rsa_leaf))).should_be("unknown_authority");
+        }
+    }
+}

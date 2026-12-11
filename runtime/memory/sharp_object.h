@@ -468,6 +468,10 @@ struct object_layout {
     static constexpr int32_t hash = (int32_t) offsetof(sharp_object, hash_value);
     static constexpr int32_t data = (int32_t) sizeof(sharp_object);
     static constexpr uint32_t class_bits = (uint32_t) sharp_object::CLASS_ID_BITS;
+    static constexpr int element_type_shift = sharp_object::ELEMENT_TYPE_SHIFT;
+    static constexpr uint32_t element_type_bits = (uint32_t) sharp_object::ELEMENT_TYPE_BITS;
+    static constexpr int kind_shift = sharp_object::KIND_SHIFT;
+    static constexpr uint32_t kind_bits = (uint32_t) sharp_object::KIND_BITS;
     static constexpr uint32_t generation_bits = (uint32_t)(sharp_object::GENERATION_BITS >> 32);
     static constexpr uint32_t remembered_bit = (uint32_t)(sharp_object::REMEMBERED_BIT >> 32);
 };
@@ -479,6 +483,12 @@ constexpr int32_t OBJECT_COUNT_OFFSET = object_layout::count;
 // the 32-bit word whose low 24 bits are the class (class_id()) ...
 constexpr int32_t OBJECT_CLASS_OFFSET = object_layout::class_word;
 constexpr uint32_t OBJECT_CLASS_ID_MASK = object_layout::class_bits;
+// ... then the element type (type_class: class_id() names a class) and the kind (object_kind), each
+// to be shifted down and masked
+constexpr int OBJECT_ELEMENT_TYPE_SHIFT = object_layout::element_type_shift;
+constexpr uint32_t OBJECT_ELEMENT_TYPE_MASK = object_layout::element_type_bits;
+constexpr int OBJECT_KIND_SHIFT = object_layout::kind_shift;
+constexpr uint32_t OBJECT_KIND_MASK = object_layout::kind_bits;
 // ... and the 32-bit word of the collector's bits (the upper half of the same 64-bit word, on a
 // little-endian machine - every machine the VM runs on): the generation (none set: young) and
 // the remembered bit

@@ -1,0 +1,693 @@
+mod suite.library.sync.select;
+
+import (
+    std.testing,
+    std.io,
+    std.sync,
+    std.io.coroutines,
+    std.io.coroutines.channels
+)
+
+/**
+ * std.sync: select_channel and selector.
+ *
+ * Totals are exact: whatever goes in comes out exactly once, whichever case
+ * of whichever select took it. Racy tests are repeated. Tests that could hang
+ * wait with wait_for(limit) in global_scope tasks, so a deadlock fails a
+ * test instead of freezing the run.
+ *
+ * (A lambda sees the variables of its function by reference and a loop body
+ * does not make new ones per round: whatever a task needs per round is passed
+ * through the parameters of a helper function.)
+ */
+
+class state {
+    sum : atomic_int = new atomic_int();
+    count : atomic_int = new atomic_int();
+    wrong : atomic_int = new atomic_int();
+    first : atomic_int = new atomic_int();
+    second : atomic_int = new atomic_int();
+    which : atomic_int = new atomic_int();
+    closed_seen : atomic_int = new atomic_int();
+    done : atomic_int = new atomic_int();
+}
+
+class item {
+    n : _int64 = 0;
+    item(n: _int64) { self->n = n; }
+}
+
+warmed_up : decimal = 0;
+
+def warm_up() {
+    if(warmed_up == 1) { return; }
+    warmed_up = 1;
+    run_blocking({ ->
+        for(i : decimal = 0; i < 20; i++) {
+            w := async<int>.start({ -> (int) delay(1); return 10; });
+            w.await();
+            k := launch({ -> yield(); delay(1); });
+            k.join();
+        }
+    });
+}
+
+def spawn(g: wait_group, block: ()()) {
+    g.add(1);
+    global_scope.launch({ ->
+        try { block(); } catch(e: throwable) { }
+        g.done();
+    });
+}
+
+/** send 1..count into `c` (each as an item), then count the sender as finished */
+def produce(g: wait_group, c: select_channel<item>, from: _int64, count: _int64) {
+    spawn(g, { ->
+        for(i : _int64 = 0; i < count; i++) {
+            c.send(new item(from + i));
+        }
+    });
+}
+
+/** receive from both channels with a select until this consumer has seen both closed and empty */
+def consume_both(g: wait_group, s: state, a: select_channel<item>, b: select_channel<item>) {
+    spawn(g, { ->
+        mine := new state();
+        sel := new selector()
+            .receive(a, { x: item? -> if(x == null) { mine.first.write(1); } else { s.sum.add(x!!.n); s.count.increment(); } })
+            .receive(b, { x: item? -> if(x == null) { mine.second.write(1); } else { s.sum.add(x!!.n); s.count.increment(); } });
+        while(mine.first.read() == 0 || mine.second.read() == 0) {
+            sel.run();
+        }
+    });
+}
+
+def send_later(g: wait_group, c: select_channel<item>, ms: decimal, n: _int64) {
+    spawn(g, { -> delay(ms); c.send(new item(n)); });
+}
+
+tests "suite.library.sync.select" {
+    before_each {
+        warm_up();
+    }
+
+    tests "select_channel" {
+        test "elements come out in the order they went in" {
+            c := new select_channel<item>(10);
+            for(i : _int64 = 0; i < 10; i++) { c.send(new item(i)); }
+            for(i : _int64 = 0; i < 10; i++) { expect(c.receive().n).should_be(i); }
+        }
+
+        test "capacity: try_send stops when the buffer is full, send_for runs out of time" {
+            c := new select_channel<item>(2);
+            expect_true(c.try_send(new item(1)));
+            expect_true(c.try_send(new item(2)));
+            expect_false(c.try_send(new item(3)));
+            expect(c.size()).should_be(2);
+            expect_false(c.send_for(new item(3), 30));
+            expect(c.receive().n).should_be(1);
+            expect_true(c.send_for(new item(3), 30));
+        }
+
+        test "a negative capacity other than UNLIMITED is refused, UNLIMITED never blocks" {
+            expect_throws<illegal_argument_exception>() { new select_channel<item>(0 - 5); };
+            c := new select_channel<item>(select_channel<item>.UNLIMITED);
+            for(i : _int64 = 0; i < 5000; i++) { c.send(new item(i)); }
+            expect(c.size()).should_be(5000);
+        }
+
+        test "receive_for gives null when nothing comes, try_receive too" {
+            c := new select_channel<item>(1);
+            expect_true(c.receive_for(30) == null);
+            expect_true(c.try_receive() == null);
+            c.send(new item(5));
+            expect(c.receive_for(30)!!.n).should_be(5);
+        }
+
+        test "a rendezvous channel hands over between two coroutines" {
+            c := new select_channel<item>();
+            s := new state();
+            run_blocking({ ->
+                launch({ -> for(i : _int64 = 1; i <= 10; i++) { c.send(new item(i)); } c.close(); });
+                launch({ -> c.for_each({ x: item -> s.sum.add(x.n); }); });
+            });
+            expect(s.sum.read()).should_be(55);
+        }
+
+        test "close lets the receivers drain what is buffered, then receive throws and receive_or_null gives null" {
+            c := new select_channel<item>(5);
+            c.send(new item(1));
+            c.send(new item(2));
+            c.close();
+            expect_true(c.is_closed_for_send());
+            expect_false(c.is_closed_for_receive());
+            expect_throws<closed_channel_exception>() { c.send(new item(3)); };
+            expect(c.receive().n).should_be(1);
+            expect(c.receive_or_null()!!.n).should_be(2);
+            expect_true(c.receive_or_null() == null);
+            expect_true(c.is_closed_for_receive());
+            expect_throws<closed_channel_exception>() { c.receive(); };
+        }
+
+        test "cancel throws away what is buffered" {
+            c := new select_channel<item>(5);
+            c.send(new item(1));
+            c.cancel();
+            expect_true(c.is_cancelled());
+            expect_true(c.receive_or_null() == null);
+        }
+
+        test "close wakes a receiver that waits" {
+            c := new select_channel<item>();
+            s := new state();
+            run_blocking({ ->
+                launch({ -> if(c.receive_or_null() == null) { s.closed_seen.increment(); } });
+                delay(20);
+                c.close();
+            });
+            expect(s.closed_seen.read()).should_be(1);
+        }
+
+        test "cancel makes a waiting sender fail with closed_channel_exception" {
+            c := new select_channel<item>();
+            s := new state();
+            run_blocking({ ->
+                launch({ -> try { c.send(new item(1)); } catch(e: closed_channel_exception) { s.closed_seen.increment(); } });
+                delay(20);
+                c.cancel();
+            });
+            expect(s.closed_seen.read()).should_be(1);
+        }
+
+        test "a cancelled receiver takes nothing: the element stays for the next receive" {
+            c := new select_channel<item>();
+            s := new state();
+            run_blocking({ ->
+                doomed := launch({ -> c.receive(); s.wrong.increment(); });
+                delay(20);
+                doomed.cancel_and_join();
+                launch({ -> c.send(new item(9)); });
+                launch({ -> s.sum.add(c.receive().n); });
+            });
+            expect(s.wrong.read()).should_be(0);
+            expect(s.sum.read()).should_be(9);
+        }
+
+        test "to_list collects until close" {
+            c := new select_channel<item>(20);
+            for(i : _int64 = 0; i < 20; i++) { c.send(new item(i)); }
+            c.close();
+            expect(c.to_list().size()).should_be(20);
+        }
+
+        test "4 producers and 4 consumers on coroutines: every element exactly once" {
+            c := new select_channel<item>(16);
+            g := new wait_group();
+            s := new state();
+            producers := new wait_group();
+            for(p : _int64 = 0; p < 4; p++) { produce(producers, c, p * 1000, 500); }
+            for(k : _int64 = 0; k < 4; k++) {
+                spawn(g, { -> c.for_each({ x: item -> s.sum.add(x.n); s.count.increment(); }); });
+            }
+            expect_true(producers.wait_for(60000));
+            c.close();
+            expect_true(g.wait_for(60000));
+            expect(s.count.read()).should_be(2000);
+            // sum of p * 1000 * 500 for p = 0..3 plus 4 * (0 + ... + 499)
+            expect(s.sum.read()).should_be(6 * 1000 * 500 + 4 * 124750);
+        }
+
+        test "plain threads: 3 producers, 3 consumers, rendezvous channel, exact totals" {
+            c := new select_channel<item>();
+            s := new state();
+            threads := new thread[6];
+            for(p : decimal = 0; p < 3; p++) {
+                threads[p] = new thread("producer", { args: object[] -> (int)
+                    for(i : _int64 = 1; i <= 200; i++) { c.send(new item(i)); }
+                    return 0;
+                });
+            }
+            for(k : decimal = 3; k < 6; k++) {
+                threads[k] = new thread("consumer", { args: object[] -> (int)
+                    for(i : _int64 = 0; i < 200; i++) {
+                        x := c.receive();
+                        s.sum.add(x.n);
+                        s.count.increment();
+                    }
+                    return 0;
+                });
+            }
+            for(i : decimal = 0; i < 6; i++) { threads[i].start(); }
+            for(i : decimal = 0; i < 6; i++) { threads[i].join(); }
+            expect(s.count.read()).should_be(600);
+            expect(s.sum.read()).should_be(3 * 20100);
+        }
+    }
+
+    tests "selector" {
+        test "a ready receive runs its block with the element, and run returns its number" {
+            c := new select_channel<item>(1);
+            d := new select_channel<item>(1);
+            s := new state();
+            d.send(new item(77));
+            at := new selector()
+                .receive(c, { x: item? -> s.wrong.increment(); })
+                .receive(d, { x: item? -> s.sum.write(x!!.n); })
+                .run();
+            expect(at).should_be(1);
+            expect(s.sum.read()).should_be(77);
+            expect(s.wrong.read()).should_be(0);
+            expect(d.size()).named("the element was taken").should_be(0);
+        }
+
+        test "an element is taken only by the case that wins: the other channel keeps its element" {
+            c := new select_channel<item>(1);
+            d := new select_channel<item>(1);
+            c.send(new item(1));
+            d.send(new item(2));
+            s := new state();
+            new selector()
+                .receive(c, { x: item? -> s.count.increment(); })
+                .receive(d, { x: item? -> s.count.increment(); })
+                .run();
+            expect(s.count.read()).should_be(1);
+            expect(c.size() + d.size()).should_be(1);
+        }
+
+        test "when both are always ready, both are chosen about equally often (fairness over 600 runs)" {
+            c := new select_channel<item>(1);
+            d := new select_channel<item>(1);
+            s := new state();
+            sel := new selector()
+                .receive(c, { x: item? -> s.first.increment(); c.send(x!!); })
+                .receive(d, { x: item? -> s.second.increment(); d.send(x!!); });
+            c.send(new item(1));
+            d.send(new item(2));
+            for(i : decimal = 0; i < 600; i++) { sel.run(); }
+            expect(s.first.read() + s.second.read()).should_be(600);
+            expect_true(s.first.read() > 200);
+            expect_true(s.second.read() > 200);
+        }
+
+        test "three always-ready cases are all chosen" {
+            a := new select_channel<item>(1);
+            b := new select_channel<item>(1);
+            c := new select_channel<item>(1);
+            s := new state();
+            a.send(new item(1)); b.send(new item(1)); c.send(new item(1));
+            sel := new selector()
+                .receive(a, { x: item? -> s.first.increment(); a.send(x!!); })
+                .receive(b, { x: item? -> s.second.increment(); b.send(x!!); })
+                .receive(c, { x: item? -> s.which.increment(); c.send(x!!); });
+            for(i : decimal = 0; i < 900; i++) { sel.run(); }
+            expect_true(s.first.read() > 200);
+            expect_true(s.second.read() > 200);
+            expect_true(s.which.read() > 200);
+        }
+
+        test "otherwise runs at once when nothing is ready" {
+            c := new select_channel<item>();
+            s := new state();
+            started := context.now();
+            at := new selector()
+                .receive(c, { x: item? -> s.wrong.increment(); })
+                .otherwise({ -> s.count.increment(); })
+                .run();
+            expect(at).should_be(1);
+            expect(s.count.read()).should_be(1);
+            expect(s.wrong.read()).should_be(0);
+            expect_true(context.now() - started < 1000);
+        }
+
+        test "after runs when nothing happens in time, the shortest of several first" {
+            c := new select_channel<item>();
+            s := new state();
+            started := context.now();
+            at := new selector()
+                .receive(c, { x: item? -> s.wrong.increment(); })
+                .after(400, { -> s.second.increment(); })
+                .after(50, { -> s.first.increment(); })
+                .run();
+            waited := context.now() - started;
+            expect(at).should_be(2);
+            expect(s.first.read()).should_be(1);
+            expect(s.second.read()).should_be(0);
+            expect_true(waited >= 40);
+            expect_true(waited < 1000);
+        }
+
+        test "run_for gives -1 when the time runs out first and runs nothing" {
+            c := new select_channel<item>();
+            s := new state();
+            at := new selector().receive(c, { x: item? -> s.wrong.increment(); }).run_for(40);
+            expect(at).should_be(0 - 1);
+            expect(s.wrong.read()).should_be(0);
+        }
+
+        test "it waits for a sender that comes later" {
+            c := new select_channel<item>();
+            d := new select_channel<item>();
+            g := new wait_group();
+            s := new state();
+            send_later(g, d, 40, 5);
+            at := new selector()
+                .receive(c, { x: item? -> s.wrong.increment(); })
+                .receive(d, { x: item? -> s.sum.write(x!!.n); })
+                .run();
+            expect(at).should_be(1);
+            expect(s.sum.read()).should_be(5);
+            expect_true(g.wait_for(5000));
+        }
+
+        test "a send case runs when there is room, and the element is in the channel" {
+            c := new select_channel<item>(1);
+            s := new state();
+            at := new selector().send(c, new item(3), { -> s.count.increment(); }).run();
+            expect(at).should_be(0);
+            expect(s.count.read()).should_be(1);
+            expect(c.receive().n).should_be(3);
+        }
+
+        test "a send case on a full channel waits until a receiver makes room" {
+            c := new select_channel<item>(1);
+            s := new state();
+            c.send(new item(1));
+            run_blocking({ ->
+                launch({ -> new selector().send(c, new item(2), { -> s.count.increment(); }).run(); });
+                delay(30);
+                expect(s.count.read()).should_be(0);
+                expect(c.receive().n).should_be(1);
+                delay(30);
+                expect(s.count.read()).should_be(1);
+            });
+            expect(c.receive().n).should_be(2);
+        }
+
+        test "a select that sends and a select that receives meet: exactly one pair of cases matches, and both sides agree on which" {
+            c := new select_channel<item>();
+            other := new select_channel<item>();
+            s := new state();
+            run_blocking({ ->
+                launch({ -> new selector().send(c, new item(11), { -> s.first.increment(); }).receive(other, { x: item? -> s.wrong.increment(); }).run(); });
+                launch({ -> new selector().receive(c, { x: item? -> s.sum.write(x!!.n); s.second.increment(); }).send(other, new item(1), { -> s.wrong.increment(); }).run(); });
+            });
+            // the match is either (send c, receive c): first = second = 1, or (receive other, send other): wrong = 2
+            expect(s.first.read()).should_be(s.second.read());
+            expect(s.wrong.read()).should_be(2 - 2 * s.first.read());
+        }
+
+        test "two selects that can only meet through the send and the receive on one channel do meet (50 rounds)" {
+            s := new state();
+            for(round : decimal = 0; round < 50; round++) {
+                c := new select_channel<item>();
+                g := new wait_group();
+                meeting_pair(g, c, s);
+                expect_true(g.wait_for(10000));
+            }
+            expect(s.first.read()).should_be(50);
+            expect(s.sum.read()).should_be(50 * 11);
+        }
+
+        test "a closed and empty channel makes the receive case run with null" {
+            c := new select_channel<item>();
+            c.close();
+            s := new state();
+            at := new selector().receive(c, { x: item? -> if(x == null) { s.closed_seen.increment(); } }).run();
+            expect(at).should_be(0);
+            expect(s.closed_seen.read()).should_be(1);
+        }
+
+        test "close wakes a select that waits" {
+            c := new select_channel<item>();
+            s := new state();
+            run_blocking({ ->
+                launch({ -> new selector().receive(c, { x: item? -> if(x == null) { s.closed_seen.increment(); } }).run(); });
+                delay(30);
+                c.close();
+            });
+            expect(s.closed_seen.read()).should_be(1);
+        }
+
+        test "a send case on a closed channel throws closed_channel_exception" {
+            c := new select_channel<item>(1);
+            c.close();
+            expect_throws<closed_channel_exception>() { new selector().send(c, new item(1), { -> }).run(); };
+        }
+
+        test "an event case runs when the event is set, also one that was set before" {
+            e := new event();
+            c := new select_channel<item>();
+            s := new state();
+            e.fire();
+            at := new selector().receive(c, { x: item? -> s.wrong.increment(); }).on_event(e, { -> s.count.increment(); }).run();
+            expect(at).should_be(1);
+            expect(s.count.read()).should_be(1);
+
+            late := new event();
+            run_blocking({ ->
+                launch({ -> new selector().receive(c, { x: item? -> s.wrong.increment(); }).on_event(late, { -> s.count.increment(); }).run(); });
+                delay(30);
+                late.fire();
+            });
+            expect(s.count.read()).should_be(2);
+            expect(s.wrong.read()).should_be(0);
+        }
+
+        test "on_done runs when the context is cancelled or its deadline passes" {
+            c := new select_channel<item>();
+            s := new state();
+            ctx := context.with_timeout(context.background(), 50);
+            at := new selector().receive(c, { x: item? -> s.wrong.increment(); }).on_done(ctx, { -> s.count.increment(); }).run();
+            expect(at).should_be(1);
+            expect_true(ctx.is_deadline_exceeded());
+            expect(s.wrong.read()).should_be(0);
+        }
+
+        test "a coroutine cancelled in a select throws cancellation_exception and takes nothing" {
+            c := new select_channel<item>();
+            s := new state();
+            run_blocking({ ->
+                doomed := launch({ -> new selector().receive(c, { x: item? -> s.wrong.increment(); }).run(); s.wrong.increment(); });
+                delay(30);
+                doomed.cancel_and_join();
+                expect_true(doomed.is_cancelled());
+                launch({ -> c.send(new item(4)); });
+                launch({ -> s.sum.write(c.receive().n); });
+            });
+            expect(s.wrong.read()).should_be(0);
+            expect(s.sum.read()).named("the element went to the later receiver").should_be(4);
+        }
+
+        test "naming a channel twice, two otherwise, or no cases at all is refused" {
+            c := new select_channel<item>();
+            expect_throws<illegal_argument_exception>() {
+                new selector().receive(c, { x: item? -> }).send(c, new item(1), { -> });
+            };
+            expect_throws<illegal_argument_exception>() {
+                new selector().otherwise({ -> }).otherwise({ -> });
+            };
+            expect_throws<illegal_state_exception>() { new selector().run(); };
+        }
+
+        test "a selector inside one of its own blocks on the same fiber is refused" {
+            c := new select_channel<item>(1);
+            s := new state();
+            c.send(new item(1));
+            sel := new selector();
+            sel.receive(c, { x: item? ->
+                expect_throws<illegal_state_exception>() { sel.run(); };
+                s.count.increment();
+            });
+            sel.run();
+            expect(s.count.read()).should_be(1);
+            // and afterwards it works again
+            c.send(new item(2));
+            sel.run();
+            expect(s.count.read()).should_be(2);
+        }
+
+        test "an exception of the block is thrown by run, and the select is cleaned up" {
+            c := new select_channel<item>(1);
+            c.send(new item(1));
+            expect_throws<illegal_state_exception>() {
+                new selector().receive(c, { x: item? -> throw new illegal_state_exception("block"); }).run();
+            };
+            c.send(new item(2));
+            expect(c.receive().n).should_be(1 + 1);
+        }
+
+        test "two selects on one channel are served first come first served" {
+            c := new select_channel<item>();
+            s := new state();
+            run_blocking({ ->
+                launch({ -> new selector().receive(c, { x: item? -> s.first.write(x!!.n); }).run(); });
+                delay(20);
+                launch({ -> new selector().receive(c, { x: item? -> s.second.write(x!!.n); }).run(); });
+                delay(20);
+                launch({ -> c.send(new item(1)); c.send(new item(2)); });
+            });
+            expect(s.first.read()).should_be(1);
+            expect(s.second.read()).should_be(2);
+        }
+
+        test "a select and a plain receive on one channel are served first come first served" {
+            c := new select_channel<item>();
+            s := new state();
+            run_blocking({ ->
+                launch({ -> s.first.write(c.receive().n); });
+                delay(20);
+                launch({ -> new selector().receive(c, { x: item? -> s.second.write(x!!.n); }).run(); });
+                delay(20);
+                launch({ -> c.send(new item(1)); c.send(new item(2)); });
+            });
+            expect(s.first.read()).should_be(1);
+            expect(s.second.read()).should_be(2);
+        }
+    }
+
+    tests "selector_stress" {
+        test "3 senders into two channels, 3 consumers selecting over both: every element exactly once (coroutines)" {
+            a := new select_channel<item>(4);
+            b := new select_channel<item>();
+            g := new wait_group();
+            producers := new wait_group();
+            s := new state();
+            produce(producers, a, 0, 400);
+            produce(producers, b, 1000, 400);
+            produce(producers, a, 2000, 400);
+            consume_both(g, s, a, b);
+            consume_both(g, s, a, b);
+            consume_both(g, s, a, b);
+            expect_true(producers.wait_for(60000));
+            a.close();
+            b.close();
+            expect_true(g.wait_for(60000));
+            expect(s.count.read()).should_be(1200);
+            expect(s.sum.read()).should_be(3 * 79800 + 400 * 3000);
+        }
+
+        test "senders that select over two channels and receivers that select over two channels: exact totals" {
+            a := new select_channel<item>();
+            b := new select_channel<item>();
+            s := new state();
+            g := new wait_group();
+            for(w : decimal = 0; w < 3; w++) { selecting_sender(g, a, b); }
+            for(w : decimal = 0; w < 3; w++) { selecting_receiver(g, s, a, b); }
+            expect_true(g.wait_for(60000));
+            expect(s.count.read()).should_be(900);
+            expect(s.sum.read()).should_be(3 * 300);
+        }
+
+        test "plain threads select over two channels: exact totals" {
+            a := new select_channel<item>(2);
+            b := new select_channel<item>(2);
+            s := new state();
+            threads := new thread[4];
+            for(p : decimal = 0; p < 2; p++) {
+                threads[p] = new thread("sender", { args: object[] -> (int)
+                    for(i : _int64 = 0; i < 200; i++) {
+                        new selector().send(a, new item(1), { -> }).send(b, new item(1), { -> }).run();
+                    }
+                    return 0;
+                });
+            }
+            for(k : decimal = 2; k < 4; k++) {
+                threads[k] = new thread("receiver", { args: object[] -> (int)
+                    sel := new selector()
+                        .receive(a, { x: item? -> s.sum.add(x!!.n); s.count.increment(); })
+                        .receive(b, { x: item? -> s.sum.add(x!!.n); s.count.increment(); });
+                    for(i : _int64 = 0; i < 200; i++) { sel.run(); }
+                    return 0;
+                });
+            }
+            for(i : decimal = 0; i < 4; i++) { threads[i].start(); }
+            for(i : decimal = 0; i < 4; i++) { threads[i].join(); }
+            expect(s.count.read()).should_be(400);
+            expect(s.sum.read()).should_be(400);
+        }
+
+        test "timeouts racing deliveries: nothing is lost or taken twice (400 rounds)" {
+            s := new state();
+            for(round : decimal = 0; round < 400; round++) {
+                c := new select_channel<item>(1);
+                g := new wait_group();
+                racing_sender(g, c, round % 4);
+                new selector()
+                    .receive(c, { x: item? -> s.sum.add(x!!.n); s.count.increment(); })
+                    .after(1, { -> s.first.increment(); })
+                    .run();
+                expect_true(g.wait_for(5000));
+                // the sender is gone: the element is either received above, or still in the channel
+                rest := c.try_receive();
+                if(rest != null) { s.sum.add(rest!!.n); s.count.increment(); }
+            }
+            expect(s.count.read()).named("elements accounted for").should_be(400);
+            expect(s.sum.read()).should_be(400);
+        }
+
+        test "event versus channel: whichever fires, the element is never lost (300 rounds)" {
+            s := new state();
+            for(round : decimal = 0; round < 300; round++) {
+                c := new select_channel<item>(1);
+                e := new event();
+                g := new wait_group();
+                racing_pair(g, c, e);
+                new selector()
+                    .receive(c, { x: item? -> s.sum.add(x!!.n); })
+                    .on_event(e, { -> s.second.increment(); })
+                    .run();
+                expect_true(g.wait_for(5000));
+                rest := c.try_receive();
+                if(rest != null) { s.sum.add(rest!!.n); }
+            }
+            expect(s.sum.read()).should_be(300);
+        }
+
+        test "a select cancelled during delivery loses nothing (200 rounds)" {
+            s := new state();
+            c := new select_channel<item>();
+            run_blocking({ ->
+                for(round : decimal = 0; round < 200; round++) {
+                    doomed := launch({ -> new selector().receive(c, { x: item? -> s.sum.add(x!!.n); }).run(); });
+                    yield();
+                    launch({ -> c.try_send(new item(1)); });
+                    if(round % 2 == 0) { yield(); }
+                    doomed.cancel_and_join();
+                }
+            });
+            // an element was either taken by a select that completed, or never accepted by try_send
+            expect_true(s.sum.read() <= 200);
+        }
+    }
+}
+
+def meeting_pair(g: wait_group, c: select_channel<item>, s: state) {
+    spawn(g, { -> new selector().send(c, new item(11), { -> s.first.increment(); }).run(); });
+    spawn(g, { -> new selector().receive(c, { x: item? -> s.sum.add(x!!.n); }).run(); });
+}
+
+def selecting_sender(g: wait_group, a: select_channel<item>, b: select_channel<item>) {
+    spawn(g, { ->
+        sel := new selector().send(a, new item(1), { -> }).send(b, new item(1), { -> });
+        for(i : _int64 = 0; i < 300; i++) { sel.run(); }
+    });
+}
+
+def selecting_receiver(g: wait_group, s: state, a: select_channel<item>, b: select_channel<item>) {
+    spawn(g, { ->
+        sel := new selector()
+            .receive(a, { x: item? -> s.sum.add(x!!.n); s.count.increment(); })
+            .receive(b, { x: item? -> s.sum.add(x!!.n); s.count.increment(); });
+        for(i : _int64 = 0; i < 300; i++) { sel.run(); }
+    });
+}
+
+/** sends one element after about `ms` milliseconds (0: at once) */
+def racing_sender(g: wait_group, c: select_channel<item>, ms: decimal) {
+    spawn(g, { -> if(ms > 0) { delay(ms); } c.try_send(new item(1)); });
+}
+
+def racing_pair(g: wait_group, c: select_channel<item>, e: event) {
+    spawn(g, { -> c.send(new item(1)); });
+    spawn(g, { -> e.fire(); });
+}

@@ -48,6 +48,17 @@ def clean_up_jumps(analyses: function_analyses) : _int64 {
     // ---- 1. a jump to a jump goes to where the last one goes; a jump to a return returns
     for(i : _int64 = 0; i < count; i++) {
         made := code.instructions.at(i);
+        if(made.kind == IR_JUMP_TABLE) {
+            // each of its labels, the same way
+            for(k : _int64 = 0; k < targets_of(made); k++) {
+                through : _int64 = final_target(code, places, target_of(made, k));
+                if(through != target_of(made, k)) {
+                    set_target(made, k, through);
+                    changes++;
+                }
+            }
+            continue;
+        }
         if(!is_jump(made)) { continue; }
         final : _int64 = final_target(code, places, made.number);
         if(final != made.number) {
@@ -98,7 +109,11 @@ def clean_up_jumps(analyses: function_analyses) : _int64 {
     for(l : _int64 = 0; l < code.label_count; l++) { jumps_to.add(0); }
     for(i : _int64 = 0; i < count; i++) {
         made := code.instructions.at(i);
-        if(remove.at(i) == 0 && is_jump(made)) { jumps_to.replace(made.number, jumps_to.at(made.number) + 1); }
+        if(remove.at(i) == 1) { continue; }
+        for(k : _int64 = 0; k < targets_of(made); k++) {
+            to : _int64 = target_of(made, k);
+            jumps_to.replace(to, jumps_to.at(to) + 1);
+        }
     }
     for(i : _int64 = 0; i < count; i++) {
         made := code.instructions.at(i);

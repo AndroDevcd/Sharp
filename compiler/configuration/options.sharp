@@ -73,6 +73,16 @@ class options {
     // line, or of the project) - set before the library files are added, which come after it
     static inspected_file : string = "";
     static show_analysis_stats : decimal = false;   // -analysis-stats: what was analysed, what is still pending
+    // -annotated <module#name>: print every declaration that has this annotation - written there, under an
+    // alias, or carried by another one (backend/written/annotated: what a generator is given)
+    static show_annotated : string = "";
+    // -nogenerators: the program's generators (classes that extend std.generate#generator<t>) are not run.
+    // The compiler says this to itself when it builds the program AROUND them
+    // (backend/written/generators/library_generators.sharp); nobody else has a reason to.
+    static run_generators : decimal = true;
+    // -main-module <module>: the program starts at the `main` of this module; any other `main` is an
+    // ordinary function. Also the compiler's own, for the program around generators.
+    static main_module : string = "";
 
     /** -ide <folder>: where to write the files an editor plugin reads (backend/ide); "" when not asked for */
     static ide_folder : string = "";
@@ -81,8 +91,8 @@ class options {
      * Execute source code after successful compilation
      */
     static run_source : decimal = false;
-    // -args "<text>": what the program gets on its command line when sharpc runs it (-run, -coverage,
-    // -profile): the text goes onto the command as it is, so it may hold several arguments
+    // -args "<text>": what the program gets on its command line when sharpc runs it (-run, -coverage):
+    // the text goes onto the command as it is, so it may hold several arguments
     static program_arguments : string = "";
 
     /*
@@ -187,10 +197,20 @@ class options {
     static coverage_minimum : string = "";        // -coverage-min <percent>: the run fails under it ("80", "80%"); "": no minimum
     static coverage_folder : string = "";         // -coverage-out <folder>: where the report goes; "": coverage (a project: build/coverage)
     static coverage_build : decimal = false;      // -coverage-build: the build of -coverage without the run (an editor starts sdb itself)
-    // -profile: build the program, run it, and say where its time and its instructions went (project.sharp,
-    // run_program: the run is `sdb -profile`, the debugger measuring instead of stopping)
+    // -profile: the program is built to measure itself and writes what it found when it ends (also when it is
+    // asked to stop). It runs as it always does, compiled by the JIT (backend/finalizer/layout/profiled.sharp)
+    //
+    //      -profile, -profile all      time every function and watch every lock
+    //      -profile marked             time only what `@profile` stands in front of
+    //      -profile locks              watch every lock: who waited, for how long, who holds what
+    //      -profile marked,locks       both of those
+    //
+    // `profile`: one of them is asked for. `profile_time`: functions are timed; `profile_all`: every function, not
+    // only the marked ones; `profile_locks`: the locks are watched.
     static profile : decimal = false;
-    static profile_folder : string = "";          // -profile-out <folder>: where the report goes; "": profile (a project: build/profile)
+    static profile_time : decimal = false;
+    static profile_all : decimal = false;
+    static profile_locks : decimal = false;
     // the bodies of the standard library are analysed only when the program needs them
     // (backend/compiler/driver/left_for_later.sharp); -nolazylib / -nlzb: all of them, as in a full check
     static library_on_demand : decimal = true;
@@ -213,46 +233,44 @@ class options {
 
     /**
      * THE C++ OF A PROJECT (native_build.sharp). `-cxx <compiler>` names the C++ compiler for
-     * this one build; the rest is the "native" setting of settings.json:
+     * this one build ("cxx" in settings.json does it for the project); the rest is the flat "native"
+     * setting - the same block in a program and in a package:
      *
      *      "native": {
      *        "sources": [ "src/cpp" ],                     C++ files, or folders of them
-     *        "toolchain": {
-     *          "compiler": "C:/msys64/ucrt64/bin/g++.exe", a path, or a name on the PATH
-     *          "flags": [ "-O2" ],                         added after the flags Sharp needs
-     *          "include": [ "third_party/include" ],       folders of headers only (another library's);
-     *                                                      the "sources" folders are searched already
-     *          "libraries": [ "ws2_32" ],                  more libraries to link (-l)
-     *          "windows": { ... }, "linux": { ... }        the same four and "sources", for one system only
-     *          "processor": {                              for one kind of processor only (arm or x86):
-     *            "arm": { "sources", "flags", "include", "libraries" }
-     *          }                                           at the top, or inside a system's block
-     *        }
+     *        "flags": [ "-O2", "-Ithird_party/include" ],  as on the command line, after the flags Sharp needs
+     *        "libraries": [ "pq", "libs/vendor.dll" ],     a bare name is linked (-l); a path to a .dll / .so /
+     *                                                      .dylib is a ready-made library for `extern "vendor"`
+     *                                                      (a .a is linked as a file)
+     *        "windows": { ... }, "linux": { ... }, "mac": { ... }     the same keys, for one system only
+     *        "x86": { ... }, "arm": { ... }                           ... for one kind of processor only
+     *                                                      (a block may hold the other kind: "linux": { "arm": { } })
+     *        "required": true                              in a block: this machine must fit one such block
      *      }
+     *
+     * Kept as a native_setting (below): the blocks in the order they are added.
      */
+    static native_settings := new native_setting("", "");  // the project's own
+    static cxx : string = "";
+    static native_compiler : string = "";                  // "cxx" of settings.json
     /**
-     * settings.json, "c_libraries": which file each C library of the program's `extern` blocks is
-     *
-     *      "c_libraries": {
-     *        "sqlite": "sqlite3",                                  one name for every system
-     *        "sdl": { "windows": "SDL2.dll",                       a name the system finds, or a path:
-     *                 "linux": [ "libSDL2-2.0.so.0", "libs/libSDL2.so" ] }     absolute, or from the project's folder
-     *      }
-     *
-     * Kept as triples - library, system ("" for every system), place - in the order written:
-     * the places of a library are tried in that order when the program runs (runtime/cffi/c_bind.cpp).
+     * Where the file of an `extern` library is, for the program to find it when it runs: triples of
+     * library, system ("" for every system) and place, in the order they are tried (runtime/cffi/c_bind.cpp).
+     * Made from the ready-made libraries of the "native" blocks that fit this machine (native_build.sharp).
      */
     static c_library_places := new list<string>();
-    static cxx : string = "";
-    static native_configured : decimal = false;            // settings.json has "native"
-    static native_sources := new list<string>();
-    static native_compiler : string = "";
-    static native_flags := new list<string>();
-    static native_includes := new list<string>();
-    static native_libraries := new list<string>();
-    // the "processor" blocks that may apply: which one does is the C++ compiler's answer
-    // (what it builds for), so they are kept here and added by native_build.sharp
-    static native_processors := new list<processor_settings>();
+    // the ready-made library files that go beside the program: pairs of the file as it is and the place
+    // beside the program it is copied to (executable.sharp, copy_c_libraries)
+    static libraries_to_copy := new list<string>();
+
+    // ---- PACKAGES (packages.sharp): the six settings of a project that is one, and what a build found
+    static project_kind : string = "";                     // "package": a library with no `main` (settings.json "kind")
+    static package_address : string = "";                  // "package": its address
+    static sharp_needed : string = "";                     // "sharp": the lowest language version it works with
+    static settings_packages := new list<string>();        // "packages": pairs of address and version, as written
+    static packages_in_use := new list<package_use>();     // every package the build uses, found from the lock
+    /** kind is "package" and this is not a tests build: the build checks and compiles, and writes no executable */
+    static package_build : decimal = false;
 
     /**
      * -cache <folder>: where the build cache is kept; "" = inside the project
@@ -266,7 +284,7 @@ class options {
      * installed one of that number is added to the sources when it is there
      * ("target_api" in settings.json; main.sharp, add_library_files).
      */
-    static library_version : string = "0.6.10";
+    static library_version : string = "0.7.1";
 
     /*
      * List of user defined library paths
@@ -309,22 +327,56 @@ class options {
 }
 
 /**
- * What a "processor" block of the native toolchain adds, for one kind of processor:
+ * ONE BLOCK OF THE "native" SETTING: the top one, or the one for a system, a processor, or both.
  *
- *      "processor": { "arm": { "libraries": [ "wiringPi" ] } }
- *
- *      arm     every ARM processor, 32 and 64 bit (a Raspberry Pi)
- *      x86     every Intel / AMD processor, 32 and 64 bit (a PC)
+ *      system      "" (every system), "windows", "linux", "mac"
+ *      processor   "" (every processor), "x86" (every Intel / AMD, 32 and 64 bit), "arm" (every ARM)
+ *      required    the package works only on a machine that fits a required block
  */
-class processor_settings {
-    name : string;                              // arm or x86
-    sources := new list<string>();              // C++ for this processor only: compiled, and searched for headers
+class native_block {
+    system : string = "";
+    processor : string = "";
+    required : bool = false;
+    sources := new list<string>();              // C++ for this block only: compiled, and searched for headers
     flags := new list<string>();
-    includes := new list<string>();
     libraries := new list<string>();
+}
 
-    processor_settings(name: string) {
-        self->name = name;
+/**
+ * THE "native" SETTING of a program or of one package: its blocks in the order they are added to the
+ * build (the top one, the system blocks, the processor blocks, the blocks of both), and where the paths
+ * of its blocks start: the project's folder for a program, the package's folder for a package.
+ */
+class native_setting {
+    owner : string;                             // "" for the project; "<address> <version>" for a package
+    folder : string;                            // "" for the project (a path is looked for inside it, then as written)
+    configured : bool = false;                  // there is a "native" in the settings
+    blocks := new list<native_block>();
+
+    native_setting(owner: string, folder: string) {
+        self->owner = owner;
+        self->folder = folder;
+    }
+}
+
+/** one package the build uses (packages.sharp) */
+class package_use {
+    address : string;                           // github.com/androdevcd/yaml
+    version : string;                           // 1.2.0
+    folder : string;                            // where its files are: the cache, or the folder a link names
+    linked : bool = false;                      // the folder is a link (packages.local)
+    kind : string = "";
+    sharp : string = "";                        // the lowest language version it works with
+    tests_folder : string = "tests";
+    native_settings : native_setting;
+    wanted : list<string>;                      // the packages it asks for: pairs of address and version
+
+    package_use(address: string, version: string, folder: string) {
+        self->address = address;
+        self->version = version;
+        self->folder = folder;
+        native_settings = new native_setting(address + " " + version, folder);
+        wanted = new list<string>();
     }
 }
 
@@ -392,7 +444,27 @@ supported_versions := new string[] {
     "0.5.46",
     "0.6.1",
     "0.6.2",
-    "0.6.10"
+    "0.6.10",
+    "0.6.11",
+    "0.6.12",
+    "0.6.13",
+    "0.6.14",
+    "0.6.15",
+    "0.6.16",
+    "0.6.17",
+    "0.6.18",
+    "0.6.19",
+    "0.6.20",
+    "0.6.21",
+    "0.6.22",
+    "0.6.23",
+    "0.6.24",
+    "0.6.25",
+    "0.6.26",
+    "0.6.27",
+    "0.6.28",
+    "0.6.29",
+    "0.7.1"
 };
 
 // WARNING SWITCHES
@@ -456,3 +528,28 @@ enum compilation_mode {
     */
     project_mode
 };
+
+/**
+ * The words that say what `-profile` (and the "profile" of settings.json) measures: "all", "marked", "locks" and
+ * "marked,locks". Sets what options.profile_... say and gives true; for any other text gives false and changes nothing.
+ * Nothing said means "all" (`-profile` alone), which the caller has set before asking.
+ */
+def take_profile_words(text: string) : bool {
+    if(text == "all") {
+        options.profile_time = true; options.profile_all = true; options.profile_locks = true;
+        return true;
+    }
+    if(text == "marked") {
+        options.profile_time = true; options.profile_all = false; options.profile_locks = false;
+        return true;
+    }
+    if(text == "locks") {
+        options.profile_time = false; options.profile_all = false; options.profile_locks = true;
+        return true;
+    }
+    if(text == "marked,locks" || text == "locks,marked") {
+        options.profile_time = true; options.profile_all = false; options.profile_locks = true;
+        return true;
+    }
+    return false;
+}

@@ -1,0 +1,50 @@
+// expect: E0718 E0718 E0718
+// says: `sizes`: a `stable` class cannot be written for
+// says: `sizes`: the field `inner` is a `app#plain`
+mod app;
+
+/*
+ * A generator of the program (std.generate) is run by the compiler, and what it says about a class
+ * with `code.error` is an error AT that class. (This file is the generator's whole module, so it
+ * is built and run on its own: it uses nothing a generator writes.)
+ */
+import ( std.io, std.generate )
+
+annotation sized
+
+class sizes base generator<sized> {
+    override def write(target: declared, code: generated_code) {
+        // (a class is handed over when a member has the annotation too: here the library's rule is
+        //  that the class itself must have it, and this is where it says so)
+        if(!target.has<sized>()) {
+            code.error(target, "a field has @sized but the class has not");
+            return;
+        }
+        if(target.is_stable) {
+            code.error(target, "a `stable` class cannot be written for");
+            return;
+        }
+        foreach(field in target.fields) {
+            if(!field.type.is_number) {
+                code.error(target, "the field `" + field.name + "` is a `" + field.type.source + "`");
+                return;
+            }
+        }
+        code.add(`mutate ${target.name} { def size() : _int64 { return ${target.fields.size()}; } }`);
+    }
+}
+
+class plain { n : _int64 = 0; }
+
+@sized
+stable class fixed { n : _int64 = 0; }                  // E0718: what the generator says
+
+@sized
+class holds_a_class { inner : plain = new plain(); }    // E0718: what the generator says
+
+class only_a_field { @sized n : _int64 = 0; }           // E0718: the library's own rule
+
+@sized
+class fine { a : _int64 = 0; b : _int64 = 0; }
+
+def main() { }

@@ -2,8 +2,8 @@
  * SettingsSchemaInTheIdeTest - a project's settings.json completes its settings BY WHERE THE CARET IS.
  *
  * Asks the IDE itself (not our code) for the completion list inside a real settings.json on disk:
- * at the top the compiler's settings, inside "native" only `sources` and `toolchain`, inside
- * "toolchain" only its six names. And a settings.json that is not a Sharp project's gets nothing
+ * at the top the compiler's settings, inside "native" only `sources`, `flags`, `libraries` and the blocks of a system or processor,
+ * inside a block the same and `required`. And a settings.json that is not a Sharp project's gets nothing
  * from us. Also checks the schema against the compiler's own list of settings, so the two cannot
  * drift apart unnoticed.
  */
@@ -56,35 +56,20 @@ class SettingsSchemaInTheIdeTest : BasePlatformTestCase() {
 
     fun testTheTopLevelOffersTheCompilersSettings() {
         val offered = offeredAt(sharpProject("top"), "{\n  \"name\": \"app\",\n  \"|\"\n}\n")
-        assertTrue("got $offered", offered.containsAll(listOf("output", "native", "ignore_folders", "optimize_level", "extern_lib")))
+        assertTrue("got $offered", offered.containsAll(listOf("output", "native", "ignore_folders", "optimize_level", "extern_lib", "cxx", "kind", "package", "sharp", "packages")))
         assertFalse("`sources` belongs inside \"native\", not at the top", "sources" in offered)
-        assertFalse("`compiler` belongs inside \"toolchain\"", "compiler" in offered)
+        assertFalse("`c_libraries` is gone", "c_libraries" in offered)
     }
 
-    fun testInsideNativeOnlyItsTwoSettingsAreOffered() {
+    fun testInsideNativeItsKeysAndBlocksAreOffered() {
         val offered = offeredAt(sharpProject("native"), "{\n  \"output\": \"app\",\n  \"native\": { \"|\" }\n}\n")
-        assertEquals(listOf("sources", "toolchain"), offered.sorted())
+        assertEquals(listOf("arm", "flags", "libraries", "linux", "mac", "sources", "windows", "x86"), offered.sorted())
     }
 
-    fun testInsideToolchainItsSixSettingsAreOffered() {
-        val offered = offeredAt(sharpProject("toolchain"),
-            "{\n  \"output\": \"app\",\n  \"native\": { \"sources\": [ \"src/cpp\" ], \"toolchain\": { \"|\" } }\n}\n")
-        assertEquals(listOf("compiler", "flags", "include", "libraries", "linux", "processor", "windows"), offered.sorted())
-    }
-
-    fun testInsideASystemsBlockTheFourToolchainValuesAreOffered() {
+    fun testInsideABlockTheKeysTheBlocksAndRequiredAreOffered() {
         val offered = offeredAt(sharpProject("system"),
-            "{\n  \"output\": \"app\",\n  \"native\": { \"toolchain\": { \"windows\": { \"|\" } } }\n}\n")
-        assertEquals(listOf("compiler", "flags", "include", "libraries", "processor", "sources"), offered.sorted())
-    }
-
-    fun testAProcessorBlockOffersTheProcessorsAndThenTheirThreeSettings() {
-        val processors = offeredAt(sharpProject("processors"),
-            "{\n  \"output\": \"app\",\n  \"native\": { \"toolchain\": { \"linux\": { \"processor\": { \"|\" } } } }\n}\n")
-        assertEquals(listOf("arm", "x86"), processors.sorted())
-        val inOne = offeredAt(sharpProject("one-processor"),
-            "{\n  \"output\": \"app\",\n  \"native\": { \"toolchain\": { \"processor\": { \"arm\": { \"|\" } } } }\n}\n")
-        assertEquals("no compiler here: it is chosen before the processor is known", listOf("flags", "include", "libraries", "sources"), inOne.sorted())
+            "{\n  \"output\": \"app\",\n  \"native\": { \"windows\": { \"|\" } }\n}\n")
+        assertEquals(listOf("arm", "flags", "libraries", "linux", "mac", "required", "sources", "windows", "x86"), offered.sorted())
     }
 
     fun testASettingsFileThatIsNotASharpProjectsGetsNothingFromUs() {
@@ -112,8 +97,6 @@ class SettingsSchemaInTheIdeTest : BasePlatformTestCase() {
             assertEquals("the schema and the compiler's known_settings()", compilerNames.sorted(), top.sorted())
         }
         val native = schema.getAsJsonObject("properties").getAsJsonObject("native").getAsJsonObject("properties")
-        assertEquals(setOf("sources", "toolchain"), native.keySet())
-        assertEquals(setOf("compiler", "flags", "include", "libraries", "windows", "linux", "processor"),
-            native.getAsJsonObject("toolchain").getAsJsonObject("properties").keySet())
+        assertEquals(setOf("sources", "flags", "libraries", "windows", "linux", "mac", "x86", "arm"), native.keySet())
     }
 }

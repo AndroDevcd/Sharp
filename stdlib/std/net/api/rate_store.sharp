@@ -1,0 +1,281 @@
+mod std.net.api;
+
+import ( std.io, std.data, std.crypto )
+
+/**
+ * WHERE THE COUNTS OF A RATE LIMIT ARE KEPT. A store does ONE thing atomically: for a bucket and a caller it
+ * finds what is kept, lets rate_algorithm decide, and keeps what the decision changed - nobody else's call
+ * sees the state in between. That is the whole contract, so a store can be anything that can do it: this
+ * process's memory, a SQLite file (one that every process of a server shares, or one for each), the
+ * connection of a Keystone database.
+ *
+ *      server.rate_limits().use_memory();                           // what there is without saying: per process
+ *      server.rate_limits().use_file("limits.db", true);            // one file for all the processes of a server
+ *      server.rate_limits().use_file("limits.db", false);           // a file for each process (limits.db-1234)
+ *      server.rate_limits().use_keystone(data.connection());        // the connection of a Keystone database
+ *      server.rate_limits().use_redis("redis://cache.internal:6379"); // ONE limit for every server that uses that Redis
+ *      server.rate_limits().use_cas(my_backend);                    // ... or any platform that can change a value atomically
+ *      server.rate_limits().use_counters(my_backend);               // ... or add to a number atomically (rate_backend.sharp)
+ */
+interface rate_store {
+    /** one call: the counts of (bucket, key) are looked up, the decision made, the changed counts kept - all at once */
+    def check(bucket: string, key: string, rule: rate_rule, weight: _int64, now_ms: _int64) : rate_result;
+
+    /** forget the callers that have been idle longer than their windows (a store does this by itself now and then too); how many */
+    def forget_idle(now_ms: _int64) : _int64;
+
+    /** how many callers (of all buckets) are kept */
+    def size() : _int64;
+
+    /** let go of what the store holds (a file, a connection it opened itself) */
+    def close();
+}
+
+/**
+ * FOR TESTS: a store whose counts can be SET. A test that wants to know what happens at the limit - the call that fits, the
+ * one that does not, a caller that is far over - does not have to make thousands of calls to get there:
+ *
+ *      limits.fill("todo_add", limits.address_key("127.0.0.1"), 99);        // this caller has used 99 of its 100
+ *      http.POST(...)                                                       // 200: the hundredth
+ *      http.POST(...)                                                       // 429
+ *
+ * Every store that std.net.api makes has it (memory, SQLite, the two shared stores - so Redis and any backend too); a store of
+ * your own may. It is for tests: nothing in a server calls it.
+ */
+interface rate_fillable {
+    /**
+     * Set what the caller `key` of `bucket` has used, as if `used` (weights) had been let through at `now_ms` under `rule`: the long
+     * window opens at `now_ms` with `used` in it - which may be MORE than the limit, to see that nothing slips through - and, when the
+     * rule has a burst window, `burst_used` in the burst window. What the caller had before is replaced.
+     */
+    def fill(bucket: string, key: string, rule: rate_rule, used: _int64, burst_used: _int64, now_ms: _int64);
+}
+
+/** what `fill` does to an entry (the stores that keep entries share it) */
+class rate_fill {
+    static def apply(entry: rate_entry, rule: rate_rule, used: _int64, burst_used: _int64, now_ms: _int64) {
+        entry.long.fresh = false;
+        entry.long.start = now_ms;
+        entry.long.count = used;
+        entry.long.prev = 0;
+        if(rule.burst_mode != rate_rule.OFF && rule.burst_max > 0) {
+            entry.burst.fresh = false;
+            entry.burst.start = now_ms;
+            entry.burst.count = burst_used;
+            entry.burst.prev = 0;
+        }
+        entry.burst_logged = 0 - 1;
+        entry.touched = now_ms;
+        entry.keep_ms = rule.window_ms > rule.burst_window_ms ? rule.window_ms : rule.burst_window_ms;
+    }
+}
+
+/** how a caller's key is kept where it outlives the process (a file, a shared backend) */
+class rate_key {
+    /** a key that is a secret (an API key, `h:` or `k:`) is kept as its SHA-256 fingerprint; a client's address as it is */
+    static def stored(key: string) : string {
+        if(key.starts_with("h:") || key.starts_with("k:")) {
+            return key.substring(0, 2) + sha256.hex(key.substring(2, key.size()));
+        }
+        return key;
+    }
+}
+
+/**
+ * The counts in this process's memory. The fastest store, and each process has its own: with `processes: 4` a
+ * limit of 100 is 100 in each. At most `max_entries` callers are kept (100,000 without saying): when there are
+ * more the callers that have been idle longest are forgotten first, so an attacker who sends a different key
+ * every time cannot make the server run out of memory - at the price of forgetting the counts of the others
+ * along with the ones the attacker made.
+ */
+class memory_rate_store : rate_store, rate_fillable {
+    private entries := new hash_map<string, rate_entry>();
+    private room : _int64;
+
+    memory_rate_store(max_entries: _int64) {
+        room = max_entries < 16 ? 16 : max_entries;
+    }
+
+    override def check(bucket: string, key: string, rule: rate_rule, weight: _int64, now_ms: _int64) : rate_result {
+        result : rate_result? = null;
+        lock(self) {
+            id : string = bucket + "|" + key;
+            found := entries.at(id);
+            entry : rate_entry;
+            if(found == null) {
+                if(entries.size() >= room) { make_room(now_ms); }
+                entry = new rate_entry();
+                entries.put(id, entry);
+            } else {
+                entry = found!!;
+            }
+            entry.keep_ms = rule.window_ms > rule.burst_window_ms ? rule.window_ms : rule.burst_window_ms;
+            result = rate_algorithm.check(entry, rule, weight, now_ms);
+        }
+        return result!!;
+    }
+
+    override def fill(bucket: string, key: string, rule: rate_rule, used: _int64, burst_used: _int64, now_ms: _int64) {
+        lock(self) {
+            entry := new rate_entry();
+            rate_fill.apply(entry, rule, used, burst_used, now_ms);
+            id : string = bucket + "|" + key;
+            if(entries.at(id) == null && entries.size() >= room) { make_room(now_ms); }
+            entries.put(id, entry);
+        }
+    }
+
+    /** the entry's windows have passed since its last call: nothing it counted matters any more */
+    private static def is_idle(entry: rate_entry, now_ms: _int64) : bool {
+        return now_ms - entry.touched > entry.keep_ms;
+    }
+
+    /** the caller of `check` holds the lock: first what is idle, then - if that is not enough - the quarter that was used longest ago */
+    private def make_room(now_ms: _int64) {
+        forget_idle_now(now_ms);
+        if(entries.size() < room) { return; }
+        ids := entries.keys();
+        ids.sort({ first, second -> entries.at(first)!!.touched - entries.at(second)!!.touched });
+        drop : _int64 = ids.size() / 4 + 1;
+        for(i : _int64 = 0; i < drop && i < ids.size(); i++) {
+            entries.remove(ids.at(i));
+        }
+    }
+
+    private def forget_idle_now(now_ms: _int64) : _int64 {
+        gone : _int64 = 0;
+        ids := entries.keys();
+        for(i : _int64 = 0; i < ids.size(); i++) {
+            entry := entries.at(ids.at(i));
+            if(entry != null && is_idle(entry!!, now_ms)) {
+                entries.remove(ids.at(i));
+                gone++;
+            }
+        }
+        return gone;
+    }
+
+    override def forget_idle(now_ms: _int64) : _int64 {
+        gone : _int64 = 0;
+        lock(self) { gone = forget_idle_now(now_ms); }
+        return gone;
+    }
+
+    override def size() : _int64 {
+        count : _int64 = 0;
+        lock(self) { count = entries.size(); }
+        return count;
+    }
+
+    override def close() {
+        lock(self) { entries.clear(); }
+    }
+}
+
+/**
+ * The counts in a SQLite database: a table `rate_limit_counters` made when it is not there. Used by several
+ * processes (the same file), each check is one `begin immediate` transaction, so two processes cannot both
+ * read the old count - one waits for the other (up to the database's busy timeout, 5 seconds).
+ *
+ * A caller's key may be a secret (an API key): what is written to the table is its SHA-256 fingerprint, never
+ * the key. A client's address is written as it is.
+ *
+ * Callers that have been idle longer than their windows are deleted, at most once a minute.
+ *
+ * With a Keystone database: put the table in a database of its own, or one whose `@keystone` does not say
+ * `drop_removed` - a migration that removes what the entities no longer have would take this table with it.
+ */
+class sqlite_rate_store : rate_store, rate_fillable {
+    private db : sqlite;
+    private owns : bool;
+    private last_sweep : _int64 = 0;
+
+    /** the counts in `connection`; `owns`: this store closes it when it is closed */
+    sqlite_rate_store(connection: sqlite, owns: bool) {
+        db = connection;
+        self->owns = owns;
+        db.run("create table if not exists rate_limit_counters ("
+             + "bucket text not null, key text not null, "
+             + "long_fresh integer not null, long_start integer not null, long_count integer not null, long_prev integer not null, "
+             + "burst_fresh integer not null, burst_start integer not null, burst_count integer not null, burst_prev integer not null, "
+             + "burst_logged integer not null, touched integer not null, keep_ms integer not null, "
+             + "primary key (bucket, key))");
+    }
+
+    /** the file `path` (made when it is not there), closed with the store */
+    static def in_file(path: string) : sqlite_rate_store {
+        return new sqlite_rate_store(sqlite.open(path), true);
+    }
+
+    private static def counter_from(row: sql_row, fresh: string, start: string, count: string, prev: string) : rate_counter {
+        c := new rate_counter();
+        c.fresh = row.whole(fresh) != 0;
+        c.start = row.whole(start);
+        c.count = row.whole(count);
+        c.prev = row.whole(prev);
+        return c;
+    }
+
+    override def check(bucket: string, key: string, rule: rate_rule, weight: _int64, now_ms: _int64) : rate_result {
+        result : rate_result? = null;
+        id : string = rate_key.stored(key);
+        lock(self) {
+            db.run("begin immediate");
+            try {
+                row := db.sql("select * from rate_limit_counters where bucket = ? and key = ?").with(bucket).with(id).first_row();
+                entry := new rate_entry();
+                if(row != null) {
+                    entry.long = counter_from(row!!, "long_fresh", "long_start", "long_count", "long_prev");
+                    entry.burst = counter_from(row!!, "burst_fresh", "burst_start", "burst_count", "burst_prev");
+                    entry.burst_logged = row!!.whole("burst_logged");
+                }
+                entry.keep_ms = rule.window_ms > rule.burst_window_ms ? rule.window_ms : rule.burst_window_ms;
+                result = rate_algorithm.check(entry, rule, weight, now_ms);
+                save(bucket, id, entry);
+                db.run("commit");
+            } catch(problem: throwable) {
+                try { db.run("rollback"); } catch(ignored: throwable) { }
+                throw problem;
+            }
+            if(now_ms - last_sweep > 60000) {
+                last_sweep = now_ms;
+                db.sql("delete from rate_limit_counters where touched + keep_ms < ?").with(now_ms).run();
+            }
+        }
+        return result!!;
+    }
+
+    /** one caller's numbers, written whole */
+    private def save(bucket: string, id: string, entry: rate_entry) {
+        db.sql("insert or replace into rate_limit_counters (bucket, key, long_fresh, long_start, long_count, long_prev, "
+             + "burst_fresh, burst_start, burst_count, burst_prev, burst_logged, touched, keep_ms) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .with(bucket).with(id)
+            .with(entry.long.fresh ? 1 : 0).with(entry.long.start).with(entry.long.count).with(entry.long.prev)
+            .with(entry.burst.fresh ? 1 : 0).with(entry.burst.start).with(entry.burst.count).with(entry.burst.prev)
+            .with(entry.burst_logged).with(entry.touched).with(entry.keep_ms).run();
+    }
+
+    override def fill(bucket: string, key: string, rule: rate_rule, used: _int64, burst_used: _int64, now_ms: _int64) {
+        entry := new rate_entry();
+        rate_fill.apply(entry, rule, used, burst_used, now_ms);
+        lock(self) { save(bucket, rate_key.stored(key), entry); }
+    }
+
+    override def forget_idle(now_ms: _int64) : _int64 {
+        gone : _int64 = 0;
+        lock(self) {
+            gone = db.sql("delete from rate_limit_counters where touched + keep_ms < ?").with(now_ms).run();
+        }
+        return gone;
+    }
+
+    override def size() : _int64 {
+        count : _int64 = 0;
+        lock(self) { count = db.sql("select count(*) from rate_limit_counters").number(); }
+        return count;
+    }
+
+    override def close() {
+        lock(self) { if(owns && db.is_open()) { db.close(); } }
+    }
+}

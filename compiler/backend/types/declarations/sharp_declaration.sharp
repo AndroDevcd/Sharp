@@ -100,6 +100,7 @@ const FLAG_EXCUSE    : _int64 = 512;
 const FLAG_OVERRIDE  : _int64 = 1024;
 const FLAG_LOCALIZED : _int64 = 2048;   // one per fiber
 const FLAG_MUTATED   : _int64 = 4096;   // added to its class by a `mutate` block, not written in the class itself
+const FLAG_INLINE    : _int64 = 8192;   // `inline def`: a call of it is to be its body, copied in (optimizer, inline_calls.sharp)
 
 /** the flag a modifier keyword stands for; 0 for a token that is not one */
 def flag_of_keyword(kind: _int64) : _int64 {
@@ -115,6 +116,7 @@ def flag_of_keyword(kind: _int64) : _int64 {
     if(kind == K_EXCUSE) { return FLAG_EXCUSE; }
     if(kind == K_OVERRIDE) { return FLAG_OVERRIDE; }
     if(kind == K_LOCALIZED) { return FLAG_LOCALIZED; }
+    if(kind == K_INLINE) { return FLAG_INLINE; }
     return 0;
 }
 
@@ -130,6 +132,7 @@ def flags_text(flags: _int64) : string {
     if((flags & FLAG_STATIC) != 0) { text.append("static "); }
     if((flags & FLAG_CONST) != 0) { text.append("const "); }
     if((flags & FLAG_STABLE) != 0) { text.append("stable "); }
+    if((flags & FLAG_INLINE) != 0) { text.append("inline "); }
     if((flags & FLAG_EXT) != 0) { text.append("ext "); }
     if((flags & FLAG_NATIVE) != 0) { text.append("native "); }
     if((flags & FLAG_LOCALIZED) != 0) { text.append("localized "); }
@@ -168,6 +171,8 @@ class sharp_declaration {
     // `address`: its number in the executable: a class's address in the VM's class table, a
     // function's in the method table, a field's (or enum value's) slot (codegen.md 3.5, 3.7);
     // -1 while it has none. Code generation runs once per compile, so these are set once.
+    library_marks : _int64 = 0 - 1;     // which annotations the compiler acts on stand in front of it (as written):
+                                        // MARK_... added up, -1 not looked at yet (backend/annotations/library_annotations.sharp)
     kept : _int64 = 0;
     address : _int64 = 0 - 1;
     optimizer_facts : _int64 = 0;       // for a function, with -O: what a call of it can and cannot do (FACT_... of

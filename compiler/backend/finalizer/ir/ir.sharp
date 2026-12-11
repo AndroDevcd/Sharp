@@ -111,6 +111,22 @@ const IR_MATH             : _int64 = 42;    // d = math function `number` (MATH_
                                             // it (passes/calls/math_instructions.sharp) from a call of a function of
                                             // std.math: the VM's dsqrt, dfloor, dceil, dabs, or dmath
 
+const IR_JUMP_TABLE       : _int64 = 44;    // a number looked up: go to label `arguments[a - number]` when a is one of the
+                                            // numbers `number`, `number` + 1, ... (one label for each, in order);
+                                            // any other number goes on to the next instruction. The VM's jtab_s
+                                            // (generation/statements/number_when.sharp makes it)
+
+const IR_CLASS_OF         : _int64 = 45;    // d = the number of the class of the object in a (its address in the program),
+                                            // -1 for null and for an object without one (a number array, an object[]).
+                                            // The VM's classof_s: a chain of `x is a` ... looks the class up with it
+
+const IR_IDENTITY         : _int64 = 47;    // d = where the object in a is in memory: its identity while it lives (0 for null).
+                                            // A call of `identity_hash()` of std#_object_, made this one instruction
+                                            // (generation/calls): pushl a; int 0x7e; smovr2 d, ebx
+const IR_VALUE_TABLE      : _int64 = 46;    // d = the number `arguments[a - number]` when a is one of `number`, `number` + 1, ...
+                                            // (a number for each, in order), else `detail`. The VM's vtab_s: a `when`
+                                            // whose clauses each only give a number (number_when.sharp)
+
 // A `try` statement adds no instruction of its own: its ranges are LABELS (ir_try in
 // ir_function.sharp), and the bytecode step turns them into the pcs of its try record.
 

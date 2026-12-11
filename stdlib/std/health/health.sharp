@@ -1,0 +1,457 @@
+mod std.health;
+
+import ( std.io, std.data, std.time )
+
+/**
+ * ONE CHECK: a name, a function that says how it is, and the rules it is run by. `health.check(...)` makes it and hands it back to
+ * be told the rules, which return it, so they chain:
+ *
+ *      health.shared().check("database", { -> ping_database() })      // a function that gives a check_result
+ *          .timeout(2000)                                           // down when it takes longer than 2 seconds (5000 without saying)
+ *          .cache_for(5000)                                         // an answer is used for 5 seconds (0: ask every time)
+ *          .kinds("ready")                                          // which probes ask it: "live", "ready", "startup" (ready without saying)
+ *          .not_critical();                                         // down degrades the service instead of taking it down
+ *
+ * A check runs on a thread of its own so that the timeout is true even when the check is stuck in a database driver that never
+ * gives up. A check that has timed out is NOT started again until the stuck run ends (threads cannot be killed safely): its
+ * answer meanwhile is "down: still running since ...". `depends_on("database")` makes the check wait for that one and say
+ * "down: dependency database is down" without running when it is - a cache check that needs the network need not wait
+ * for its own timeout when the network check has said so already.
+ */
+class health_check {
+    private check_name : string;
+    private work : ()(check_result);
+    private limit_ms : _int64 = 5000;
+    private keep_ms : _int64 = 0;
+    private critical : bool = true;
+    private probes : list<string> = new list<string>();
+    private needs : list<string> = new list<string>();
+
+    // ---- what happened last (under `guard`)
+    private guard : object = new _object_();
+    private last : check_result? = null;
+    private last_at : _int64 = 0;                   // when `last` was made (ms)
+    private last_took : _int64 = 0;
+    private current : check_run? = null;            // the run that has not ended
+
+    health_check(name: string, work: ()(check_result)) {
+        check_name = name;
+        self->work = work;
+        probes.add("ready");
+    }
+
+    def name() : string { return check_name; }
+
+    /** the check is down when it takes longer than this many milliseconds (at least 1) */
+    def timeout(milliseconds: _int64) : health_check {
+        if(milliseconds < 1) { throw new illegal_argument_exception("a check's timeout is at least 1 millisecond"); }
+        limit_ms = milliseconds;
+        return self;
+    }
+
+    /** an answer is used again for this many milliseconds (0: the check runs for every report) */
+    def cache_for(milliseconds: _int64) : health_check {
+        if(milliseconds < 0) { throw new illegal_argument_exception("cache_for cannot be negative"); }
+        keep_ms = milliseconds;
+        return self;
+    }
+
+    /** the probes that run this check: any of "live", "ready", "startup" (the report of `health` itself runs every check) */
+    def kinds(first: string) : health_check {
+        return kinds(new string[] { first });
+    }
+
+    def kinds(names: string[]) : health_check {
+        probes.clear();
+        for(i : _int64 = 0; i < sizeof(names); i++) {
+            if(names[i] != "live" && names[i] != "ready" && names[i] != "startup") {
+                throw new illegal_argument_exception("a check kind is \"live\", \"ready\" or \"startup\", not `" + names[i] + "`");
+            }
+            probes.add(names[i]);
+        }
+        return self;
+    }
+
+    /** this check being down only DEGRADES the service (200 with "degraded") instead of making it down (503) */
+    def not_critical() : health_check {
+        critical = false;
+        return self;
+    }
+
+    /** this check runs only when `other` (the name of a check registered before) is not down */
+    def depends_on(other: string) : health_check {
+        needs.add(other);
+        return self;
+    }
+
+    def is_critical() : bool { return critical; }
+    def timeout_ms() : _int64 { return limit_ms; }
+    def dependencies() : list<string> { return needs; }
+    def is_for(kind: string) : bool { return probes.contains(kind); }
+
+    private static def now_ms() : _int64 { return nano_time().value / 1000000; }
+
+    /**
+     * Run the check, or use what it said lately (cache_for), and give what it said: the result, how long it took, and whether it is an old
+     * answer. Waits at most `timeout` milliseconds.
+     */
+    def run() : check_outcome {
+        started : check_run? = null;
+        cached : check_outcome? = null;
+        lock(guard) {
+            now : _int64 = now_ms();
+            if(keep_ms > 0 && last != null && now - last_at < keep_ms) {
+                cached = new check_outcome(check_name, last!!, last_took, true, critical);
+            } else if(current != null) {
+                started = current;
+            } else {
+                started = new check_run(self, work, now);
+                current = started;
+                started!!.start();
+            }
+        }
+        if(cached != null) { return cached!!; }
+        run_in_flight : check_run = started!!;
+        // wait for it, but never longer than its own deadline
+        while(!run_in_flight.is_done()) {
+            if(now_ms() - run_in_flight.began() >= limit_ms) {
+                took : _int64 = now_ms() - run_in_flight.began();
+                return new check_outcome(check_name, check_result.down("timed out after " + limit_ms + " ms"), took, false, critical);
+            }
+            thread.sleep(1);
+        }
+        return new check_outcome(check_name, run_in_flight.result(), run_in_flight.took(), false, critical);
+    }
+
+    /** (for check_run) a run ended: its result is what is kept */
+    def finished(from: check_run) {
+        lock(guard) {
+            last = from.result();
+            last_at = now_ms();
+            last_took = from.took();
+            if(current == from) { current = null; }
+        }
+    }
+}
+
+/** a run of one check on its own thread: what it started with and, when it ends, what it said */
+class check_run {
+    private owner : health_check;
+    private work : ()(check_result);
+    private began_at : _int64;
+    private ended : atomic_bool = new atomic_bool(false);
+    private outcome : check_result? = null;
+    private ran_ms : _int64 = 0;
+
+    check_run(owner: health_check, work: ()(check_result), began_at: _int64) {
+        self->owner = owner;
+        self->work = work;
+        self->began_at = began_at;
+    }
+
+    def began() : _int64 { return began_at; }
+    def is_done() : bool { return ended.read(); }
+    def result() : check_result { return outcome!!; }
+    def took() : _int64 { return ran_ms; }
+
+    def start() {
+        runner := new thread("health check " + owner.name(), 1, check_run.main);
+        runner.start(new object[] { self });
+    }
+
+    /** (the thread's function) */
+    static def main(args: object[]) : int {
+        (args[0] as check_run).execute();
+        return 0;
+    }
+
+    def execute() {
+        got : check_result? = null;
+        try {
+            make := work;
+            got = make();
+            if(got == null) { got = check_result.down("the check gave no result"); }
+        } catch(problem: throwable) {
+            got = check_result.down("threw: " + problem.get_message());
+        }
+        outcome = got;
+        ran_ms = nano_time().value / 1000000 - began_at;
+        // (kept before `ended` says it is over, so whoever sees it over also finds it kept)
+        owner.finished(self);
+        ended.write(true);
+    }
+}
+
+/** what a check said in a report: its result and how it came by it */
+class check_outcome {
+    name : string;
+    result : check_result;
+    took_ms : _int64;
+    /** true: an answer from an earlier run (cache_for), not a new one */
+    cached : bool;
+    critical : bool;
+    /** true: not run at all because a check it depends on is down */
+    skipped : bool = false;
+
+    check_outcome(name: string, result: check_result, took_ms: _int64, cached: bool, critical: bool) {
+        self->name = name;
+        self->result = result;
+        self->took_ms = took_ms;
+        self->cached = cached;
+        self->critical = critical;
+    }
+
+    def status() : string { return result.status; }
+}
+
+/**
+ * THE ANSWER OF A PROBE: the status of the service as a whole and what each check said.
+ *
+ *      "up"          every check is up
+ *      "degraded"    a check is degraded, or one that is not critical is down: the service still works
+ *      "down"        a critical check is down
+ *
+ * http_status() is 200 for up and degraded, 503 for down.
+ */
+class health_report {
+    private all : list<check_outcome>;
+    private overall : string = "up";
+
+    health_report(outcomes: list<check_outcome>) {
+        all = outcomes;
+        for(i : _int64 = 0; i < outcomes.size(); i++) {
+            one : check_outcome = outcomes.at(i);
+            if(one.result.status == check_result.DOWN) {
+                if(one.critical) { overall = check_result.DOWN; }
+                else if(overall != check_result.DOWN) { overall = check_result.DEGRADED; }
+            } else if(one.result.status == check_result.DEGRADED && overall == check_result.UP) {
+                overall = check_result.DEGRADED;
+            }
+        }
+    }
+
+    def status() : string { return overall; }
+    def http_status() : _int64 { return overall == check_result.DOWN ? 503 : 200; }
+    def is_up() : bool { return overall == check_result.UP; }
+    def checks() : list<check_outcome> { return all; }
+
+    /** the outcome of the check called `name`; null when it was not run */
+    def find(name: string) : check_outcome? {
+        for(i : _int64 = 0; i < all.size(); i++) {
+            if(all.at(i).name == name) { return all.at(i); }
+        }
+        return null;
+    }
+
+    /**
+     * The report as json:
+     *
+     *      {"status":"degraded","checks":{"database":{"status":"up","duration_ms":3},"cache":{"status":"down","duration_ms":2001}}}
+     *
+     * `verbose` adds each check's message, whether the answer was cached, and its details. A public endpoint leaves it off: messages
+     * are written for people who run the service (a host name, a driver's error) and not for the ones who ask whether it is up.
+     */
+    def to_json(verbose: bool) : json_value {
+        made := json_value.new_object();
+        made.put_string("status", overall);
+        listed := json_value.new_object();
+        for(i : _int64 = 0; i < all.size(); i++) {
+            one : check_outcome = all.at(i);
+            entry := json_value.new_object();
+            entry.put_string("status", one.result.status);
+            entry.put_number("duration_ms", one.took_ms);
+            if(verbose) {
+                if(sizeof(one.result.message.data) > 0) { entry.put_string("message", one.result.message); }
+                if(one.cached) { entry.put_bool("cached", true); }
+                if(one.skipped) { entry.put_bool("skipped", true); }
+                if(!one.critical) { entry.put_bool("critical", false); }
+                if(one.result.details() != null) { entry.put("details", one.result.details()); }
+            }
+            listed.put(one.name, entry);
+        }
+        made.put("checks", listed);
+        return made;
+    }
+
+    def to_json() : json_value { return to_json(false); }
+}
+
+/**
+ * THE HEALTH OF A SERVICE, as the people who run it ask for it: is it alive, is it ready for traffic, has it finished starting.
+ *
+ *      db := health.shared().check("database", { -> check_result.of(pool.ping(), "no answer from the database") }).timeout(2000).cache_for(3000);
+ *      health.shared().check("disk", { -> disk_ok() }).kinds("ready").not_critical();
+ *      health.shared().check("loop", { -> check_result.up() }).kinds("live");
+ *      health_http.mount(server);                               // GET /health, /live, /ready, /startup
+ *
+ *      report := health.shared().run("ready");                  // by hand: the report of one probe
+ *      println(report.status());
+ *
+ * THE THREE PROBES (the names Kubernetes uses; every orchestrator has them under some name)
+ *      live        "is the process stuck?" - on failure the orchestrator RESTARTS it. Keep these checks cheap and local: a
+ *                  database that is down is no reason to restart the service. Without any liveness check a service is live as long as it answers.
+ *      ready       "may it take traffic?" - on failure it is taken out of the load balancer, and not restarted. The checks of dependencies.
+ *      startup     "has it finished starting?" - until it says yes the other two are not asked.
+ *      (health)    every check, for a person or a dashboard.
+ *
+ * `set_ready(false)` is the switch of a graceful shutdown: the readiness probe says 503 "draining" at once and the checks are not run, so the load
+ * balancer stops sending traffic while requests in flight are finished. `set_started(true)` ends the startup probe's 503 (it is true without saying,
+ * so a service with no startup checks is "started").
+ *
+ * Checks of one probe run at the same time (each on its own thread), after the ones they depend on. The report waits for the slowest, never
+ * longer than its timeout; see health_check for what a stuck check costs.
+ *
+ *      Java comparison: Spring Boot Actuator's health groups and HealthIndicator; Go: heptiolabs/healthcheck; Kubernetes: the three probes.
+ */
+class health {
+    private static the_shared : health = new health();
+
+    private checks : list<health_check> = new list<health_check>();
+    private ready_flag : atomic_bool = new atomic_bool(true);
+    private started_flag : atomic_bool = new atomic_bool(true);
+    private guard : object = new _object_();
+
+    health() {}
+
+    /** the health of the whole program */
+    static def shared() : health { return the_shared; }
+
+    /** add a check (ready, critical, 5 seconds, not cached unless told otherwise); throws illegal_argument_exception for a name used already */
+    def check(name: string, work: ()(check_result)) : health_check {
+        if(sizeof(name.data) == 0) { throw new illegal_argument_exception("a check needs a name"); }
+        made := new health_check(name, work);
+        lock(guard) {
+            for(i : _int64 = 0; i < checks.size(); i++) {
+                if(checks.at(i).name() == name) { throw new illegal_argument_exception("there is a check called `" + name + "` already"); }
+            }
+            checks.add(made);
+        }
+        return made;
+    }
+
+    /** a check from a function that says yes or no (an exception is "down" too) */
+    def ping(name: string, works: ()(bool)) : health_check {
+        return check(name, { -> check_result.of(works(), "the check said no") });
+    }
+
+    /** every check, in the order they were added */
+    def all_checks() : list<health_check> {
+        copy := new list<health_check>();
+        lock(guard) { copy.add_all(checks); }
+        return copy;
+    }
+
+    def find(name: string) : health_check? {
+        for(i : _int64 = 0; i < checks.size(); i++) {
+            if(checks.at(i).name() == name) { return checks.at(i); }
+        }
+        return null;
+    }
+
+    /** the checks of this probe fail ("draining") when `on` is false - see the top of this file */
+    def set_ready(on: bool) { ready_flag.write(on); }
+    def is_ready() : bool { return ready_flag.read(); }
+
+    /** the startup probe says 503 while `on` is false */
+    def set_started(on: bool) { started_flag.write(on); }
+    def has_started() : bool { return started_flag.read(); }
+
+    /**
+     * Run the checks of one probe: "live", "ready", "startup", or "all" (the checks of every probe). A probe with no check is up - except
+     * "ready" while draining and "startup" before set_started(true), which say down with no check run.
+     */
+    def run(kind: string) : health_report {
+        outcomes := new list<check_outcome>();
+        if(kind == "ready" && !ready_flag.read()) {
+            outcomes.add(new check_outcome("shutdown", check_result.down("draining: no new traffic"), 0, false, true));
+            return new health_report(outcomes);
+        }
+        if(kind == "startup" && !started_flag.read()) {
+            outcomes.add(new check_outcome("startup", check_result.down("still starting"), 0, false, true));
+            return new health_report(outcomes);
+        }
+        wanted := new list<health_check>();
+        foreach(one in all_checks()) {
+            if(kind == "all" || one.is_for(kind)) { wanted.add(one); }
+        }
+        // the checks in rounds: a check waits for the round after the ones it depends on (a dependency is registered before what needs it)
+        done := new hash_map<string, check_outcome>();
+        remaining := wanted;
+        while(remaining.size() > 0) {
+            round := new list<health_check>();
+            later := new list<health_check>();
+            foreach(one in remaining) {
+                ready : bool = true;
+                foreach(need in one.dependencies()) {
+                    if(!done.contains_key(need) && is_wanted(wanted, need)) { ready = false; }
+                }
+                if(ready) { round.add(one); } else { later.add(one); }
+            }
+            if(round.size() == 0) { round = later; later = new list<health_check>(); }      // (cannot happen: no cycles. But never loop for ever.)
+            run_round(round, done);
+            remaining = later;
+        }
+        foreach(one in wanted) { outcomes.add(done.at(one.name())!!); }
+        return new health_report(outcomes);
+    }
+
+    private static def is_wanted(list_of: list<health_check>, name: string) : bool {
+        for(i : _int64 = 0; i < list_of.size(); i++) {
+            if(list_of.at(i).name() == name) { return true; }
+        }
+        return false;
+    }
+
+    /** the checks of a round, at the same time: each is started on its own thread by run(), and run() is waited for from a thread of the round's own */
+    private def run_round(round: list<health_check>, done: hash_map<string, check_outcome>) {
+        waiting := new list<round_item>();
+        foreach(one in round) {
+            blocker : check_outcome? = null;
+            foreach(need in one.dependencies()) {
+                known := done.at(need);
+                if(known != null && known!!.result.status == check_result.DOWN) { blocker = known; }
+            }
+            if(blocker != null) {
+                skipped := new check_outcome(one.name(), check_result.down("dependency " + blocker!!.name + " is down"), 0, false, one.is_critical());
+                skipped.skipped = true;
+                done.put(one.name(), skipped);
+            } else {
+                item := new round_item(one);
+                item.start();
+                waiting.add(item);
+            }
+        }
+        foreach(item in waiting) { done.put(item.check().name(), item.outcome()); }
+    }
+}
+
+/** one check of a round, being run: `run()` waits, so it is the round's thread that does the waiting */
+class round_item {
+    private target : health_check;
+    private runner : thread? = null;
+    private answer : check_outcome? = null;
+
+    round_item(target: health_check) { self->target = target; }
+
+    def check() : health_check { return target; }
+
+    def start() {
+        runner = new thread("health round " + target.name(), 1, round_item.main);
+        runner!!.start(new object[] { self });
+    }
+
+    static def main(args: object[]) : int {
+        (args[0] as round_item).work();
+        return 0;
+    }
+
+    def work() {
+        answer = target.run();
+    }
+
+    /** waits for the check's answer (which comes within the check's timeout) */
+    def outcome() : check_outcome {
+        runner!!.join();
+        return answer!!;
+    }
+}

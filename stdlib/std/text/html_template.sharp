@@ -1,0 +1,584 @@
+mod std.text;
+
+import ( std.io )
+
+/**
+ * html_template
+ *
+ * std.text#template for web pages: the same "{name}" placeholders, but every value is ESCAPED for the place in the page where its
+ * placeholder stands. The template is read once, the way a browser reads it, to find where each placeholder is; at render time the value
+ * of each is made safe for THAT place. (Go's html/template does this; Jinja2 and Java's templates escape in one way for everything,
+ * which is right for text and wrong in a script.)
+ *
+ *     page := new html_template("<a href=\"/user/{id}\" title='{name}'>{name}</a> <script>var who = {name};</script>");
+ *     page.put("id", "7 8").put("name", "O'Neil <b>").render();
+ *       <a href="/user/7%208" title='O&#39;Neil &lt;b&gt;'>O&#39;Neil &lt;b&gt;</a> <script>var who = "O'Neil <b>";</script>
+ *
+ * THE PLACES IT UNDERSTANDS (what the value becomes there):
+ *   - between tags, and in textarea / title:  & < > escaped                                       html.escape_text
+ *   - in a comment <!-- -->:                  dropped (nothing is written)
+ *   - in an attribute value, in double quotes, single quotes or none:   & < > " ' escaped (strict hex references when there are no quotes)
+ *   - in the VALUE OF A URL ATTRIBUTE (href src action formaction cite data poster background longdesc manifest icon usemap codebase profile xlink:href):
+ *       at the very start of the value  the scheme must be http, https, mailto or tel, or none; otherwise the value becomes "#"   html.safe_url
+ *       after the start, in the path     characters that cannot be in a URL are %-encoded, the structure is kept                     html.escape_url
+ *       after "?" or "#"                 the value is one component, everything but letters, digits and - . _ ~ is %-encoded         html.escape_url_component
+ *     (and then the attribute escaping)
+ *   - in an event handler (onclick="..." and every attribute starting with "on"), and in a <script> element:
+ *       inside a string literal  ("..." or '...')   the JavaScript string escapes                       html.escape_javascript
+ *       anywhere else (an expression)               the value is written as a JavaScript string literal "...", a number put with put_int / put_number as a number,
+ *                                                    a put_bool as true / false, a put_json as the JSON given
+ *       in a comment                                dropped
+ *   - in a style attribute and in a <style> element:
+ *       inside a CSS string                         the CSS string escapes                              html.escape_css_string
+ *       anywhere else                               the value only if it is made of letters, digits, spaces and # . , % _ - ; else "unsafe_value" is written
+ *
+ * WHAT IT REFUSES. A placeholder where nothing can make a value safe - in a tag name ("<{tag}>"), where an attribute name stands ("<a {attrs}>"), inside a
+ * JavaScript template literal (backquotes) or an srcset - throws illegal_argument_exception when the template is made, naming the placeholder and the line.
+ * That is the point: such a template is a hole.
+ *
+ * WHERE IT CANNOT BE SURE (honest limits):
+ *   - the reading is not a full HTML parser: it follows tags, attributes, quotes, comments, script and style content; it does not know the tree
+ *     (an unclosed <p>), nor tags that come from a value, nor character references that the TEMPLATE writes inside an event handler (onclick="a(&quot;{x}&quot;)":
+ *     read the &quot; as text, so {x} is taken to be in an expression)
+ *   - in JavaScript a "/" is read as division, so a placeholder inside a regular expression literal (/{x}/) is treated as an expression: avoid it
+ *   - what you mark as trusted (put_html, put_json) is YOUR promise: put_html writes the HTML as it is, and only between tags (elsewhere it is escaped like any value)
+ *   - it makes the page safe against what a VALUE can do; it does not make a template safe that you wrote badly or got from an attacker
+ *
+ * Missing values are written as nothing; set_strict(true) throws illegal_state_exception instead. The same template can be rendered many times.
+ * Not thread safe while values are being set: make one per request, or render with the static render().
+ */
+class html_template {
+    // the places a placeholder can be (the codes of `kinds`)
+    private static const IN_TEXT : _int64 = 1;
+    private static const IN_COMMENT : _int64 = 2;
+    private static const IN_ATTRIBUTE : _int64 = 3;
+    private static const IN_URL_START : _int64 = 4;
+    private static const IN_URL_PATH : _int64 = 5;
+    private static const IN_URL_QUERY : _int64 = 6;
+    private static const IN_CSS_EXPRESSION : _int64 = 7;
+    private static const IN_CSS_STRING : _int64 = 8;
+    private static const IN_JS_EXPRESSION : _int64 = 9;
+    private static const IN_JS_STRING : _int64 = 10;
+    private static const IN_JS_COMMENT : _int64 = 11;
+    private static const IN_CSS_COMMENT : _int64 = 12;
+
+    // the kinds of a value
+    private static const TEXT_VALUE : _int64 = 0;
+    private static const NUMBER_VALUE : _int64 = 1;
+    private static const HTML_VALUE : _int64 = 2;
+    private static const JSON_VALUE : _int64 = 3;
+    private static const BOOL_VALUE : _int64 = 4;
+
+    private source_text : string;
+    private inner : template;
+
+    // one entry for each placeholder in the template, in order
+    private occurrence_names : list<string> = new list<string>();
+    private occurrence_places : list<_int64> = new list<_int64>();
+    // 0 double quotes, 1 single quotes, 2 no quotes, 3 not in an attribute
+    private occurrence_quotes : list<_int64> = new list<_int64>();
+    private occurrence_lines : list<_int64> = new list<_int64>();
+
+    private value_names : list<string> = new list<string>();
+    private value_texts : list<string> = new list<string>();
+    private value_kinds : list<_int64> = new list<_int64>();
+    private strict : bool = false;
+
+    /**
+     * A template with the page `source`, read to find where each placeholder stands.
+     * Throws illegal_argument_exception for a placeholder in a place that cannot be made safe (see above).
+     */
+    html_template(source: string) {
+        source_text = source;
+        inner = new template(analyse(source));
+        inner.set_missing_value("");
+    }
+
+    // ---------------------------------------------------------------------------------------- reading the template
+
+    private static def is_name_char(c: _int64) : bool {
+        return (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c == 95 || c == 46 || c == 45;
+    }
+
+    /** the end (index after the "}") of the placeholder that begins at `at`, or -1 when the "{" at `at` is no placeholder; the name goes to found[0] */
+    private static def placeholder_end(data: _int8[], at: _int64, found: string[]) : _int64 {
+        n : _int64 = sizeof(data);
+        i : _int64 = at + 1;
+        while(i < n && data[i] == 32) { i++; }
+        from : _int64 = i;
+        while(i < n && is_name_char(data[i])) { i++; }
+        upto : _int64 = i;
+        while(i < n && data[i] == 32) { i++; }
+        if(upto == from || i >= n || data[i] != 125) { return 0 - 1; }
+        found[0] = new string(data, from, upto);
+        return i + 1;
+    }
+
+    private static def is_url_attribute(name: string) : bool {
+        return name == "href" || name == "src" || name == "action" || name == "formaction" || name == "cite" || name == "data" || name == "poster"
+            || name == "background" || name == "longdesc" || name == "manifest" || name == "icon" || name == "usemap" || name == "codebase"
+            || name == "profile" || name == "xlink:href";
+    }
+
+    /**
+     * Walks the template the way a browser reads it, records the place of every placeholder, and returns the template with each placeholder
+     * renamed to its occurrence ("name" becomes "name.-.3") so that the inner template can be given a value for each place.
+     */
+    private def analyse(source: string) : string {
+        data := utf8.bytes_of(source);
+        n : _int64 = sizeof(data);
+        out := new string_builder("");
+        // the reader's state
+        // 0 text, 1 tag name, 2 in a tag, 3 attribute name, 4 after attribute name, 5 before value, 6 double quoted value, 7 single quoted value,
+        // 8 unquoted value, 9 comment, 10 script content, 11 style content, 12 bogus comment (<! and <?)
+        state : _int64 = 0;
+        tag_name := new string_builder("");
+        attribute := new string_builder("");
+        closing : bool = false;
+        scan := new html_scanner();
+        url_part : _int64 = 0;
+        value_started : bool = false;
+        line : _int64 = 1;
+        i : _int64 = 0;
+        copied : _int64 = 0;
+        found := new string[1];
+        in_raw : bool = false;
+        while(i < n) {
+            c : _int64 = data[i] & 255;
+            if(c == 10) { line++; }
+            // placeholders and the escaped braces
+            if(c == 123 && i + 1 < n && data[i + 1] == 123) {
+                i += 2;
+            } else if(c == 125 && i + 1 < n && data[i + 1] == 125) {
+                i += 2;
+            } else if(c == 123 && placeholder_end(data, i, found) >= 0) {
+                end : _int64 = placeholder_end(data, i, found);
+                place : _int64 = 0;
+                quotes : _int64 = 3;
+                attribute_name := io_strings.to_lower(attribute.build());
+                in_value : bool = state == 5 || state == 6 || state == 7 || state == 8;
+                if(in_value) {
+                    quotes = 2;
+                    if(state == 6) { quotes = 0; }
+                    if(state == 7) { quotes = 1; }
+                }
+                if(state == 0) {
+                    place = 1;
+                } else if(state == 9 || state == 12) {
+                    place = 2;
+                } else if(state == 10 || (in_value && attribute_name.starts_with("on"))) {
+                    if(scan.js == 5) { fail(found[0], line, "inside a JavaScript template literal (backquotes)"); }
+                    place = 9;
+                    if(scan.js == 1 || scan.js == 2) { place = 10; }
+                    if(scan.js == 3 || scan.js == 4) { place = 11; }
+                } else if(state == 11 || (in_value && attribute_name == "style")) {
+                    place = 7;
+                    if(scan.css == 1 || scan.css == 2) { place = 8; }
+                    if(scan.css == 3) { place = 12; }
+                } else if(in_value && is_url_attribute(attribute_name)) {
+                    place = 4;
+                    if(value_started) { place = 5; }
+                    if(url_part == 2) { place = 6; }
+                } else if(in_value && attribute_name == "srcset") {
+                    fail(found[0], line, "in an srcset attribute");
+                } else if(in_value) {
+                    place = 3;
+                } else if(state == 1) {
+                    fail(found[0], line, "in a tag name");
+                } else {
+                    fail(found[0], line, "where an attribute name stands");
+                }
+                out.append(source.substring(copied, i));
+                out.append("{").append(found[0]).append(".-.").append("" + occurrence_names.size()).append("}");
+                copied = end;
+                occurrence_names.add(found[0]);
+                occurrence_places.add(place);
+                occurrence_quotes.add(quotes);
+                occurrence_lines.add(line);
+                if(state == 5) { state = 8; }
+                if(in_value) { value_started = true; }
+                i = end;
+            } else {
+                // one character of the template itself
+                if(state == 0) {
+                    if(c == 60 && i + 1 < n) {
+                        d : _int64 = data[i + 1];
+                        if((d >= 97 && d <= 122) || (d >= 65 && d <= 90)) {
+                            state = 1;
+                            closing = false;
+                            tag_name = new string_builder("");
+                        } else if(d == 47 && i + 2 < n && ((data[i + 2] >= 97 && data[i + 2] <= 122) || (data[i + 2] >= 65 && data[i + 2] <= 90))) {
+                            state = 1;
+                            closing = true;
+                            tag_name = new string_builder("");
+                            i++;
+                        } else if(d == 33 && i + 3 < n && data[i + 2] == 45 && data[i + 3] == 45) {
+                            state = 9;
+                            i += 3;
+                        } else if(d == 33 || d == 63) {
+                            state = 12;
+                        } else if(d == 123 && !(i + 2 < n && data[i + 2] == 123) && placeholder_end(data, i + 1, found) >= 0) {
+                            // "<{tag}>": whatever the value is, it would make the tag
+                            state = 1;
+                            closing = false;
+                            tag_name = new string_builder("");
+                        } else if(d == 47 && i + 2 < n && data[i + 2] == 123 && !(i + 3 < n && data[i + 3] == 123) && placeholder_end(data, i + 2, found) >= 0) {
+                            state = 1;
+                            closing = true;
+                            tag_name = new string_builder("");
+                            i++;
+                        }
+                    }
+                } else if(state == 1) {
+                    if(c == 32 || c == 9 || c == 10 || c == 13 || c == 12) {
+                        state = 2;
+                    } else if(c == 62 || c == 47) {
+                        state = 2;
+                        if(c == 62) { state = end_of_tag(tag_name.build(), closing); scan.reset(); }
+                    } else {
+                        tag_name.append(utf8.from_code_point(c));
+                    }
+                } else if(state == 2) {
+                    if(c == 62) {
+                        state = end_of_tag(tag_name.build(), closing);
+                        scan.reset();
+                    } else if(c != 32 && c != 9 && c != 10 && c != 13 && c != 12 && c != 47) {
+                        state = 3;
+                        attribute = new string_builder("");
+                        attribute.append(utf8.from_code_point(c));
+                    }
+                } else if(state == 3) {
+                    if(c == 61) {
+                        state = 5;
+                        url_part = 0; value_started = false; scan.reset();
+                    } else if(c == 32 || c == 9 || c == 10 || c == 13 || c == 12) {
+                        state = 4;
+                    } else if(c == 62) {
+                        state = end_of_tag(tag_name.build(), closing);
+                    } else if(c == 47) {
+                        state = 2;
+                    } else {
+                        attribute.append(utf8.from_code_point(c));
+                    }
+                } else if(state == 4) {
+                    if(c == 61) {
+                        state = 5;
+                        url_part = 0; value_started = false; scan.reset();
+                    } else if(c == 62) {
+                        state = end_of_tag(tag_name.build(), closing);
+                    } else if(c != 32 && c != 9 && c != 10 && c != 13 && c != 12) {
+                        state = 3;
+                        attribute = new string_builder("");
+                        attribute.append(utf8.from_code_point(c));
+                    }
+                } else if(state == 5) {
+                    if(c == 34) {
+                        state = 6;
+                    } else if(c == 39) {
+                        state = 7;
+                    } else if(c == 62) {
+                        state = end_of_tag(tag_name.build(), closing);
+                    } else if(c != 32 && c != 9 && c != 10 && c != 13 && c != 12) {
+                        state = 8;
+                        value_started = true;
+                        url_part = url_part_after(url_part, c);
+                        feed_attribute(scan, attribute.build(), c);
+                    }
+                } else if(state == 6 || state == 7 || state == 8) {
+                    quote : _int64 = 34;
+                    if(state == 7) { quote = 39; }
+                    if(state != 8 && c == quote) {
+                        state = 2;
+                    } else if(state == 8 && (c == 32 || c == 9 || c == 10 || c == 13 || c == 12)) {
+                        state = 2;
+                    } else if(state == 8 && c == 62) {
+                        state = end_of_tag(tag_name.build(), closing);
+                    } else {
+                        value_started = true;
+                        url_part = url_part_after(url_part, c);
+                        feed_attribute(scan, attribute.build(), c);
+                    }
+                } else if(state == 9) {
+                    if(c == 45 && i + 2 < n && data[i + 1] == 45 && data[i + 2] == 62) {
+                        state = 0;
+                        i += 2;
+                    }
+                } else if(state == 12) {
+                    if(c == 62) { state = 0; }
+                } else if(state == 10 || state == 11) {
+                    // raw text: runs to the closing tag of the element
+                    if(c == 60 && i + 1 < n && data[i + 1] == 47) {
+                        name := "script";
+                        if(state == 11) { name = "style"; }
+                        if(i + 1 + sizeof(utf8.bytes_of(name)) < n && io_strings.to_lower(source.substring(i + 2, i + 2 + sizeof(utf8.bytes_of(name)))) == name) {
+                            state = 1;
+                            closing = true;
+                            tag_name = new string_builder("");
+                            i++;
+                        }
+                    }
+                    if(state == 10) { scan.feed_js(c); }
+                    if(state == 11) { scan.feed_css(c); }
+                }
+                i++;
+                if((state == 10 || state == 11) && !in_raw) { scan.reset(); in_raw = true; }
+                if(state != 10 && state != 11) { in_raw = false; }
+            }
+        }
+        out.append(source.substring(copied, n));
+        return out.build();
+    }
+
+    private static def fail(name: string, line: _int64, where: string) {
+        throw new illegal_argument_exception("html_template: the placeholder {" + name + "} at line " + line + " is " + where + ", where no escaping can make a value safe");
+    }
+
+    /** one character of an attribute value goes to the scanner of the language the attribute holds (JavaScript for on..., CSS for style) */
+    private static def feed_attribute(scan: html_scanner, attribute: string, c: _int64) {
+        name := io_strings.to_lower(attribute);
+        if(name.starts_with("on")) { scan.feed_js(c); }
+        if(name == "style") { scan.feed_css(c); }
+    }
+
+    /** where the reader goes after a tag ends */
+    private static def end_of_tag(name: string, closing: bool) : _int64 {
+        lowered := io_strings.to_lower(name);
+        if(!closing && lowered == "script") { return 10; }
+        if(!closing && lowered == "style") { return 11; }
+        return 0;
+    }
+
+    /** the part of a URL after the character `c` (0 start, 1 path, 2 query or fragment) */
+    private static def url_part_after(part: _int64, c: _int64) : _int64 {
+        if(part == 2) { return 2; }
+        if(c == 63 || c == 35) { return 2; }
+        return 1;
+    }
+
+    // ---------------------------------------------------------------------------------------- values
+
+    private def index_of_value(name: string) : _int64 {
+        for(i : _int64 = 0; i < value_names.size(); i++) {
+            if(value_names.at(i) == name) { return i; }
+        }
+        return 0 - 1;
+    }
+
+    private def store(name: string, text: string, kind: _int64) : html_template {
+        if(sizeof(utf8.bytes_of(name)) == 0) { throw new illegal_argument_exception("html_template: a value needs a name"); }
+        at := index_of_value(name);
+        if(at < 0) {
+            value_names.add(name);
+            value_texts.add(text);
+            value_kinds.add(kind);
+        } else {
+            value_texts.put(at, text);
+            value_kinds.put(at, kind);
+        }
+        return self;
+    }
+
+    /** gives `name` a text: it is escaped for each place the placeholder stands in. Returns this template, for chaining; replaces an earlier value */
+    def put(name: string, value: string) : html_template {
+        return store(name, value, 0);
+    }
+
+    /** gives `name` a whole number (written without decimals); in a script it stays a number, elsewhere it is text */
+    def put_int(name: string, value: decimal) : html_template {
+        return store(name, number_format.integer(value), 1);
+    }
+
+    /** gives `name` a number written with exactly `decimals` decimals */
+    def put_number(name: string, value: decimal, decimals: int) : html_template {
+        return store(name, number_format.fixed(value, decimals), 1);
+    }
+
+    /** gives `name` true or false: in a script it is the word true or false, elsewhere the text "true" or "false" */
+    def put_bool(name: string, value: bool) : html_template {
+        if(value) { return store(name, "true", 4); }
+        return store(name, "false", 4);
+    }
+
+    /**
+     * gives `name` HTML that YOU promise is safe: written as it is between tags (not in an attribute, a script or a style, where it is
+     * escaped like a text). Never pass what a user wrote.
+     */
+    def put_html(name: string, trusted_html: string) : html_template {
+        return store(name, trusted_html, 2);
+    }
+
+    /** gives `name` JSON text that you promise is valid JSON: in a script it is written as a JavaScript value ("<", ">" and "&" are made < ... so it cannot end the script) */
+    def put_json(name: string, json: string) : html_template {
+        return store(name, json, 3);
+    }
+
+    /** true when a value was given for `name` */
+    def has(name: string) : bool {
+        return index_of_value(name) >= 0;
+    }
+
+    /** on: a placeholder without a value throws illegal_state_exception when rendering; off (the start): it is written as nothing */
+    def set_strict(on: bool) : html_template {
+        strict = on;
+        return self;
+    }
+
+    /** the places the placeholders were found in, one line each: "name: in an attribute, double quoted (line 3)" - to see how a template was read */
+    def contexts() : list<string> {
+        out := new list<string>();
+        for(i : _int64 = 0; i < occurrence_names.size(); i++) {
+            out.add(occurrence_names.at(i) + ": " + describe(occurrence_places.at(i), occurrence_quotes.at(i)) + " (line " + occurrence_lines.at(i) + ")");
+        }
+        return out;
+    }
+
+    private static def describe(place: _int64, quotes: _int64) : string {
+        names := new string[] { "", "between tags", "in a comment", "in an attribute", "at the start of a URL", "in the path of a URL", "in the query of a URL",
+            "in a CSS expression", "in a CSS string", "in a JavaScript expression", "in a JavaScript string", "in a JavaScript comment", "in a CSS comment" };
+        how := "";
+        if(quotes == 0) { how = ", double quoted"; }
+        if(quotes == 1) { how = ", single quoted"; }
+        if(quotes == 2) { how = ", unquoted"; }
+        return names[place] + how;
+    }
+
+    /** the number of placeholders in the template */
+    def placeholder_count() : _int64 {
+        return occurrence_names.size();
+    }
+
+    private static def css_expression(text: string) : string {
+        data := utf8.bytes_of(text);
+        for(i : _int64 = 0; i < sizeof(data); i++) {
+            c : _int64 = data[i] & 255;
+            ok : bool = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 32 || c == 35 || c == 46 || c == 44 || c == 37 || c == 95 || c == 45;
+            if(!ok) { return "unsafe_value"; }
+        }
+        return text;
+    }
+
+    private static def javascript_expression(text: string, kind: _int64) : string {
+        if(kind == 1 && io_strings.is_number(text)) { return text; }
+        if(kind == 4) { return text; }
+        if(kind == 3) {
+            safe := io_strings.replace_text(text, "<", "\\u003c");
+            safe = io_strings.replace_text(safe, ">", "\\u003e");
+            return io_strings.replace_text(safe, "&", "\\u0026");
+        }
+        return html.javascript_string(text);
+    }
+
+    /** the value as it is written at a place of the kind `place` */
+    private static def escaped_for(place: _int64, quotes: _int64, text: string, kind: _int64) : string {
+        if(place == 1) {
+            if(kind == 2) { return text; }
+            return html.escape_text(text);
+        }
+        if(place == 2 || place == 11 || place == 12) { return ""; }
+        body : string = text;
+        if(place == 4) { body = html.escape_url(html.safe_url(text)); }
+        if(place == 5) { body = html.escape_url(text); }
+        if(place == 6) { body = html.escape_url_component(text); }
+        if(place == 7) { body = css_expression(text); }
+        if(place == 8) { body = html.escape_css_string(text); }
+        if(place == 9) { body = javascript_expression(text, kind); }
+        if(place == 10) { body = html.escape_javascript(text); }
+        if(quotes == 3) { return body; }
+        if(quotes == 2) { return html.escape_attribute_unquoted(body); }
+        return html.escape_attribute(body);
+    }
+
+    /**
+     * The page with every placeholder replaced by its value, escaped for the place it stands in.
+     * Throws illegal_state_exception for a placeholder without a value when set_strict(true) was called.
+     */
+    def render() : string {
+        for(i : _int64 = 0; i < occurrence_names.size(); i++) {
+            name := occurrence_names.at(i);
+            at := index_of_value(name);
+            value : string = "";
+            if(at < 0) {
+                if(strict) { throw new illegal_state_exception("html_template: no value for {" + name + "} (line " + occurrence_lines.at(i) + ")"); }
+            } else {
+                value = escaped_for(occurrence_places.at(i), occurrence_quotes.at(i), value_texts.at(at), value_kinds.at(at));
+            }
+            inner.put(name + ".-." + i, value);
+        }
+        return inner.render();
+    }
+
+    /** a page made and rendered in one go: names[i] has the text values[i] */
+    static def render(source: string, names: string[], values: string[]) : string {
+        page := new html_template(source);
+        if(sizeof(names) != sizeof(values)) { throw new illegal_argument_exception("html_template.render: there must be as many values as names"); }
+        for(i : _int64 = 0; i < sizeof(names); i++) { page.put(names[i], values[i]); }
+        return page.render();
+    }
+}
+
+/** the state of the reading of JavaScript and CSS text inside a page: are we in a string, a comment? (one character at a time) */
+class html_scanner {
+    /** JavaScript: 0 expression, 1 single quoted string, 2 double quoted string, 3 line comment, 4 block comment, 5 template literal */
+    js : _int64 = 0;
+    /** CSS: 0 normal, 1 single quoted string, 2 double quoted string, 3 comment */
+    css : _int64 = 0;
+    private escaped : bool = false;
+    private slash : bool = false;
+    private star : bool = false;
+
+    def reset() {
+        js = 0;
+        css = 0;
+        escaped = false;
+        slash = false;
+        star = false;
+    }
+
+    /** one character (a byte) of JavaScript */
+    def feed_js(c: _int64) {
+        if(js == 1 || js == 2) {
+            if(escaped) { escaped = false; }
+            else if(c == 92) { escaped = true; }
+            else if((js == 1 && c == 39) || (js == 2 && c == 34)) { js = 0; }
+        } else if(js == 3) {
+            if(c == 10) { js = 0; }
+        } else if(js == 4) {
+            if(star && c == 47) { js = 0; }
+            star = c == 42;
+        } else if(js == 5) {
+            if(escaped) { escaped = false; }
+            else if(c == 92) { escaped = true; }
+            else if(c == 96) { js = 0; }
+        } else {
+            if(slash) {
+                slash = false;
+                if(c == 47) { js = 3; return; }
+                if(c == 42) { js = 4; star = false; return; }
+            }
+            if(c == 34) { js = 2; }
+            else if(c == 39) { js = 1; }
+            else if(c == 96) { js = 5; }
+            else if(c == 47) { slash = true; }
+        }
+    }
+
+    /** one character (a byte) of CSS */
+    def feed_css(c: _int64) {
+        if(css == 1 || css == 2) {
+            if(escaped) { escaped = false; }
+            else if(c == 92) { escaped = true; }
+            else if((css == 1 && c == 39) || (css == 2 && c == 34)) { css = 0; }
+        } else if(css == 3) {
+            if(star && c == 47) { css = 0; }
+            star = c == 42;
+        } else {
+            if(slash) {
+                slash = false;
+                if(c == 42) { css = 3; star = false; return; }
+            }
+            if(c == 34) { css = 2; }
+            else if(c == 39) { css = 1; }
+            else if(c == 47) { slash = true; }
+        }
+    }
+}

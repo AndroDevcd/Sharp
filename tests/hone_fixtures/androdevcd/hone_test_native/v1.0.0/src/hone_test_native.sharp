@@ -1,0 +1,15 @@
+mod hone_test_native;
+
+import ( platform )
+import ( hone_test_dep )
+
+/** C++ through the SNI: the library is hone_test_native.dll / libhone_test_native.so, named from the repository */
+native "hone_test_native" {
+    def greeting(name: string) : string;
+    def add(a: _int32, b: _int32) : _int32;
+}
+
+def native_report() : string {
+    load_library(program_folder() + "/hone_test_native");
+    return dep_text() + " | " + greeting("hone") + " | 2+3=" + add(2, 3);
+}

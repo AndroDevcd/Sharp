@@ -50,6 +50,12 @@ data class SharpProjectFile(
     val nativeSources: List<String> = emptyList(),
     /** `"tests_folder"`: the folder of the project that holds its tests (the compiler's default: `tests`). */
     val testsFolder: String = "tests",
+    /**
+     * `"profile"`: "all" - every build of the project times every function - or "marked" - only what
+     * `@profile` stands in front of; null when the file does not say, or says "off". A run of such a
+     * project shows its table in the Sharp Profile panel (sharp.ide.profile), whichever way it was started.
+     */
+    val profile: String? = null,
 ) {
     /** Where `sharpc -P` writes the program. */
     val outputPath: String get() = "$folder/build/outputs/$output"
@@ -126,7 +132,8 @@ object SharpProjectFiles {
         "name", "version", "output", "output_file", "compile_only", "show_all_errors", "debug", "release", "release_build",
         "obfuscate", "optimize_level", "cache_files", "target", "target_api", "warnings", "enable_warnings", "disable_warnings",
         "warnings_as_errors", "error_limit", "green_mode", "magic_mode", "compiler_debug_mode", "ignore_files", "ignore_folders",
-        "extern_lib", "extern_libs", "standard_library", "ignore_extern_files", "ignore_extern_folders", "native", "c_libraries", "tests_folder",
+        "extern_lib", "extern_libs", "standard_library", "ignore_extern_files", "ignore_extern_folders", "native", "cxx", "kind", "package", "sharp", "packages", "tests_folder",
+        "profile",
     )
     /** `name` and `version` alone are in every package.json and the like: they do not decide. */
     private val TELLING = KNOWN_SETTINGS - setOf("name", "version", "debug", "target", "warnings", "release")
@@ -204,6 +211,7 @@ object SharpProjectFiles {
             externLibraries = texts(json, "extern_lib") + texts(json, "extern_libs"),
             nativeSources = json.get("native")?.takeIf { it.isJsonObject }?.asJsonObject?.let { everySources(it) } ?: emptyList(),
             testsFolder = text(json, "tests_folder")?.let { normalise(it) }?.takeIf { it.isNotEmpty() } ?: "tests",
+            profile = text(json, "profile")?.takeIf { it == "all" || it == "marked" },
         )
     }
 
@@ -226,7 +234,7 @@ object SharpProjectFiles {
 
     /**
      * Every "sources" list at or below `json`: the one of "native" itself and the ones written for a
-     * system or a processor (`toolchain.linux.sources`, `toolchain.processor.arm.sources` ...). All of
+     * system or a processor (`native.linux.sources`, `native.arm.sources` ...). All of
      * them, whatever machine this is: a change to C++ that another machine builds is still a change
      * of the project, and building once too often is the harmless mistake.
      */

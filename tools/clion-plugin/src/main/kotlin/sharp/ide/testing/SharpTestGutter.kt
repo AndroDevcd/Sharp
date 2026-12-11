@@ -35,6 +35,7 @@ import com.intellij.openapi.util.Ref
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import sharp.ide.coverage.SharpRunWithCoverageAction
+import sharp.ide.profile.SharpRunWithProfilerAction
 import sharp.ide.execution.SharpRunConfiguration
 import sharp.ide.execution.SharpRunConfigurationType
 import sharp.ide.execution.joinFilters
@@ -102,8 +103,8 @@ class SharpTestRunLineMarker : RunLineMarkerContributor() {
         val choice = SharpTestPlaces.choiceAt(element) ?: return null
         val one = choice.target?.kind == TestTargetKind.TEST
         val icon = if (one) AllIcons.RunConfigurations.TestState.Run else AllIcons.RunConfigurations.TestState.Run_run
-        // (Run, Debug, and "Run with Sharp Coverage": sharp.ide.coverage)
-        return Info(icon, ExecutorAction.getActions(0) + SharpRunWithCoverageAction()) { "Run ${choice.title}" }
+        // (Run, Debug, "Run with Sharp Coverage": sharp.ide.coverage, and "Run with Sharp Profiler": sharp.ide.profile)
+        return Info(icon, ExecutorAction.getActions(0) + SharpRunWithCoverageAction() + SharpRunWithProfilerAction()) { "Run ${choice.title}" }
     }
 }
 

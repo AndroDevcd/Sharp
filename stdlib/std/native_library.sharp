@@ -1,0 +1,34 @@
+mod std;
+
+/**
+ * THE VM'S NATIVE LIBRARY: is it there, and is it used
+ *
+ * A few heavy loops of the standard library - the fingerprints of std.crypto
+ * (SHA-256, SHA-1, MD5), CRC-32, DEFLATE both ways (std.compress: gzip, zlib,
+ * zip), the search of a regular expression (std.text#regex), the reading
+ * and writing of JSON (std.data#json_parser, json_writer) - exist twice: written in Sharp, in those modules, and in the VM's
+ * native library (runtime/native_library), where the processor does them
+ * directly. The modules use the native one when the VM has it, and their
+ * own code when it has not. What comes out is the same either way - the
+ * same fingerprint, a stream every reader of the format reads (the bytes of
+ * a compressed stream may differ: both are right).
+ *
+ *      native_library.is_there()       does this VM have it?
+ *      native_library.use = false;     do everything in Sharp from here on (to compare, to test)
+ *      native_library.is_used()        there, and not switched off
+ */
+class native_library {
+    /** false: the standard library does these things in Sharp, as on a VM without the native library */
+    static use : bool = true;
+
+    private static asked : bool = false;
+    private static found : bool = false;
+
+// (is_there: platform/kernel/native/library.sharp)
+
+
+    /** is the native library there and not switched off? */
+    static def is_used() : bool {
+        return use && is_there();
+    }
+}

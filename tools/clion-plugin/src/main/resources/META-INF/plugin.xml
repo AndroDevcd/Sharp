@@ -72,6 +72,13 @@
         <!-- the standard library, when it lies outside the project, listed under External Libraries -->
         <additionalLibraryRootsProvider implementation="sharp.ide.library.SharpLibraryRootsProvider"/>
 
+        <!-- packages (hone): the folders of the locked packages as libraries, the banner over their files, the panel, the start-up check (sharp.ide.packages) -->
+        <additionalLibraryRootsProvider implementation="sharp.ide.packages.SharpPackageLibraryRootsProvider"/>
+        <editorNotificationProvider implementation="sharp.ide.packages.SharpPackageBanner"/>
+        <postStartupActivity implementation="sharp.ide.packages.SharpPackagesStartup"/>
+        <toolWindow id="Sharp Packages" anchor="bottom" icon="AllIcons.Nodes.PpLib"
+                    factoryClass="sharp.ide.packages.SharpPackagesWindowFactory" canCloseContents="false"/>
+
         <!-- build and run: the "Sharp Program" run configuration, "Run" from a right-click, the program folder's mark -->
         <configurationType implementation="sharp.ide.execution.SharpRunConfigurationType"/>
         <runConfigurationProducer implementation="sharp.ide.execution.SharpRunConfigurationProducer"/>
@@ -140,11 +147,18 @@
         <!-- what the last coverage run found, file by file, in a panel of its own (sharp.ide.coverage) -->
         <toolWindow id="Sharp Coverage" anchor="bottom" icon="AllIcons.General.RunWithCoverage"
                     factoryClass="sharp.ide.coverage.SharpCoverageWindowFactory" canCloseContents="false"/>
+
+        <!-- where the time of the last profiled run went, function by function (sharp.ide.profile) -->
+        <toolWindow id="Sharp Profile" anchor="bottom" icon="AllIcons.Actions.ProfileCPU"
+                    factoryClass="sharp.ide.profile.SharpProfileWindowFactory" canCloseContents="false"/>
     </extensions>
 
     <!-- every file change in the IDE reaches this listener; it only asks for a run when a .sharp file of the program changed -->
     <applicationListeners>
         <listener class="sharp.ide.run.FileChangeListener"
+                  topic="com.intellij.openapi.vfs.newvfs.BulkFileListener"/>
+        <!-- packages.lock, packages.local and settings.json: the packages are read again (sharp.ide.packages) -->
+        <listener class="sharp.ide.packages.SharpPackagesFileListener"
                   topic="com.intellij.openapi.vfs.newvfs.BulkFileListener"/>
     </applicationListeners>
 

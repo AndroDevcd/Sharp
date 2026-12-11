@@ -26,6 +26,88 @@ class SharpFormatterTest {
     // ---------------------------------------------------------------- the look that was asked for
 
     @Test
+    fun thePlacesOfAnAnnotationThatNamesSeveralStandOneOnALine() = check(
+        """
+        annotation name(n: string) on field, class, param
+        annotation plain on class,
+            function
+        """,
+        """
+        annotation name(n: string)
+            on field,
+               class,
+               param
+        annotation plain
+            on class,
+               function
+        """,
+    )
+
+    @Test
+    fun aTextBlockStandsOneLevelInFromTheLineItOpensOnAndClosesUnderIt() = check(
+        """
+        def write(code: generated_code) {
+            if(ok) {
+                code.add(`
+                                mutate ${'$'}{name} {
+                                    def a() { }
+
+                                    def b() { }
+                                }
+                            `);
+                text := `
+          one
+            two
+        `;
+            }
+        }
+        """,
+        """
+        def write(code: generated_code) {
+            if(ok) {
+                code.add(`
+                    mutate ${'$'}{name} {
+                        def a() { }
+
+                        def b() { }
+                    }
+                `);
+                text := `
+                    one
+                      two
+                `;
+            }
+        }
+        """,
+    )
+
+    @Test
+    fun aTextBlockWithTextBesideItsBackticksIsLeftAsItIs() = same(
+        """
+        def f() {
+            a := `first
+                    second`;
+            b := `one line`;
+        }
+        """,
+    )
+
+    @Test
+    fun onePlaceStaysOnTheLineOfTheDeclaration() = check(
+        """
+        annotation name(n: string)
+            on field
+        annotation everywhere(n: string = "x")
+        @slow @flaky(2) annotation slow_network on test
+        """,
+        """
+        annotation name(n: string) on field
+        annotation everywhere(n: string = "x")
+        @slow @flaky(2) annotation slow_network on test
+        """,
+    )
+
+    @Test
     fun aRowWithALongModifierAndAHangingChain() = check(
         """
         def button_bar() : element {

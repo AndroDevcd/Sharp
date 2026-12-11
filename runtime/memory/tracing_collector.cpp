@@ -14,6 +14,7 @@
 
 #include "tracing_collector.h"
 #include "../sni/sni_runtime.h"
+#include "../interrupts/annotations.h"
 #include "garbage_collector.h"
 #include "heap.h"
 #include "../virtual_machine.h"
@@ -95,13 +96,31 @@ void tgc_configure_from_environment() {
 //   a. thread->gcSafe == 1 means "this thread is not touching objects and will
 //      not start to without taking world_mut first".
 //   b. A thread may set gcSafe to 1 at any time WITHOUT a lock (it only
-//      promises to do less). It may set it back to 0 ONLY while holding
-//      world_mut.
-//   c. The collecting thread holds world_mut for the whole collection.
+//      promises to do less). It may set it back to 0 and go on ONLY when no
+//      collection is running: either while holding world_mut, or - without the
+//      lock - by setting it to 0 and THEN finding `collecting` false (and when
+//      it finds it true: back to 1, and through world_mut).
+//   c. The collecting thread holds world_mut for the whole collection, and
+//      sets `collecting` before it looks at any thread's gcSafe.
 //
 // So once the collector has seen gcSafe == 1 for a thread, that thread cannot
 // get back to touching objects until the collection is over: rule b sends it
 // through world_mut, which rule c keeps locked.
+//
+// WHY THE WAY WITHOUT THE LOCK. Every call of a C function - a read of a
+// socket, a write, every function of an `extern` block - is a safe region, and
+// leaving it took world_mut: ONE lock that every thread of the program went
+// through after every such call. Sixteen threads of a server each writing to
+// its own socket waited for each other there, and went to sleep and were woken
+// for it (the http benchmark: a quarter of the requests of two threads). The
+// two steps "gcSafe = 0" and "is someone collecting?" on one side, and
+// "collecting = true" and "is its gcSafe 0?" on the other, are each done in
+// that order with nothing in between that the other side could miss (both
+// numbers are read and written in one agreed order by all threads): either the
+// thread sees the collection and steps back before it touches an object, or
+// the collector sees the thread as running and waits for it like for any
+// running thread. A thread that stepped back was 0 for a moment in which it
+// touched nothing.
 //
 // LOCK ORDER: world_mut is always taken first. Nothing may wait for world_mut
 // while holding task_mutex, gc_lock, registry_mut or a thread's own mutex -
@@ -110,6 +129,7 @@ void tgc_configure_from_environment() {
 // (never destroyed: a thread may still end - and unregister - while the process runs its exit
 // handlers, after main() has returned; see the remembered set below)
 static std::mutex &world_mut = *new std::mutex();          // held by the collector while the world is stopped
+static std::atomic<bool> collecting(false);                 // ... and true for that long (rule b, the way without the lock)
 static std::mutex &registry_mut = *new std::mutex();       // guards `threads`
 static std::vector<sharp_thread*> &threads = *new std::vector<sharp_thread*>();
 
@@ -138,8 +158,11 @@ void tgc_enter_safe(sharp_thread *thread) {
 void tgc_leave_safe(sharp_thread *thread) {
     if(thread == nullptr) return;
 
-    {
-        // waits here for as long as a collection is running (rule c)
+    // nobody collects (nearly always): on, without a lock - rule b
+    __atomic_store_n(&thread->gcSafe, 0, __ATOMIC_SEQ_CST);
+    if(collecting.load(std::memory_order_seq_cst)) {
+        __atomic_store_n(&thread->gcSafe, 1, __ATOMIC_SEQ_CST);
+        // waits here for as long as the collection is running (rule c)
         std::lock_guard<std::mutex> world(world_mut);
         __atomic_store_n(&thread->gcSafe, 0, __ATOMIC_SEQ_CST);
     }
@@ -823,6 +846,9 @@ static void mark_roots() {
 
     mark(vm.memoryExcept.o);
 
+    // the annotation lists of classes, fields and functions (interrupts/annotations.cpp)
+    annotations_mark(mark);
+
     // permanent objects, and objects held by native libraries
     {
         std::lock_guard<std::mutex> guard(pin_mut);
@@ -1016,10 +1042,12 @@ void tgc_safepoint() {
         // Somebody else may have collected while we waited for the lock.
         if(!requested.load()) return;
 
+        collecting.store(true, std::memory_order_seq_cst);      // (before any thread's gcSafe is looked at: rule c)
         if(stop_the_world(self))
             collect_now();
 
         requested.store(false);
+        collecting.store(false, std::memory_order_seq_cst);
     }
 
     // the world runs again: what the collection freed goes back to the system now, on this

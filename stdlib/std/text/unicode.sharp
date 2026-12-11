@@ -1,0 +1,326 @@
+mod std.text;
+
+import ( std.io, platform.kernel )
+
+/**
+ * unicode
+ *
+ * What the Unicode Character Database says about ONE code point (a number 0 to 0x10FFFF): its general category, script,
+ * numeric value, display width, case. Everything is static. The strings of the matching questions - normalization,
+ * case conversion, grapheme clusters, words - are in std.text#unicode_text; UTF-8 itself is std.text#utf8.
+ *
+ *     unicode.is_letter(0x00E9)            true       (é)
+ *     unicode.category_name(0x0041)        "Lu"       (an uppercase letter)
+ *     unicode.script(0x0416)               "Cyrillic" (Ж)
+ *     unicode.numeric_value(0x00BD)        0.5        (the fraction one half)
+ *     unicode.digit_value(0x0664)          4          (ARABIC-INDIC DIGIT FOUR)
+ *     unicode.width(0x4E2D)                2          (a wide character takes two columns of a terminal)
+ *     unicode.to_upper(0x00DF)             0x00DF     (the SIMPLE mapping: "ß" has none; "ß".upper is "SS" in unicode_text)
+ *     unicode.version()                    "18.0.0"
+ *
+ * THE DATA is Unicode 18.0.0 (version() says), from the library utf8proc (MIT licence) for the general category,
+ * combining class, width and case, and tables made from the Unicode Character Database files for scripts and numeric
+ * values (runtime/third_party/ucd_tables). It lives in the VM's native library (area `text`): without it these functions
+ * throw illegal_state_exception, except for the ASCII code points, which are answered here whatever the VM.
+ *
+ * Code points outside 0 to 0x10FFFF are not characters: every question answers "no" / "unassigned" for them, and the
+ * case functions give them back unchanged. Surrogates (U+D800 to U+DFFF) are in the category Cs.
+ *
+ * The questions of the "is_..." kind follow the general category (not Java's or Python's own wider definitions):
+ * is_letter is L (Lu Ll Lt Lm Lo), is_digit is Nd, is_number is N (Nd Nl No), is_punctuation is P, is_symbol is S, is_mark is M,
+ * is_space is Zs, Zl, Zp and the control characters TAB, LF, VT, FF, CR and NEL (the White_Space property).
+ *
+ * Not done: the properties that have no table here - bidi classes, line break classes, the Script_Extensions list (a character
+ * has ONE script here: U+0951 is Inherited, not "Devanagari or Bengali or ..."), names of characters.
+ */
+class unicode {
+    // the general categories, the numbers category() gives (the order of utf8proc)
+    static const unassigned : _int64 = 0;
+    static const uppercase_letter : _int64 = 1;
+    static const lowercase_letter : _int64 = 2;
+    static const titlecase_letter : _int64 = 3;
+    static const modifier_letter : _int64 = 4;
+    static const other_letter : _int64 = 5;
+    static const nonspacing_mark : _int64 = 6;
+    static const spacing_mark : _int64 = 7;
+    static const enclosing_mark : _int64 = 8;
+    static const decimal_digit : _int64 = 9;
+    static const letter_number : _int64 = 10;
+    static const other_number : _int64 = 11;
+    static const connector_punctuation : _int64 = 12;
+    static const dash_punctuation : _int64 = 13;
+    static const open_punctuation : _int64 = 14;
+    static const close_punctuation : _int64 = 15;
+    static const initial_punctuation : _int64 = 16;
+    static const final_punctuation : _int64 = 17;
+    static const other_punctuation : _int64 = 18;
+    static const math_symbol : _int64 = 19;
+    static const currency_symbol : _int64 = 20;
+    static const modifier_symbol : _int64 = 21;
+    static const other_symbol : _int64 = 22;
+    static const space_separator : _int64 = 23;
+    static const line_separator : _int64 = 24;
+    static const paragraph_separator : _int64 = 25;
+    static const control : _int64 = 26;
+    static const format : _int64 = 27;
+    static const surrogate : _int64 = 28;
+    static const private_use : _int64 = 29;
+
+    /** the first one is Unknown; the names are the Unicode ones ("Latin", "Cyrillic", "Han") */
+    private static category_names : string[] = new string[] {
+        "Cn", "Lu", "Ll", "Lt", "Lm", "Lo", "Mn", "Mc", "Me", "Nd", "Nl", "No", "Pc", "Pd", "Ps", "Pe", "Pi", "Pf", "Po",
+        "Sm", "Sc", "Sk", "So", "Zs", "Zl", "Zp", "Cc", "Cf", "Cs", "Co"
+    };
+
+    /** throws illegal_state_exception when the VM has no native library (or it is switched off) */
+    static def require() {
+        if(!native_library.is_used()) {
+            throw new illegal_state_exception("std.text#unicode needs the VM's native library (area text): this VM has none, or it is switched off");
+        }
+    }
+
+    /** the Unicode version of the tables, such as "18.0.0" */
+    static def version() : string {
+        require();
+        done : native_answer = text_door.unicode_version();
+        return done.made as string;
+    }
+
+    /** the properties of `point` packed in one number: see area_text.cpp (category, width, grapheme class, combining class ...) */
+    static def packed(point: _int64) : _int64 {
+        if(point < 0 || point > 1114111) { return 0; }
+        require();
+        return text_door.of_point(254, point, 0);
+    }
+
+    /** the general category of `point`: a number, compare with unicode.uppercase_letter and the others (0, "unassigned", for what is none) */
+    static def category(point: _int64) : _int64 {
+        if(point >= 0 && point < 128) {
+            if(point >= 65 && point <= 90) { return 1; }
+            if(point >= 97 && point <= 122) { return 2; }
+            if(point >= 48 && point <= 57) { return 9; }
+            if(point < 32 || point == 127) { return 26; }
+        }
+        return packed(point) & 31;
+    }
+
+    /** the general category of `point` as the two letters of the standard: "Lu", "Ll", "Nd", "Zs", "Cn" ... */
+    static def category_name(point: _int64) : string {
+        return category_names[category(point)];
+    }
+
+    /** true when the category of `point` is the number `kind` */
+    static def has_category(point: _int64, kind: _int64) : bool {
+        return category(point) == kind;
+    }
+
+    /** true when `point` is a letter (Lu, Ll, Lt, Lm, Lo) */
+    static def is_letter(point: _int64) : bool {
+        c := category(point);
+        return c >= 1 && c <= 5;
+    }
+
+    /** true when `point` is an uppercase letter (Lu) */
+    static def is_upper(point: _int64) : bool {
+        return category(point) == 1;
+    }
+
+    /** true when `point` is a lowercase letter (Ll) */
+    static def is_lower(point: _int64) : bool {
+        return category(point) == 2;
+    }
+
+    /** true when `point` is a titlecase letter (Lt: "ǅ") */
+    static def is_title(point: _int64) : bool {
+        return category(point) == 3;
+    }
+
+    /** true when `point` is a mark that goes on another character (Mn, Mc, Me): accents, vowel signs */
+    static def is_mark(point: _int64) : bool {
+        c := category(point);
+        return c >= 6 && c <= 8;
+    }
+
+    /** true when `point` is a decimal digit (Nd) of any script: "٤" and "४" are, "½" and "Ⅳ" are not */
+    static def is_digit(point: _int64) : bool {
+        return category(point) == 9;
+    }
+
+    /** true when `point` is a number of any kind (Nd, Nl, No): digits, roman numerals, fractions, superscripts */
+    static def is_number(point: _int64) : bool {
+        c := category(point);
+        return c >= 9 && c <= 11;
+    }
+
+    /** true when `point` is a letter or a decimal digit */
+    static def is_alphanumeric(point: _int64) : bool {
+        return is_letter(point) || is_digit(point);
+    }
+
+    /** true when `point` is punctuation (Pc Pd Ps Pe Pi Pf Po) */
+    static def is_punctuation(point: _int64) : bool {
+        c := category(point);
+        return c >= 12 && c <= 18;
+    }
+
+    /** true when `point` is a symbol (Sm Sc Sk So): "+", "$", "^", "©", emoji */
+    static def is_symbol(point: _int64) : bool {
+        c := category(point);
+        return c >= 19 && c <= 22;
+    }
+
+    /** true when `point` is white space: Zs, Zl, Zp and TAB, LF, VT, FF, CR, NEL (U+0085); U+200B (zero width space) is not */
+    static def is_space(point: _int64) : bool {
+        if(point == 32 || (point >= 9 && point <= 13)) { return true; }
+        if(point < 128) { return false; }
+        if(point == 133) { return true; }
+        c := category(point);
+        return c >= 23 && c <= 25;
+    }
+
+    /** true when `point` is a control character (Cc: U+0000 to U+001F, U+007F to U+009F) */
+    static def is_control(point: _int64) : bool {
+        return category(point) == 26;
+    }
+
+    /** true when `point` is a format character (Cf: zero width joiner, soft hyphen, the direction marks) */
+    static def is_format(point: _int64) : bool {
+        return category(point) == 27;
+    }
+
+    /** true when `point` has a character assigned in this version of Unicode (private use and surrogates count as assigned) */
+    static def is_assigned(point: _int64) : bool {
+        return category(point) != 0;
+    }
+
+    /** the combining class of `point`: 0 for a character that does not combine, 230 for an accent above, ... (Unicode's "ccc") */
+    static def combining_class(point: _int64) : _int64 {
+        if(point >= 0 && point < 768) { return 0; }
+        return (packed(point) >> 16) & 255;
+    }
+
+    /** true for the "default ignorable" characters (soft hyphen, zero width joiner and non-joiner, variation selectors ...) */
+    static def is_default_ignorable(point: _int64) : bool {
+        return ((packed(point) >> 24) & 1) == 1;
+    }
+
+    /** true for the characters whose picture is mirrored in right to left text: ( ) < > [ ] { } and more */
+    static def is_mirrored(point: _int64) : bool {
+        return ((packed(point) >> 25) & 1) == 1;
+    }
+
+    /**
+     * How many columns of a terminal `point` takes: 0 (combining marks, format characters, controls, zero width), 1 (most), or
+     * 2 (wide: Chinese, Japanese and Korean characters, full-width forms, most emoji). From the East Asian Width property
+     * of the standard, so "ambiguous" characters (Greek, box drawing ...) are 1 - see is_ambiguous_width.
+     */
+    static def width(point: _int64) : _int64 {
+        if(point >= 32 && point < 127) { return 1; }
+        return (packed(point) >> 5) & 3;
+    }
+
+    /** true when the East Asian Width of `point` is "ambiguous": 1 column in most places, 2 in East Asian terminals */
+    static def is_ambiguous_width(point: _int64) : bool {
+        return ((packed(point) >> 7) & 1) == 1;
+    }
+
+    /** the script of `point` by its Unicode name: "Latin", "Greek", "Han", "Hiragana", "Common" (punctuation, digits), "Inherited" (marks), "Unknown" */
+    static def script(point: _int64) : string {
+        if(point < 0 || point > 1114111) { return "Unknown"; }
+        require();
+        return script_name(script_id(point));
+    }
+
+    /** the number of the script of `point` in the Unicode list (0 is Unknown): for a fast comparison; names: script_name */
+    static def script_id(point: _int64) : _int64 {
+        if(point < 0 || point > 1114111) { return 0; }
+        require();
+        points := new _int64[] { point };
+        done : native_answer = text_door.from_points(259, points, 2);
+        found := done.made as _int64[];
+        return found[0];
+    }
+
+    /** the name of the script with the number `id` ("Unknown" for 0 and for a number that is none) */
+    static def script_name(id: _int64) : string {
+        require();
+        done : native_answer = text_door.script_name(id);
+        if(done.made == null) { return "Unknown"; }
+        return done.made as string;
+    }
+
+    /** true when `point` is in the script `name` ("Latin", "Han" ...) */
+    static def is_script(point: _int64, name: string) : bool {
+        return script(point) == name;
+    }
+
+    /** true when `point` has a numeric value of any kind: digits, "½", "Ⅻ", "三", "②" ... */
+    static def has_numeric_value(point: _int64) : bool {
+        if(point < 0 || point > 1114111) { return false; }
+        if(point >= 48 && point <= 57) { return true; }
+        require();
+        return text_door.of_point(261, point, 0) > 0;
+    }
+
+    /** the numerator of the numeric value of `point` ("½" has 1, "三" has 3), 0 when it has none */
+    static def numeric_numerator(point: _int64) : _int64 {
+        if(point >= 48 && point <= 57) { return point - 48; }
+        if(point < 0 || point > 1114111) { return 0; }
+        require();
+        return text_door.of_point(260, point, 0);
+    }
+
+    /** the denominator of the numeric value of `point` ("½" has 2; whole numbers 1), 0 when it has none */
+    static def numeric_denominator(point: _int64) : _int64 {
+        if(point >= 48 && point <= 57) { return 1; }
+        if(point < 0 || point > 1114111) { return 0; }
+        require();
+        return text_door.of_point(261, point, 0);
+    }
+
+    /** the numeric value of `point` as a number (0.5 for "½", 1000 for "千"), or 0 when it has none: ask has_numeric_value first */
+    static def numeric_value(point: _int64) : decimal {
+        d := numeric_denominator(point);
+        if(d == 0) { return 0; }
+        return numeric_numerator(point) / (d * 1.0);
+    }
+
+    /** the value of `point` when it is a decimal digit (Nd) of any script, 0 to 9, else -1 */
+    static def digit_value(point: _int64) : _int64 {
+        if(point >= 48 && point <= 57) { return point - 48; }
+        if(!is_digit(point)) { return 0 - 1; }
+        return numeric_numerator(point);
+    }
+
+    /** the simple uppercase mapping of `point` (one code point to one); the same code point when there is none ("ß" has no simple one) */
+    static def to_upper(point: _int64) : _int64 {
+        if(point >= 97 && point <= 122) { return point - 32; }
+        if(point >= 0 && point < 128) { return point; }
+        if(point < 0 || point > 1114111) { return point; }
+        require();
+        return text_door.of_point(255, point, 0);
+    }
+
+    /** the simple lowercase mapping of `point` */
+    static def to_lower(point: _int64) : _int64 {
+        if(point >= 65 && point <= 90) { return point + 32; }
+        if(point >= 0 && point < 128) { return point; }
+        if(point < 0 || point > 1114111) { return point; }
+        require();
+        return text_door.of_point(255, point, 1);
+    }
+
+    /** the simple titlecase mapping of `point` (what goes first in a capitalized word: "ǆ" gives "ǅ", not "Ǆ") */
+    static def to_title(point: _int64) : _int64 {
+        if(point >= 97 && point <= 122) { return point - 32; }
+        if(point >= 0 && point < 128) { return point; }
+        if(point < 0 || point > 1114111) { return point; }
+        require();
+        return text_door.of_point(255, point, 2);
+    }
+
+    /** true when `point` is a Unicode scalar value: 0 to 0x10FFFF, not a surrogate */
+    static def is_scalar_value(point: _int64) : bool {
+        return utf8.is_scalar_value(point);
+    }
+}

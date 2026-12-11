@@ -1,0 +1,193 @@
+mod std.net;
+
+import ( std.io, std.compress )
+
+/**
+ * RESPONSE COMPRESSION for an http_server: gzip or deflate by what the client says it accepts
+ *
+ *      compression := response_compression.defaults();          // gzip and deflate, from 860 bytes, text-like types only
+ *      compression.minimum(1024).skip("/events");                // not smaller bodies, not paths that begin so
+ *      compression.install(server);                              // an after hook: the handler's answer is compressed on its way out
+ *
+ * WHEN AN ANSWER IS COMPRESSED. All of these:
+ *   - the client's `Accept-Encoding` allows an encoding this class has: `gzip` (also written `x-gzip`) or `deflate` (zlib, which is what the
+ *     "deflate" of HTTP is). The header is read with its q-values (RFC 9110 12.5.3): `gzip;q=0` forbids gzip, `*;q=0.1` is a weak "anything",
+ *     the best q wins, gzip over deflate when they are equal, nothing when the best is `identity` or all are q=0;
+ *   - the status is one that has a body worth sending (200 to 299 except 204 and 206 - a partial answer is never compressed - and
+ *     not a 3xx), the body has at least `minimum` bytes (860: below that the gain is lost in the headers and the time) and at most `maximum` (8 MB: a bound on
+ *     the work one request can cost);
+ *   - the answer has no `Content-Encoding` yet and no `Cache-Control: no-transform`;
+ *   - the `Content-Type` is of a kind that shrinks: every text type, json, javascript, xml, svg, html, wasm, and any type ending in +json or +xml. Images
+ *     (png, jpeg, gif, webp, avif), video, audio, fonts (woff, woff2), archives, pdf are skipped; `also_compress("application/x-ndjson")` adds a type and
+ *     `skip_type("text/event-stream")` removes one (event streams are always skipped);
+ *   - the compressed body is smaller than the original (else the original is sent).
+ *
+ * WHAT CHANGES IN THE ANSWER: the body, `Content-Encoding: gzip`, a `Vary: Accept-Encoding` (added to the list when the answer already has a Vary;
+ * a `Vary: *` stays), and a strong `ETag` gets "-gzip" / "-deflate" before its closing quote (the compressed form is another representation; a weak
+ * ETag stays). `Content-Length` is left to the server, which counts the body it sends. Vary is also added to answers this class considered and did not
+ * compress because of the client (so a cache that stores the plain form does not hand it to a client that wants gzip, and the other way round), but not to
+ * those that cannot be compressed at all (an image).
+ *
+ * LIMITS: the after hooks of http_server do not run for a handler that throws (http_error) - an error answer is not compressed;
+ * the compressor makes the plain deflate stream with no tunable level (std.compress); a streaming answer does not exist in http_server, so nothing is compressed
+ * as it is made. `Content-Encoding` the client sends (a compressed request body) is not looked at.
+ *
+ *      Go: gziphandler / chi's middleware.Compress. Java: Spring Boot's server.compression. Node: the compression package.
+ */
+class response_compression {
+    private least : _int64 = 860;
+    private most : _int64 = 8 * 1024 * 1024;
+    private extra_types := new list<string>();
+    private skipped_types := new list<string>();
+    private skipped_paths := new list<string>();
+    private use_gzip : bool = true;
+    private use_deflate : bool = true;
+
+    /** gzip and deflate, from 860 bytes */
+    static def defaults() : response_compression { return new response_compression(); }
+
+    /** bodies smaller than this are not compressed */
+    def minimum(bytes: _int64) : self { least = bytes < 0 ? 0 : bytes; return self; }
+    /** bodies larger than this are not compressed */
+    def maximum(bytes: _int64) : self { most = bytes; return self; }
+    /** a media type (without parameters, "type/subtype") that is compressed too */
+    def also_compress(type: string) : self { extra_types.add(io_strings.to_lower(type)); return self; }
+    /** a media type that is never compressed */
+    def skip_type(type: string) : self { skipped_types.add(io_strings.to_lower(type)); return self; }
+    /** paths that begin with `prefix` are not compressed */
+    def skip(prefix: string) : self { skipped_paths.add(prefix); return self; }
+    /** which encodings are offered (both by default; at least one) */
+    def encodings(gzip_on: bool, deflate_on: bool) : self {
+        if(!gzip_on && !deflate_on) { throw new illegal_argument_exception("response_compression: at least one encoding"); }
+        use_gzip = gzip_on;
+        use_deflate = deflate_on;
+        return self;
+    }
+
+    /** register with the server (an after hook) */
+    def install(server: http_server) {
+        me : response_compression = self;
+        server.after({ call -> me.apply(call) });
+    }
+
+    // ================================================================ negotiating
+
+    /** the q-value (0 to 1000) the header gives `coding`; -1 when it names neither it nor `*` */
+    private static def quality_of(header: string, coding: string) : _int64 {
+        items := io_strings.split(header, ',');
+        star : _int64 = 0 - 1;
+        found : _int64 = 0 - 1;
+        for(i : _int64 = 0; i < items.size(); i++) {
+            item : string = io_strings.trim(items.at(i));
+            semicolon : _int64 = io_strings.index_of(item, ';') as _int64;
+            name : string = io_strings.to_lower(io_strings.trim(semicolon < 0 ? item : io_strings.slice(item, 0, semicolon)));
+            q : _int64 = 1000;
+            if(semicolon >= 0) {
+                params := io_strings.split(io_strings.slice_from(item, semicolon + 1), ';');
+                for(k : _int64 = 0; k < params.size(); k++) {
+                    param : string = io_strings.to_lower(io_strings.trim(params.at(k)));
+                    if(io_strings.starts_with(param, "q=")) { q = parse_q(io_strings.slice_from(param, 2)); }
+                }
+            }
+            if(name == coding || (coding == "gzip" && name == "x-gzip")) { found = q; }
+            if(name == "*") { star = q; }
+        }
+        if(found >= 0) { return found; }
+        return star;
+    }
+
+    /** "0.5" -> 500, "1" -> 1000, "0.001" -> 1; anything that is no q-value is 0 */
+    private static def parse_q(text: string) : _int64 {
+        n : _int64 = sizeof(text.data);
+        if(n == 0 || n > 5) { return 0; }
+        whole : _int64 = text.data!![0] - '0';
+        if(whole < 0 || whole > 1) { return 0; }
+        value : _int64 = whole * 1000;
+        if(n == 1) { return value; }
+        if(text.data!![1] != '.') { return 0; }
+        scale : _int64 = 100;
+        for(i : _int64 = 2; i < n; i++) {
+            digit : _int64 = text.data!![i] - '0';
+            if(digit < 0 || digit > 9) { return 0; }
+            value = value + digit * scale;
+            scale = scale / 10;
+        }
+        return value > 1000 ? 0 : value;          // "1.5" is no q-value: the grammar has 1 followed by zeros only
+    }
+
+    /** "gzip", "deflate" or "" (nothing): what a client with this Accept-Encoding header should get from this configuration */
+    def choose(accept: string) : string {
+        gzip_q : _int64 = use_gzip ? quality_of(accept, "gzip") : 0 - 1;
+        deflate_q : _int64 = use_deflate ? quality_of(accept, "deflate") : 0 - 1;
+        identity_q : _int64 = quality_of(accept, "identity");
+        best : _int64 = gzip_q >= deflate_q ? gzip_q : deflate_q;
+        if(best <= 0) { return ""; }
+        if(identity_q > best) { return ""; }
+        return gzip_q >= deflate_q ? "gzip" : "deflate";
+    }
+
+    // ================================================================ what shrinks
+
+    private static def base_type(content_type: string) : string {
+        semicolon : _int64 = io_strings.index_of(content_type, ';') as _int64;
+        return io_strings.to_lower(io_strings.trim(semicolon < 0 ? content_type : io_strings.slice(content_type, 0, semicolon)));
+    }
+
+    /** is a body of this Content-Type one that compresses (see the top of this class)? */
+    def compressible(content_type: string) : bool {
+        type : string = base_type(content_type);
+        for(i : _int64 = 0; i < skipped_types.size(); i++) { if(skipped_types.at(i) == type) { return false; } }
+        if(type == "text/event-stream") { return false; }
+        for(i : _int64 = 0; i < extra_types.size(); i++) { if(extra_types.at(i) == type) { return true; } }
+        if(io_strings.starts_with(type, "text/")) { return true; }
+        if(type == "application/json" || type == "application/javascript" || type == "application/xml" || type == "application/wasm"
+            || type == "application/xhtml+xml" || type == "application/x-ndjson" || type == "application/yaml" || type == "image/svg+xml"
+            || type == "image/x-icon" || type == "image/bmp") { return true; }
+        return io_strings.ends_with(type, "+json") || io_strings.ends_with(type, "+xml");
+    }
+
+    // ================================================================ the answer
+
+    private static def add_vary(call: http_exchange) {
+        existing : list<string> = call.answered_headers().all("Vary");
+        if(existing.size() == 0) { call.header("Vary", "Accept-Encoding"); return; }
+        merged := new list<string>();
+        for(i : _int64 = 0; i < existing.size(); i++) {
+            parts := io_strings.split(existing.at(i), ',');
+            for(k : _int64 = 0; k < parts.size(); k++) {
+                word : string = io_strings.trim(parts.at(k));
+                if(word == "*" || io_strings.equals_ignore_case(word, "Accept-Encoding")) { return; }
+                if(sizeof(word.data) > 0) { merged.add(word); }
+            }
+        }
+        merged.add("Accept-Encoding");
+        call.header("Vary", io_strings.join(merged, ", "));
+    }
+
+    /** compress the answer of `call` when the rules at the top of this class say so (the after hook) */
+    def apply(call: http_exchange) {
+        if(!call.is_answered()) { return; }
+        status : _int64 = call.answered_status();
+        if(status < 200 || status > 299 || status == 204 || status == 206) { return; }
+        headers : http_headers = call.answered_headers();
+        body : _int8[] = call.answered_body();
+        if(sizeof(body) < least || sizeof(body) > most) { return; }
+        if(headers.has("Content-Encoding")) { return; }
+        if(io_strings.contains(io_strings.to_lower(headers.find_or("Cache-Control", "")), "no-transform")) { return; }
+        if(!compressible(headers.find_or("Content-Type", ""))) { return; }
+        where : string = call.path();
+        for(i : _int64 = 0; i < skipped_paths.size(); i++) { if(io_strings.starts_with(where, skipped_paths.at(i))) { return; } }
+        add_vary(call);
+        kind : string = choose(call.header("Accept-Encoding") ?: "");
+        if(sizeof(kind.data) == 0) { return; }
+        packed : _int8[] = kind == "gzip" ? gzip.compress(body) : zlib.compress(body);
+        if(sizeof(packed) >= sizeof(body)) { return; }
+        headers.put("Content-Encoding", kind);
+        headers.remove("Content-Length");
+        tag : string? = headers.find("ETag");
+        if(tag != null && !io_strings.starts_with(tag!!, "W/") && io_strings.ends_with(tag!!, "\"") && sizeof(tag!!.data) >= 2) {
+            headers.put("ETag", io_strings.slice(tag!!, 0, sizeof(tag!!.data) - 1) + "-" + kind + "\"");
+        }
+        call.bytes(packed, headers.find_or("Content-Type", "application/octet-stream"));
+    }
+}

@@ -34,6 +34,17 @@ import (
  *  - is not the caller itself, and is not the static part of a class
  *    (static_init<C>: see can_be_inlined).
  *
+ * `inline def`: THE PROGRAMMER SAYS SO. A function written with `inline` is
+ * copied into every place that calls it by name whatever its size, with its
+ * loops and its `throw`s: `inline def list<T>.filter(wanted: (T)(bool))` puts
+ * filter's loop into the caller, where the block handed to it was made - so
+ * the call of the block becomes a call by name (closure_calls.sharp), then a
+ * copy of the block's own code, and the function value is never made. What
+ * stays out even then: a body with a `try`, a `lock` or `asm` (the first
+ * two are tied to their frame, the third names slots by hand), and a function
+ * that calls itself. A caller that has grown past
+ * MAX_CALLER_INSTRUCTIONS_WHEN_TOLD takes in no more.
+ *
  * A function too large for that, or with a loop or a `throw`, may have a HOT
  * PART: the function with its rare way (the loop, the throw) made a call
  * (split_functions.sharp). When the hot part keeps to the same rules, it is
@@ -66,6 +77,8 @@ const MAX_INLINED_INSTRUCTIONS : _int64 = 14;
 const MAX_INLINED_SLOTS : _int64 = 24;
 /** a caller that has grown past this many instructions takes in no more */
 const MAX_CALLER_INSTRUCTIONS : _int64 = 3000;
+/** ... of a function written with `inline`, which the programmer asked for: this many */
+const MAX_CALLER_INSTRUCTIONS_WHEN_TOLD : _int64 = 20000;
 
 /** what can_be_inlined answers: no, the whole body, or the hot part (split_functions.sharp) */
 const INLINE_NOTHING  : _int64 = 0;
@@ -144,7 +157,9 @@ def inline_calls(caller: function_layout, choices: inline_choices) : _int64 {
     for(i : _int64 = 0; i < total; i++) {
         instruction := code.instructions.at(i);
         callee := callee_to_inline(instruction, caller, choices);
-        if(callee == null || made.size() > MAX_CALLER_INSTRUCTIONS) {
+        most : _int64 = MAX_CALLER_INSTRUCTIONS;
+        if(callee != null && callee!!.of.has(FLAG_INLINE)) { most = MAX_CALLER_INSTRUCTIONS_WHEN_TOLD; }
+        if(callee == null || made.size() > most) {
             made.add(instruction);
             continue;
         }
@@ -179,6 +194,8 @@ def can_be_inlined(callee: function_layout) : _int64 {
     // (a lambda that is handed a record can only be called by name once closure elimination has
     // made its `call_value` a `call`, with the record as the last argument: closure_calls.sharp)
     if(callee.ir == null) { return 0; }
+    // `@unoptimized`: left as written, so it is not copied into its callers either
+    if(callee.ir!!.left_alone == 1) { return INLINE_NOTHING; }
     // The static part of a class (static_init<C>) stays a call. Every constructor of the class
     // begins with "flag set? else call static_init<C>": with the static part copied in, the
     // constructor of a number box (`int`: one field store) grew from 4 instructions to 15 and
@@ -191,9 +208,32 @@ def can_be_inlined(callee: function_layout) : _int64 {
     // keep a frame of their own: a failure's place is found from the frames of the user's file, and
     // std.testing trims a trace there (backend/compiler/testing). Taken into the entry, the place is lost.
     if(callee.of.is_test_declaration == 1 || callee.of.is_tests_entry == 1) { return INLINE_NOTHING; }
+    // `inline def`: the whole body, whatever its size (the header)
+    if(callee.of.has(FLAG_INLINE)) {
+        if(can_be_taken_in_when_told(callee) == 1) { return INLINE_WHOLE; }
+        return INLINE_NOTHING;
+    }
     if(can_be_taken_in(callee.ir!!) == 1) { return INLINE_WHOLE; }
     if(callee.hot_part != null && can_be_taken_in(callee.hot_part!!) == 1) { return INLINE_HOT_PART; }
     return INLINE_NOTHING;
+}
+
+/**
+ * May the body of a function written with `inline` be copied into its
+ * callers? Not with a `try`, a `lock` or `asm` in it, and not when it calls
+ * itself (the copy would hold the call again, without end).
+ */
+def can_be_taken_in_when_told(callee: function_layout) : _int64 {
+    body : ir_function = callee.ir!!;
+    if(body.tries.size() > 0) { return 0; }
+    total : _int64 = body.instructions.size();
+    for(i : _int64 = 0; i < total; i++) {
+        made := body.instructions.at(i);
+        kind : _int64 = made.kind;
+        if(kind == IR_ASM || kind == IR_LOCK || kind == IR_UNLOCK) { return 0; }
+        if(kind == IR_CALL && made.declaration != null && made.declaration!!.address == callee.address) { return 0; }
+    }
+    return 1;
 }
 
 /** a body of at most MAX_INLINED_INSTRUCTIONS that jumps only forwards and has none of the excluded kinds */
@@ -206,7 +246,9 @@ def is_small_body(body: ir_function) : _int64 {
         kind : _int64 = made.kind;
         // (a lock is tied to its frame: the VM gives it back by call depth when an exception leaves it)
         if(kind == IR_ASM || kind == IR_THROW || kind == IR_LOCK || kind == IR_UNLOCK) { return 0; }
-        if(is_jump(made) && places.at(made.number) <= i) { return 0; }
+        for(k : _int64 = 0; k < targets_of(made); k++) {
+            if(places.at(target_of(made, k)) <= i) { return 0; }
+        }
         if(kind != IR_LINE && kind != IR_LABEL) { real++; }
     }
     return real <= MAX_INLINED_INSTRUCTIONS;
@@ -269,7 +311,8 @@ def copy_body(code: ir_function, made: list<ir_instruction>, call: ir_instructio
             called_with : number_list = copied.arguments!!;
             for(a : _int64 = 0; a < called_with.count; a++) { called_with.replace(a, renumbered.at(called_with.at(a))); }
         }
-        if(copied.kind == IR_LABEL || is_jump(copied)) { copied.number = first_label + copied.number; }
+        if(copied.kind == IR_LABEL) { copied.number = first_label + copied.number; }
+        for(k : _int64 = 0; k < targets_of(copied); k++) { set_target(copied, k, first_label + target_of(copied, k)); }
         made.add(copied);
     }
     end := new ir_instruction(IR_LABEL);

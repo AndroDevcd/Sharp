@@ -1,0 +1,72 @@
+mod std.trace;
+
+import ( std.io, std.math )
+
+/**
+ * A SAMPLER decides which traces are recorded. Tracing every request of a busy server costs more than it is worth; the decision is made ONCE, for
+ * the first span of a trace (the root), and every service that follows it carries the decision in the `sampled` flag of the traceparent - so a
+ * trace is recorded whole or not at all.
+ *
+ *      tracer.shared().use_sampler(new always_sampler());                          // every trace (tests, development)
+ *      tracer.shared().use_sampler(new never_sampler());                           // none (the context still travels)
+ *      tracer.shared().use_sampler(new ratio_sampler(0.1));                        // about one trace in ten, the SAME ones in every service
+ *      tracer.shared().use_sampler(new parent_sampler(new ratio_sampler(0.1)));    // follow the caller's decision; decide by ratio when there is none
+ *
+ * parent_sampler is what a service in the middle of a system wants (and the default of a tracer): a trace that arrived sampled stays sampled,
+ * one that arrived unsampled stays out, and only a trace that starts here is decided by the root sampler (always, unless said).
+ */
+interface sampler {
+    /** record the span? `parent` is the context of its parent (null: it starts a trace), `trace_id` the trace's id, `name` the span's name */
+    def should_sample(parent: trace_context?, trace_id: string, name: string) : bool;
+}
+
+/** every trace */
+class always_sampler : sampler {
+    override def should_sample(parent: trace_context?, trace_id: string, name: string) : bool { return true; }
+}
+
+/** no trace (spans still exist and carry ids, so a service further on can decide for itself) */
+class never_sampler : sampler {
+    override def should_sample(parent: trace_context?, trace_id: string, name: string) : bool { return false; }
+}
+
+/**
+ * A FRACTION of the traces, chosen by the trace id: the 13 last hex digits of the id (52 bits) are compared to the fraction. The same trace id gives the same
+ * answer in every service, so even samplers that do not read the parent's flag agree. `ratio` is 0 to 1 (0 never, 1 always).
+ */
+class ratio_sampler : sampler {
+    private ratio : decimal;
+    private bound : decimal;
+
+    ratio_sampler(ratio: decimal) {
+        if(ratio != ratio || ratio < 0 || ratio > 1) { throw new illegal_argument_exception("a sampling ratio is 0 to 1, not " + ratio); }
+        self->ratio = ratio;
+        bound = ratio * 4503599627370496.0;                 // 2^52
+    }
+
+    def fraction() : decimal { return ratio; }
+
+    override def should_sample(parent: trace_context?, trace_id: string, name: string) : bool {
+        if(ratio >= 1) { return true; }
+        if(ratio <= 0) { return false; }
+        n : _int64 = sizeof(trace_id.data);
+        value : decimal = 0;
+        for(i : _int64 = n - 13; i < n; i++) {
+            c : _int64 = trace_id.data!![i] & 0xff;
+            value = value * 16 + (c <= '9' ? c - '0' : c - 'a' + 10);
+        }
+        return value < bound;
+    }
+}
+
+/** the caller's decision when there is a parent (its sampled flag), `root`'s when the span starts a trace */
+class parent_sampler : sampler {
+    private root : sampler;
+
+    parent_sampler(root: sampler) { self->root = root; }
+
+    override def should_sample(parent: trace_context?, trace_id: string, name: string) : bool {
+        if(parent != null) { return parent!!.is_sampled(); }
+        return root.should_sample(null, trace_id, name);
+    }
+}

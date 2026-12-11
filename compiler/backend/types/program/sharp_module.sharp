@@ -90,6 +90,10 @@ class sharp_file {
     // instances of a generic class looks each name up once
     // (backend/compiler/context/body_types.sharp). Null until the first one.
     body_types : sharp_type[]??;
+    // by the tree node of a class, a field or a function: the annotations written in front of it
+    // (annotation_use.sharp, annotations_of); null in a file without any
+    annotations : annotation_uses[]??;
+    suppressed : list<suppressed_span>?;    // the `@suppress` of the file; null: not looked for yet (compiler/program/warning_options.sharp)
     node_names : string[]??;
     remembered_globals : name_table<remembered_name>?;    // what a plain name means in the modules this file sees                // the text of identifier nodes, remembered the same way
 
@@ -209,6 +213,23 @@ class test_place {
     }
 }
 
+/**
+ * A PACKAGE THE BUILD USES (compiler/packages.sharp): its files are library source - their mistakes are theirs,
+ * their warnings are left out like the standard library's, and -ide says which files belong to which package.
+ */
+class used_package {
+    address : string;
+    version : string;
+    folder : string;            // absolute: where its files are (the cache, or the folder a link names)
+    linked : _int64 = 0;        // 1: a link - the user's working copy
+
+    used_package(address: string, version: string, folder: string) {
+        self->address = address;
+        self->version = version;
+        self->folder = folder;
+    }
+}
+
 /** THE WHOLE PROGRAM: every module and every file */
 class sharp_program {
     // the project's tests folder when the build keeps it (-tests, -ide); "" for any other build. A
@@ -277,6 +298,17 @@ class sharp_program {
         return SIDE_PROGRAM;
     }
 
+    // the packages of the build (main.sharp fills it from packages.sharp): a file in one of their folders is a package's
+    packages := new list<used_package>();
+
+    /** the package a file belongs to, or null (the program's own files, and the standard library) */
+    def package_of(file_path: string) : used_package? {
+        for(i : _int64 = 0; i < packages.size(); i++) {
+            if(is_in_folder(file_path, packages.at(i).folder) == 1) { return packages.at(i); }
+        }
+        return null;
+    }
+
     modules := new name_table<sharp_module>();
     module_list := new list<sharp_module>();
     files := new list<sharp_file>();
@@ -304,6 +336,17 @@ class sharp_program {
     pending_functions := new list<sharp_function>();    // instances of generic functions, for the body stages
     generic_functions := new list<sharp_function>();    // every generic function as written (the blueprints)
     components := new list<sharp_component>();          // every component of the program
+    // when set: the program starts at the `main` of THIS module, and a `main` anywhere else is an
+    // ordinary function (the program the compiler writes around generators: its module has the entry,
+    // and the generator's own module may well have a `main` - backend/written/generators)
+    main_module : string = "";
+    // 1: this build runs the program's generators (classes that extend std.generate#generator<t>) itself,
+    // while it compiles - so the program does not make one (E0719). 0 in the build of the program
+    // AROUND the generators, which is where they are made and run.
+    runs_generators : _int64 = 0;
+    annotation_declarations := new list<annotation_declaration>();  // every `annotation` declared (backend/compiler/annotations)
+    annotation_uses_made := new list<annotation_use>();             // every `@name(...)` that stands for an object, in the order met
+    annotation_put : sharp_function?;                               // std.reflect#annotation_lists.put: what the start-up code calls for each
     obfuscation_rules := new list<obfuscation_rule>();  // every name listed in an `obfuscate` block, resolved (backend/compiler/obfuscation)
     instance_extensions := new list<sharp_function>();  // def box<string>.f(): for ONE instance; attached once it exists (extension_functions.sharp)
     problems := new list<diagnostic>();                 // where work done on demand (a generic instance met late) reports; main.sharp makes it the build's list

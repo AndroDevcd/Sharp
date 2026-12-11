@@ -1,0 +1,74 @@
+mod hone_tests;
+
+import ( std.io, std.testing, hone, hone.hosts, hone.packages )
+
+/**
+ * THE ONE GROUP THAT MAY TOUCH THE INTERNET: it asks github.com for the tags and one archive of a small public
+ * repository that has version tags (github.com/davecgh/go-spew: v1.0.0, v1.1.0, v1.1.1), to check that the protocol hone
+ * speaks is the one GitHub speaks. It is skipped when GitHub cannot be reached (or says its limit is used up);
+ * every other test of hone runs on folders.
+ */
+tests "hone.live" {
+    after_each { temp_files.cleanup(); }
+
+    test "the tags of a public repository are read from git's own list" {
+        host := new github_host(null);
+        tags : list<string>? = null;
+        try {
+            tags = host.tags(package_address.parse("github.com/davecgh/go-spew"));
+        } catch(unreachable: hone_error) {
+            skip_test("GitHub cannot be asked: " + unreachable.get_message());
+        }
+        found := tags!!;
+        expect_true(found.contains("v1.0.0"));
+        expect_true(found.contains("v1.1.1"));
+        // peeled entries (`^{}`) are not tags of their own
+        foreach(tag in found) { expect_false(tag.ends_with("^{}")); }
+        versions := semver.of_tags(found);
+        expect(semver.newest(versions)!!.text()).should_be("1.1.1");
+    }
+
+    test "the archive of one tag is unpacked without its top folder" {
+        host := new github_host(null);
+        work := temp_files.create_directory("hone_live_").path;
+        try {
+            host.fetch(package_address.parse("github.com/davecgh/go-spew"), "v1.0.0", work + "/out");
+        } catch(unreachable: hone_error) {
+            skip_test("GitHub cannot be asked: " + unreachable.get_message());
+        }
+        expect_true(file_utils.exists(work + "/out/LICENSE"));
+        expect_true(file_utils.exists(work + "/out/spew"));
+        expect(tree_hash.of(work + "/out").size()).should_be(64);
+    }
+
+    test "GitHub does not accept a token that is made up" {
+        host := new github_host(null);
+        made_up : string = "ghp_000000000000000000000000000000000000";
+        answer := host.check_token(made_up);
+        if(answer.unreachable) { skip_test("GitHub cannot be asked: " + answer.problem); }
+        expect_false(answer.ok);
+        expect_false(answer.problem.contains(made_up));
+    }
+
+    test "a tag that does not exist and a repository that does not exist are told apart" {
+        host := new github_host(null);
+        work := temp_files.create_directory("hone_live_").path;
+        missing_tag : string = "";
+        try {
+            host.fetch(package_address.parse("github.com/davecgh/go-spew"), "v99.0.0", work + "/out");
+        } catch(refused: hone_error) {
+            missing_tag = refused.get_message();
+        }
+        if(missing_tag.contains("could not download") || missing_tag.contains("limit")) { skip_test("GitHub cannot be asked: " + missing_tag); }
+        expect(missing_tag).should_contain("has no tag `v99.0.0`");
+
+        missing_repo : string = "";
+        try {
+            host.tags(package_address.parse("github.com/davecgh/there-is-no-such-repository-zz"));
+        } catch(refused: hone_error) {
+            missing_repo = refused.get_message();
+        }
+        expect(missing_repo).should_contain("was not found");
+        expect_false(file_utils.exists(work + "/out"));
+    }
+}

@@ -1,0 +1,302 @@
+mod std.sync;
+
+import (
+    std.io,
+    std.io.fiber,
+    std.io.coroutines
+)
+
+/**
+ * once - run a piece of code ONE time, however many fibers ask at once.
+ * once_value<t> - compute a value one time and hand it to everybody.
+ *
+ * USAGE
+ *     setup := new once();
+ *     setup.run({ -> open_database(); });       // the first caller runs it; the others WAIT until it is done,
+ *                                               // and then return without running anything
+ *
+ *     config := new once_value<settings>({ -> (settings) return load_settings(); });
+ *     s := config.value();                      // computed by the first caller, the same object for all
+ *
+ *     // a computation that may fail and should be tried again by the next caller:
+ *     token := once_value<string>.retrying({ -> (string) return fetch_token(); });
+ *
+ * WHAT HAPPENS WHEN THE CODE THROWS
+ *   once                the exception goes to the caller that ran the code;
+ *                       the once counts as DONE (Go's sync.Once: "run once,
+ *                       whatever happened"). once.retrying() is the other
+ *                       choice: the once is NOT done, a waiting or later
+ *                       caller runs the code again.
+ *   once_value<t>       the exception goes to the caller that ran the code AND
+ *                       is remembered: every later value() throws the same
+ *                       exception without running anything (a failed lazy
+ *                       value stays failed). once_value<t>.retrying(...) forgets it
+ *                       and lets the next caller try again.
+ *
+ * RULES
+ *   - Exactly one caller runs the code at a time; a caller that waits does not
+ *     run it. A fiber that waits is suspended, not spinning.
+ *   - Everything the code wrote is visible to the callers that return after it.
+ *   - run_for(ms, code) / value_for(ms) give up waiting for a slow initializer after
+ *     `ms` milliseconds (false / null); the code keeps running for the caller that has it.
+ *   - Waiting is a cancellation point. The caller that RUNS the code is not
+ *     interrupted by anything but the code itself.
+ *   - The code must not ask the SAME once again (it would wait for itself for
+ *     ever); that includes calls further down. Using a once in the code of
+ *     another once is fine, but not inside a once.run of the same fiber's
+ *     own stack twice (THE NESTING RULE, std/io/coroutines/scope/scopes.sharp): a
+ *     second once.run directly inside a once.run on one fiber throws
+ *     illegal_state_exception - use once_value, or run the inner part elsewhere.
+ *
+ * Go: sync.Once, sync.OnceValue(s). Java: the holder-class idiom, Supplier memoizing.
+ * Kotlin: `by lazy` (synchronized mode).
+ *
+ * LOCKING DISCIPLINE: once_gate.lk (a lock stripe) guards state and waiters; the
+ * code itself runs with NO lock held.
+ */
+class once_gate {
+
+    private lk : object = lock_stripes.next();
+    /** 0 not run, 1 running, 2 done */
+    private state : _int64 = 0;
+    private waiters : wait_queue = new wait_queue();
+    private retry : bool = false;
+
+    once_gate(retry: bool) {
+        self->retry = retry;
+    }
+
+    /**
+     * Ask to run the code.
+     * @return 1 the caller must run the code now and then call leave(); 0 it
+     *         was done (by this or another caller); 2 waiting for the runner timed out
+     * SUSPENDS while another caller runs the code. A cancellation point.
+     */
+    def enter(ms: decimal) : _int64 {
+        ensure_active();
+        started : decimal = sync_support.now();
+
+        for( ;; ) {
+            w : waiter? = null;
+            verdict : _int64 = 0 - 1;
+            lock(lk) {
+                if(state == 2) {
+                    verdict = 0;
+                } else if(state == 0) {
+                    state = 1;
+                    verdict = 1;
+                } else {
+                    w = new waiter(lk);
+                    waiters.add(w!!);
+                }
+            }
+            if(verdict >= 0) {
+                return verdict;
+            }
+
+            left : decimal = ms;
+            if(ms >= 0) {
+                left = ms - (sync_support.now() - started);
+                if(left < 0) {
+                    left = 0;
+                }
+            }
+            outcome : _int64 = sync_support.wait_on(w!!, waiters, lk, left);
+            if(outcome == 2) {
+                throw_cancellation();
+            }
+            if(outcome == 3) {
+                return 2;
+            }
+        }
+        return 2;
+    }
+
+    /** the runner is finished; `ok` false means the code threw */
+    def leave(ok: bool) {
+        chain : waiter? = null;
+        lock(lk) {
+            if(ok || !retry) {
+                state = 2;
+            } else {
+                state = 0;
+            }
+            chain = sync_support.drain(waiters, 1);
+        }
+        sync_support.unpark_chain(chain);
+    }
+
+    def is_done() : bool {
+        seen : _int64 = 0;
+        lock(lk) {
+            seen = state;
+        }
+        return seen == 2;
+    }
+}
+
+/** Run a piece of code once (the top of this file says all of it). */
+class once {
+
+    private gate : once_gate;
+
+    /** a once whose code counts as run even when it threw */
+    once() {
+        gate = new once_gate(false);
+    }
+
+    private once(retry: bool) {
+        gate = new once_gate(retry);
+    }
+
+    /** a once that is not used up by code that threw: the next caller runs it again */
+    static def retrying() : once {
+        return new once(true);
+    }
+
+    /**
+     * Run `code` unless it has run: the first caller runs it, concurrent
+     * callers wait for it to end. SUSPENDS while waiting; a cancellation point.
+     * @throws what the code threw (to the caller that ran it only)
+     * @throws illegal_state_exception directly inside another once.run { } of the same fiber
+     */
+    def run(code: ()()) {
+        check_scope_nesting(sync_support.ONCE_RUN, "once.run");
+        if(gate.enter(0 - 1) != 1) {
+            return;
+        }
+
+        error : throwable? = null;
+        mark_scope(sync_support.ONCE_RUN);
+        try {
+            code();
+        } catch(t: throwable) {
+            error = t;
+        }
+        unmark_scope(sync_support.ONCE_RUN);
+
+        gate.leave(error == null);
+        if(error != null) {
+            throw error!!;
+        }
+    }
+
+    /**
+     * run() that waits at most `ms` milliseconds for a runner that is not
+     * finished.
+     * @return false when it timed out waiting (the code did not run for this caller)
+     */
+    def run_for(ms: decimal, code: ()()) : bool {
+        check_scope_nesting(sync_support.ONCE_RUN, "once.run_for");
+        verdict : _int64 = gate.enter(ms);
+        if(verdict == 2) {
+            return false;
+        }
+        if(verdict == 0) {
+            return true;
+        }
+
+        error : throwable? = null;
+        mark_scope(sync_support.ONCE_RUN);
+        try {
+            code();
+        } catch(t: throwable) {
+            error = t;
+        }
+        unmark_scope(sync_support.ONCE_RUN);
+
+        gate.leave(error == null);
+        if(error != null) {
+            throw error!!;
+        }
+        return true;
+    }
+
+    /** true once the code has run (and, for retrying(), has not thrown) */
+    def is_done() : bool {
+        return gate.is_done();
+    }
+}
+
+/** A value computed one time (the top of this file says all of it). `t` is an object type. */
+class once_value<t> {
+
+    private gate : once_gate;
+    private compute : ()(t);
+    private result : object?;
+    private failure : throwable?;
+    private forgetting : bool = false;
+
+    /** the value is computed by `compute` on the first value(); a failure is remembered */
+    once_value(compute: ()(t)) {
+        self->compute = compute;
+        gate = new once_gate(false);
+    }
+
+    private once_value(compute: ()(t), retry: bool) {
+        self->compute = compute;
+        forgetting = retry;
+        gate = new once_gate(retry);
+    }
+
+    /** a once_value whose failure is forgotten: the next value() computes again */
+    static def retrying(compute: ()(t)) : once_value<t> {
+        return new once_value<t>(compute, true);
+    }
+
+    /**
+     * The value; computed by the first caller, while concurrent callers wait.
+     * SUSPENDS while waiting; a cancellation point.
+     * @throws what the computation threw (remembered, unless retrying)
+     */
+    def value() : t {
+        verdict : _int64 = gate.enter(0 - 1);
+        settle(verdict);
+        return result as t;
+    }
+
+    /**
+     * value() that waits at most `ms` milliseconds for a computation that is
+     * not finished. Null when it timed out.
+     */
+    def value_for(ms: decimal) : t? {
+        verdict : _int64 = gate.enter(ms);
+        if(verdict == 2) {
+            return null;
+        }
+        settle(verdict);
+        return result as t;
+    }
+
+    /** after enter(): compute when it is our turn, rethrow a remembered failure */
+    private def settle(verdict: _int64) {
+        if(verdict == 1) {
+            error : throwable? = null;
+            made : t? = null;
+            try {
+                made = compute();
+            } catch(e: throwable) {
+                error = e;
+            }
+            if(error == null) {
+                result = made as object?;
+                failure = null;
+            } else if(!forgetting) {
+                failure = error;
+            }
+            gate.leave(error == null);
+            if(error != null) {
+                throw error!!;
+            }
+            return;
+        }
+        if(failure != null) {
+            throw failure!!;
+        }
+    }
+
+    /** true once a value has been computed */
+    def is_done() : bool {
+        return gate.is_done() && failure == null;
+    }
+}

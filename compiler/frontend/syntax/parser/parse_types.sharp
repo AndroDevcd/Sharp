@@ -271,9 +271,16 @@ def parse_parameters(p: parse_state, parent: _int64) : _int64 {
  * function only - backend/finalizer/sni/extern_functions.sharp):
  *
  *      def printf(format: string, ..., count: c_int, ratio: c_double) : c_int;
+ *
+ * A parameter takes annotations (`def user(@path("id") id: _int64)`, an
+ * annotation declared `on param` or with no `on` - parse_annotations.sharp).
+ * They hang LAST under the parameter, after its type, which keeps its place.
  */
 def parse_parameter(p: parse_state, parent: _int64) {
+    annotations : _int64 = 0 - 1;
+    if(p.at(P_AT)) { annotations = parse_annotations(p); }
     if(p.at(P_DOT) && p.peek(1) == P_DOT && p.peek(2) == P_DOT) {
+        if(annotations >= 0) { report_misplaced_annotations(p, annotations, ", not on the `...` of a C function"); }
         mark : _int64 = p.child(parent, N_VARIADIC);
         p.advance(); p.advance(); p.advance();
         return;
@@ -283,4 +290,5 @@ def parse_parameter(p: parse_state, parent: _int64) {
     if(p.expect(P_COLON, "`:` and the type of the parameter") == 1) {
         parse_type(p, parameter);
     }
+    if(annotations >= 0) { p.tree.append(parameter, annotations); }
 }

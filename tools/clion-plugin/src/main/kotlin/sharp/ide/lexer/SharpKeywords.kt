@@ -30,7 +30,7 @@ object SharpKeywords {
     )
     private val modifiers = listOf(
         "static", "protected", "private", "public", "const", "native", "localized",
-        "local", "stable", "override", "obfuscate", "single",
+        "local", "stable", "override", "obfuscate", "single", "inline",
     )
     private val builtInTypes = listOf(
         "decimal", "object", "bool", "_int8", "_int16", "_int32", "_int64",

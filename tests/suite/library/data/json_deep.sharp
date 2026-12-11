@@ -1,0 +1,255 @@
+mod suite.library.data.json_deep;
+
+import ( std.testing, std.io, std.json, std.data, std.time )
+
+/**
+ * std.json: what a field of a class with `@json` can hold beyond plain
+ * values - dates, maps, lists and maps inside each other, values that may be
+ * null inside them - `@format` for the pattern of a date, and `@json` on a
+ * class with type parameters.
+ */
+
+enum colour { red, green }
+
+@json
+class place {
+    city : string = "";
+}
+
+@json
+class dated {
+    born : date = date.of(2000, 1, 2);
+    seen : date_time? = null;
+    at : instant = instant.of_epoch_second(0);
+    took : duration = duration.of_seconds(90);
+    opens : time_of_day = time_of_day.of(9, 30);
+}
+
+@json
+class booking {
+    @format("dd/MM/yyyy") day : date = date.of(2026, 12, 7);
+    @format("yyyy-MM-dd HH:mm") made : date_time? = null;
+    @format("d MMM yyyy") @key("days_off") off : list<date> = new list<date>();
+    @format("HH.mm") opens : time_of_day = time_of_day.of(9, 30);
+    @format("yyyy-MM-dd'T'HH:mm:ss.SSSXXX") at : instant = instant.of_epoch_second(0);
+    @format("yyyy/MM/dd") by_name : hash_map<string, date?> = new hash_map<string, date?>();
+    plain : date = date.of(2000, 1, 2);
+}
+
+@json
+class mapped {
+    homes : hash_map<string, place> = new hash_map<string, place>();
+    counts : dictionary<string, _int64> = new dictionary<string, _int64>();
+    by_colour : hash_map<colour, list<string>> = new hash_map<colour, list<string>>();
+    by_number : hash_map<_int64, string?> = new hash_map<_int64, string?>();
+    maybe : dictionary<string, place>? = null;
+}
+
+@json
+class nested {
+    grid : list<list<_int64>> = new list<list<_int64>>();
+    maybe : list<string?> = new list<string?>();
+    colours : list<colour> = new list<colour>();
+    days : list<date> = new list<date>();
+    rooms : list<hash_map<string, _int64>> = new list<hash_map<string, _int64>>();
+}
+
+@json
+class page<t> {
+    items : list<t> = new list<t>();
+    total : _int64 = 0;
+    first : t? = null;
+    notes : hash_map<string, t> = new hash_map<string, t>();
+}
+
+@json
+class two<a, b> {
+    left : a? = null;
+    right : b? = null;
+}
+
+@json
+class holds_pages {
+    places : page<place> = new page<place>();
+    words : page<string>? = null;
+}
+
+def a_place(city: string) : place {
+    made := new place();
+    made.city = city;
+    return made;
+}
+
+tests "suite.library.data.json_deep" {
+    // ---------------------------------------------------------------- dates
+    test "dates and times are written as their text, and read back" {
+        some := new dated();
+        some.seen = date_time.of(2026, 12, 7, 9, 30, 0);
+        text := some.to_json();
+        expect_true(text.starts_with("{\"born\":\"2000-01-02\",\"seen\":\"2026-12-07T09:30:00\","));
+        back := dated.from_json(text);
+        expect(back.to_json()).should_be(text);
+        expect(back.born.year()).should_be(2000);
+        expect(back.took.seconds()).should_be(90);
+    }
+    test "a date that may be null: null, and left alone by a null in the text" {
+        expect_true(new dated().to_json().contains("\"seen\":null"));
+        expect(dated.from_json("{\"seen\":null}").seen == null);
+    }
+    test "text that is no date throws date_time_exception" {
+        expect_throws<date_time_exception>() { dated.from_json("{\"born\":\"yesterday\"}"); };
+    }
+
+    // ---------------------------------------------------------------- @format
+    test "@format: a date is written in the field's pattern, and read back with it" {
+        some := new booking();
+        some.made = date_time.of(2026, 12, 7, 9, 30, 0);
+        text := some.to_json();
+        expect(text).should_be("{\"day\":\"07/12/2026\",\"made\":\"2026-12-07 09:30\",\"days_off\":[],\"opens\":\"09.30\","
+                               + "\"at\":\"1970-01-01T00:00:00.000Z\",\"by_name\":{},\"plain\":\"2000-01-02\"}");
+        back := booking.from_json(text);
+        expect(back.to_json()).should_be(text);
+        expect(booking.from_json("{\"day\":\"24/12/2031\"}").day.to_string()!!).should_be("2031-12-24");
+        expect(booking.from_json("{\"made\":null}").made == null);
+    }
+    test "@format: inside a list and a map, also where a value may be null" {
+        some := new booking();
+        some.off.add(date.of(2026, 12, 24));
+        some.by_name.put("a", date.of(2020, 2, 29));
+        some.by_name.put("b", null);
+        text := some.to_json();
+        expect_true(text.contains("\"days_off\":[\"24 Dec 2026\"]"));
+        expect_true(text.contains("\"a\":\"2020/02/29\""));
+        expect_true(text.contains("\"b\":null"));
+        back := booking.from_json(text);
+        expect(back.off.at(0).day()).should_be(24);
+        expect(back.by_name.at("a")!!.year()).should_be(2020);
+        expect(back.by_name.at("b") == null);
+    }
+    test "@format: text in another shape - the ISO text too - throws date_time_exception" {
+        expect_throws<date_time_exception>() { booking.from_json("{\"day\":\"2031-12-24\"}"); };
+        expect_throws<date_time_exception>() { booking.from_json("{\"days_off\":[\"24/12/2031\"]}"); };
+    }
+
+    // ---------------------------------------------------------------- maps
+    test "a map is an object: text keys, classes and numbers as values" {
+        some := new mapped();
+        some.homes.put("home", a_place("Oslo"));
+        some.counts.put("a", 1);
+        some.counts.put("b", 2);
+        expect(some.to_json()).should_be("{\"homes\":{\"home\":{\"city\":\"Oslo\"}},\"counts\":{\"a\":1,\"b\":2},\"by_colour\":{},\"by_number\":{},\"maybe\":null}");
+        back := mapped.from_json(some.to_json());
+        expect(back.homes.at("home")!!.city).should_be("Oslo");
+        expect(back.counts["b"]).should_be(2);
+        expect(back.counts.size()).should_be(2);
+    }
+    test "keys that are an enum (by name) or a number; a value that may be null" {
+        some := new mapped();
+        roses := new list<string>();
+        roses.add("rose");
+        some.by_colour.put(colour.red, roses);
+        some.by_number.put(7, "seven");
+        back := mapped.from_json(some.to_json());
+        expect_true(some.to_json().contains("\"by_colour\":{\"red\":[\"rose\"]},\"by_number\":{\"7\":\"seven\"}"));
+        expect(back.by_colour.at(colour.red)!!.at(0)).should_be("rose");
+        expect(back.by_number.at(7)!!).should_be("seven");
+        nulls := mapped.from_json("{\"by_number\":{\"8\":null,\"9\":\"nine\"}}");
+        expect(nulls.by_number.size()).should_be(2);
+        expect(nulls.by_number.at(8) == null);
+        expect_true(nulls.to_json().contains("\"8\":null"));
+    }
+    test "a map that may be null; a key with a quote in it" {
+        some := new mapped();
+        some.maybe = new dictionary<string, place>();
+        some.maybe!!.put("say \"hi\"", a_place("Rome"));
+        back := mapped.from_json(some.to_json());
+        expect(back.maybe!!["say \"hi\""].city).should_be("Rome");
+    }
+    test "a key that is no value of the enum, or no number, throws json_exception" {
+        expect_throws<json_exception>() { mapped.from_json("{\"by_colour\":{\"blue\":[]}}"); };
+        expect_throws<json_exception>() { mapped.from_json("{\"by_number\":{\"seven\":\"7\"}}"); };
+    }
+
+    // ---------------------------------------------------------------- inside each other
+    test "lists in lists, null items, enums and dates in a list, maps in a list" {
+        some := new nested();
+        row := new list<_int64>();
+        row.add(1);
+        row.add(2);
+        some.grid.add(row);
+        some.grid.add(new list<_int64>());
+        some.maybe.add("x");
+        some.maybe.add(null);
+        some.colours.add(colour.green);
+        some.days.add(date.of(2026, 12, 7));
+        room := new hash_map<string, _int64>();
+        room.put("beds", 2);
+        some.rooms.add(room);
+        text := some.to_json();
+        expect(text).should_be("{\"grid\":[[1,2],[]],\"maybe\":[\"x\",null],\"colours\":[\"green\"],\"days\":[\"2026-12-07\"],\"rooms\":[{\"beds\":2}]}");
+        back := nested.from_json(text);
+        expect(back.to_json()).should_be(text);
+        expect(back.grid.at(0).at(1)).should_be(2);
+        expect(back.maybe.at(1) == null);
+        expect(back.colours.at(0) == colour.green);
+        expect(back.rooms.at(0).at("beds")!!).should_be(2);
+    }
+    test "an enum's name there is not, inside a list, throws json_exception" {
+        expect_throws<json_exception>() { nested.from_json("{\"colours\":[\"blue\"]}"); };
+    }
+
+    // ---------------------------------------------------------------- type parameters
+    test "a class with a type parameter: of a class with @json" {
+        some := new page<place>();
+        some.items.add(a_place("Oslo"));
+        some.total = 1;
+        some.first = a_place("Bern");
+        some.notes.put("n", a_place("Rome"));
+        text := some.to_json();
+        expect(text).should_be("{\"items\":[{\"city\":\"Oslo\"}],\"total\":1,\"first\":{\"city\":\"Bern\"},\"notes\":{\"n\":{\"city\":\"Rome\"}}}");
+        back := page<place>.from_json(text);
+        expect(back.items.at(0).city).should_be("Oslo");
+        expect(back.first!!.city).should_be("Bern");
+        expect(back.notes.at("n")!!.city).should_be("Rome");
+    }
+    test "... of text, of a number class, of a date" {
+        words := page<string>.from_json("{\"items\":[\"a\",\"b\"],\"total\":2,\"first\":\"a\"}");
+        expect(words.items.at(1)).should_be("b");
+        expect(words.to_json()).should_be("{\"items\":[\"a\",\"b\"],\"total\":2,\"first\":\"a\",\"notes\":{}}");
+        numbers := page<int>.from_json("{\"items\":[4,5],\"first\":null}");
+        expect(numbers.items.at(1).value).should_be(5);
+        expect(numbers.first == null);
+        days := page<date>.from_json("{\"items\":[\"2026-12-07\"],\"first\":\"2020-02-29\"}");
+        expect(days.first!!.day()).should_be(29);
+        expect(days.to_json()).should_be("{\"items\":[\"2026-12-07\"],\"total\":0,\"first\":\"2020-02-29\",\"notes\":{}}");
+    }
+    test "two type parameters; a class with type parameters as a field and inside itself" {
+        both := two<string, place>.from_json("{\"left\":\"l\",\"right\":{\"city\":\"Bern\"}}");
+        expect(both.left!! + both.right!!.city).should_be("lBern");
+        deep := two<page<string>, int>.from_json("{\"left\":{\"items\":[\"x\"]},\"right\":3}");
+        expect(deep.left!!.items.at(0)).should_be("x");
+        expect(deep.right!!.value).should_be(3);
+        holder := new holds_pages();
+        holder.places.items.add(a_place("Oslo"));
+        back := holds_pages.from_json(holder.to_json());
+        expect(back.places.items.at(0).city).should_be("Oslo");
+        expect(back.words == null);
+    }
+    test "read_json and write_json of a class with a type parameter" {
+        out := new json_output();
+        some := new page<string>();
+        some.items.add("a");
+        out.begin_array();
+        out.next_item();
+        some.write_json(out);
+        out.next_item();
+        some.write_json(out);
+        out.end_array();
+        from := new json_reader(out.build());
+        from.begin_array();
+        count : _int64 = 0;
+        while(from.next_item()) { count += page<string>.read_json(from).items.size(); }
+        from.finish();
+        expect(count).should_be(2);
+    }
+}

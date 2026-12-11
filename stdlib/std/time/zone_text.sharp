@@ -1,0 +1,165 @@
+mod std.time;
+
+/**
+ * Formats and parses zoned_date_time values with a pattern: the pattern letters of date_time_formatter (yyyy MM dd
+ * HH mm ss SSS EEE MMM, X x Z for offsets ...) plus the zone letters:
+ *
+ *   VV     the zone id               Europe/Paris, America/New_York, UTC, +02:00
+ *   z zz zzz   the short name        CET, CEST, EST, PST, IST, +0530 (as the database has it)
+ *   O      the offset as "GMT"       GMT, GMT+2, GMT-5:30            OOOO -> GMT+02:00
+ *
+ *     f := "yyyy-MM-dd HH:mm VV"
+ *     zoned_date_time.parse("2024-03-10 03:30 America/New_York", f).to_string()   // 2024-03-10T03:30:00-04:00[America/New_York]
+ *     zoned_date_time.parse("2024-03-10 03:30 America/New_York", f).format("HH:mm z (O)")   // "03:30 EDT (GMT-4)"
+ *
+ * You normally call zoned_date_time.format / parse; this class holds the work.
+ *
+ * What is NOT supported (it says so with a date_time_exception rather than guessing):
+ *   - `zzzz`, the long name ("Central European Summer Time"): that needs locale data the library does not carry
+ *   - parsing `z` or `O`: a short name is not unique in the world ("IST", "CST"): parse with `VV` or an offset
+ *   - `V` with a count other than two
+ *
+ * PARSING `VV`: the pattern is read WITHOUT the zone letters, after the zone id has been cut out of the text. To find
+ * the id the text is searched from the left for the first place where a known zone id starts (the longest known id at
+ * that place) such that the rest of the text matches the rest of the pattern. If the pattern also has X, x or Z the
+ * text names a moment (offset and zone), shown in the zone; without an offset the local time is resolved like
+ * zoned_date_time.of. A pattern with an offset letter and no VV gives a zone that is just the offset.
+ */
+class zone_text {
+
+    private static def gmt_text(offset: zone_offset, long_form: bool) : string {
+        total : _int64 = offset.total_seconds() as _int64;
+        if(total == 0) { return "GMT"; }
+        w := new time_text_writer();
+        w.put_text("GMT");
+        size : _int64 = total;
+        if(total < 0) {
+            w.put('-');
+            size = 0 - total;
+        } else {
+            w.put('+');
+        }
+        if(long_form) {
+            w.put_padded(size / 3600, 2);
+            w.put(':');
+            w.put_padded((size / 60) % 60, 2);
+            if(size % 60 != 0) { w.put(':'); w.put_padded(size % 60, 2); }
+        } else {
+            w.put_number(size / 3600);
+            if((size / 60) % 60 != 0 || size % 60 != 0) { w.put(':'); w.put_padded((size / 60) % 60, 2); }
+            if(size % 60 != 0) { w.put(':'); w.put_padded(size % 60, 2); }
+        }
+        return w.text();
+    }
+
+    /** formats the part of the pattern collected so far (the zone letters are taken out and written by hand) */
+    private static def flush(done: time_text_writer, part: time_text_writer, value: zoned_date_time) {
+        if(part.size() > 0) {
+            done.put_text(date_time_formatter.of_pattern(part.text()).format(value.to_offset_date_time()));
+        }
+    }
+
+    /** the text of `value` in `pattern` */
+    static def format(value: zoned_date_time, pattern: string) : string {
+        size : _int64 = sizeof(pattern.data);
+        done := new time_text_writer();
+        part := new time_text_writer();
+        in_quote : bool = false;
+        i : _int64 = 0;
+        while(i < size) {
+            c : _int8 = pattern.data!![i];
+            if(c == '\'') {
+                in_quote = !in_quote;
+                part.put(c);
+                i++;
+            } else if(!in_quote && (c == 'V' || c == 'z' || c == 'O')) {
+                run : _int64 = 0;
+                while(i + run < size && pattern.data!![i + run] == c) { run++; }
+                flush(done, part, value);
+                part = new time_text_writer();
+                if(c == 'V') {
+                    if(run != 2) { throw new date_time_exception("pattern \"" + pattern + "\": the zone id is written VV (two letters)"); }
+                    done.put_text(value.zone().id());
+                } else if(c == 'z') {
+                    if(run > 3) { throw new date_time_exception("pattern \"" + pattern + "\": zzzz (the long zone name) is not supported - use z or VV"); }
+                    done.put_text(value.abbreviation());
+                } else {
+                    if(run != 1 && run != 4) { throw new date_time_exception("pattern \"" + pattern + "\": use O or OOOO"); }
+                    done.put_text(gmt_text(value.offset(), run == 4));
+                }
+                i += run;
+            } else {
+                part.put(c);
+                i++;
+            }
+        }
+        flush(done, part, value);
+        return done.text();
+    }
+
+    /** true when `c` is an identifier character of a zone id */
+    private static def is_id_char(c: _int64) : bool {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '/' || c == '_' || c == '+' || c == '-' || c == ':';
+    }
+
+    /** the zoned_date_time that `text` says in `pattern` (see the class comment) */
+    static def parse(text: string, pattern: string) : zoned_date_time {
+        size : _int64 = sizeof(pattern.data);
+        reduced := new time_text_writer();
+        in_quote : bool = false;
+        has_zone : bool = false;
+        has_offset : bool = false;
+        i : _int64 = 0;
+        while(i < size) {
+            c : _int8 = pattern.data!![i];
+            if(c == '\'') {
+                in_quote = !in_quote;
+                reduced.put(c);
+                i++;
+            } else if(!in_quote && (c == 'V' || c == 'z' || c == 'O')) {
+                run : _int64 = 0;
+                while(i + run < size && pattern.data!![i + run] == c) { run++; }
+                if(c != 'V') {
+                    throw new date_time_exception("pattern \"" + pattern + "\": a zone name or O cannot be parsed (not unique): use VV or an offset letter");
+                }
+                if(run != 2 || has_zone) { throw new date_time_exception("pattern \"" + pattern + "\": exactly one VV is expected"); }
+                has_zone = true;
+                i += run;
+            } else {
+                if(!in_quote && (c == 'X' || c == 'x' || c == 'Z')) { has_offset = true; }
+                reduced.put(c);
+                i++;
+            }
+        }
+        formatter : date_time_formatter = date_time_formatter.of_pattern(reduced.text());
+        if(!has_zone) {
+            if(!has_offset) {
+                throw new date_time_exception("pattern \"" + pattern + "\" has neither VV nor an offset: the zone cannot be known");
+            }
+            value : offset_date_time = formatter.parse_offset_date_time(text);
+            return zoned_date_time.of_instant(value.to_instant(), zone_id.of_offset(value.offset()));
+        }
+        n : _int64 = sizeof(text.data);
+        for(start : _int64 = 0; start < n; start++) {
+            first : _int64 = text.data!![start];
+            if(!is_id_char(first) || first == '+' || first == '-' || (first >= '0' && first <= '9')) { continue; }
+            end : _int64 = start;
+            while(end < n && is_id_char(text.data!![end])) { end++; }
+            for(stop : _int64 = end; stop > start + 1; stop--) {
+                id : string = text.substring(start, stop);
+                if(!zone_id.is_valid(id)) { continue; }
+                rest : string = text.substring(0, start) + text.substring(stop, n);
+                try {
+                    zone : zone_id = zone_id.of(id);
+                    if(has_offset) {
+                        value : offset_date_time = formatter.parse_offset_date_time(rest);
+                        return zoned_date_time.of_instant(value.to_instant(), zone);
+                    }
+                    return zoned_date_time.of(formatter.parse_date_time(rest), zone);
+                } catch(e: date_time_exception) {
+                }
+            }
+        }
+        throw new date_time_exception("zoned date-time \"" + text + "\" does not match the pattern \"" + pattern + "\" (a known zone id was not found in the right place)");
+    }
+}

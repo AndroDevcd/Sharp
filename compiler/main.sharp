@@ -26,6 +26,12 @@ import (
     backend.compiler.program,
     backend.preprocessor,
     backend.stand_ins,
+    backend.annotations,
+    backend.written,
+    backend.written.driver,
+    backend.written.annotated,
+    backend.written.generators,
+    backend.compiler.annotations,
     std.io.coroutines,
     backend.types.declarations,
     backend.types.program,
@@ -74,8 +80,33 @@ def main(args: string[]) : int {
     // (the code is handed to exit(): on a runtime built before 2026-11-15 what `main`
     //  returns did not become the exit code of the process - tests/suite/known_bugs)
     code := compile_from_command_line(args);
-    if(code != 0) { exit(code); }
+    if(code != 0) {
+        remove_earlier_output();
+        exit(code);
+    }
     return 0;
+}
+
+// The executable this run is to write ("" until that is known), and whether it has written it.
+executable_to_write : string = "";
+executable_was_written : bool = false;
+
+/**
+ * A build that failed leaves no executable behind. The one an EARLIER build
+ * wrote is still there, built from source that is no longer what the files
+ * say - and `sharp build/outputs/app` would run it without a word, as if
+ * the build had worked. So it is removed, and that is said.
+ */
+def remove_earlier_output() {
+    if(executable_to_write == "" || executable_was_written) { return; }
+    try {
+        earlier := new file(executable_to_write);
+        if(earlier.exists() && earlier.is_file() && earlier.remove()) {
+            println("note: the build failed, so the executable of an earlier build was removed: " + executable_to_write);
+        }
+    } catch(e: throwable) {
+        // (it could not be removed: the errors above are what matters)
+    }
 }
 
 /** one run of the compiler; returns its exit code (the table above) */
@@ -128,6 +159,9 @@ def compile_from_command_line(args: string[]) : int {
         process_settings();
         // the project's tests folder: left out of the program, or kept by a build that collects tests
         apply_tests_folder();
+        // a project that is a package has no `main`; the packages the project builds with (packages.sharp)
+        prepare_package_project();
+        load_packages();
     }
     // (`-tests a.sharp b.sharp`: the tests declared in the files named - there is no tests folder)
     // (-analysis and -ir show the last file of the program: noted before the library's files,
@@ -139,6 +173,8 @@ def compile_from_command_line(args: string[]) : int {
     if(sizeof(options.inspected_file.data) > 0) { options.inspected_file = new file(options.inspected_file).absolute_path(); }
     remove_ignored_files(files);
     if(!options.compile) { check_output_is_not_a_source(files, output_path()); }
+    // (`-c` and the editor's `-ide` without `-o` write no executable: none is removed either)
+    if(!options.compile && !(options.ide_folder != "" && !options.out_given)) { executable_to_write = output_path(); }
     return exec_runtime(files);
 }
 
@@ -212,6 +248,7 @@ def exec_runtime(files: list<string>) : int {
 
     if(options.clean_build) {
        flush_cache();
+       flush_generators();
     }
 
     stage_started : decimal = now_ms();
@@ -251,68 +288,61 @@ def exec_runtime(files: list<string>) : int {
         progress("parsed " + units.size() + " file(s), no errors");
     }
 
-    // ---- mock<T>() and subject<T>(...): built-ins that need a class written for them, FROM the
-    //      program's declarations. So a program that asks for one is declared a first time here,
-    //      without those classes; they are written out and join the program as units of their own
-    //      (backend/stand_ins/stand_ins.sharp). A program that asks for neither skips all of this.
+    // ---- code the compiler writes: the classes of `annotation` declarations (from the syntax alone)
+    //      and of mock<T>() / subject<T>(...) (from the program's declarations: a program that asks
+    //      for one is declared a first time for it). Each is written as source text and joins the
+    //      program as a unit of its own, through one way in (backend/written/written_code.sharp;
+    //      the generators and their order: backend/written/driver).
     // (the tests written as declarations are part of a build that collects them, and of no other:
     //  project.sharp, collects_test_declarations)
     collects_tests : _int64 = collects_test_declarations() ? 1 : 0;
     library_folders := library_folders_of_build();
-    stand_ins_missing : _int64 = 0;
-    asks := find_stand_in_asks(units, collects_tests, library_folders);
-    if(asks.size() > 0) {
-        first_found := new list<diagnostic>();
-        declared_first := pre_process(units, first_found, collects_tests, library_folders);
-        process_imports(declared_first, first_found);
-        resolve_type_names(declared_first, first_found);
-        check_classes(declared_first, first_found);
-        if(count_errors(first_found) == 0) { resolve_members(declared_first, first_found); }
-
-        if(count_errors(first_found) > 0) {
-            // mistakes in the declarations: the compile proper below reports them, and nothing is written
-            stand_ins_missing = 1;
-        } else {
-            stand_in_units := write_stand_ins(declared_first, asks, first_found);
-            if(count_errors(first_found) > 0) {
-                // (only what could not be written: every warning of this first time is given again below)
-                not_written := new list<diagnostic>();
-                foreach(problem in first_found) {
-                    if(problem.code == "E0717") { not_written.add(problem); }
-                }
-                print_within_limit(not_written, options.max_errors as _int64);
-                println("" + (count_errors(not_written) as _int64) + " error(s)");
-                return 1;
-            }
-            stand_in_problems : decimal = 0;
-            foreach(stand_in_unit in stand_in_units) {
-                if(!stand_in_unit.is_good()) {
-                    stand_in_problems += print_within_limit(stand_in_unit.parsed!!.errors, options.max_errors as _int64);
-                }
-                stand_in_unit.written_by_compiler = 1;
-                units.add(stand_in_unit);
-            }
-            if(stand_in_problems > 0) {
-                println("" + (stand_in_problems as _int64) + " error(s)");
-                return 1;
-            }
-        }
+    // (a project build also puts each written unit in build/generated, to be read: project.sharp)
+    written_code := write_generated_code(units, collects_tests, library_folders, written_code_folder(), generator_runner_of_build());
+    // THE EDITOR'S CHECK (-ide) does not stop at what a generator said or at a mistake found building
+    // one: those problems go on with everything else the check finds, into the files the editor reads
+    // (they are added to `found` below). A build stops here - and so does a check whose written code
+    // does not even parse.
+    if(written_code.stopped() == 1 && (options.ide_folder == "" || written_code.syntax_errors.size() > 0)) {
+        stopped_by : list<diagnostic> = written_code.errors();
+        print_within_limit(stopped_by, options.max_errors as _int64);
+        println("" + (count_errors(stopped_by) as _int64) + " error(s)");
+        return 1;
     }
+    // (1: the first declaration found mistakes - the compile proper below reports them - and what
+    //  needed the declarations was not written)
+    stand_ins_missing : _int64 = written_code.declarations_failed;
+    // a package has no `main` of its own: so that code generation can run - and the native parts build - it is
+    // given one that does nothing (packages.sharp); the program that results is never kept
+    if(options.package_build && !options.compile && options.ide_folder == "") { units.add(package_entry_unit()); }
 
     // ---- names: what every file declares, and what every type name means
     found := new list<diagnostic>();
     stage_started = now_ms();
+    // (what a generator of the program said about a class without stopping the build: `code.warning` -
+    //  and, in the editor's check, everything that would have stopped a build: above)
+    found.add_all(written_code.problems);
     whole_program := pre_process(units, found, collects_tests, library_folders);
     whole_program.stand_ins_not_written = stand_ins_missing;
+    // the packages the build uses: which files are theirs (-ide says so; their warnings are left out)
+    foreach(each in options.packages_in_use) {
+        listed := new used_package(each.address, each.version, each.folder);
+        listed.linked = each.linked ? 1 : 0;
+        whole_program.packages.add(listed);
+    }
     // whose code each file is - the program's, its tests', a library's: which `main` the program
     // starts at (backend/compiler/program/main_function.sharp), which files are test code (coverage)
     whole_program.tests_folder = options.tests_dir;
+    whole_program.main_module = options.main_module;
+    whole_program.runs_generators = options.run_generators ? 1 : 0;
     // a tests build: the compiler writes the entry point that runs the declarations (backend/compiler/testing)
     whole_program.runs_tests = options.tests ? 1 : 0;
     whole_program.project_tests_folder = project_tests_folder();
     whole_program.tests_run_name = tests_run_name();
     // a build that trusts the standard library leaves its bodies for later (library_trust.sharp)
     if(leaves_library_for_later()) { mark_library_on_demand(whole_program, units); }
+    // (the program around the program's generators: only what its `main` reaches is analysed)
+    if(options.main_module != "") { mark_all_but_the_entry_on_demand(whole_program, units); }
     // (no standard library at all: said once, alone, before its missing names set off
     //  a message each - backend/compiler/program/required_declarations.sharp)
     in_project : _int64 = options.compile_mode == compilation_mode.project_mode ? 1 : 0;
@@ -327,6 +357,8 @@ def exec_runtime(files: list<string>) : int {
     stage_started = now_ms();
     resolve_type_names(whole_program, found);
     resolve_ms : decimal = now_ms() - stage_started;
+    // (-annotated: what a generator would be given, read from the program as it is declared so far)
+    if(options.show_annotated != "") { print_places_annotated_with(whole_program, options.show_annotated); }
 
     stage_started = now_ms();
     check_classes(whole_program, found);
@@ -388,6 +420,9 @@ def exec_runtime(files: list<string>) : int {
     if(bodies != null) {
         check_components(bodies!!);
         check_obfuscate_blocks(bodies!!);
+        // ... and the annotations: what each is, and the object every `@name(...)` stands for
+        // (backend/compiler/annotations)
+        check_annotations(bodies!!);
     }
     components_ms : decimal = now_ms() - stage_started;
 
@@ -488,10 +523,11 @@ def exec_runtime(files: list<string>) : int {
 
     written := output_path();
     if(!generate_executable(analysed!!, files, written)) { return 1; }
+    executable_was_written = true;
+    if(options.package_build) { return finish_package_build(written); }
 
     // ---- -run: the program that was just written, on the runtime
     // ---- -coverage: the same, on the debugger, which counts the lines that run
-    // ---- -profile: the same, on the debugger, which measures where the time goes
-    if(options.run_source || options.coverage || options.profile) { return run_program(written); }
+    if(options.run_source || options.coverage) { return run_program(written); }
     return 0;
 }

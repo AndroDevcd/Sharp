@@ -1,0 +1,185 @@
+mod suite.library.image;
+
+import ( std.testing, std.image, std.io )
+
+/**
+ * Decoding of files the library did not write (image_fixtures.sharp, made by make_fixtures.py with the Python standard library):
+ * every PNG colour type and bit depth, interlaced PNG, BMP of 1 to 24 bits, GIF still and animated, a progressive JPEG.
+ */
+
+/** the index of the first byte where the two differ by more than `tolerance`, -1 when they agree, -2 for different lengths */
+def mismatch(a: _int8[], b: _int8[], tolerance: _int64) : _int64 {
+    if(sizeof(a) != sizeof(b)) { return 0 - 2; }
+    for(i : _int64 = 0; i < sizeof(a); i++) {
+        d := (a[i] & 0xff) - (b[i] & 0xff);
+        if(d < 0) { d = 0 - d; }
+        if(d > tolerance) { return i; }
+    }
+    return 0 - 1;
+}
+
+def decodes_exactly(name: string) {
+    pic := image.decode(image_fixtures.file(name));
+    expect("" + pic.width + " x " + pic.height).named(name + " size").should_be(image_fixtures.size(name));
+    expect(mismatch(pic.pixels, image_fixtures.pixels(name), 0)).named(name).should_be(0 - 1);
+}
+
+tests "suite.library.image.decode" {
+    tests "png_gray" {
+        test "every bit depth of gray" {
+            decodes_exactly("png_gray1");
+            decodes_exactly("png_gray2");
+            decodes_exactly("png_gray4");
+            decodes_exactly("png_gray8");
+            decodes_exactly("png_gray16");
+        }
+        test "gray with alpha, 8 and 16 bits" {
+            decodes_exactly("png_gray8_alpha");
+            decodes_exactly("png_gray16_alpha");
+        }
+        test "gray with a colour key (tRNS) makes the matching pixels transparent" {
+            decodes_exactly("png_gray8_key");
+        }
+        test "interlaced gray" {
+            decodes_exactly("png_gray8_adam7");
+            decodes_exactly("png_gray4_adam7");
+        }
+    }
+
+    tests "png_colour" {
+        test "rgb 8 and 16 bits" {
+            decodes_exactly("png_rgb8");
+            decodes_exactly("png_rgb16");
+        }
+        test "rgba 8 and 16 bits" {
+            decodes_exactly("png_rgba8");
+            decodes_exactly("png_rgba16");
+        }
+        test "interlaced rgb and rgba" {
+            decodes_exactly("png_rgb8_adam7");
+            decodes_exactly("png_rgba8_adam7");
+            decodes_exactly("png_rgba16_adam7");
+        }
+        test "rgb with a colour key" {
+            decodes_exactly("png_rgb8_key");
+        }
+    }
+
+    tests "png_palette" {
+        test "every depth of palette, with transparency" {
+            decodes_exactly("png_palette1");
+            decodes_exactly("png_palette2");
+            decodes_exactly("png_palette4");
+            decodes_exactly("png_palette8");
+        }
+        test "an opaque palette" {
+            decodes_exactly("png_palette8_opaque");
+        }
+        test "interlaced palettes" {
+            decodes_exactly("png_palette4_adam7");
+            decodes_exactly("png_palette8_adam7");
+        }
+    }
+
+    tests "bmp" {
+        test "24 bits with padded rows" { decodes_exactly("bmp_24"); }
+        test "24 bits stored from the top" { decodes_exactly("bmp_24_topdown"); }
+        test "8 bits with a palette" { decodes_exactly("bmp_8"); }
+        test "4 bits" { decodes_exactly("bmp_4"); }
+        test "1 bit" { decodes_exactly("bmp_1"); }
+    }
+
+    tests "gif" {
+        test "a still picture" { decodes_exactly("gif_still"); }
+        test "256 colours of noise: the string table fills up and is cleared" { decodes_exactly("gif_noise256"); }
+
+        test "image.decode of an animation gives the first frame, whole" {
+            pic := image.decode(image_fixtures.file("gif_animation"));
+            expect(pic.width).should_be(6);
+            expect(pic.height).should_be(4);
+            expect(pic.pixel(0, 0)).should_be(image.rgba(255, 0, 0, 255));
+            expect(pic.pixel(3, 2)).should_be(image.rgba(255, 0, 0, 255));
+        }
+
+        test "an animation: frames are whole canvases, delays and loop count are read" {
+            movie := animated_image.decode(image_fixtures.file("gif_animation"));
+            expect(movie.frame_count()).should_be(3);
+            expect(movie.width()).should_be(6);
+            expect(movie.height()).should_be(4);
+            expect(movie.delay_ms(0)).should_be(100);
+            expect(movie.delay_ms(1)).should_be(200);
+            expect(movie.delay_ms(2)).should_be(300);
+            expect(movie.duration_ms()).should_be(600);
+            expect(movie.loops).should_be(3);
+            want := image_fixtures.pixels("gif_animation");
+            for(f : _int64 = 0; f < 3; f++) {
+                frame := movie.frame(f);
+                part := frame.pixels;
+                expected := new _int8[sizeof(part)];
+                for(i : _int64 = 0; i < sizeof(part); i++) { expected[i] = want[f * 96 + i]; }
+                expect(mismatch(part, expected, 0)).named("frame " + f).should_be(0 - 1);
+            }
+        }
+
+        test "an animation's header is read without decoding" {
+            info := image_info.of(image_fixtures.file("gif_animation"));
+            expect(info.frames).should_be(3);
+            expect(info.is_animated());
+            expect(info.loops).should_be(3);
+            expect(info.has_alpha);
+        }
+
+        test "a still GIF decodes as an animation of one frame" {
+            movie := animated_image.decode(image_fixtures.file("gif_still"));
+            expect(movie.frame_count()).should_be(1);
+            expect(movie.loops).should_be(0 - 1);
+        }
+
+        test "a PNG decodes as an animation of one frame" {
+            movie := animated_image.decode(image_fixtures.file("png_rgb8"));
+            expect(movie.frame_count()).should_be(1);
+        }
+    }
+
+    tests "jpeg" {
+        test "a progressive JPEG (spectral selection) decodes close to the picture it was made from" {
+            data := image_fixtures.file("jpeg_progressive_gray");
+            pic := image.decode(data);
+            expect(pic.width).should_be(16);
+            expect(pic.height).should_be(16);
+            expect(mismatch(pic.pixels, image_fixtures.pixels("jpeg_progressive_gray"), 14)).should_be(0 - 1);
+        }
+        test "its header says progressive size without decoding" {
+            info := image_info.of(image_fixtures.file("jpeg_progressive_gray"));
+            expect(info.format).should_be("jpeg");
+            expect(info.width).should_be(16);
+        }
+    }
+
+    tests "headers" {
+        test "the format is found by the first bytes" {
+            expect(image_info.format_of(image_fixtures.file("png_rgb8"))!!).should_be("png");
+            expect(image_info.format_of(image_fixtures.file("bmp_24"))!!).should_be("bmp");
+            expect(image_info.format_of(image_fixtures.file("gif_still"))!!).should_be("gif");
+            expect(image_info.format_of(image_fixtures.file("jpeg_progressive_gray"))!!).should_be("jpeg");
+            expect(image_info.format_of(new _int8[] { 1, 2, 3, 4, 5, 6, 7, 8 }) == null);
+            expect(image_info.format_of(null) == null);
+        }
+        test "the size of every fixture is read from its header" {
+            names := image_fixtures.names();
+            for(i : _int64 = 0; i < names.size(); i++) {
+                name := names.at(i);
+                info := image_info.of(image_fixtures.file(name));
+                expect("" + info.width + " x " + info.height).named(name).should_be(image_fixtures.size(name));
+            }
+        }
+        test "alpha is told from the colour type and tRNS" {
+            expect(image_info.of(image_fixtures.file("png_rgba8")).has_alpha);
+            expect(image_info.of(image_fixtures.file("png_gray8_alpha")).has_alpha);
+            expect(image_info.of(image_fixtures.file("png_palette4")).has_alpha);
+            expect(image_info.of(image_fixtures.file("png_gray8_key")).has_alpha);
+            expect(!image_info.of(image_fixtures.file("png_rgb8")).has_alpha);
+            expect(!image_info.of(image_fixtures.file("png_palette8_opaque")).has_alpha);
+        }
+    }
+}

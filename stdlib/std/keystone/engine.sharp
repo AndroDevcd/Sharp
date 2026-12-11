@@ -1,0 +1,41 @@
+mod std.keystone;
+
+import ( std, std.io, std.data, std.di )
+
+/**
+ * HOW A KEYSTONE DATABASE REACHES ITS FILE. The program asks the engine for a connection when
+ * it opens a database (`app_data.open("app.db")`) and gives it back when it closes it. The real
+ * engine opens the SQLite file; in a test, test_keystone() (std.testing) puts mock_keystone_engine
+ * in its place, so the program's own code runs unchanged on databases that live in memory.
+ *
+ * (Like http_engine for web requests and file_system for files: the edges of the program are
+ * replaceable, the logic in the middle is not.)
+ */
+interface keystone_engine {
+    /** a connection to the database at `path`; made when it is not there */
+    def connect(path: string) : sqlite;
+
+    /** the program is done with the connection it got for `path` */
+    def release(path: string, connection: sqlite);
+}
+
+/** what goes wrong in Keystone itself (SQLite's own mistakes are sql_exceptions): a database of another version or schema, a migration that is missing */
+class keystone_exception base exception {
+    public keystone_exception(message : string?) -> base(message) {}
+}
+
+/** the real engine: SQLite files, and `:memory:` */
+class keystone_hal : keystone_engine {
+    override def connect(path: string) : sqlite {
+        return sqlite.open(path);
+    }
+
+    override def release(path: string, connection: sqlite) {
+        connection.close();
+    }
+}
+
+/** how a program reaches its databases: the real ones, unless a test puts others in place (test_keystone(), std.testing) */
+component keystone_storage {
+    single { replaceable<keystone_engine>() { return new keystone_hal() as keystone_engine; } }
+}

@@ -1,0 +1,647 @@
+mod std.image;
+
+import ( std.io, std.math, platform.kernel )
+
+/**
+ * A PICTURE: width * height pixels, each red, green, blue and alpha of 8 bits (RGBA, alpha 255 = opaque, NOT premultiplied),
+ * in one byte array, row after row from the top left. Read, change, resize, turn, write.
+ *
+ *     pic := image.load("photo.jpg");                                // PNG, JPEG, GIF (first frame) or BMP, found by its bytes
+ *     small := pic.fit(800, 600);                                    // shrinks to fit, keeps the proportions
+ *     small.save("thumb.png");                                       // the format by the ending of the name
+ *     jpeg := small.to_jpeg(new encode_options().quality(80));       // or as bytes
+ *
+ *     canvas := new image(400, 300);                                 // transparent black
+ *     canvas.fill(image.rgba(255, 255, 255, 255));                   // white
+ *     canvas.draw(small, 20, 20);                                    // laid over it, alpha respected
+ *     canvas.line(0, 0, 399, 299, image.rgba(255, 0, 0, 255));
+ *
+ * COLOURS are numbers, 0xRRGGBBAA in an _int64: image.rgba(r, g, b, a) makes one, image.red_of(c) and its friends take it apart.
+ *
+ * WHAT IT READS AND WRITES
+ *   read    PNG (every colour type and bit depth, interlaced), JPEG (baseline and progressive; 16-bit PNG is reduced to 8),
+ *           GIF (the first frame here, all of them in animated_image), BMP. Everything arrives as RGBA.
+ *   write   PNG (filters, compression level, gray / palette / RGB / RGBA chosen from the pixels), JPEG (quality, chroma
+ *           subsampling), GIF (a palette of up to 256 colours, optional dither), BMP (32-bit with alpha).
+ *   not     WebP, TIFF, HEIC, AVIF, SVG; colour profiles (ICC is ignored: the pixels are used as stored); 16-bit or floating point
+ *           pictures (reduced to 8 bits when read); EXIF is read only for its orientation (image.decode_upright applies it).
+ *
+ * LIMITS. A picture is decoded only after its HEADER says it fits image_limits (50 megapixels, 1000 GIF frames by default), so a
+ * file that claims 65535 x 65535 pixels is refused with image_limit_exception before anything is allocated. A picture you make
+ * yourself (new image(w, h)) is held only to what an array can hold (2 GB, about 500 megapixels).
+ *
+ * THREADS. An image is a mutable object: functions that CHANGE it (put, fill, draw, line ...) are not safe to call from two
+ * threads on one image. The functions that return a new image (crop, resize, rotate_90, blur ...) leave this one alone and
+ * can run on many threads at once.
+ *
+ * WHERE THE WORK IS DONE. Decoding, encoding, resizing, blurring, turning, compositing and the colour maps run in the VM's native
+ * library (stb_image for the decoders, see doc/IMAGES.md); a VM without it throws image_exception from those functions. Pixel
+ * access, headers (image_info), BMP, histogram and the drawing of lines and shapes are Sharp.
+ *
+ * A NAME CLASH: std.guikit has a class `image` of its own (a picture ready to draw in a window). A program that imports both
+ * writes `std.image#image` for this one.
+ *
+ *      Go comparison: image.RGBA with image/png, image/jpeg, image/gif, image/draw and golang.org/x/image/draw;
+ *      Java: BufferedImage + ImageIO; Python: PIL.Image.
+ */
+class image {
+    /** pixels along a row */
+    width : _int64;
+    /** rows */
+    height : _int64;
+    /** width * height * 4 bytes: red, green, blue, alpha of each pixel, row after row; a byte is read as `b & 0xff` */
+    pixels : _int8[];
+
+    /** a transparent black picture of this size */
+    image(width: _int64, height: _int64) {
+        check_size(width, height);
+        self->width = width;
+        self->height = height;
+        self->pixels = new _int8[width * height * 4];
+    }
+
+    /** a picture made of these pixels (width * height * 4 bytes, RGBA): the array is used as it is, not copied */
+    image(width: _int64, height: _int64, pixels: _int8[]) {
+        check_size(width, height);
+        if(sizeof(pixels) != width * height * 4) {
+            throw new illegal_argument_exception("image: " + width + " x " + height + " pixels are " + (width * height * 4) + " bytes, the array has " + sizeof(pixels));
+        }
+        self->width = width;
+        self->height = height;
+        self->pixels = pixels;
+    }
+
+    private static def check_size(width: _int64, height: _int64) {
+        if(width < 1 || height < 1) { throw new illegal_argument_exception("image: the size is at least 1 x 1, not " + width + " x " + height); }
+        if(width > 2147483647 || height > 2147483647 || width * height > 536870000) {
+            throw new image_limit_exception("image: " + width + " x " + height + " pixels do not fit in an array (2 GB)");
+        }
+    }
+
+    // ---------------------------------------------------------------- colours
+
+    /** the colour 0xRRGGBBAA of these channels (each 0 to 255; more or less is cut to that) */
+    static def rgba(red: _int64, green: _int64, blue: _int64, alpha: _int64) : _int64 {
+        return (clamp(red) << 24) | (clamp(green) << 16) | (clamp(blue) << 8) | clamp(alpha);
+    }
+
+    private static def clamp(v: _int64) : _int64 { return v < 0 ? 0 : v > 255 ? 255 : v; }
+
+    static def red_of(color: _int64) : _int64 { return (color >> 24) & 255; }
+    static def green_of(color: _int64) : _int64 { return (color >> 16) & 255; }
+    static def blue_of(color: _int64) : _int64 { return (color >> 8) & 255; }
+    static def alpha_of(color: _int64) : _int64 { return color & 255; }
+
+    // ---------------------------------------------------------------- pixels
+
+    /** is (x, y) inside the picture? */
+    def contains(x: _int64, y: _int64) : bool { return x >= 0 && y >= 0 && x < width && y < height; }
+
+    /** the colour (0xRRGGBBAA) of the pixel at (x, y); throws out_of_bounds_exception outside the picture */
+    def pixel(x: _int64, y: _int64) : _int64 {
+        if(!contains(x, y)) { throw new out_of_bounds_exception("image.pixel: (" + x + ", " + y + ") is outside " + width + " x " + height); }
+        at := (y * width + x) * 4;
+        return ((pixels[at] & 0xff) << 24) | ((pixels[at + 1] & 0xff) << 16) | ((pixels[at + 2] & 0xff) << 8) | (pixels[at + 3] & 0xff);
+    }
+
+    /** replace the pixel at (x, y) by `color` (0xRRGGBBAA; no blending); throws out_of_bounds_exception outside the picture */
+    def put(x: _int64, y: _int64, color: _int64) {
+        if(!contains(x, y)) { throw new out_of_bounds_exception("image.put: (" + x + ", " + y + ") is outside " + width + " x " + height); }
+        store(x, y, color);
+    }
+
+    /** put() without the check: the caller has made sure the place is inside */
+    private def store(x: _int64, y: _int64, color: _int64) {
+        at := (y * width + x) * 4;
+        pixels[at] = (color >> 24) & 255;
+        pixels[at + 1] = (color >> 16) & 255;
+        pixels[at + 2] = (color >> 8) & 255;
+        pixels[at + 3] = color & 255;
+    }
+
+    /** the number of pixels */
+    def pixel_count() : _int64 { return width * height; }
+
+    /** a copy that shares nothing with this picture */
+    def copy() : image {
+        return crop(0, 0, width, height);
+    }
+
+    /** do both pictures have the same size and the same pixels? */
+    def same_as(other: image) : bool {
+        if(width != other.width || height != other.height) { return false; }
+        n := sizeof(pixels);
+        for(i : _int64 = 0; i < n; i++) {
+            if(pixels[i] != other.pixels[i]) { return false; }
+        }
+        return true;
+    }
+
+    // ---------------------------------------------------------------- reading
+
+    /**
+     * The picture in `bytes` (a PNG, JPEG, GIF or BMP, found by its first bytes; of an animated GIF the first frame), as stored:
+     * a JPEG that a camera held sideways comes back sideways (decode_upright turns it).
+     * Throws image_exception for bytes that are not a picture, or damaged; image_limit_exception when the header says the picture
+     * is larger than image_limits.max_pixels - before anything is allocated.
+     */
+    static def decode(bytes: _int8[]?) : image {
+        info := image_info.of(bytes);
+        if(info.pixels() > image_limits.max_pixels) {
+            throw new image_limit_exception("the " + info.format + " is " + info.width + " x " + info.height + " pixels, more than the limit of " + image_limits.max_pixels);
+        }
+        require_native();
+        numbers := new _int64[1];
+        numbers[0] = image_limits.max_pixels;
+        done : native_answer = image_door.call(301, bytes!!, numbers);
+        if(done.answer < 0) { throw failure("the " + info.format, done); }
+        return new image(done.answer >> 32, done.answer & 0xFFFFFFFF, done.made as _int8[]);
+    }
+
+    /** decode() and then the turn the JPEG's EXIF orientation asks for, so the picture is upright whatever the camera's position */
+    static def decode_upright(bytes: _int8[]?) : image {
+        info := image_info.of(bytes);
+        pic := decode(bytes);
+        return pic.apply_orientation(info.orientation);
+    }
+
+    /** the picture in a file (see decode); throws io_exception when the file cannot be read */
+    static def load(path: string) : image {
+        return decode(read_file(path));
+    }
+
+    /** load() with the EXIF turn (see decode_upright) */
+    static def load_upright(path: string) : image {
+        return decode_upright(read_file(path));
+    }
+
+    /** the size, format, frames and orientation of the picture in a file, reading no pixels */
+    static def info_of_file(path: string) : image_info {
+        return image_info.of(read_file(path));
+    }
+
+    static def read_file(path: string) : _int8[] {
+        bytes := new file(path).read_bytes();
+        if(bytes == null) { throw new image_exception("the file is empty: " + path); }
+        return bytes!!;
+    }
+
+    /** the turn that makes a picture with this EXIF orientation (1 to 8) upright; 1 returns this very picture */
+    def apply_orientation(orientation: _int64) : image {
+        if(orientation == 2) { return transformed(0); }
+        if(orientation == 3) { return transformed(3); }
+        if(orientation == 4) { return transformed(1); }
+        if(orientation == 5) { return transformed(5); }
+        if(orientation == 6) { return transformed(2); }
+        if(orientation == 7) { return transformed(6); }
+        if(orientation == 8) { return transformed(4); }
+        return self;
+    }
+
+    static def require_native() {
+        if(!native_library.is_used() || image_door.present() != 1) {
+            throw new image_exception("the image library needs the VM's native library (it is not there)");
+        }
+    }
+
+    /** the exception for a negative answer of the native library: its reason is the object it made */
+    static def failure(what: string, done: native_answer) : exception {
+        why := "";
+        reason := done.made as _int8[]?;
+        if(reason != null) { why = new string(reason!!, 0, sizeof(reason!!)); }
+        if(done.answer == -3 || done.answer == -5) { return new image_limit_exception(what + ": " + why); }
+        return new image_exception(what + ": " + why);
+    }
+
+    // ---------------------------------------------------------------- writing
+
+    /** the picture as a PNG; the colour type is picked from the pixels (see encode_options for the rest) */
+    def to_png() : _int8[] { return to_png(new encode_options()); }
+
+    def to_png(options: encode_options) : _int8[] {
+        require_native();
+        numbers := new _int64[5];
+        numbers[0] = width;
+        numbers[1] = height;
+        numbers[2] = options.color_value;
+        numbers[3] = options.filter_value;
+        numbers[4] = options.level_value;
+        done : native_answer = image_door.call(313, pixels, numbers);
+        if(done.answer < 0) { throw failure("PNG", done); }
+        return done.made as _int8[];
+    }
+
+    /** the picture as a JPEG (quality 90); a transparent picture is laid over white first */
+    def to_jpeg() : _int8[] { return to_jpeg(new encode_options()); }
+
+    def to_jpeg(options: encode_options) : _int8[] {
+        require_native();
+        if(width > 65535 || height > 65535) { throw new image_exception("a JPEG is at most 65535 pixels on a side"); }
+        numbers := new _int64[6];
+        numbers[0] = width;
+        numbers[1] = height;
+        numbers[2] = options.quality_value;
+        numbers[3] = options.chroma_value;
+        numbers[4] = options.gray_value ? 1 : 0;
+        numbers[5] = options.background_value;
+        done : native_answer = image_door.call(314, pixels, numbers);
+        if(done.answer < 0) { throw failure("JPEG", done); }
+        return done.made as _int8[];
+    }
+
+    /** the picture as a one-frame GIF (256 colours; a pixel with alpha under 128 is transparent) */
+    def to_gif() : _int8[] { return to_gif(new encode_options()); }
+
+    def to_gif(options: encode_options) : _int8[] {
+        frames := new animated_image();
+        frames.add_frame(self, 0);
+        return frames.to_gif(options);
+    }
+
+    /** the picture as a 32-bit BMP with alpha (large: 4 bytes a pixel, no compression) */
+    def to_bmp() : _int8[] {
+        return bmp_writer.write(width, height, pixels);
+    }
+
+    /** the picture in the format `format` ("png", "jpeg" or "jpg", "gif", "bmp") with these options */
+    def encode(format: string, options: encode_options) : _int8[] {
+        f := format.to_lower();
+        if(f == "png") { return to_png(options); }
+        if(f == "jpeg" || f == "jpg") { return to_jpeg(options); }
+        if(f == "gif") { return to_gif(options); }
+        if(f == "bmp") { return to_bmp(); }
+        throw new image_exception("no way to write a picture as '" + format + "' (png, jpeg, gif and bmp are there)");
+    }
+
+    /** write the picture to a file, in the format its ending says (.png, .jpg, .jpeg, .gif, .bmp) */
+    def save(path: string) {
+        save(path, new encode_options());
+    }
+
+    def save(path: string, options: encode_options) {
+        lower := path.to_lower();
+        format := "";
+        if(lower.ends_with(".png")) { format = "png"; }
+        else if(lower.ends_with(".jpg") || lower.ends_with(".jpeg")) { format = "jpeg"; }
+        else if(lower.ends_with(".gif")) { format = "gif"; }
+        else if(lower.ends_with(".bmp")) { format = "bmp"; }
+        else { throw new image_exception("cannot tell the format from the ending of '" + path + "' (.png, .jpg, .jpeg, .gif, .bmp)"); }
+        new file(path).write_bytes(encode(format, options));
+    }
+
+    // ---------------------------------------------------------------- cutting, turning
+
+    /** the part of the picture that begins at (x, y) and is `w` x `h`; throws illegal_argument_exception when it reaches outside */
+    def crop(x: _int64, y: _int64, w: _int64, h: _int64) : image {
+        if(x < 0 || y < 0 || w < 1 || h < 1 || x + w > width || y + h > height) {
+            throw new illegal_argument_exception("image.crop: " + w + " x " + h + " at (" + x + ", " + y + ") is not inside " + width + " x " + height);
+        }
+        require_native();
+        numbers := new _int64[6];
+        numbers[0] = width;
+        numbers[1] = height;
+        numbers[2] = x;
+        numbers[3] = y;
+        numbers[4] = w;
+        numbers[5] = h;
+        done : native_answer = image_door.call(319, pixels, numbers);
+        if(done.answer < 0) { throw failure("crop", done); }
+        return new image(done.answer >> 32, done.answer & 0xFFFFFFFF, done.made as _int8[]);
+    }
+
+    private def transformed(kind: _int64) : image {
+        require_native();
+        numbers := new _int64[3];
+        numbers[0] = width;
+        numbers[1] = height;
+        numbers[2] = kind;
+        done : native_answer = image_door.call(317, pixels, numbers);
+        if(done.answer < 0) { throw failure("turn", done); }
+        return new image(done.answer >> 32, done.answer & 0xFFFFFFFF, done.made as _int8[]);
+    }
+
+    /** mirrored left to right */
+    def flip_horizontal() : image { return transformed(0); }
+    /** mirrored top to bottom */
+    def flip_vertical() : image { return transformed(1); }
+    /** turned a quarter clockwise: the new width is the old height */
+    def rotate_90() : image { return transformed(2); }
+    def rotate_180() : image { return transformed(3); }
+    /** turned a quarter clockwise three times (a quarter counter-clockwise) */
+    def rotate_270() : image { return transformed(4); }
+    /** rows and columns swapped (mirrored along the diagonal from the top left) */
+    def transpose() : image { return transformed(5); }
+
+    /**
+     * Turned by `degrees` clockwise around the middle. With `expand` the new picture is large enough to hold all of the turned one,
+     * else it keeps the size and the corners are cut. What is not covered by the old picture gets `background` (0xRRGGBBAA;
+     * image.rgba(0, 0, 0, 0) for transparent). `smooth` samples between pixels (bilinear), else the nearest pixel is taken.
+     * Right angles are exact with smooth = false; use rotate_90 and friends when you can, they are lossless and faster.
+     */
+    def rotate(degrees: decimal, expand: bool, background: _int64, smooth: bool) : image {
+        require_native();
+        numbers := new _int64[6];
+        numbers[0] = width;
+        numbers[1] = height;
+        numbers[2] = round(degrees * 1000000) as _int64;
+        numbers[3] = smooth ? 1 : 0;
+        numbers[4] = background & 0xFFFFFFFF;
+        numbers[5] = expand ? 1 : 0;
+        done : native_answer = image_door.call(318, pixels, numbers);
+        if(done.answer < 0) { throw failure("rotate", done); }
+        return new image(done.answer >> 32, done.answer & 0xFFFFFFFF, done.made as _int8[]);
+    }
+
+    // ---------------------------------------------------------------- resizing
+
+    /** this picture at `w` x `h` pixels, made with `filter` (see resize_filter: shrinking widens the filter, so it is pre-filtered) */
+    def resize(w: _int64, h: _int64, filter: resize_filter) : image {
+        if(w < 1 || h < 1) { throw new illegal_argument_exception("image.resize: the size is at least 1 x 1, not " + w + " x " + h); }
+        check_size(w, h);
+        require_native();
+        numbers := new _int64[5];
+        numbers[0] = width;
+        numbers[1] = height;
+        numbers[2] = w;
+        numbers[3] = h;
+        numbers[4] = filter.ordinal;
+        done : native_answer = image_door.call(310, pixels, numbers);
+        if(done.answer < 0) { throw failure("resize", done); }
+        return new image(w, h, done.made as _int8[]);
+    }
+
+    /** resize with lanczos, the best of the filters for most pictures */
+    def resize(w: _int64, h: _int64) : image { return resize(w, h, resize_filter.lanczos); }
+
+    /** this picture times `factor` in both directions (0.5 is half the size), at least 1 x 1 */
+    def scale(factor: decimal, filter: resize_filter) : image {
+        if(factor <= 0) { throw new illegal_argument_exception("image.scale: the factor must be above 0"); }
+        w : _int64 = round(width * factor) as _int64;
+        h : _int64 = round(height * factor) as _int64;
+        return resize(w < 1 ? 1 : w, h < 1 ? 1 : h, filter);
+    }
+
+    /**
+     * Shrunk to fit in `max_width` x `max_height`, the proportions kept; a picture that fits already is returned as it is (never
+     * enlarged). The thumbnail function.
+     */
+    def fit(max_width: _int64, max_height: _int64) : image {
+        if(max_width < 1 || max_height < 1) { throw new illegal_argument_exception("image.fit: the size is at least 1 x 1"); }
+        if(width <= max_width && height <= max_height) { return self; }
+        by_width := max_width / (width * 1.0);
+        by_height := max_height / (height * 1.0);
+        factor := by_width < by_height ? by_width : by_height;
+        w : _int64 = round(width * factor) as _int64;
+        h : _int64 = round(height * factor) as _int64;
+        if(w > max_width) { w = max_width; }
+        if(h > max_height) { h = max_height; }
+        return resize(w < 1 ? 1 : w, h < 1 ? 1 : h, resize_filter.lanczos);
+    }
+
+    // ---------------------------------------------------------------- colours
+
+    private def mapped(tables: _int64[]) : image {
+        require_native();
+        numbers := new _int64[1 + 1024];
+        numbers[0] = 0;
+        for(i : _int64 = 0; i < 1024; i++) { numbers[1 + i] = tables[i]; }
+        done : native_answer = image_door.call(316, pixels, numbers);
+        if(done.answer < 0) { throw failure("colour map", done); }
+        return new image(width, height, done.made as _int8[]);
+    }
+
+    /** the tables of "every channel stays as it is" (red 0-255, green, blue, alpha one after the other) */
+    private static def identity_tables() : _int64[] {
+        tables := new _int64[1024];
+        for(i : _int64 = 0; i < 1024; i++) { tables[i] = i % 256; }
+        return tables;
+    }
+
+    /**
+     * A new picture with the colours mapped through `table` (256 numbers, 0 to 255: the new value of each old one) - the same
+     * table for red, green and blue; alpha is kept. Every adjustment below is one of these.
+     */
+    def map_colors(table: _int64[]) : image {
+        if(sizeof(table) != 256) { throw new illegal_argument_exception("image.map_colors: the table has 256 entries"); }
+        tables := identity_tables();
+        for(i : _int64 = 0; i < 256; i++) {
+            v := table[i];
+            v = v < 0 ? 0 : v > 255 ? 255 : v;
+            tables[i] = v;
+            tables[256 + i] = v;
+            tables[512 + i] = v;
+        }
+        return mapped(tables);
+    }
+
+    /** brightness raised by `amount` (-255 to 255) on every channel, cut at 0 and 255 */
+    def brightness(amount: _int64) : image {
+        table := new _int64[256];
+        for(i : _int64 = 0; i < 256; i++) { table[i] = i + amount; }
+        return map_colors(table);
+    }
+
+    /** contrast: every channel moves away from the middle gray by `factor` (1 unchanged, 0 flat gray, 2 twice as hard) */
+    def contrast(factor: decimal) : image {
+        if(factor < 0) { throw new illegal_argument_exception("image.contrast: the factor cannot be negative"); }
+        table := new _int64[256];
+        for(i : _int64 = 0; i < 256; i++) { table[i] = round(128 + (i - 128) * factor) as _int64; }
+        return map_colors(table);
+    }
+
+    /** gamma: channel = 255 * (channel / 255) ^ (1 / g); above 1 brightens the middle tones, below 1 darkens them */
+    def gamma(g: decimal) : image {
+        if(g <= 0) { throw new illegal_argument_exception("image.gamma: g must be above 0"); }
+        table := new _int64[256];
+        for(i : _int64 = 0; i < 256; i++) { table[i] = round(255 * pow(i / 255.0, 1 / g)) as _int64; }
+        return map_colors(table);
+    }
+
+    /** the negative: every channel 255 - value (alpha is kept) */
+    def invert() : image {
+        table := new _int64[256];
+        for(i : _int64 = 0; i < 256; i++) { table[i] = 255 - i; }
+        return map_colors(table);
+    }
+
+    /** pure black and white: white where the brightness is above `level` (0 to 255) */
+    def threshold(level: _int64) : image {
+        table := new _int64[256];
+        for(i : _int64 = 0; i < 256; i++) { table[i] = i > level ? 255 : 0; }
+        return gray().map_colors(table);
+    }
+
+    /** the brightness of every pixel as gray (the weights of Rec. 601: 0.299 red, 0.587 green, 0.114 blue); alpha is kept. Still an RGBA picture. */
+    def gray() : image { return grayed(1); }
+
+    /** gray() with the weights of Rec. 709 (0.2126, 0.7152, 0.0722), the ones of HD video and sRGB */
+    def gray_709() : image { return grayed(2); }
+
+    private def grayed(kind: _int64) : image {
+        require_native();
+        numbers := new _int64[1];
+        numbers[0] = kind;
+        done : native_answer = image_door.call(316, pixels, numbers);
+        if(done.answer < 0) { throw failure("gray", done); }
+        return new image(width, height, done.made as _int8[]);
+    }
+
+    /** blurred with a gaussian of this standard deviation in pixels (0 changes nothing; about 3 times it is the reach), edges extended */
+    def blur(sigma: decimal) : image {
+        if(sigma < 0 || sigma > 1000) { throw new illegal_argument_exception("image.blur: sigma is 0 to 1000 pixels"); }
+        require_native();
+        numbers := new _int64[3];
+        numbers[0] = width;
+        numbers[1] = height;
+        numbers[2] = round(sigma * 1000) as _int64;
+        done : native_answer = image_door.call(311, pixels, numbers);
+        if(done.answer < 0) { throw failure("blur", done); }
+        return new image(width, height, done.made as _int8[]);
+    }
+
+    /** every pixel laid over the opaque colour `rgb` (0xRRGGBB): a picture without transparency */
+    def flatten(rgb: _int64) : image {
+        back := new image(width, height);
+        back.fill(((rgb & 0xFFFFFF) << 8) | 255);
+        back.draw(self, 0, 0);
+        return back;
+    }
+
+    /**
+     * How many pixels have each value of a channel: an array of 256 numbers. `channel` 0 red, 1 green, 2 blue, 3 alpha, 4 brightness
+     * (Rec. 601 weights, rounded).
+     */
+    def histogram(channel: _int64) : _int64[] {
+        if(channel < 0 || channel > 4) { throw new illegal_argument_exception("image.histogram: channel 0 to 4"); }
+        counts := new _int64[256];
+        n := width * height;
+        for(i : _int64 = 0; i < n; i++) {
+            at := i * 4;
+            v : _int64 = 0;
+            if(channel < 4) { v = pixels[at + channel] & 0xff; }
+            else { v = ((pixels[at] & 0xff) * 299 + (pixels[at + 1] & 0xff) * 587 + (pixels[at + 2] & 0xff) * 114 + 500) / 1000; }
+            counts[v] = counts[v] + 1;
+        }
+        return counts;
+    }
+
+    // ---------------------------------------------------------------- drawing (changes this picture)
+
+    /** every pixel becomes `color` */
+    def fill(color: _int64) : self {
+        fill_rect(0, 0, width, height, color);
+        return self;
+    }
+
+    /** the rectangle from (x, y), `w` x `h`, becomes `color` (no blending; the part outside the picture is left out) */
+    def fill_rect(x: _int64, y: _int64, w: _int64, h: _int64, color: _int64) : self {
+        x0 := x < 0 ? 0 : x;
+        y0 := y < 0 ? 0 : y;
+        x1 := x + w > width ? width : x + w;
+        y1 := y + h > height ? height : y + h;
+        r := (color >> 24) & 255;
+        g := (color >> 16) & 255;
+        b := (color >> 8) & 255;
+        a := color & 255;
+        for(yy : _int64 = y0; yy < y1; yy++) {
+            at := (yy * width + x0) * 4;
+            for(xx : _int64 = x0; xx < x1; xx++) {
+                pixels[at] = r;
+                pixels[at + 1] = g;
+                pixels[at + 2] = b;
+                pixels[at + 3] = a;
+                at = at + 4;
+            }
+        }
+        return self;
+    }
+
+    /** the outline of a rectangle one pixel thick */
+    def rect(x: _int64, y: _int64, w: _int64, h: _int64, color: _int64) : self {
+        if(w < 1 || h < 1) { return self; }
+        line(x, y, x + w - 1, y, color);
+        line(x, y + h - 1, x + w - 1, y + h - 1, color);
+        line(x, y, x, y + h - 1, color);
+        line(x + w - 1, y, x + w - 1, y + h - 1, color);
+        return self;
+    }
+
+    /** a line of one pixel thickness from (x0, y0) to (x1, y1), both ends included (Bresenham); the part outside the picture is left out */
+    def line(x0: _int64, y0: _int64, x1: _int64, y1: _int64, color: _int64) : self {
+        dx := x1 > x0 ? x1 - x0 : x0 - x1;
+        dy := y1 > y0 ? y0 - y1 : y1 - y0;
+        sx := x0 < x1 ? 1 : -1;
+        sy := y0 < y1 ? 1 : -1;
+        err := dx + dy;
+        x := x0;
+        y := y0;
+        while(true) {
+            if(contains(x, y)) { store(x, y, color); }
+            if(x == x1 && y == y1) { break; }
+            e2 := 2 * err;
+            if(e2 >= dy) { err = err + dy; x = x + sx; }
+            if(e2 <= dx) { err = err + dx; y = y + sy; }
+        }
+        return self;
+    }
+
+    /** the outline of a circle of radius `r` around (cx, cy), one pixel thick (midpoint circle) */
+    def circle(cx: _int64, cy: _int64, r: _int64, color: _int64) : self {
+        if(r < 0) { return self; }
+        x := r;
+        y : _int64 = 0;
+        err : _int64 = 1 - r;
+        while(x >= y) {
+            plot_if_inside(cx + x, cy + y, color); plot_if_inside(cx - x, cy + y, color);
+            plot_if_inside(cx + x, cy - y, color); plot_if_inside(cx - x, cy - y, color);
+            plot_if_inside(cx + y, cy + x, color); plot_if_inside(cx - y, cy + x, color);
+            plot_if_inside(cx + y, cy - x, color); plot_if_inside(cx - y, cy - x, color);
+            y++;
+            if(err < 0) { err = err + 2 * y + 1; }
+            else { x--; err = err + 2 * (y - x) + 1; }
+        }
+        return self;
+    }
+
+    /** a disc of radius `r` around (cx, cy) */
+    def fill_circle(cx: _int64, cy: _int64, r: _int64, color: _int64) : self {
+        for(dy : _int64 = -r; dy <= r; dy++) {
+            // the half width of the disc on this row (a pixel is in when its centre is within r + 1/2)
+            span : _int64 = 0;
+            while((span + 1) * (span + 1) + dy * dy <= r * r + r) { span++; }
+            fill_rect(cx - span, cy + dy, 2 * span + 1, 1, color);
+        }
+        return self;
+    }
+
+    private def plot_if_inside(x: _int64, y: _int64, color: _int64) {
+        if(contains(x, y)) { store(x, y, color); }
+    }
+
+    // ---------------------------------------------------------------- compositing
+
+    /** `other` laid over this picture with its top left at (x, y): the usual alpha blending (source_over); the part outside is left out */
+    def draw(other: image, x: _int64, y: _int64) : self {
+        return draw(other, x, y, blend_mode.source_over, 1.0);
+    }
+
+    /**
+     * `other` combined with this picture with the Porter-Duff rule `mode` (see blend_mode), at `opacity` (0 to 1) of its own
+     * alpha; its top left is at (x, y) and only the part inside this picture is used. This picture is CHANGED, `other` is not.
+     */
+    def draw(other: image, x: _int64, y: _int64, mode: blend_mode, opacity: decimal) : self {
+        require_native();
+        numbers := new _int64[8];
+        numbers[0] = width;
+        numbers[1] = height;
+        numbers[2] = other.width;
+        numbers[3] = other.height;
+        numbers[4] = x;
+        numbers[5] = y;
+        numbers[6] = mode.ordinal;
+        o : _int64 = round(opacity * 1000) as _int64;
+        numbers[7] = o < 0 ? 0 : o > 1000 ? 1000 : o;
+        if(image_door.composite(pixels, other.pixels, numbers) != 1) { throw new image_exception("compositing failed"); }
+        return self;
+    }
+}

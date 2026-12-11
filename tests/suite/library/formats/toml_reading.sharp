@@ -1,0 +1,540 @@
+mod suite.library.formats.toml_reading;
+
+import ( std.testing, std.io, std.data, std.math )
+
+/**
+ * std.data toml (toml_reader): the grammar of TOML 1.0 (keys, strings, numbers, dates, arrays, inline tables,
+ * tables, arrays of tables), the examples of the specification, and what it calls invalid. The answers are
+ * written as compact JSON; dates are strings in it.
+ */
+
+/** the table of `text` as compact JSON */
+def t(text: string) : string {
+    return json_writer.to_compact(toml.parse(text));
+}
+
+/** the message of the toml_exception that `text` throws, or "" when it is read */
+def message_of(text: string) : string {
+    try {
+        toml.parse(text);
+    } catch(e: toml_exception) {
+        return e.get_message()!!;
+    }
+    return "";
+}
+
+/** `text` must be refused; when it is read, the test shows the text */
+def must_fail(text: string) {
+    shown := message_of(text);
+    if(shown == "") {
+        expect(text).should_be("(this text should have been refused)");
+    }
+}
+
+tests "suite.library.formats.toml_reading" {
+    tests "keys" {
+        test "bare, quoted and literal keys" {
+            expect(t("key = 1\nbare_key = 2\nbare-key = 3\n1234 = 4\n\"quoted key\" = 5\n'literal key' = 6\n\"\" = 7")).should_be(`{"key":1,"bare_key":2,"bare-key":3,"1234":4,"quoted key":5,"literal key":6,"":7}`);
+        }
+        test "dotted keys" {
+            expect(t("fruit.name = \"banana\"\nfruit.color = \"yellow\"\nfruit.flavor = \"banana\"")).should_be(`{"fruit":{"name":"banana","color":"yellow","flavor":"banana"}}`);
+        }
+        test "dotted keys with quotes and blanks" {
+            expect(t("site.\"google.com\" = true\nfruit . name = 1\n a . 'b.c' . d = 2")).should_be(`{"site":{"google.com":true},"fruit":{"name":1},"a":{"b.c":{"d":2}}}`);
+        }
+        test "dotted keys in the order they come" {
+            expect(t("a.b.c = 1\na.b.d = 2\na.e = 3")).should_be(`{"a":{"b":{"c":1,"d":2},"e":3}}`);
+        }
+        test "an escape in a quoted key" {
+            expect(t("\"a\\tb\" = 1")).should_be(`{"a\tb":1}`);
+        }
+        test "the same key in two tables" {
+            expect(t("[a]\nx = 1\n[b]\nx = 2")).should_be(`{"a":{"x":1},"b":{"x":2}}`);
+        }
+    }
+
+    tests "strings" {
+        test "basic" {
+            expect(t("s = \"I'm a string. \\\"You can quote me\\\". Name\\tJos\\u00E9\\nLocation\\tSF.\"")).should_be(`{"s":"I'm a string. \"You can quote me\". Name\tJosé\nLocation\tSF."}`);
+        }
+        test "all the escapes" {
+            expect(t("s = \"\\b\\t\\n\\f\\r\\\"\\\\\"")).should_be(`{"s":"\b\t\n\f\r\"\\"}`);
+        }
+        test "unicode escapes" {
+            doc := toml.parse("a = \"\\u00E9\"\nb = \"\\U0001F600\"\nc = \"\\u263A\"");
+            expect(doc.member("a").as_string().size()).should_be(2);
+            expect(doc.member("b").as_string().size()).should_be(4);
+            expect(doc.member("c").as_string().size()).should_be(3);
+        }
+        test "literal" {
+            expect(t("winpath = 'C:\\Users\\nodejs\\templates'\nregex = '<\\i\\c*\\s*>'")).should_be(`{"winpath":"C:\\Users\\nodejs\\templates","regex":"<\\i\\c*\\s*>"}`);
+        }
+        test "multi-line basic drops the first line end" {
+            expect(t("s = \"\"\"\nRoses are red\nViolets are blue\"\"\"")).should_be(`{"s":"Roses are red\nViolets are blue"}`);
+            expect(t("s = \"\"\"Roses\nviolets\"\"\"")).should_be(`{"s":"Roses\nviolets"}`);
+        }
+        test "a backslash at the end of a line" {
+            expect(t("s = \"\"\"\nThe quick brown \\\n\n\n  fox jumps over \\\n    the lazy dog.\"\"\"")).should_be(`{"s":"The quick brown fox jumps over the lazy dog."}`);
+            expect(t("s = \"\"\"\\\n       The quick brown \\\n       fox jumps over \\\n       the lazy dog.\\\n       \"\"\"")).should_be(`{"s":"The quick brown fox jumps over the lazy dog."}`);
+        }
+        test "a backslash with blanks before its line end" {
+            expect(t("s = \"\"\"a \\   \n   b\"\"\"")).should_be(`{"s":"a b"}`);
+        }
+        test "quotes inside multi-line basic" {
+            expect(t("a = \"\"\"Here are two quotation marks: \"\". Simple enough.\"\"\"")).should_be(`{"a":"Here are two quotation marks: \"\". Simple enough."}`);
+            expect(t("a = \"\"\"Here are three quotation marks: \"\"\\\".\"\"\"")).should_be(`{"a":"Here are three quotation marks: \"\"\"."}`);
+            expect(t("a = \"\"\"\"This,\" she said, \"is just a pointless statement.\"\"\"\"")).should_be(`{"a":"\"This,\" she said, \"is just a pointless statement.\""}`);
+        }
+        test "multi-line literal" {
+            expect(t("s = '''\nThe first newline is\ntrimmed in raw strings.\n   All other whitespace\n   is preserved.\n'''")).should_be(`{"s":"The first newline is\ntrimmed in raw strings.\n   All other whitespace\n   is preserved.\n"}`);
+        }
+        test "quotes inside multi-line literal" {
+            expect(t("a = '''Here are fifteen quotation marks: \"\"\"\"\"\"\"\"\"\"\"\"\"\"\"'''")).should_be(`{"a":"Here are fifteen quotation marks: \"\"\"\"\"\"\"\"\"\"\"\"\"\"\""}`);
+            expect(t("a = ''''That,' she said, 'is still pointless.''''")).should_be(`{"a":"'That,' she said, 'is still pointless.'"}`);
+        }
+        test "an empty string of every kind" {
+            expect(t("a = \"\"\nb = ''\nc = \"\"\"\"\"\"\nd = ''''''")).should_be(`{"a":"","b":"","c":"","d":""}`);
+        }
+        test "multi-line with windows line ends" {
+            expect(t("s = \"\"\"\r\na\r\nb\"\"\"")).should_be(`{"s":"a\nb"}`);
+            expect(t("s = '''\r\na\r\nb'''")).should_be(`{"s":"a\nb"}`);
+        }
+        test "a tab inside a string is fine" {
+            expect(t("a = \"x\ty\"\nb = 'x\ty'")).should_be(`{"a":"x\ty","b":"x\ty"}`);
+        }
+        test "text outside ASCII is kept" {
+            text := toml.parse("a = \"caf" + new string(new _int8[] { 0 - 61, 0 - 87 }, 0, 2) + "\"").member("a").as_string();
+            expect(text.size()).should_be(5);
+        }
+        test "a hash inside a string is no comment" {
+            expect(t("a = \"x # y\" # real comment")).should_be(`{"a":"x # y"}`);
+        }
+    }
+
+    tests "numbers" {
+        test "integers" {
+            expect(t("a = +99\nb = 42\nc = 0\nd = -17\ne = -0\nf = +0")).should_be(`{"a":99,"b":42,"c":0,"d":-17,"e":0,"f":0}`);
+        }
+        test "underscores in integers" {
+            expect(t("a = 1_000\nb = 5_349_221\nc = 53_49_221\nd = 1_2_3_4_5")).should_be(`{"a":1000,"b":5349221,"c":5349221,"d":12345}`);
+        }
+        test "hexadecimal, octal and binary" {
+            expect(t("a = 0xDEADBEEF\nb = 0xdeadbeef\nc = 0xdead_beef\nd = 0o01234567\ne = 0o755\nf = 0b11010110\ng = 0x00\nh = 0b0_1"))
+                .should_be(`{"a":3735928559,"b":3735928559,"c":3735928559,"d":342391,"e":493,"f":214,"g":0,"h":1}`);
+        }
+        test "the largest and the smallest integer" {
+            doc := toml.parse("a = 9223372036854775807\nb = -9223372036854775808\nc = 0x7FFFFFFFFFFFFFFF\nd = 0o777777777777777777777\ne = 0b" + io_strings.repeat("1", 63));
+            expect_true(doc.member("a").as_number() > 9.2e18);
+            expect_true(doc.member("b").as_number() < 0 - 9.2e18);
+            expect_true(doc.member("c").as_number() > 9.2e18);
+            expect_true(doc.member("e").as_number() > 9.2e18);
+        }
+        test "floats" {
+            doc := toml.parse("a = +1.0\nb = 3.1415\nc = -0.01\nd = 5e+22\ne = 1e06\nf = -2E-2\ng = 6.626e-34\nh = 224_617.445_991_228\ni = 9_224_617.445_991_228_313\nj = 1e1_0");
+            expect(doc.member("a").as_number()).should_be(1);
+            expect(doc.member("b").as_number()).should_be(3.1415);
+            expect(doc.member("c").as_number()).should_be(0 - 0.01);
+            expect(doc.member("d").as_number()).should_be(5e22);
+            expect(doc.member("e").as_number()).should_be(1000000);
+            expect(doc.member("f").as_number()).should_be(0 - 0.02);
+            expect(doc.member("g").as_number()).should_be(6.626e-34);
+            expect(doc.member("h").as_number()).should_be(224617.445991228);
+            expect(doc.member("j").as_number()).should_be(1e10);
+        }
+        test "infinity and not a number" {
+            doc := toml.parse("a = inf\nb = +inf\nc = -inf\nd = nan\ne = +nan\nf = -nan");
+            expect(doc.member("a").as_number()).should_be(POSITIVE_INFINITY);
+            expect(doc.member("b").as_number()).should_be(POSITIVE_INFINITY);
+            expect(doc.member("c").as_number()).should_be(NEGATIVE_INFINITY);
+            expect_true(is_nan(doc.member("d").as_number()));
+            expect_true(is_nan(doc.member("f").as_number()));
+        }
+        test "booleans" {
+            expect(t("a = true\nb = false")).should_be(`{"a":true,"b":false}`);
+        }
+        test "a float that is whole is remembered by the document" {
+            doc := toml.parse_document("a = 2.0\nb = 2\nc = 1e3");
+            expect_true(doc.is_float(doc.root().member("a")));
+            expect_false(doc.is_float(doc.root().member("b")));
+            expect_true(doc.is_float(doc.root().member("c")));
+        }
+    }
+
+    tests "dates" {
+        test "the four kinds" {
+            doc := toml.parse_document("odt1 = 1979-05-27T07:32:00Z\nodt2 = 1979-05-27T00:32:00-07:00\nodt3 = 1979-05-27T00:32:00.999999-07:00\nldt1 = 1979-05-27T07:32:00\nldt2 = 1979-05-27T00:32:00.999999\nld1 = 1979-05-27\nlt1 = 07:32:00\nlt2 = 00:32:00.999999");
+            r := doc.root();
+            expect(r.member("odt1").as_string()).should_be("1979-05-27T07:32:00Z");
+            expect(r.member("odt3").as_string()).should_be("1979-05-27T00:32:00.999999-07:00");
+            expect(r.member("ldt1").as_string()).should_be("1979-05-27T07:32:00");
+            expect(r.member("ld1").as_string()).should_be("1979-05-27");
+            expect(r.member("lt2").as_string()).should_be("00:32:00.999999");
+            expect(doc.date_kind(r.member("odt1"))).should_be(toml_document.offset_date_time);
+            expect(doc.date_kind(r.member("odt2"))).should_be(toml_document.offset_date_time);
+            expect(doc.date_kind(r.member("ldt1"))).should_be(toml_document.local_date_time);
+            expect(doc.date_kind(r.member("ldt2"))).should_be(toml_document.local_date_time);
+            expect(doc.date_kind(r.member("ld1"))).should_be(toml_document.local_date);
+            expect(doc.date_kind(r.member("lt1"))).should_be(toml_document.local_time);
+        }
+        test "a space instead of the T" {
+            expect(t("a = 1979-05-27 07:32:00Z\nb = 1979-05-27 07:32:00")).should_be(`{"a":"1979-05-27T07:32:00Z","b":"1979-05-27T07:32:00"}`);
+        }
+        test "a lower case t and z" {
+            expect(t("a = 1979-05-27t07:32:00z")).should_be(`{"a":"1979-05-27T07:32:00Z"}`);
+        }
+        test "a date that stands alone before a comment or a comma" {
+            expect(t("a = 1979-05-27 # birthday\nb = [1979-05-27, 1980-01-01 ]")).should_be(`{"a":"1979-05-27","b":["1979-05-27","1980-01-01"]}`);
+        }
+        test "a quoted date is a string, not a date" {
+            doc := toml.parse_document("a = \"1979-05-27\"");
+            expect(doc.date_kind(doc.root().member("a"))).should_be(0);
+        }
+        test "leap days" {
+            expect(t("a = 2024-02-29\nb = 2000-02-29")).should_be(`{"a":"2024-02-29","b":"2000-02-29"}`);
+        }
+        test "a leap second" {
+            expect(t("a = 1990-12-31T23:59:60Z")).should_be(`{"a":"1990-12-31T23:59:60Z"}`);
+        }
+        test "an offset of plus and minus" {
+            expect(t("a = 1979-05-27T07:32:00+05:30\nb = 1979-05-27T07:32:00-00:00")).should_be(`{"a":"1979-05-27T07:32:00+05:30","b":"1979-05-27T07:32:00-00:00"}`);
+        }
+    }
+
+    tests "arrays_and_inline_tables" {
+        test "arrays" {
+            expect(t("a = [ 1, 2, 3 ]\nb = [ \"red\", \"yellow\", \"green\" ]\nc = [ [ 1, 2 ], [3, 4, 5] ]\nd = []")).should_be(`{"a":[1,2,3],"b":["red","yellow","green"],"c":[[1,2],[3,4,5]],"d":[]}`);
+        }
+        test "mixed types" {
+            expect(t("a = [ 1, \"two\", 3.5, [4], { x = 5 }, true ]")).should_be(`{"a":[1,"two",3.5,[4],{"x":5},true]}`);
+        }
+        test "over lines with comments and a trailing comma" {
+            expect(t("a = [\n  1, 2, # two\n  # a comment line\n  3,\n]\nb = [\n\n]")).should_be(`{"a":[1,2,3],"b":[]}`);
+        }
+        test "an array of arrays of tables inline" {
+            expect(t("a = [ { x = 1 }, { x = 2 } ]")).should_be(`{"a":[{"x":1},{"x":2}]}`);
+        }
+        test "inline tables" {
+            expect(t("name = { first = \"Tom\", last = \"Preston-Werner\" }\npoint = { x = 1, y = 2 }\nanimal = { type.name = \"pug\" }\nempty = {}\nn = { a = { b = { c = 1 } } }"))
+                .should_be(`{"name":{"first":"Tom","last":"Preston-Werner"},"point":{"x":1,"y":2},"animal":{"type":{"name":"pug"}},"empty":{},"n":{"a":{"b":{"c":1}}}}`);
+        }
+        test "blanks in inline tables" {
+            expect(t("a = {x=1,y   =   2}\nb = {   }")).should_be(`{"a":{"x":1,"y":2},"b":{}}`);
+        }
+    }
+
+    tests "tables" {
+        test "tables and subtables" {
+            expect(t("[a]\nx = 1\n[a.b]\ny = 2\n[c]\nz = 3")).should_be(`{"a":{"x":1,"b":{"y":2}},"c":{"z":3}}`);
+        }
+        test "an empty table" {
+            expect(t("[a]\n[b]\nx = 1")).should_be(`{"a":{},"b":{"x":1}}`);
+        }
+        test "a supertable defined after its subtable" {
+            expect(t("[x.y.z.w]\n[x]\na = 1")).should_be(`{"x":{"y":{"z":{"w":{}}},"a":1}}`);
+            expect(t("[a.b]\nc = 1\n[a]\nd = 2")).should_be(`{"a":{"b":{"c":1},"d":2}}`);
+        }
+        test "blanks and quotes in a header" {
+            expect(t("[ j . \"ʞ\" . 'l' ]\nx = 1")).should_be(`{"j":{"ʞ":{"l":{"x":1}}}}`);
+        }
+        test "subtables of a table made with dotted keys" {
+            expect(t("[fruit]\napple.color = \"red\"\napple.taste.sweet = true\n[fruit.apple.texture]\nsmooth = true"))
+                .should_be(`{"fruit":{"apple":{"color":"red","taste":{"sweet":true},"texture":{"smooth":true}}}}`);
+        }
+        test "arrays of tables" {
+            expect(t("[[products]]\nname = \"Hammer\"\nsku = 738594937\n\n[[products]]  # empty table within the array\n\n[[products]]\nname = \"Nail\"\nsku = 284758393\ncolor = \"gray\""))
+                .should_be(`{"products":[{"name":"Hammer","sku":738594937},{},{"name":"Nail","sku":284758393,"color":"gray"}]}`);
+        }
+        test "subtables of an array of tables" {
+            expect(t("[[fruits]]\nname = \"apple\"\n\n[fruits.physical]  # subtable\ncolor = \"red\"\nshape = \"round\"\n\n[[fruits.varieties]]  # nested array of tables\nname = \"red delicious\"\n\n[[fruits.varieties]]\nname = \"granny smith\"\n\n[[fruits]]\nname = \"banana\"\n\n[[fruits.varieties]]\nname = \"plantain\""))
+                .should_be(`{"fruits":[{"name":"apple","physical":{"color":"red","shape":"round"},"varieties":[{"name":"red delicious"},{"name":"granny smith"}]},{"name":"banana","varieties":[{"name":"plantain"}]}]}`);
+        }
+        test "a table named like a key of another table" {
+            expect(t("a = 1\n[b]\na = 2\n[b.c]\na = 3")).should_be(`{"a":1,"b":{"a":2,"c":{"a":3}}}`);
+        }
+        test "values after the keys of the root" {
+            expect(t("a = 1\nb = 2\n[t]\nc = 3")).should_be(`{"a":1,"b":2,"t":{"c":3}}`);
+        }
+    }
+
+    tests "the_document_of_the_specification" {
+        test "the example" {
+            text := "# This is a TOML document\n\ntitle = \"TOML Example\"\n\n[owner]\nname = \"Tom Preston-Werner\"\ndob = 1979-05-27T07:32:00-08:00\n\n[database]\nenabled = true\nports = [ 8000, 8001, 8002 ]\ndata = [ [\"delta\", \"phi\"], [3.14] ]\ntemp_targets = { cpu = 79.5, case = 72.0 }\n\n[servers]\n\n[servers.alpha]\nip = \"10.0.0.1\"\nrole = \"frontend\"\n\n[servers.beta]\nip = \"10.0.0.2\"\nrole = \"backend\"\n";
+            expect(t(text)).should_be(`{"title":"TOML Example","owner":{"name":"Tom Preston-Werner","dob":"1979-05-27T07:32:00-08:00"},"database":{"enabled":true,"ports":[8000,8001,8002],"data":[["delta","phi"],[3.14]],"temp_targets":{"cpu":79.5,"case":72}},"servers":{"alpha":{"ip":"10.0.0.1","role":"frontend"},"beta":{"ip":"10.0.0.2","role":"backend"}}}`);
+        }
+        test "an empty document" {
+            expect(t("")).should_be(`{}`);
+            expect(t("# only a comment\n\n   \n")).should_be(`{}`);
+        }
+        test "no line end at the end" {
+            expect(t("a = 1")).should_be(`{"a":1}`);
+            expect(t("[a]\nb = 1 # c")).should_be(`{"a":{"b":1}}`);
+        }
+        test "windows line ends" {
+            expect(t("a = 1\r\n[b]\r\nc = [1,\r\n2]\r\n")).should_be(`{"a":1,"b":{"c":[1,2]}}`);
+        }
+        test "a byte order mark" {
+            expect(t(new string(new _int8[] { 0 - 17, 0 - 69, 0 - 65 }, 0, 3) + "a = 1")).should_be(`{"a":1}`);
+        }
+        test "comments with odd characters" {
+            expect(t("# a\ttab, caf" + new string(new _int8[] { 0 - 61, 0 - 87 }, 0, 2) + ", \"quotes\", 'x', [y]\na = 1 # ]\n")).should_be(`{"a":1}`);
+        }
+        test "a long document" {
+            text := new char_buffer(1000);
+            for(i : _int64 = 0; i < 5000; i++) {
+                text.append("[t").append_int(i).append("]\nk = ").append_int(i).append("\ns = \"v").append_int(i).append("\"\n");
+            }
+            doc := toml.parse(text.build());
+            expect(doc.size()).should_be(5000);
+            expect(doc.member("t4999").member("s").as_string()).should_be("v4999");
+        }
+    }
+
+    tests "refused" {
+        test "a key twice" {
+            must_fail("a = 1\na = 2");
+            must_fail("a = 1\na = 1");
+            must_fail("a.b = 1\na.b = 2");
+            must_fail("[t]\na = 1\na = 2");
+            must_fail("\"a\" = 1\na = 2");
+        }
+        test "a table twice" {
+            must_fail("[a]\n[a]");
+            must_fail("[a.b]\n[a.b]");
+            must_fail("[a]\nb = 1\n[a.b]");
+            must_fail("[fruit]\napple = \"red\"\n[fruit.apple]");
+            must_fail("[fruit]\napple = \"red\"\n[fruit.apple.texture]");
+        }
+        test "tables and dotted keys do not mix" {
+            must_fail("a.b = 1\n[a]");
+            must_fail("[a]\nb.c = 1\n[a.b]");
+            must_fail("[a.b.c]\nz = 9\n[a]\nb.c.t = 1");
+            must_fail("[a.b.c.d]\nz = 9\n[a]\nb.c.d.k.t = 1");
+            must_fail("a = 1\na.b = 2");
+        }
+        test "arrays of tables and arrays do not mix" {
+            must_fail("a = [1]\n[[a]]");
+            must_fail("a = [{x = 1}]\n[[a]]");
+            must_fail("[[a]]\n[a]");
+            must_fail("[a]\n[[a]]");
+            must_fail("a = 1\n[[a]]");
+        }
+        test "an inline table is closed" {
+            must_fail("a = { b = 1 }\n[a.c]");
+            must_fail("a = { b = 1 }\n[a]");
+            must_fail("a = { b = 1 }\na.c = 2");
+            must_fail("a = { b = 1 }\na = { c = 2 }");
+        }
+        test "a value is missing or wrong" {
+            must_fail("a =");
+            must_fail("a = \nb = 2");
+            must_fail("a = 1 2");
+            must_fail("= 1");
+            must_fail("a b = 1");
+            must_fail("a");
+            must_fail("a = # nothing");
+            must_fail("a = @");
+            must_fail("a = abc");
+            must_fail("a = True");
+            must_fail("a = TRUE");
+            must_fail("a = tru");
+            must_fail("a = nan1");
+            must_fail("a = Inf");
+        }
+        test "bad numbers" {
+            must_fail("a = 01");
+            must_fail("a = +0x1");
+            must_fail("a = 1__0");
+            must_fail("a = _1");
+            must_fail("a = 1_");
+            must_fail("a = 0x");
+            must_fail("a = 0xg");
+            must_fail("a = 0o8");
+            must_fail("a = 0b2");
+            must_fail("a = 0x_1");
+            must_fail("a = 0x1_");
+            must_fail("a = 1.");
+            must_fail("a = .5");
+            must_fail("a = 1.e2");
+            must_fail("a = 1e");
+            must_fail("a = 1e+");
+            must_fail("a = 1._5");
+            must_fail("a = 1.5_");
+            must_fail("a = 00.5");
+            must_fail("a = 1.2.3");
+            must_fail("a = 1-2");
+        }
+        test "an integer out of range" {
+            must_fail("a = 9223372036854775808");
+            must_fail("a = -9223372036854775809");
+            must_fail("a = 0xFFFFFFFFFFFFFFFF");
+            must_fail("a = 0x8000000000000000");
+            must_fail("a = 0o1000000000000000000000");
+            must_fail("a = 0b1" + io_strings.repeat("0", 63));
+            must_fail("a = 99999999999999999999999");
+        }
+        test "bad strings" {
+            must_fail("a = \"\\q\"");
+            must_fail("a = \"\\u12\"");
+            must_fail("a = \"\\u12G4\"");
+            must_fail("a = \"\\uD800\"");
+            must_fail("a = \"\\uDFFF\"");
+            must_fail("a = \"\\U00110000\"");
+            must_fail("a = \"\\U0000123\"");
+            must_fail("a = \"\\e\"");
+            must_fail("a = \"\\x41\"");
+            must_fail("a = \"never");
+            must_fail("a = 'never");
+            must_fail("a = \"line\nbreak\"");
+            must_fail("a = 'line\nbreak'");
+            must_fail("a = \"\"\"never");
+            must_fail("a = '''never");
+            must_fail("a = \"ctrl" + new string(new _int8[] { 1 }, 0, 1) + "\"");
+            must_fail("a = 'ctrl" + new string(new _int8[] { 127 }, 0, 1) + "'");
+            must_fail("a = \"\"\"x\"\"\"\"\"\"");
+            must_fail("a = '''x''''''");
+            must_fail("a = \"\"\"a \\ b\"\"\"");
+        }
+        test "bad dates" {
+            must_fail("a = 1979-13-01");
+            must_fail("a = 1979-00-01");
+            must_fail("a = 1979-01-00");
+            must_fail("a = 1979-02-30");
+            must_fail("a = 2023-02-29");
+            must_fail("a = 1900-02-29");
+            must_fail("a = 1979-04-31");
+            must_fail("a = 1979-5-27");
+            must_fail("a = 1979-05-27T25:00:00");
+            must_fail("a = 1979-05-27T07:60:00");
+            must_fail("a = 1979-05-27T07:32:61");
+            must_fail("a = 1979-05-27T");
+            must_fail("a = 1979-05-27T07:32");
+            must_fail("a = 1979-05-27T07:32:00+25:00");
+            must_fail("a = 1979-05-27T07:32:00+05:60");
+            must_fail("a = 1979-05-27T07:32:00+0530");
+            must_fail("a = 1979-05-27T07:32:00.");
+            must_fail("a = 1979-05-27T07:32:00Zx");
+            must_fail("a = 07:32");
+            must_fail("a = 07:32:00Z");
+            must_fail("a = 7:32:00");
+            must_fail("a = 24:00:00");
+            must_fail("a = 1979-05-27 07:32:00 Z");
+            must_fail("a = 1979-05-27X07:32:00");
+        }
+        test "bad keys" {
+            must_fail("a$$b = 1");
+            must_fail("a. = 1");
+            must_fail(".a = 1");
+            must_fail("a..b = 1");
+            must_fail("\"\"\"a\"\"\" = 1");
+            must_fail("'''a''' = 1");
+            must_fail("\"a = 1");
+            must_fail("a\nb = 1");
+            must_fail("a =\n1");
+        }
+        test "bad headers" {
+            must_fail("[a");
+            must_fail("[]");
+            must_fail("[a..b]");
+            must_fail("[.a]");
+            must_fail("[a.]");
+            must_fail("[[a]");
+            must_fail("[a]]");
+            must_fail("[[a]]]");
+            must_fail("[a] b = 1");
+            must_fail("[a]b = 1");
+            must_fail("[[]]");
+            must_fail("[a b]");
+            must_fail("[ [a]]");
+        }
+        test "bad arrays and inline tables" {
+            must_fail("a = [1, 2");
+            must_fail("a = [1 2]");
+            must_fail("a = [1,, 2]");
+            must_fail("a = [,]");
+            must_fail("a = [1, 2]]");
+            must_fail("a = {b = 1");
+            must_fail("a = {b = 1,}");
+            must_fail("a = {,}");
+            must_fail("a = {b = 1\n}");
+            must_fail("a = {b = 1,\nc = 2}");
+            must_fail("a = {b}");
+            must_fail("a = {b = }");
+            must_fail("a = {b = 1 c = 2}");
+            must_fail("a = {b = 1, b = 2}");
+            must_fail("a = {b.c = 1, b = 2}");
+        }
+        test "bad white space and comments" {
+            must_fail("a = 1\r");
+            must_fail("a = 1\rb = 2");
+            must_fail("# comment" + new string(new _int8[] { 1 }, 0, 1) + "\na = 1");
+            must_fail("a = 1 # comment" + new string(new _int8[] { 127 }, 0, 1));
+            must_fail("a = 1 # bare\rcr");
+        }
+        test "text that is not valid UTF-8" {
+            must_fail("a = \"" + new string(new _int8[] { 0 - 1 }, 0, 1) + "\"");
+            must_fail("a = \"" + new string(new _int8[] { 0 - 61 }, 0, 1) + "\"");
+            must_fail("a = \"" + new string(new _int8[] { 0 - 64, 0 - 128 }, 0, 2) + "\"");
+            must_fail("a = \"" + new string(new _int8[] { 0 - 19, 0 - 96, 0 - 128 }, 0, 3) + "\"");
+            must_fail("# " + new string(new _int8[] { 0 - 12, 0 - 112, 0 - 128 }, 0, 3));
+        }
+    }
+
+    tests "errors" {
+        test "the place of a mistake" {
+            try {
+                toml.parse("a = 1\nb = 2\nb = 3\n");
+                expect_true(false);
+            } catch(e: toml_exception) {
+                expect(e.line).should_be(3);
+                expect(e.column).should_be(1);
+                expect(e.get_message()!!).should_be("toml: the key b is defined twice at line 3, column 1");
+            }
+        }
+        test "an error is a parse_exception" {
+            expect_throws<parse_exception>() { toml.parse("a ="); };
+        }
+        test "the position of a bad value" {
+            try {
+                toml.parse("a = 1\nb = [1, 2\nc = 3");
+                expect_true(false);
+            } catch(e: toml_exception) {
+                expect_true(e.line > 1);
+            }
+        }
+    }
+
+    tests "limits" {
+        test "deeply nested arrays are refused" {
+            text := "a = " + io_strings.repeat("[", 100000);
+            expect_true(io_strings.contains(message_of(text), "deeper"));
+        }
+        test "deeply nested inline tables are refused" {
+            text := "a = " + io_strings.repeat("{b = ", 100000);
+            expect_true(io_strings.contains(message_of(text), "deeper"));
+        }
+        test "set_max_depth moves the limit" {
+            new toml_reader().set_max_depth(4).read("a = [[[[1]]]]");
+            expect_throws<toml_exception>() { new toml_reader().set_max_depth(3).read("a = [[[[1]]]]"); };
+        }
+        test "a very long string and a very long array" {
+            doc := toml.parse("s = \"" + io_strings.repeat("x", 200000) + "\"\na = [" + io_strings.repeat("1,", 50000) + "1]");
+            expect(doc.member("s").as_string().size()).should_be(200000);
+            expect(doc.member("a").size()).should_be(50001);
+        }
+        test "binary garbage does not crash" {
+            bytes := new _int8[64];
+            for(i : _int64 = 0; i < 64; i++) {
+                bytes[i] = (i * 37 + 11) % 256 - 128;
+            }
+            try {
+                toml.parse(new string(bytes, 0, 64));
+            } catch(e: toml_exception) {
+            }
+        }
+        test "a reader can be used again after an error" {
+            reader := new toml_reader();
+            expect_throws<toml_exception>() { reader.read("a ="); };
+            expect(json_writer.to_compact(reader.read("a = 1").root())).should_be(`{"a":1}`);
+        }
+    }
+}

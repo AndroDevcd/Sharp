@@ -1,0 +1,50 @@
+mod suite.library.object_identity;
+
+import ( std.testing )
+
+/**
+ * `identity_hash()`: where an object is in memory - the number that is its alone while it lives
+ * (objects never move). A call of it is no call: the compiler writes the VM's instruction in its
+ * place (IR_IDENTITY), with -O and without, in the interpreter and in machine code.
+ */
+
+class holder { n : _int64 = 0; }
+
+def identity_of(of: holder) : _int64 { return of.identity_hash(); }
+
+tests "suite.library.object_identity" {
+    test "one object always gives the same number" {
+        made := new holder();
+        expect(made.identity_hash()).should_be(made.identity_hash());
+        expect(identity_of(made)).should_be(made.identity_hash());
+        expect(made.identity_hash() != 0);
+    }
+
+    test "two objects alive at once give two numbers, also when they are equal" {
+        first := new holder();
+        second := new holder();
+        expect(first.identity_hash() != second.identity_hash());
+        text_a : string = "same";
+        text_b : string = new string("same");
+        expect(text_a == text_b);
+        expect(text_a.identity_hash() != text_b.identity_hash());
+    }
+
+    test "in a loop run often enough to be compiled to machine code" {
+        kept := new holder[64];
+        for(i : _int64 = 0; i < 64; i++) { kept[i] = new holder(); }
+        differ : _int64 = 0;
+        for(round : _int64 = 0; round < 20000; round++) {
+            at : _int64 = round % 64;
+            if(identity_of(kept[at]) != identity_of(kept[(at + 1) % 64])) { differ++; }
+            if(kept[at].identity_hash() != identity_of(kept[at])) { differ = 0 - 1000000; }
+        }
+        expect(differ).should_be(20000);
+    }
+
+    test "called through a function value: the library's own body" {
+        made := new holder();
+        asked : (holder)(_int64) = identity_of;
+        expect(asked(made)).should_be(made.identity_hash());
+    }
+}

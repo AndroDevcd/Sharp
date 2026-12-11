@@ -1,0 +1,70 @@
+mod std.reflect;
+
+import ( std.io )
+
+/**
+ * ONE PARAMETER of a function or a constructor (see function_info.sharp)
+ *
+ *      annotation path(name: string) on param
+ *
+ *      class api {
+ *          def user(@path("id") id: _int64, quick: bool) : string { ... }
+ *      }
+ *
+ *      user := reflect.of<api>().function("user")!!;
+ *      first := user.parameter(0)!!;
+ *      first.type.name                     // "_int64"
+ *      first.find<path>()!!.name           // "id"
+ *      user.parameter(1)!!.has<path>()     // false
+ *      user.parameter(2)                   // null: it has two
+ *
+ * A parameter is named by its PLACE, counted from 0 in the order they are
+ * written: the names of parameters are not kept in a program (an annotation
+ * that needs one carries it, as `@path("id")` does). The object a function is
+ * called on is no parameter.
+ *
+ * The five functions for annotations are the ones class_info, field_info and
+ * function_info have (annotation.sharp): has<t>(), find<t>(), annotations(),
+ * annotate(note), remove<t>(). An annotation goes on a parameter when it is
+ * declared `on param`, or with no `on`.
+ */
+class parameter_info {
+    /** the function or the constructor it is a parameter of */
+    owner : function_info;
+    /** its place among the parameters, from 0 */
+    place : _int64;
+    type : type_info;
+
+    parameter_info(owner: function_info, place: _int64) {
+        self->owner = owner;
+        self->place = place;
+        type = owner.parameters.at(place);
+    }
+
+    /** is there an annotation t on it? */
+    def has<t>() : bool { return annotation_lists.find<t>(annotation.on_param, owner.id, place) != null; }
+
+    /** its annotation t, or null */
+    def find<t>() : t? { return annotation_lists.find<t>(annotation.on_param, owner.id, place); }
+
+    /** all its annotations, in the order they were put on */
+    def annotations() : list<annotation> { return annotation_lists.all(annotation.on_param, owner.id, place); }
+
+    /**
+     * Put an annotation on it.
+     * @throws illegal_state_exception  it has one of that annotation already, the annotation does not
+     *         go here (its `on`), or this is part of an annotation
+     */
+    def annotate(note: annotation) {
+        annotation_lists.add(annotation.on_param, owner.id, place, note, owner.owner_id,
+                             "the parameter " + place + " of `" + owner.full_name + "`");
+    }
+
+    /** take its annotation t off; false when it had none */
+    def remove<t>() : bool { return annotation_lists.take<t>(annotation.on_param, owner.id, place); }
+
+    /** "parameter 0 of app#api.user : _int64" */
+    override def to_string() : string? {
+        return "parameter " + place + " of " + owner.full_name + " : " + type.name;
+    }
+}

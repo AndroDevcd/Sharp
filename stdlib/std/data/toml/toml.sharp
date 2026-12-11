@@ -1,0 +1,59 @@
+mod std.data;
+
+import ( std.io )
+
+/**
+ * TOML (version 1.0) in one place: read it into a json_value, write a json_value as TOML.
+ *
+ *     config := toml.parse("title = \"x\"\n[server]\nhost = \"example.org\"\nports = [80, 443]\n");
+ *     config.member("server").member("host").as_string();         // "example.org"
+ *     config := toml.load(new file("app.toml"));
+ *     text := toml.write(config);
+ *     toml.save(config, new file("app.toml"));
+ *
+ * A TOML document is a table, so the root is always an object; the value is the json_value the JSON classes
+ * use, which means a class written with `@json` is read from and written to TOML through its value:
+ *
+ *     s := server.from_json(toml.parse(text).member("server"));
+ *     text := toml.write(wrapper.to_json_value());
+ *
+ * Dates and times are strings in the tree ("1979-05-27T07:32:00Z"), which is what `@json` reads into a
+ * std.time field. To learn which strings were dates (and which numbers floats), and to write them back as dates,
+ * read with parse_document() and write with write_document(). The rules of the format are in toml_reader and
+ * toml_writer.
+ *
+ * Java's analogue is toml4j / Jackson's TOML module, Python's is tomllib (and tomli-w), Go's is BurntSushi/toml.
+ *
+ * Everything is static.
+ */
+class toml {
+    /** the table in `text`. Throws toml_exception. */
+    static def parse(text: string) : json_value {
+        return toml_reader.parse(text);
+    }
+
+    /** the document in `text`: the table and what is a date and what a float */
+    static def parse_document(text: string) : toml_document {
+        return new toml_reader().read(text);
+    }
+
+    /** the file `source` as a table. Throws io_exception when it cannot be read, toml_exception for bad text. */
+    static def load(source: file) : json_value {
+        return toml_reader.parse_file(source);
+    }
+
+    /** the table `value` as TOML; throws toml_exception for a null, or for a root that is not an object */
+    static def write(value: json_value) : string {
+        return toml_writer.to_toml(value);
+    }
+
+    /** the document as TOML, with its dates and floats as what they are */
+    static def write_document(document: toml_document) : string {
+        return new toml_writer().write_document(document);
+    }
+
+    /** the file `target` gets `value` as a TOML document */
+    static def save(value: json_value, target: file) {
+        target.write_text(toml_writer.to_toml(value));
+    }
+}

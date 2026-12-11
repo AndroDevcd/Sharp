@@ -24,6 +24,8 @@
 #                           wrongly (its bugs, and the deliberate differences of codegen.md section
 #                           10). The output block was worked out by hand from the rule of the
 #                           language, and each file says which rule; JIT and -nojit must print it.
+#                           `// says: <text>` and `// never: <text>` lines: what the compiler must
+#                           print, and must not print, when it builds the program.
 #
 #   codegen/refused/*.sharp a program analysis accepts and code generation must refuse (a name
 #                           the VM needs that an `obfuscate` block renames ...): the codes of the
@@ -152,6 +154,13 @@ for file in "$HERE"/codegen/own/*.sharp; do
     with_jit=$(run_program "$OUT/own_$base")
     without_jit=$(run_program -nojit "$OUT/own_$base")
     problems=()
+    # what the compiler must say, and must not say, when it builds the program (a warning of code generation)
+    while IFS= read -r said; do
+        echo "$out" | grep -qF -- "$said" || problems+=("the compiler did not say: $said")
+    done < <(sed -n 's|^// says: *||p' "$file")
+    while IFS= read -r unsaid; do
+        echo "$out" | grep -qF -- "$unsaid" && problems+=("the compiler said: $unsaid")
+    done < <(sed -n 's|^// never: *||p' "$file")
     [ "$with_jit" == "$expected" ] || problems+=("with the JIT it printed:" "$(echo "$with_jit" | head -24 | tr '
 ' '|')")
     [ "$without_jit" == "$expected" ] || problems+=("with -nojit it printed:" "$(echo "$without_jit" | head -24 | tr '
@@ -280,6 +289,14 @@ if ! echo "$out" | grep -q "unknown optimization \`no-such-pass\`"; then
 else
     passed=$((passed+1))
 fi
+# `@unoptimized`: -Oreport counts the functions it leaves as written (own/unoptimized.sharp has eight)
+out=$(compile "$HERE/codegen/print.sharp" "$HERE/codegen/own/unoptimized.sharp" -o "$OUT/O_unoptimized_report" -O -Oreport)
+left=$(echo "$out" | sed -n 's/^left as they are *: \([0-9]*\) (`@unoptimized`).*/\1/p')
+if [ -z "$left" ] || [ "$left" -lt 8 ]; then
+    fail "-Oreport (@unoptimized)" "the report does not count the functions left as written (expected at least 8):" "$(echo "$out" | grep "left as they are" | head -3)"
+else
+    passed=$((passed+1))
+fi
 out=$(compile "$HERE/codegen/print.sharp" "$file" -o "$OUT/O_zero" -O -O0 -timings)
 if ! echo "$out" | grep -q "optimizer 0 ms"; then
     fail "-O -O0" "-O0 did not turn the optimizer off:" "$(echo "$out" | grep "^time: layout")"
@@ -349,7 +366,7 @@ fi
 #   calls the entry the compiler wrote - and run with the JIT and with -nojit. It must RUN and pass both ways:
 #   a compile that writes no file, a file the VM cannot run, a crash or a failed test fails the
 #   step (suite_program.sh judges; a run that dies without its summary is run again one top-level
-#   group at a time). build-scripts/test.sh's test 8 runs it four ways; this is code generation's
+#   group at a time). test.py's test 8 runs it four ways; this is code generation's
 #   own look at it. (Until 26 November the suite was 219 programs, each built and run here.)
 SUITE=${SUITE:-${SHARP_WORK:-$HOME/sharp_work}/suite}
 if [ -f "$SUITE/settings.json" ]; then

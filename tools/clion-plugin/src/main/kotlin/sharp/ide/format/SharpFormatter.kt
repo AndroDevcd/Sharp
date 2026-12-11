@@ -6,8 +6,18 @@
  *   pure function over the plugin's own lexer, so the whole style is tested on strings, and it is
  *   what Ctrl+Alt+L runs (SharpFormattingService).
  *
- *   IT NEVER CHANGES A TOKEN. Only the white space between tokens: where a line starts, and how far
- *   it stands in. Strings and comments are written out as they were read (a comment of several
+ *   IT NEVER CHANGES WHAT A TOKEN MEANS. Only the white space between tokens: where a line starts,
+ *   and how far it stands in - and the white space in front of the lines of a TEXT BLOCK (a string
+ *   between backticks), which the compiler takes off anyway: the block's lines stand one level in
+ *   from the line the block opens on, and its closing backtick under the start of that line
+ *
+ *       code.add(`
+ *           mutate $name {
+ *               ...
+ *           }
+ *       `);
+ *
+ *   whatever the block's text is (blockAt). Strings and comments are written out as they were read (a comment of several
  *   lines moves as one piece when its first line moves). So a formatted file compiles to the same
  *   program, and formatting twice gives the same text as formatting once.
  *
@@ -16,6 +26,8 @@
  *     - The spaces INSIDE a line stay as written - columns lined up by hand stay lined up.
  *     - No white space at the end of a line, at most two empty lines in a row, one line end at the
  *       end of the file. The line ends stay what the file has (`\r\n` or `\n`).
+ *     - The places of an annotation that names several: `on` on a line of its own, one place on a line,
+ *       the later ones under the first (Indentation.annotationPlaces).
  *     - Where lines break: LineBreaks.kt (import lists, statements of a one-line block, modifier
  *       chains, arguments, hanging chains, lines longer than MAX_LINE).
  *
@@ -63,7 +75,7 @@ object SharpFormatter {
     /** The width of the line up to its last piece of code (a comment behind it does not make a line long). */
     private fun codeWidth(text: FormatText, line: Line): Int {
         val lastCode = (line.last downTo line.first).firstOrNull { !text.atoms[it].isComment } ?: return 0
-        var width = line.level * INDENT
+        var width = line.level * INDENT + line.pad
         for (i in line.first..lastCode) {
             if (text.atoms[i].isMultiline) return 0
             width += text.atoms[i].text.length + if (i > line.first) text.space[i].length else 0
@@ -82,7 +94,7 @@ object SharpFormatter {
             val lineStart = out.length
             val goesOnRemark = line.first == line.last && text.atoms[line.first].type == SharpTokenKinds.LINE_COMMENT &&
                 remarkWritten >= 0 && text.newlines[line.first] == 1 && text.writtenColumn[line.first] == remarkWritten
-            val indent = if (goesOnRemark) remarkNow else line.level * INDENT
+            val indent = if (goesOnRemark) remarkNow else line.level * INDENT + line.pad
             repeat(indent) { out.append(' ') }
             val lastAtom = text.atoms[line.last]
             if (lastAtom.type == SharpTokenKinds.LINE_COMMENT && (line.last > line.first || goesOnRemark)) {
@@ -99,12 +111,43 @@ object SharpFormatter {
                         atom.type == SharpTokenKinds.LINE_COMMENT -> atom.text.trimEnd()
                         atom.isComment && atom.isMultiline && i == line.first && text.writtenIndent[i] >= 0 ->
                             moved(atom.text, indent - text.writtenIndent[i])
+                        atom.isMultiline && atom.text.startsWith("`") -> blockAt(atom.text, indent)
                         else -> atom.text
                     },
                 )
             }
         }
-        out.append('\n')
+        // (a text block that is not closed yet runs to the end of the file and has its line end already)
+        if (out.isEmpty() || out[out.length - 1] != '\n') out.append('\n')
+        return out.toString()
+    }
+
+    /**
+     * A text block that opens on a line standing `indent` spaces in: its lines one level further in,
+     * its closing backtick at `indent`. Only for a block written the usual way - nothing after the
+     * opening backtick on its line, the closing one alone at the start of its line - and only spaces
+     * in front of its lines; any other block is written out as it is. The lines keep their places
+     * AMONG EACH OTHER, so the text the block stands for is the same (the compiler takes off what
+     * the lines share, and drops the two lines of the backticks).
+     */
+    private fun blockAt(block: String, indent: Int): String {
+        val lines = block.split("\n")
+        if (lines.size < 3 || lines.first().trim() != "`" || lines.last().trim() != "`") return block
+        val content = lines.subList(1, lines.size - 1)
+        val written = content.filter { it.isNotBlank() }
+        if (written.isEmpty() || written.any { it.trimStart(' ').startsWith("\t") }) return block
+        val shared = written.minOf { it.length - it.trimStart(' ').length }
+        val by = indent + INDENT - shared
+        val out = StringBuilder(lines.first().trimEnd())
+        for (line in content) {
+            out.append('\n')
+            when {
+                line.isBlank() -> out.append(line)
+                by >= 0 -> out.append(" ".repeat(by)).append(line)
+                else -> out.append(line.substring(-by))
+            }
+        }
+        out.append('\n').append(" ".repeat(indent)).append('`')
         return out.toString()
     }
 

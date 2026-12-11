@@ -14,7 +14,8 @@ import (
     backend.compiler.context,
     backend.compiler.expressions.arithmetic,
     backend.compiler.expressions.calls,
-    backend.compiler.overloads
+    backend.compiler.overloads,
+    backend.compiler.annotations
 )
 
 /**
@@ -33,6 +34,8 @@ import (
  *
  *      tests "g" { B }         in a group          test_run.group("g", "<file>", <line>, { B })
  *      test "t" { B }          in a group, a loop  test_run.one("t" or its template, "<file>", <line>, { B })
+ *      @flaky(3) test "t" { B }                    test_run.annotated(new flaky(3)); test_run.one("t", ...)
+ *      @flaky tests "g" { B }                      test_run.annotated(new flaky(0)); test_run.group / open ("g", ...)
  *      before_each { B }                           test_run.add_before({ B })      (add_after, add_before_all,
  *                                                                                   add_after_all)
  *      tests "ui" { B }        at the top          the function tests@ui:  test_run.open("ui", f, l); test_run.lines({ B });
@@ -117,6 +120,7 @@ def analyse_test_declaration(context: analysis_context, node: _int64, into: list
             arguments.add(new call_argument(file_text, name_node));
             arguments.add(new call_argument(line_value, name_node));
             block := new bound_block(context.unit, node);
+            hand_over_annotations(context, node, annotations_of_test(context, node), block.statements);
             add_test_run_call(context, node, "open", arguments, block.statements);
             lines := new list<call_argument>();
             lines.add(argument_at(context, lambda_node));
@@ -128,6 +132,14 @@ def analyse_test_declaration(context: analysis_context, node: _int64, into: list
         arguments.add(new call_argument(file_text, name_node));
         arguments.add(new call_argument(line_value, name_node));
         arguments.add(argument_at(context, lambda_node));
+        group_notes := annotations_of_test(context, node);
+        if(group_notes.size() > 0) {
+            block := new bound_block(context.unit, node);
+            hand_over_annotations(context, node, group_notes, block.statements);
+            add_test_run_call(context, node, "group", arguments, block.statements);
+            into.add(block);
+            return;
+        }
         add_test_run_call(context, node, "group", arguments, into);
         return;
     }
@@ -138,13 +150,44 @@ def analyse_test_declaration(context: analysis_context, node: _int64, into: list
     arguments.add(new call_argument(file_text, name_node));
     arguments.add(new call_argument(line_value, name_node));
     arguments.add(argument_at(context, lambda_node));
-    if(at_top == 1) {
+    // `@flaky test "..." { }`: each annotation is handed to the library just before the test it
+    // stands in front of, in one block with it - so they stay together wherever the test stands
+    // (the body of a loop without braces)
+    notes := annotations_of_test(context, node);
+    if(at_top == 1 || notes.size() > 0) {
         block := new bound_block(context.unit, node);
+        hand_over_annotations(context, node, notes, block.statements);
         add_test_run_call(context, node, "one", arguments, block.statements);
         into.add(block);
         return;
     }
     add_test_run_call(context, node, "one", arguments, into);
+}
+
+/**
+ * `test_run.annotated(new flaky(3));` for every annotation of a test or a group: the library keeps
+ * them for the test or the group that starts next (test_run.one, group, open), where they are
+ * read like any program would - `current_test().find<flaky>()`, `current_group().has<slow>()`,
+ * and std.testing itself for `@flaky`.
+ */
+def hand_over_annotations(context: analysis_context, node: _int64, notes: list<bound_expression>, into: list<bound_statement>) {
+    if(notes.size() == 0) { return; }
+    runner := test_run_class(context.prog);
+    has : _int64 = 0;
+    for(i : _int64 = 0; runner != null && i < runner!!.functions.size(); i++) {
+        if(runner!!.functions.at(i).name == "annotated") { has = 1; }
+    }
+    if(has == 0) {
+        d := problem_at(context, "E0934", "an annotation on a test cannot be built with this standard library: std.testing#test_run has no `annotated`", node);
+        d.with_label("an annotated test");
+        report(context, d);
+        return;
+    }
+    for(i : _int64 = 0; i < notes.size(); i++) {
+        arguments := new list<call_argument>();
+        arguments.add(new call_argument(notes.at(i), notes.at(i).node));
+        add_test_run_call(context, node, "annotated", arguments, into);
+    }
 }
 
 /** the line a declaration's name stands on */

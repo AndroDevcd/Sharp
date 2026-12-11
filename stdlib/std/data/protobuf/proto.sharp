@@ -1,0 +1,648 @@
+mod std.proto;
+
+import ( std.generate, std.io )
+
+/**
+ * PROTOCOL BUFFERS FOR A CLASS, WRITTEN BY THE COMPILER
+ *
+ *      import ( std.proto )
+ *
+ *      @proto_message
+ *      class person {
+ *          @proto_field(1) name : string = "";
+ *          @proto_field(2) id : _int32 = 0;
+ *          @proto_field(3) email : string? = null;                          // optional: written when it is not null
+ *          @proto_field(4) phones : list<phone> = new list<phone>();        // repeated
+ *          @proto_field(5) status : status = status.active;                 // an enum, as its number
+ *          @proto_field(6, "sint64") balance : _int64 = 0;                  // another encoding of a number
+ *          @proto_field(7) labels : hash_map<string, string> = new hash_map<string, string>();     // map<string, string>
+ *      }
+ *
+ *      bytes := someone.to_proto();                // _int8[], the message on the wire
+ *      back := person.from_proto(bytes);
+ *
+ * `@proto_message` in front of a class gives it its functions, written while the program is compiled (std.generate: no
+ * reflection, nothing done when the program starts):
+ *
+ *      to_proto() : _int8[]                                   the object as a message
+ *      static from_proto(bytes: _int8[]) : person              an object from a message
+ *      write_proto(out: std.proto#proto_writer)               ... into a message that is being written
+ *      static read_proto(from: std.proto#proto_reader) : person    ... from a message that is being read
+ *      proto_unknown() : std.proto#proto_unknown?             the fields the class did not know when it read
+ *
+ * `@proto_field(number)` in front of a field puts it in the message under that field number (1 to 536,870,911, not
+ * 19,000 to 19,999, which protobuf keeps for itself; each number once). A field without it is not part of the message.
+ * The second argument is the protobuf type, for when the usual one for the Sharp type is not the one the .proto has:
+ *
+ *      the Sharp type                          the usual protobuf type      the others that fit
+ *      _int8 _int16 _int32 int short           int32                        sint32 sfixed32 int64 sint64 sfixed64 uint32 uint64 fixed32 fixed64
+ *      _int64 long                             int64                        (the same)
+ *      _uint8 _uint16 _uint32 uint ushort byte uint32                       (the same)
+ *      _uint64 ulong                           uint64                       (the same)
+ *      decimal double                          double                       float
+ *      bool                                    bool
+ *      string                                  string
+ *      _int8[]                                 bytes
+ *      an enum                                 enum (the number is its place among the values, from 0)
+ *      a class with @proto_message             a message
+ *      list<one of these>                      repeated (numbers, bools and enums packed, as proto3 does)
+ *      hash_map<k, v>  dictionary<k, v>        map<k, v>; k is a whole number, bool or string, v anything above but a list
+ *
+ * Proto3 rules: a field that holds its default (0, false, "", no bytes, the first enum value) is not written; a field
+ * that may be null (`string?`, `_int32?`, `person?`) is written whenever it is not null, which is proto3's `optional`. A
+ * message that is not null is always written, even when empty. A list is written when it has items.
+ *
+ * Reading: the class is made with its constructor without parameters, then every field the message has is set; the last
+ * value of a field wins, a repeated field gets all its values (packed or not), the entries of a map are added. A
+ * field of the message that the class does not have - a newer version - is kept and written out again (proto_unknown),
+ * and so is a field that has another wire type than the class expects and an enum number the enum does not have (inside a
+ * list such a number is dropped). A field of the wrong wire type for a packed list element is an error.
+ *
+ * THE RULES, each an error at the class when broken: `@proto_message` stands in front of the class itself; the class is not
+ * `stable` (the functions are added to it); it can be made without parameters; every field with @proto_field has a type from
+ * the table, a number that is free and valid; a list holds no null; a map's key is a text, a bool or a whole number.
+ */
+
+/** a class with this gets to_proto(), from_proto(bytes), write_proto(out) and read_proto(from) */
+annotation proto_message on class
+
+/** the field number of a field in its message, and - when the usual one is not right - its protobuf type ("sint32", "fixed64", "float" ...) */
+annotation proto_field(number: _int64, kind: string = "") on field
+
+/** what a type is in a message (a helper of the generator: the class of the item, the number type ...) */
+class proto_shape {
+    /** "scalar", "enum" or "message" */
+    category : string = "";
+    /** the protobuf type of a scalar: int32 ... double, bool, string, bytes */
+    kind : string = "";
+    /** the class of an enum or a message, with its module */
+    class_name : string = "";
+    /** the Sharp type is one of the library's number classes (`int`): its number is `.value` */
+    number_class : bool = false;
+    /** the type as source, without `?` */
+    source : string = "";
+}
+
+class proto_generator base generator<proto_message> {
+    private classes : list<declared> = new list<declared>();
+    private locals : _int64 = 0;
+
+    /** (everything is written in `finish`: a field that is another class with @proto_message has to be known as one) */
+    override def write(target: declared, code: generated_code) { }
+
+    override def finish(all: list<declared>, code: generated_code) {
+        classes = all;
+        foreach(target in all) { write_class(target, code); }
+    }
+
+    private def fresh(what: string) : string {
+        locals++;
+        return "sharp_proto_" + what + "_" + locals;
+    }
+
+    // ------------------------------------------------------------------ what a type is
+
+    private def without_mark(source: string) : string {
+        if(source.size() > 0 && source.at(source.size() - 1).value == '?') { return source.substring(0, source.size() - 1); }
+        return source;
+    }
+
+    private def is_plain_number(source: string) : bool {
+        return source == "decimal" || source == "_int8" || source == "_int16" || source == "_int32" || source == "_int64"
+            || source == "_uint8" || source == "_uint16" || source == "_uint32" || source == "_uint64";
+    }
+
+    private def is_number_class(name: string) : bool {
+        return name == "std#int" || name == "std#long" || name == "std#short" || name == "std#double" || name == "std#uint"
+            || name == "std#ulong" || name == "std#ushort" || name == "std#char" || name == "std#uchar" || name == "std#byte";
+    }
+
+    private def is_map(name: string) : bool {
+        return name == "std#hash_map" || name == "std#dictionary";
+    }
+
+    private def has_proto(name: string) : bool {
+        foreach(target in classes) {
+            if(target.full_name == name) { return true; }
+        }
+        return false;
+    }
+
+    private def is_whole_kind(kind: string) : bool {
+        return kind == "int32" || kind == "int64" || kind == "uint32" || kind == "uint64" || kind == "sint32" || kind == "sint64"
+            || kind == "fixed32" || kind == "fixed64" || kind == "sfixed32" || kind == "sfixed64";
+    }
+
+    /** the usual protobuf type of a Sharp number type; "" for one that is none */
+    private def usual_kind(source: string, class_name: string) : string {
+        if(source == "_int8" || source == "_int16" || source == "_int32") { return "int32"; }
+        if(source == "_int64") { return "int64"; }
+        if(source == "_uint8" || source == "_uint16" || source == "_uint32") { return "uint32"; }
+        if(source == "_uint64") { return "uint64"; }
+        if(source == "decimal") { return "double"; }
+        if(class_name == "std#int" || class_name == "std#short") { return "int32"; }
+        if(class_name == "std#long") { return "int64"; }
+        if(class_name == "std#double") { return "double"; }
+        if(class_name == "std#uint" || class_name == "std#ushort" || class_name == "std#byte" || class_name == "std#uchar" || class_name == "std#char") { return "uint32"; }
+        if(class_name == "std#ulong") { return "uint64"; }
+        return "";
+    }
+
+    /**
+     * What `type` is in a message, put into `shape`; "" when it is something a message can hold, else what is wrong.
+     * `hint` is the protobuf type written in @proto_field ("" without one).
+     */
+    private def shape_of(type: declared_type, hint: string, shape: proto_shape) : string {
+        if(!type.is_known) { return "has no type written (write it: `name : type = ...`)"; }
+        source : string = without_mark(type.source);
+        shape.source = source;
+        if(type.is_array) {
+            if(source != "_int8[]") { return "is an array of something other than bytes (`_int8[]`); use a list"; }
+            if(hint != "" && hint != "bytes") { return "is bytes: its protobuf type is `bytes`, not `" + hint + "`"; }
+            shape.category = "scalar";
+            shape.kind = "bytes";
+            return "";
+        }
+        if(type.is_text) {
+            if(hint != "" && hint != "string") { return "is a text: its protobuf type is `string`, not `" + hint + "`"; }
+            shape.category = "scalar";
+            shape.kind = "string";
+            return "";
+        }
+        if(type.is_bool || source == "bool" || type.class_name == "std#bool") {
+            if(hint != "" && hint != "bool") { return "is a bool: its protobuf type is `bool`, not `" + hint + "`"; }
+            shape.category = "scalar";
+            shape.kind = "bool";
+            return "";
+        }
+        if(type.is_number || is_plain_number(source) || is_number_class(type.class_name)) {
+            usual : string = usual_kind(source, type.class_name);
+            if(usual == "") { return "is a number type that protobuf has no type for"; }
+            shape.number_class = is_number_class(type.class_name);
+            shape.category = "scalar";
+            shape.kind = usual;
+            if(hint != "") {
+                fits : bool = false;
+                if(usual == "double") { fits = hint == "double" || hint == "float"; }
+                else { fits = is_whole_kind(hint); }
+                if(!fits) { return "is a `" + source + "`: it cannot be the protobuf type `" + hint + "`"; }
+                shape.kind = hint;
+            }
+            return "";
+        }
+        if(type.is_enum) {
+            if(hint != "" && hint != "enum") { return "is an enum: its protobuf type is `enum`, not `" + hint + "`"; }
+            shape.category = "enum";
+            shape.class_name = type.class_name;
+            return "";
+        }
+        if(has_proto(type.class_name)) {
+            if(hint != "" && hint != "message") { return "is a message: its protobuf type is `message`, not `" + hint + "`"; }
+            shape.category = "message";
+            shape.class_name = type.class_name;
+            return "";
+        }
+        return "is `" + type.source + "`, which a message cannot hold (see the table in std.proto#proto_message: numbers, bool, text, bytes, enums, classes with @proto_message, lists and maps of those)";
+    }
+
+    private def wire_of(shape: proto_shape) : _int64 {
+        if(shape.category == "enum") { return 0; }
+        if(shape.category == "message") { return 2; }
+        k : string = shape.kind;
+        if(k == "fixed64" || k == "sfixed64" || k == "double") { return 1; }
+        if(k == "fixed32" || k == "sfixed32" || k == "float") { return 5; }
+        if(k == "string" || k == "bytes") { return 2; }
+        return 0;
+    }
+
+    /** can a list of these be written packed? (numbers, bools and enums) */
+    private def is_packable(shape: proto_shape) : bool {
+        return wire_of(shape) != 2;
+    }
+
+    /** the number of a value in the shape, as the writer takes it */
+    private def number_of(shape: proto_shape, value: string) : string {
+        if(shape.number_class) { return value + ".value"; }
+        return value;
+    }
+
+    // ------------------------------------------------------------------ writing
+
+    /** the statements that write `value` (of this shape, not null) as field `number`; `always`: also when it holds the default */
+    private def written(shape: proto_shape, number: _int64, value: string, always: bool, out: string) : string {
+        n : string = io_strings.int_to_string(number);
+        if(shape.category == "message") {
+            sub : string = fresh("sub");
+            return `
+                $sub := new std.proto#proto_writer();
+                $value.write_proto($sub);
+                $out.write_message($n, $sub);
+            `;
+        }
+        if(shape.category == "enum") {
+            call : string = `$out.write_enum($n, $value.ordinal);`;
+            if(always) { return call; }
+            return `if($value.ordinal != 0) { $call }`;
+        }
+        k : string = shape.kind;
+        if(k == "string") {
+            call : string = `$out.write_string($n, $value);`;
+            if(always) { return call; }
+            return `if($value.size() != 0) { $call }`;
+        }
+        if(k == "bytes") {
+            call : string = `$out.write_bytes($n, $value);`;
+            if(always) { return call; }
+            return `if(sizeof($value) != 0) { $call }`;
+        }
+        if(k == "bool") {
+            call : string = `$out.write_bool($n, $value);`;
+            if(always) { return call; }
+            return `if($value) { $call }`;
+        }
+        num : string = number_of(shape, value);
+        call : string = `$out.write_$k($n, $num);`;
+        if(always) { return call; }
+        return `if($num != 0) { $call }`;
+    }
+
+    private def packed_kind(shape: proto_shape) : string {
+        if(shape.category == "enum") { return "enum"; }
+        return shape.kind;
+    }
+
+    /** the statements that write a list of `shape` items as field `number` */
+    private def written_list(shape: proto_shape, number: _int64, value: string) : string {
+        n : string = io_strings.int_to_string(number);
+        item : string = fresh("item");
+        if(!is_packable(shape)) {
+            inner : string = written(shape, number, item, true, "sharp_w");
+            return `
+                foreach($item in $value) {
+                    $inner
+                }
+            `;
+        }
+        k : string = packed_kind(shape);
+        run : string = fresh("run");
+        element : string = item;
+        if(shape.category == "enum") { element = item + ".ordinal"; }
+        else if(shape.number_class) { element = item + ".value"; }
+        if(k == "bool") { element = `($element ? 1 : 0)`; }
+        if(k == "fixed32" || k == "sfixed32") {
+            return `
+                if($value.size() > 0) {
+                    $run := new std#list<_int64>();
+                    foreach($item in $value) { $run.add($element); }
+                    sharp_w.write_packed_fixed32($n, $run);
+                }
+            `;
+        }
+        if(k == "fixed64" || k == "sfixed64") {
+            return `
+                if($value.size() > 0) {
+                    $run := new std#list<_int64>();
+                    foreach($item in $value) { $run.add($element); }
+                    sharp_w.write_packed_fixed64($n, $run);
+                }
+            `;
+        }
+        if(k == "float" || k == "double") {
+            call : string = k == "float" ? "write_packed_floats" : "write_packed_doubles";
+            return `
+                if($value.size() > 0) {
+                    $run := new std#list<decimal>();
+                    foreach($item in $value) { $run.add($element); }
+                    sharp_w.$call($n, $run);
+                }
+            `;
+        }
+        return `
+            if($value.size() > 0) {
+                $run := new std#list<_int64>();
+                foreach($item in $value) { $run.add($element); }
+                sharp_w.write_packed_varints($n, "$k", $run);
+            }
+        `;
+    }
+
+    /** the statements that write a map as field `number` */
+    private def written_map(key: proto_shape, held: proto_shape, number: _int64, value: string) : string {
+        n : string = io_strings.int_to_string(number);
+        k : string = fresh("key");
+        v : string = fresh("value");
+        entry : string = fresh("entry");
+        key_write : string = written(key, 1, k, true, entry);
+        value_write : string = written(held, 2, v, true, entry);
+        return `
+            foreach($k in $value.keys()) {
+                $v := $value.at($k)!!;
+                $entry := new std.proto#proto_writer();
+                $key_write
+                $value_write
+                sharp_w.write_message($n, $entry);
+            }
+        `;
+    }
+
+    // ------------------------------------------------------------------ reading
+
+    /** the statements before and the expression of the value of this shape that the reader `from` is at (the tag was read) */
+    private def read(shape: proto_shape, from: string) : string[] {
+        if(shape.category == "message") {
+            return both("", `${shape.class_name}.read_proto($from.message_reader())`);
+        }
+        if(shape.category == "enum") {
+            number : string = fresh("number");
+            return both(`$number := $from.read_enum();`, number);
+        }
+        k : string = shape.kind;
+        expression : string = `$from.read_$k()`;
+        if(shape.number_class) { expression = `new ${shape.source}($expression)`; }
+        return both("", expression);
+    }
+
+    private def both(before: string, value: string) : string[] {
+        made := new string[2];
+        made[0] = before;
+        made[1] = value;
+        return made;
+    }
+
+    /** the default value of a shape, as an expression */
+    private def default_of(shape: proto_shape) : string {
+        if(shape.category == "message") { return `new ${shape.class_name}()`; }
+        if(shape.category == "enum") { return `${shape.class_name}.values()[0]`; }
+        k : string = shape.kind;
+        if(k == "string") { return `""`; }
+        if(k == "bytes") { return `new _int8[0]`; }
+        if(k == "bool") { return `false`; }
+        if(shape.number_class) { return `new ${shape.source}(0)`; }
+        return `0`;
+    }
+
+    /**
+     * The statements that take the value the reader `from` is at into `target` (an assignment or an add): for an enum
+     * the number is looked up and a number the enum does not have is kept as an unknown field
+     * (`unknown_number`: the field's number; "" inside a list or a map, where the item is dropped).
+     */
+    private def taken(shape: proto_shape, from: string, target: string, adding: bool, unknown_number: string) : string {
+        got : string[] = read(shape, from);
+        before : string = got[0];
+        expression : string = got[1];
+        store : string = adding ? `$target.add(VALUE);` : `$target = VALUE;`;
+        if(shape.category == "enum") {
+            values : string = fresh("values");
+            looked : string = values + "[" + expression + "]";
+            put : string = io_strings.replace_text(store, "VALUE", looked);
+            unknown : string = "";
+            if(unknown_number != "") {
+                unknown = ` else {
+                    if(made.sharp_proto_unknown == null) { made.sharp_proto_unknown = new std.proto#proto_unknown(); }
+                    made.sharp_proto_unknown!!.add_varint($unknown_number, $expression);
+                }`;
+            }
+            return `
+                $before
+                $values := ${shape.class_name}.values();
+                if($expression >= 0 && $expression < sizeof($values)) { $put }$unknown
+            `;
+        }
+        statement : string = io_strings.replace_text(store, "VALUE", expression);
+        return `
+            $before
+            $statement
+        `;
+    }
+
+    /** the branch of the reading loop for one field: `if(...) { ... }` (without a leading else) */
+    private def branch(field: declared_field, number: _int64, shape: proto_shape, kind_of_field: string, key: proto_shape?, held: proto_shape?) : string {
+        n : string = io_strings.int_to_string(number);
+        target : string = "made." + field.name;
+        if(kind_of_field == "list") {
+            packable : bool = is_packable(shape);
+            wire : string = io_strings.int_to_string(wire_of(shape));
+            one_value : string = taken(shape, "sharp_r", target, true, "");
+            if(!packable) {
+                return `if(sharp_f == $n && sharp_w == $wire) { $one_value }`;
+            }
+            sub : string = fresh("run");
+            inner : string = taken(shape, sub, target, true, "");
+            return `
+                if(sharp_f == $n && sharp_w == 2) {
+                    $sub := sharp_r.packed_reader();
+                    while($sub.has_remaining()) { $inner }
+                } else if(sharp_f == $n && sharp_w == $wire) { $one_value }
+            `;
+        }
+        if(kind_of_field == "map") {
+            entry : string = fresh("entry");
+            k : string = fresh("key");
+            v : string = fresh("value");
+            key_wire : string = io_strings.int_to_string(wire_of(key!!));
+            held_wire : string = io_strings.int_to_string(wire_of(held!!));
+            key_type : string = key_source(key!!);
+            held_type : string = held_source(held!!);
+            key_take : string = taken(key!!, entry, k, false, "");
+            held_take : string = taken(held!!, entry, v, false, "");
+            key_default : string = default_of(key!!);
+            held_default : string = default_of(held!!);
+            return `
+                if(sharp_f == $n && sharp_w == 2) {
+                    $entry := sharp_r.message_reader();
+                    $k : $key_type = $key_default;
+                    $v : $held_type = $held_default;
+                    while($entry.next_field()) {
+                        if($entry.field_number() == 1 && $entry.wire_type() == $key_wire) { $key_take }
+                        else if($entry.field_number() == 2 && $entry.wire_type() == $held_wire) { $held_take }
+                        else { $entry.skip_field(); }
+                    }
+                    $target.put($k, $v);
+                }
+            `;
+        }
+        wire : string = io_strings.int_to_string(wire_of(shape));
+        take : string = taken(shape, "sharp_r", target, false, n);
+        return `if(sharp_f == $n && sharp_w == $wire) { $take }`;
+    }
+
+    /** the Sharp type of a map's key, as source */
+    private def key_source(shape: proto_shape) : string {
+        return shape.source;
+    }
+
+    private def held_source(shape: proto_shape) : string {
+        if(shape.category == "message" || shape.category == "enum") { return shape.class_name; }
+        return shape.source;
+    }
+
+    // ------------------------------------------------------------------ the class
+
+    private def write_class(target: declared, code: generated_code) {
+        if(!target.has<proto_message>()) {
+            code.error(target, "`" + target.name + "` has no @proto_message itself: put @proto_message in front of the class");
+            return;
+        }
+        if(target.kind != "class") {
+            code.error(target, "@proto_message goes on a class; `" + target.name + "` is " + (target.kind == "enum" ? "an enum" : "an interface"));
+            return;
+        }
+        if(target.is_stable) {
+            code.error(target, "@proto_message adds to_proto() and from_proto() to the class, and nothing can be added to a `stable` class");
+            return;
+        }
+        if(target.type_parameters.size() > 0) {
+            code.error(target, "@proto_message is not for a class with type parameters (a message has fixed field types)");
+            return;
+        }
+        if(target.constructors.size() > 0) {
+            plain : bool = false;
+            foreach(constructor in target.constructors) {
+                if(constructor.parameters.size() == 0) { plain = true; }
+            }
+            if(!plain) {
+                code.error(target, "from_proto() makes a `" + target.name + "` first and then sets its fields: the class needs a constructor without parameters");
+                return;
+            }
+        }
+
+        numbers := new list<_int64>();
+        order := new list<declared_field>();
+        foreach(field in target.fields) {
+            if(field.is_static || !field.has<proto_field>()) { continue; }
+            marked := field.find<proto_field>()!!;
+            number : _int64 = marked.number;
+            if(number < 1 || number > 536870911 || (number >= 19000 && number <= 19999)) {
+                code.error(target, "the field `" + field.name + "` has the field number " + io_strings.int_to_string(number) + ": it is 1 to 536870911, and not 19000 to 19999");
+                return;
+            }
+            for(i : _int64 = 0; i < numbers.size(); i++) {
+                if(numbers.at(i) == number) {
+                    code.error(target, "the fields `" + order.at(i).name + "` and `" + field.name + "` both have the field number " + io_strings.int_to_string(number));
+                    return;
+                }
+            }
+            // in the order of the numbers, as protobuf writes
+            at : _int64 = numbers.size();
+            while(at > 0 && numbers.at(at - 1) > number) { at--; }
+            numbers.insert(at, number);
+            order.insert(at, field);
+        }
+
+        writes := new list<string>();
+        reads := new list<string>();
+        for(i : _int64 = 0; i < order.size(); i++) {
+            field : declared_field = order.at(i);
+            number : _int64 = numbers.at(i);
+            marked := field.find<proto_field>()!!;
+            type : declared_type = field.type;
+            what : string = "the field `" + field.name + "` of `" + target.name + "`";
+            value : string = "self->" + field.name;
+            if(!type.is_known) {
+                code.error(target, what + " " + "has no type written (write it: `name : type = ...`)");
+                return;
+            }
+            if(!type.is_array && type.class_name == "std#list" && type.arguments.size() == 1) {
+                held : declared_type = type.arguments.at(0);
+                if(held.is_nullable) { code.error(target, what + " is a list of values that may be null: a repeated field cannot hold null"); return; }
+                shape := new proto_shape();
+                problem := shape_of(held, marked.kind, shape);
+                if(problem != "") { code.error(target, what + ": its items " + problem); return; }
+                if(type.is_nullable) { code.error(target, what + " is a list that may be null: write it without the `?` (a list is empty, not null)"); return; }
+                writes.add(written_list(shape, number, value));
+                reads.add(branch(field, number, shape, "list", null, null));
+                continue;
+            }
+            if(!type.is_array && is_map(type.class_name) && type.arguments.size() == 2) {
+                key_type : declared_type = type.arguments.at(0);
+                held : declared_type = type.arguments.at(1);
+                if(key_type.is_nullable || held.is_nullable) { code.error(target, what + " is a map with a value or key that may be null: a map entry cannot hold null"); return; }
+                key := new proto_shape();
+                problem := shape_of(key_type, "", key);
+                if(problem != "") { code.error(target, what + ": its keys " + problem); return; }
+                if(key.category != "scalar" || key.kind == "bytes" || key.kind == "double" || key.kind == "float") {
+                    code.error(target, what + ": a map's key is a whole number, a bool or a text");
+                    return;
+                }
+                shape := new proto_shape();
+                problem = shape_of(held, marked.kind, shape);
+                if(problem != "") { code.error(target, what + ": its values " + problem); return; }
+                if(type.is_nullable) { code.error(target, what + " is a map that may be null: write it without the `?` (a map is empty, not null)"); return; }
+                writes.add(written_map(key, shape, number, value));
+                reads.add(branch(field, number, shape, "map", key, shape));
+                continue;
+            }
+            shape := new proto_shape();
+            problem := shape_of(type, marked.kind, shape);
+            if(problem != "") { code.error(target, what + " " + problem); return; }
+            if(type.is_nullable) {
+                inner : string = written(shape, number, value + "!!", true, "sharp_w");
+                writes.add("if(" + value + " != null) { " + inner + " }");
+            } else {
+                writes.add(written(shape, number, value, shape.category == "message", "sharp_w"));
+            }
+            reads.add(branch(field, number, shape, "one", null, null));
+        }
+
+        // the branches of the reading loop: the first is an `if`, the others `else if`
+        chain := new list<string>();
+        for(i : _int64 = 0; i < reads.size(); i++) {
+            chain.add(reads.at(i));
+        }
+        loop_body : string = "";
+        foreach(piece in chain) {
+            if(loop_body == "") { loop_body = piece; }
+            else { loop_body = loop_body + "\nelse " + piece; }
+        }
+        final_else : string = `
+            {
+                if(made.sharp_proto_unknown == null) { made.sharp_proto_unknown = new std.proto#proto_unknown(); }
+                sharp_r.keep_field(made.sharp_proto_unknown!!);
+            }
+        `;
+        if(loop_body != "") { loop_body = loop_body + "\nelse " + final_else; }
+        else { loop_body = final_else; }
+
+        own : string = target.full_name;
+        code.add_for(target, `
+            /** written by std.proto#proto_generator for \`@proto_message class ${target.name}\` */
+            mutate ${target.name} {
+                private sharp_proto_unknown : std.proto#proto_unknown? = null;
+
+                /** the fields that were in the message this object was read from, and that this class does not have */
+                def proto_unknown() : std.proto#proto_unknown? {
+                    return sharp_proto_unknown;
+                }
+
+                /** this object as a message */
+                def to_proto() : _int8[] {
+                    sharp_w := new std.proto#proto_writer();
+                    write_proto(sharp_w);
+                    return sharp_w.to_bytes();
+                }
+
+                /** this object written into a message that is being written (no length before it) */
+                def write_proto(sharp_w: std.proto#proto_writer) {
+                    ${generated_code.lines(writes)}
+                    if(sharp_proto_unknown != null) { sharp_proto_unknown!!.write_to(sharp_w); }
+                }
+
+                /** an object from a message */
+                static def from_proto(sharp_bytes: _int8[]) : $own {
+                    return read_proto(new std.proto#proto_reader(sharp_bytes));
+                }
+
+                /** an object from a message that is being read: every field the message has is set, the others keep what the constructor gave them */
+                static def read_proto(sharp_r: std.proto#proto_reader) : $own {
+                    made := new $own();
+                    while(sharp_r.next_field()) {
+                        sharp_f := sharp_r.field_number();
+                        sharp_w := sharp_r.wire_type();
+                        $loop_body
+                    }
+                    return made;
+                }
+            }
+        `);
+    }
+}

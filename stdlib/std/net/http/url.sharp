@@ -150,7 +150,29 @@ class url {
             slash : _int64 = io_strings.last_index_of(path, '/') as _int64;
             made.take_path_and_query(io_strings.slice(path, 0, slash + 1) + link);
         }
+        made.path = remove_dot_segments(made.path);
         return made;
+    }
+
+    /** RFC 3986 5.2.4: "/a/b/../c/./d" is "/a/c/d"; ".." above the root stays at the root; a path that ends in "." or ".." ends in "/" */
+    static def remove_dot_segments(where: string) : string {
+        if(!io_strings.contains(where, "/.")) { return where; }
+        parts := io_strings.split(where, '/');
+        kept := new list<string>();
+        for(i : _int64 = 0; i < parts.size(); i++) {
+            part : string = parts.at(i);
+            last : bool = i == parts.size() - 1;
+            if(part == ".") { if(last) { kept.add(""); } continue; }
+            if(part == "..") {
+                if(kept.size() > 1) { kept.remove_at(kept.size() - 1); }
+                if(last) { kept.add(""); }
+                continue;
+            }
+            kept.add(part);
+        }
+        joined : string = io_strings.join(kept, "/");
+        if(sizeof(joined.data) == 0) { return "/"; }
+        return joined;
     }
 
     override def to_string() : string? {

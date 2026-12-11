@@ -66,6 +66,20 @@ def burst(limiter: rate_limiter, asked: decimal): decimal {
 }
 
 tests "suite.library.time.clocks" {
+    // ================= the time itself =================
+
+    test "the time is the date's time and never goes backward" {
+        before : _int64 = nano_time().value;
+        expect(before > 1700000000000000000);          // nanoseconds since 1970: a moment after 2023
+        steps_back : decimal = 0;
+        for(i : decimal = 0; i < 200000; i++) {
+            now : _int64 = nano_time().value;
+            if(now < before) { steps_back++; }
+            before = now;
+        }
+        expect(steps_back).named("readings below the one before").should_be(0);
+    }
+
     // ================= the clocks =================
 
     // ---- fixed_clock
@@ -554,6 +568,34 @@ tests "suite.library.time.clocks" {
         expect(thirds.available()).named("exactly on time").should_be(1);
     }
 
+    // windows and gaps too long for plain numbers are counted with durations (rate_limiter.refill)
+    test "2 per 400 days: a permit comes back every 200 days, to the day" {
+        long_clock := new manual_clock(start_time());
+        long_limiter := new rate_limiter(2, duration.of_days(400), long_clock);
+        long_limiter.try_acquire(2);
+        long_clock.advance(duration.of_days(199));
+        expect(long_limiter.available()).named("199 days").should_be(0);
+        long_clock.advance(duration.of_days(1));
+        expect(long_limiter.available()).named("200 days").should_be(1);
+        long_clock.advance(duration.of_days(199));
+        expect(long_limiter.available()).named("399 days").should_be(1);
+        long_clock.advance(duration.of_days(1));
+        expect(long_limiter.available()).named("400 days").should_be(2);
+    }
+    test "5 per second after a gap of 90 days is full again" {
+        gap_clock := new manual_clock(start_time());
+        gap := new rate_limiter(5, duration.of_seconds(1), gap_clock);
+        gap.try_acquire(5);
+        gap_clock.advance(duration.of_days(90));
+        expect(gap.available()).should_be(5);
+    }
+    test "2 per 10 days: a permit is back one nanosecond after five days" {
+        edge_clock := new manual_clock(start_time());
+        edge := new rate_limiter(2, duration.of_days(10), edge_clock);          // a permit every 5 days
+        edge.try_acquire(2);
+        edge_clock.advance(duration.of_days(5) + duration.of_nanos(0 - 1) + duration.of_nanos(2));
+        expect(edge.available()).should_be(1);
+    }
     test "0 permits throws" { expect_throws<date_time_exception>() { new rate_limiter(0, duration.of_seconds(1), new manual_clock(start_time())); }; }
     test "a fraction of a permit throws" { expect_throws<date_time_exception>() { new rate_limiter(1.5, duration.of_seconds(1), new manual_clock(start_time())); }; }
     test "a zero window throws" { expect_throws<date_time_exception>() { new rate_limiter(5, duration.zero, new manual_clock(start_time())); }; }

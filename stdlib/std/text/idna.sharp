@@ -1,0 +1,345 @@
+mod std.text;
+
+import ( std.io )
+
+/**
+ * idna
+ *
+ * Host names with letters from any language: the ASCII form that goes on the wire ("xn--mnchen-3ya.de") and the Unicode form that people
+ * read ("münchen.de"), and Punycode (RFC 3492), the encoding between them. Everything is static. Python's `idna` codec, Go's
+ * golang.org/x/net/idna and Java's java.net.IDN do the same.
+ *
+ *     idna.to_ascii("Münchën.DE")          "xn--mnchn-ira2c.de"
+ *     idna.to_unicode("xn--mnchen-3ya.de") "münchen.de"
+ *     idna.punycode_encode("bücher")       "bcher-kva"             (just the Punycode of one label, no "xn--")
+ *     idna.punycode_decode("bcher-kva")    "bücher"
+ *     idna.is_ascii_host("example.com")    true
+ *
+ * WHAT to_ascii DOES to each label of the name (a label is the text between dots; "。" U+3002, "．" U+FF0E and "｡" U+FF61 count as dots):
+ *   1. MAPS it as Unicode Technical Standard #46 does in its main steps: letters are case folded and normalized in the compatibility way
+ *      (NFKC: full-width "Ｅｘａｍｐｌｅ" becomes "example", "ﬁ" becomes "fi"), invisible characters (soft hyphen, variation selectors) are dropped,
+ *      and the result is put in NFC. The "deviation" characters ß (U+00DF), ς (U+03C2), zero width joiner and non-joiner are KEPT (the
+ *      non-transitional processing of UTS #46 that browsers use: "straße.de" stays "xn--strae-oqa.de"); with `transitional` they are mapped
+ *      the old way ("strasse.de").
+ *   2. CHECKS it: not empty (but one empty label at the end, the root, is allowed), at most 63 bytes in ASCII, no hyphen at the start or end,
+ *      no "--" in the third and fourth place unless it is an "xn--" label, no combining mark first, and an "xn--" label in the input must be valid Punycode
+ *      that decodes to a name that maps to itself.
+ *   3. ENCODES a label that is not ASCII with Punycode and the prefix "xn--".
+ *   and the whole name is at most 253 bytes (254 with a final dot). A name that fails throws illegal_argument_exception, saying why.
+ *
+ * WHAT IT DOES NOT DO (honest limits): it does not have the full mapping table of UTS #46 (the IdnaMappingTable.txt: which characters are
+ * "disallowed" - emoji, most symbols, unassigned code points - are NOT refused here; the standard's own test file passes only where
+ * the main steps above are all that is needed), it does not do the bidirectional rule for right to left labels (UTS #46 section 4.1 check 6) or
+ * the CONTEXTJ / CONTEXTO rules for the joiners, and it does not look at the top level domain. For a host name that comes from a user and is
+ * then used to make a connection, treat a name that to_ascii accepts as syntactically right, not as safe: confusable look-alike letters
+ * (a Cyrillic "а" in "аpple.com") are not detected - use is_single_script() to refuse labels that mix scripts.
+ *
+ * Punycode itself is the RFC's algorithm and passes every sample string of its section 7.1.
+ */
+class idna {
+    private static const radix : _int64 = 36;
+    private static const t_min : _int64 = 1;
+    private static const t_max : _int64 = 26;
+    private static const skew : _int64 = 38;
+    private static const damp : _int64 = 700;
+    private static const initial_bias : _int64 = 72;
+    private static const initial_n : _int64 = 128;
+
+    private static def adapt(delta_in: _int64, points: _int64, first: bool) : _int64 {
+        delta : _int64 = delta_in;
+        if(first) { delta = delta / damp; } else { delta = delta / 2; }
+        delta = delta + delta / points;
+        k : _int64 = 0;
+        while(delta > ((radix - t_min) * t_max) / 2) {
+            delta = delta / (radix - t_min);
+            k += radix;
+        }
+        return k + ((radix - t_min + 1) * delta) / (delta + skew);
+    }
+
+    private static def digit_char(d: _int64) : _int64 {
+        if(d < 26) { return 97 + d; }
+        return 22 + d;
+    }
+
+    private static def digit_value(c: _int64) : _int64 {
+        if(c >= 48 && c <= 57) { return c - 22; }
+        if(c >= 65 && c <= 90) { return c - 65; }
+        if(c >= 97 && c <= 122) { return c - 97; }
+        return 0 - 1;
+    }
+
+    /**
+     * The Punycode (RFC 3492) of `label`: its ASCII characters first, a "-" if there were any, then the others as numbers. No "xn--" in front.
+     * "bücher" is "bcher-kva"; a label of ASCII only gets a "-" at the end ("abc" is "abc-").
+     * Throws illegal_argument_exception for ill-formed UTF-8 or a label so long that the numbers overflow.
+     */
+    static def punycode_encode(label: string) : string {
+        points := utf8.code_points_strict(label);
+        n : _int64 = sizeof(points);
+        out := new string_builder("");
+        basic : _int64 = 0;
+        for(i : _int64 = 0; i < n; i++) {
+            if(points[i] < 128) { out.append(utf8.from_code_point(points[i])); basic++; }
+        }
+        handled : _int64 = basic;
+        if(basic > 0) { out.append("-"); }
+        code : _int64 = initial_n;
+        delta : _int64 = 0;
+        bias : _int64 = initial_bias;
+        while(handled < n) {
+            m : _int64 = 2147483647;
+            for(i : _int64 = 0; i < n; i++) {
+                if(points[i] >= code && points[i] < m) { m = points[i]; }
+            }
+            if(m - code > (2147483647 - delta) / (handled + 1)) { throw new illegal_argument_exception("punycode: the label is too long to encode"); }
+            delta += (m - code) * (handled + 1);
+            code = m;
+            for(i : _int64 = 0; i < n; i++) {
+                c : _int64 = points[i];
+                if(c < code) { delta++; }
+                if(c == code) {
+                    q : _int64 = delta;
+                    k : _int64 = radix;
+                    done : bool = false;
+                    while(!done) {
+                        t : _int64 = t_min;
+                        if(k > bias) { t = k - bias; }
+                        if(k >= bias + t_max) { t = t_max; }
+                        if(q < t) {
+                            done = true;
+                        } else {
+                            out.append(utf8.from_code_point(digit_char(t + (q - t) % (radix - t))));
+                            q = (q - t) / (radix - t);
+                            k += radix;
+                        }
+                    }
+                    out.append(utf8.from_code_point(digit_char(q)));
+                    bias = adapt(delta, handled + 1, handled == basic);
+                    delta = 0;
+                    handled++;
+                }
+            }
+            delta++;
+            code++;
+        }
+        return out.build();
+    }
+
+    /**
+     * The label that the Punycode `encoded` stands for (without the "xn--"): "bcher-kva" gives "bücher".
+     * Throws illegal_argument_exception for what is not Punycode: a character that is not a letter, digit or "-" after the last "-", a number that is cut short or too large.
+     */
+    static def punycode_decode(encoded: string) : string {
+        data := utf8.bytes_of(encoded);
+        n : _int64 = sizeof(data);
+        last : _int64 = 0 - 1;
+        for(i : _int64 = 0; i < n; i++) {
+            if(data[i] < 0) { throw new illegal_argument_exception("punycode: the encoded text must be ASCII"); }
+            if(data[i] == 45) { last = i; }
+        }
+        out := new _int64[n + 1];
+        count : _int64 = 0;
+        for(i : _int64 = 0; i < last; i++) { out[count] = data[i]; count++; }
+        code : _int64 = initial_n;
+        delta : _int64 = 0;
+        bias : _int64 = initial_bias;
+        at : _int64 = 0;
+        if(last >= 0) { at = last + 1; }
+        while(at < n) {
+            old : _int64 = delta;
+            w : _int64 = 1;
+            k : _int64 = radix;
+            done : bool = false;
+            while(!done) {
+                if(at >= n) { throw new illegal_argument_exception("punycode: the encoded text ends in the middle of a number"); }
+                d : _int64 = digit_value(data[at]);
+                at++;
+                if(d < 0) { throw new illegal_argument_exception("punycode: not a digit of the encoding: " + utf8.from_code_point(data[at - 1])); }
+                if(d > (2147483647 - delta) / w) { throw new illegal_argument_exception("punycode: a number is too large"); }
+                delta += d * w;
+                t : _int64 = t_min;
+                if(k > bias) { t = k - bias; }
+                if(k >= bias + t_max) { t = t_max; }
+                if(d < t) {
+                    done = true;
+                } else {
+                    if(w > 2147483647 / (radix - t)) { throw new illegal_argument_exception("punycode: a number is too large"); }
+                    w = w * (radix - t);
+                    k += radix;
+                }
+            }
+            bias = adapt(delta - old, count + 1, old == 0);
+            if(delta / (count + 1) > 2147483647 - code) { throw new illegal_argument_exception("punycode: a number is too large"); }
+            code += delta / (count + 1);
+            delta = delta % (count + 1);
+            if(code > 1114111 || (code >= 55296 && code <= 57343)) { throw new illegal_argument_exception("punycode: not a Unicode character: " + code); }
+            for(j : _int64 = count; j > delta; j--) { out[j] = out[j - 1]; }
+            out[delta] = code;
+            count++;
+            delta++;
+        }
+        result := new _int64[count];
+        for(i : _int64 = 0; i < count; i++) { result[i] = out[i]; }
+        return utf8.from_code_points(result);
+    }
+
+    private static def is_dot(p: _int64) : bool {
+        return p == 46 || p == 12290 || p == 65294 || p == 65377;
+    }
+
+    /** the labels of `domain`, split at the dots (also the ideographic ones) */
+    private static def split_labels(domain: string) : list<string> {
+        points := utf8.code_points(domain);
+        labels := new list<string>();
+        start : _int64 = 0;
+        for(i : _int64 = 0; i <= sizeof(points); i++) {
+            if(i == sizeof(points) || is_dot(points[i])) {
+                piece := new _int64[i - start];
+                for(k : _int64 = start; k < i; k++) { piece[k - start] = points[k]; }
+                labels.add(utf8.from_code_points(piece));
+                start = i + 1;
+            }
+        }
+        return labels;
+    }
+
+    /** true when the code point is one that non-transitional processing keeps as it is */
+    private static def is_deviation(p: _int64) : bool {
+        return p == 223 || p == 962 || p == 8204 || p == 8205;
+    }
+
+    /** the UTS #46 mapping of one label (see the top of the file) */
+    private static def map_label(label: string, transitional: bool) : string {
+        if(unicode_text.is_ascii(label)) { return io_strings.to_lower(label); }
+        points := utf8.code_points(label);
+        out := new string_builder("");
+        run := new string_builder("");
+        run_used : bool = false;
+        for(i : _int64 = 0; i <= sizeof(points); i++) {
+            if(i == sizeof(points) || (!transitional && is_deviation(points[i]))) {
+                if(run_used) {
+                    out.append(unicode_text.search_key(run.build()));
+                    run = new string_builder(""); run_used = false;
+                }
+                if(i < sizeof(points)) { out.append(utf8.from_code_point(points[i])); }
+            } else if(transitional && points[i] == 8204 || transitional && points[i] == 8205) {
+                // transitional processing drops the joiners
+            } else {
+                run.append(utf8.from_code_point(points[i])); run_used = true;
+            }
+        }
+        return unicode_text.nfc(out.build());
+    }
+
+    /** the first problem of an ASCII label (as text), or "" when it is right */
+    private static def label_problem(label: string, was_xn: bool) : string {
+        data := utf8.bytes_of(label);
+        n : _int64 = sizeof(data);
+        if(n == 0) { return "a label is empty"; }
+        if(n > 63) { return "a label is longer than 63 bytes: " + label; }
+        if(data[0] == 45 || data[n - 1] == 45) { return "a label begins or ends with a hyphen: " + label; }
+        if(n >= 4 && data[2] == 45 && data[3] == 45 && !was_xn) { return "a label has hyphens in its third and fourth place: " + label; }
+        return "";
+    }
+
+    /**
+     * The ASCII form of `domain`: every label that has letters outside ASCII becomes "xn--" and its Punycode, the others are written in lower case.
+     * Non-transitional processing (see above); `to_ascii(domain, true)` is the transitional one ("ß" becomes "ss").
+     * Throws illegal_argument_exception when the name is not a valid host name (an empty label, a label over 63 bytes, a name over 253 ...).
+     */
+    static def to_ascii(domain: string) : string {
+        return to_ascii(domain, false);
+    }
+
+    static def to_ascii(domain: string, transitional: bool) : string {
+        if(!utf8.is_valid(domain)) { throw new illegal_argument_exception("idna: the name is not well-formed UTF-8"); }
+        labels := split_labels(domain);
+        out := new list<string>();
+        for(i : _int64 = 0; i < labels.size(); i++) {
+            raw := labels.at(i);
+            is_last : bool = i == labels.size() - 1;
+            if(raw == "" && is_last && labels.size() > 1) {
+                out.add("");
+            } else {
+                mapped := map_label(raw, transitional);
+                if(!unicode_text.is_ascii(mapped)) {
+                    points := utf8.code_points(mapped);
+                    if(unicode.is_mark(points[0])) { throw new illegal_argument_exception("idna: a label begins with a combining mark: " + raw); }
+                    mapped = "xn--" + punycode_encode(mapped);
+                    problem := label_problem(mapped, true);
+                    if(problem != "") { throw new illegal_argument_exception("idna: " + problem); }
+                } else if(io_strings.starts_with(mapped, "xn--")) {
+                    // an ASCII xn-- label must be Punycode of a label that maps to itself
+                    decoded : string = "";
+                    try {
+                        decoded = punycode_decode(mapped.substring(4, sizeof(mapped.data)));
+                    } catch(e: illegal_argument_exception) {
+                        throw new illegal_argument_exception("idna: " + mapped + " is not valid Punycode: " + e.get_message());
+                    }
+                    if(unicode_text.is_ascii(decoded) || map_label(decoded, false) != decoded || "xn--" + punycode_encode(decoded) != mapped) {
+                        throw new illegal_argument_exception("idna: " + mapped + " does not stand for a name that maps to itself");
+                    }
+                    problem := label_problem(mapped, true);
+                    if(problem != "") { throw new illegal_argument_exception("idna: " + problem); }
+                } else {
+                    problem := label_problem(mapped, false);
+                    if(problem != "") { throw new illegal_argument_exception("idna: " + problem); }
+                }
+                out.add(mapped);
+            }
+        }
+        result := io_strings.join(out, ".");
+        limit : _int64 = 253;
+        if(io_strings.ends_with(result, ".")) { limit = 254; }
+        if(sizeof(result.data) > limit) { throw new illegal_argument_exception("idna: the name is longer than 253 bytes"); }
+        return result;
+    }
+
+    /**
+     * The Unicode form of `domain`: labels that begin with "xn--" are decoded from Punycode; labels that are not valid Punycode are left as they are.
+     * The rest is not mapped (use to_ascii first when the name may be written in capitals or in full-width letters).
+     */
+    static def to_unicode(domain: string) : string {
+        labels := split_labels(domain);
+        out := new list<string>();
+        for(i : _int64 = 0; i < labels.size(); i++) {
+            label := labels.at(i);
+            if(io_strings.starts_with(io_strings.to_lower(label), "xn--") && unicode_text.is_ascii(label)) {
+                try {
+                    out.add(punycode_decode(io_strings.to_lower(label).substring(4, sizeof(label.data))));
+                } catch(e: illegal_argument_exception) {
+                    out.add(label);
+                }
+            } else {
+                out.add(label);
+            }
+        }
+        return io_strings.join(out, ".");
+    }
+
+    /** true when `domain` is ASCII only: nothing to convert */
+    static def is_ascii_host(domain: string) : bool {
+        return unicode_text.is_ascii(domain);
+    }
+
+    /**
+     * true when every label of `domain` uses the letters of one script (plus the "Common" and "Inherited" ones: digits, hyphens, marks) - the cheapest
+     * defence against look-alike names such as a Cyrillic "а" inside Latin letters. A label like "bücher" passes, "аpple" (Cyrillic а + Latin pple) does not.
+     */
+    static def is_single_script(domain: string) : bool {
+        labels := split_labels(domain);
+        for(i : _int64 = 0; i < labels.size(); i++) {
+            points := utf8.code_points(labels.at(i));
+            first : string = "";
+            for(k : _int64 = 0; k < sizeof(points); k++) {
+                script := unicode.script(points[k]);
+                if(script != "Common" && script != "Inherited" && script != "Unknown") {
+                    if(first == "") { first = script; }
+                    else if(first != script) { return false; }
+                }
+            }
+        }
+        return true;
+    }
+}

@@ -1,0 +1,164 @@
+mod std.keystone;
+
+import ( std, std.io, std.data )
+
+/**
+ * THE DATABASES OF A TEST: every `open` of a Keystone database gets a SQLite database in memory instead of a
+ * file. test_keystone() (std.testing) puts one of these in place for the length of a test.
+ *
+ *      store := test_keystone();
+ *      data := app_data.open("app.db");           // the program's own code, unchanged
+ *      ...
+ *      store.database<app_data>("app.db")         // the very database the program opened
+ *
+ * A path is a name: opening "app.db" twice gives the same data, as a disk would, even when it was closed
+ * in between; another path is another database. Nothing is read from the disk or left on it. What the
+ * databases hold is gone with the test.
+ */
+class mock_keystone_engine : keystone_engine {
+    private paths : list<string> = new list<string>();
+    private connections : list<sqlite> = new list<sqlite>();
+    private opened_databases : list<keystone_database> = new list<keystone_database>();
+    private logs : list<list<string>> = new list<list<string>>();
+
+    override def connect(path: string) : sqlite {
+        lock(self) {
+            at : _int64 = index_of(path);
+            if(at >= 0) { return connections.at(at); }
+            made := sqlite.memory();
+            log := new list<string>();
+            made.record_queries(log);
+            paths.add(path);
+            connections.add(made);
+            logs.add(log);
+            return made;
+        }
+    }
+
+    /** the data stays (a file would keep it) until forget() or the end of the test */
+    override def release(path: string, connection: sqlite) {
+    }
+
+    private def index_of(path: string) : _int64 {
+        for(i : _int64 = 0; i < paths.size(); i++) {
+            if(paths.at(i) == path) { return i; }
+        }
+        return 0 - 1;
+    }
+
+    /** (written code's) the program opened a database at this path: the log starts here, with what the program does next */
+    def opened(path: string, made: keystone_database) {
+        lock(self) {
+            at : _int64 = index_of(path);
+            if(at >= 0) { logs.at(at).clear(); }
+            opened_databases.add(made);
+        }
+    }
+
+    /**
+     * The database the program opened at that path (the last one, when it opened it more than once), as its own class:
+     * `store.database<app_data>("app.db")`. When the program closed it, it is open again here, with what it held.
+     */
+    def database<t>(path: string) : t {
+        lock(self) {
+            for(i : _int64 = opened_databases.size() - 1; i >= 0; i--) {
+                if(opened_databases.at(i).path() == path && opened_databases.at(i) is t) {
+                    opened_databases.at(i).reopen();            // (the program closed it: what it held is still here)
+                    return opened_databases.at(i) as t;
+                }
+            }
+        }
+        throw new keystone_exception("no database of that kind was opened at `" + path + "` in this test (opened: " + io_strings.join(paths, ", ") + ")");
+    }
+
+    /**
+     * Every statement run on the database at that path since the program opened it, with its values:
+     * `select * from user where id = ?  [3]`. A test can say "no N+1": `expect(store.queries("app.db").size()).should_be(2)`.
+     */
+    def queries(path: string) : list<string> {
+        at : _int64 = index_of(path);
+        if(at < 0) { throw new keystone_exception("no database was opened at `" + path + "` in this test (opened: " + io_strings.join(paths, ", ") + ")"); }
+        return logs.at(at);
+    }
+
+    /** start the log again from here */
+    def forget_queries(path: string) {
+        queries(path).clear();
+    }
+
+    /** every statement that writes fails with this message (`database or disk is full`), until heal(): does the program survive it? */
+    def fail_writes(path: string, message: string) {
+        connection(path).fail_with(message, false);
+    }
+
+    /** every statement fails: a file another program has locked */
+    def busy(path: string) {
+        connection(path).fail_with("database is locked", true);
+    }
+
+    /** a file that is not a database any more */
+    def corrupt(path: string) {
+        connection(path).fail_with("database disk image is malformed", true);
+    }
+
+    /** the failures stop */
+    def heal(path: string) {
+        connection(path).fail_with(null, false);
+    }
+
+    /**
+     * The database at that path as it was at an earlier version, for the program's own `open` to migrate: the connection comes
+     * back with `user_version` set and nothing else in it - make the old tables with it (`db.run("create table ...")`).
+     *
+     *      old := store.start_at("app.db", 1);
+     *      old.run("create table user (id integer primary key autoincrement not null, name text not null)");
+     *      old.run("insert into user (name) values ('ann')");
+     *      data := app_data.open("app.db");        // the program's code: migrates version 1 to the current one
+     */
+    def start_at(path: string, version: _int64) : sqlite {
+        old := connect(path);
+        old.run("pragma user_version = " + version);
+        return old;
+    }
+
+    /** has a database been opened at this path? */
+    def has(path: string) : bool {
+        return index_of(path) >= 0;
+    }
+
+    /** the paths opened so far, in order */
+    def paths_opened() : list<string> {
+        return paths;
+    }
+
+    /** the connection of the database at that path, to ask it anything: store.connection("app.db").sql("select ...") */
+    def connection(path: string) : sqlite {
+        at : _int64 = index_of(path);
+        if(at < 0) { throw new keystone_exception("no database was opened at `" + path + "` in this test (opened: " + io_strings.join(paths, ", ") + ")"); }
+        return connections.at(at);
+    }
+
+    /** one statement against the database at that path (not through a DAO): store.sql("app.db", "select count(*) from user").number() */
+    def sql(path: string, text: string) : sql_statement {
+        return connection(path).sql(text);
+    }
+
+    /** the names of the tables in it (not SQLite's own, not the master table) */
+    def tables(path: string) : list<string> {
+        names := new list<string>();
+        rows := connection(path).sql("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name != '" + keystone_opening.MASTER + "' order by name").rows();
+        for(i : _int64 = 0; i < rows.size(); i++) { names.add(rows.at(i).text_at(0)); }
+        return names;
+    }
+
+    /** close every database: the data is gone */
+    def forget() {
+        lock(self) {
+            for(i : _int64 = 0; i < connections.size(); i++) { connections.at(i).close(); }
+            paths = new list<string>();
+            connections = new list<sqlite>();
+            logs = new list<list<string>>();
+            opened_databases = new list<keystone_database>();
+        }
+    }
+}

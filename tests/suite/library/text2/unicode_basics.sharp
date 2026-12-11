@@ -1,0 +1,344 @@
+mod suite.library.text2.unicode_basics;
+
+import ( std.testing, std.text, std.io )
+
+/** a string from byte values 0 to 255 */
+def raw(values: _int64[]) : string {
+    data := new _int8[sizeof(values)];
+    for(i : _int64 = 0; i < sizeof(values); i++) {
+        v : _int64 = values[i];
+        if(v > 127) { v = v - 256; }
+        data[i] = v;
+    }
+    return new string(data, 0, sizeof(data));
+}
+
+/** a string from the bytes in hex, "C3 A9" */
+def hex_raw(text: string) : string {
+    parts := io_strings.split(text, 32);
+    values := new _int64[parts.size()];
+    count : _int64 = 0;
+    for(i : _int64 = 0; i < parts.size(); i++) {
+        p := parts.at(i);
+        if(p != "") {
+            v : _int64 = 0;
+            for(k : _int64 = 0; k < sizeof(p.data); k++) {
+                c : _int64 = p.data!![k];
+                if(c >= 65) { c = c - 55; } else { c = c - 48; }
+                v = v * 16 + c;
+            }
+            values[count] = v;
+            count++;
+        }
+    }
+    trimmed := new _int64[count];
+    for(i : _int64 = 0; i < count; i++) { trimmed[i] = values[i]; }
+    return raw(trimmed);
+}
+
+/** a text of the code points */
+def of(points: _int64[]) : string {
+    return utf8.from_code_points(points);
+}
+
+/** the code points of a text as numbers joined by spaces, "97 65533 98" */
+def listed(text: string) : string {
+    points := utf8.code_points(text);
+    out := "";
+    for(i : _int64 = 0; i < sizeof(points); i++) {
+        if(i > 0) { out = out + " "; }
+        out = out + points[i];
+    }
+    return out;
+}
+
+/** every text of the matrix is checked both ways: with the native library and in Sharp */
+def with_both_ways(check: ()()) {
+    native_library.use = true;
+    check();
+    native_library.use = false;
+    try {
+        check();
+    } catch(e: exception) {
+        native_library.use = true;
+        throw e;
+    }
+    native_library.use = true;
+}
+
+/** what the threads of the test add up */
+class tally {
+    wrong : _int64 = 0;
+    rounds : _int64 = 0;
+}
+
+/** one thread: normalizes, folds, segments and measures texts of its own again and again, and checks what it gets */
+def hammer(args: object[]) : int {
+    counts := args[0] as tally;
+    me : _int64 = (args[1] as long).value;
+    wrong : _int64 = 0;
+    for(round : _int64 = 0; round < 150; round++) {
+        text := of(new _int64[] { 101 + me, 769, 65 + round % 20, 0x1F1EF, 0x1F1F5, 0xDF, 0x4E2D, 32, 97 + me });
+        if(unicode_text.grapheme_count(text) != 7) { wrong++; }
+        if(unicode_text.display_width(text) != 1 + 1 + 2 + 1 + 2 + 1 + 1) { wrong++; }
+        if(listed(unicode_text.case_fold(of(new _int64[] { 0xDF, 65 + me }))) != "115 115 " + (97 + me)) { wrong++; }
+        if(unicode_text.words("one two " + me).size() != 5) { wrong++; }
+    }
+    lock(counts) {
+        counts.wrong = counts.wrong + wrong;
+        counts.rounds = counts.rounds + 150;
+    }
+    return 0;
+}
+
+tests "suite.library.text2.unicode_basics" {
+    tests "without_the_native_library" {
+        test "ascii texts are still answered in Sharp, the tables need the native library" {
+            native_library.use = false;
+            try {
+                expect(unicode_text.to_upper("abc")).should_be("ABC");
+                expect(unicode_text.to_lower("ABC")).should_be("abc");
+                expect(unicode_text.display_width("abc")).should_be(3);
+                expect(unicode_text.grapheme_count(of(new _int64[] { 97, 13, 10, 98 }))).should_be(3);
+                expect(unicode_text.remove_marks("plain")).should_be("plain");
+                expect_true(unicode.is_letter(65));
+                expect_true(unicode.is_digit(55));
+                expect(unicode.to_upper(97)).should_be(65);
+                expect_throws<illegal_state_exception>() { unicode.category(233); };
+                expect_throws<illegal_state_exception>() { unicode_text.nfc("abc"); };
+                expect_throws<illegal_state_exception>() { unicode.version(); };
+            } catch(e: exception) {
+                native_library.use = true;
+                throw e;
+            }
+            native_library.use = true;
+        }
+    }
+
+    tests "threads" {
+        test "four threads use the tables at once and all get the right answers" {
+            counts := new tally();
+            workers := new list<thread>();
+            for(w : _int64 = 0; w < 4; w++) {
+                worker := new thread("hammer" + w, 1, hammer);
+                worker.start(new object[] { counts, new long(w) });
+                workers.add(worker);
+            }
+            for(w : _int64 = 0; w < 4; w++) { workers.at(w).join(); }
+            expect(counts.wrong).should_be(0);
+            expect(counts.rounds).should_be(600);
+        }
+    }
+
+    tests "utf8_validation" {
+        test "well-formed texts of every length are valid" {
+            valid := new string[] {
+                "",
+                "61",
+                "C2 80", "DF BF",
+                "E0 A0 80", "E1 80 80", "EC BF BF",
+                "ED 80 80", "ED 9F BF", "EE 80 80", "EF BF BF",
+                "F0 90 80 80", "F1 80 80 80", "F3 BF BF BF",
+                "F4 80 80 80", "F4 8F BF BF"
+            };
+            with_both_ways({ ->
+                for(i : _int64 = 0; i < sizeof(valid); i++) {
+                    t := hex_raw(valid[i]);
+                    expect_true(utf8.is_valid(t));
+                    expect(utf8.first_invalid(t)).should_be(0 - 1);
+                }
+            });
+        }
+        test "overlong forms, surrogates, too large, stray and cut short bytes are invalid" {
+            bad := new string[] {
+                "80", "BF", "C0 80", "C1 BF",
+                "E0 80 80", "E0 9F BF",
+                "ED A0 80", "ED BF BF",
+                "F0 80 80 80", "F0 8F BF BF",
+                "F4 90 80 80", "F5 80 80 80",
+                "F8 88 80 80 80", "FC", "FE", "FF",
+                "C2", "E2 82", "F0 9F 98",
+                "C2 41", "E2 82 41", "E2 41 AC",
+                "C0", "C1"
+            };
+            with_both_ways({ ->
+                for(i : _int64 = 0; i < sizeof(bad); i++) {
+                    t := hex_raw(bad[i]);
+                    expect_false(utf8.is_valid(t));
+                    expect(utf8.first_invalid(t)).should_be(0);
+                }
+            });
+        }
+        test "first_invalid says where it begins" {
+            with_both_ways({ ->
+                expect(utf8.first_invalid(raw(new _int64[] { 97, 98, 0xE2, 0x82 }))).should_be(2);
+                expect(utf8.first_invalid(raw(new _int64[] { 97, 0xC3, 0xA9, 0x80, 98 }))).should_be(3);
+                expect(utf8.first_invalid(raw(new _int64[] { 0xC3, 0xA9, 0xC3, 0xA9 }))).should_be(0 - 1);
+            });
+        }
+        test "an ill-formed part is one replacement character: the example of the standard (section 3.9)" {
+            // 61 F1 80 80 E1 80 C2 62 80 63 80 BF 64  becomes  61 FFFD FFFD FFFD 62 FFFD 63 FFFD FFFD 64
+            t := raw(new _int64[] { 0x61, 0xF1, 0x80, 0x80, 0xE1, 0x80, 0xC2, 0x62, 0x80, 0x63, 0x80, 0xBF, 0x64 });
+            with_both_ways({ ->
+                expect(listed(t)).should_be("97 65533 65533 65533 98 65533 99 65533 65533 100");
+            });
+        }
+        test "replacement counts of other ill-formed runs" {
+            with_both_ways({ ->
+                expect(listed(raw(new _int64[] { 0xED, 0xA0, 0x80 }))).should_be("65533 65533 65533");
+                expect(listed(raw(new _int64[] { 0xF0, 0x80, 0x80, 0x80 }))).should_be("65533 65533 65533 65533");
+                expect(listed(raw(new _int64[] { 0xC0, 0x80 }))).should_be("65533 65533");
+                expect(listed(raw(new _int64[] { 0xE0, 0x80, 0x80 }))).should_be("65533 65533 65533");
+                expect(listed(raw(new _int64[] { 0xF0, 0x9F, 0x98 }))).should_be("65533");
+                expect(listed(raw(new _int64[] { 0xE2, 0x82, 0x41 }))).should_be("65533 65");
+                expect(listed(raw(new _int64[] { 0xFF, 0xFE }))).should_be("65533 65533");
+                expect(listed(raw(new _int64[] { 0xF4, 0x90, 0x80, 0x80 }))).should_be("65533 65533 65533 65533");
+            });
+        }
+        test "scrub makes a text valid and leaves a valid one alone" {
+            t := raw(new _int64[] { 97, 0xFF, 98, 0xE2, 0x82 });
+            expect_false(utf8.is_valid(t));
+            s := utf8.scrub(t);
+            expect_true(utf8.is_valid(s));
+            expect(listed(s)).should_be("97 65533 98 65533");
+            expect(utf8.scrub("plain")).should_be("plain");
+        }
+        test "code_points_strict throws for bad bytes and names the place" {
+            expect_throws<illegal_argument_exception>() { utf8.code_points_strict(raw(new _int64[] { 97, 0xFF })); };
+            expect(utf8.code_points_strict("abc")[2]).should_be(99);
+        }
+        test "random bytes: native and Sharp decode the same, and what is decoded writes back valid" {
+            seed : _int64 = 12345;
+            for(round : _int64 = 0; round < 300; round++) {
+                n : _int64 = round % 40;
+                data := new _int8[n];
+                for(i : _int64 = 0; i < n; i++) {
+                    seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+                    pick : _int64 = (seed >> 8) & 255;
+                    // lean towards the interesting bytes
+                    if(round % 3 == 0) { pick = 0x80 + (pick & 0x7F); }
+                    if(round % 3 == 1 && pick % 2 == 0) { pick = 0xC0 + (pick % 0x40); }
+                    if(pick > 127) { pick = pick - 256; }
+                    data[i] = pick;
+                }
+                t := new string(data, 0, n);
+                native_library.use = true;
+                a := listed(t);
+                valid_a := utf8.is_valid(t);
+                native_library.use = false;
+                b := listed(t);
+                valid_b := utf8.is_valid(t);
+                native_library.use = true;
+                expect(b).should_be(a);
+                expect_true(valid_b == valid_a);
+                s := utf8.from_code_points(utf8.code_points(t));
+                expect_true(utf8.is_valid(s));
+                expect(listed(s)).should_be(a);
+                expect_true(valid_a == (utf8.scrub(t) == t));
+            }
+        }
+    }
+
+    tests "utf8_code_points" {
+        test "characters of every width decode and encode both ways" {
+            points := new _int64[] { 0, 65, 127, 128, 233, 2047, 2048, 8364, 55295, 57344, 65533, 65535, 65536, 128512, 1114111 };
+            with_both_ways({ ->
+                t := of(points);
+                expect(utf8.code_point_count(t)).should_be(sizeof(points));
+                p := utf8.code_points(t);
+                for(i : _int64 = 0; i < sizeof(points); i++) { expect(p[i]).should_be(points[i]); }
+                expect(sizeof(t.data)).should_be(1 + 1 + 1 + 2 + 2 + 2 + 3 + 3 + 3 + 3 + 3 + 3 + 4 + 4 + 4);
+            });
+        }
+        test "values that are no scalar value are written as the replacement character" {
+            with_both_ways({ ->
+                expect(listed(of(new _int64[] { 65, 55296, 66, 57343, 67, 1114112, 68, 0 - 1 }))).should_be("65 65533 66 65533 67 65533 68 65533");
+            });
+            expect_throws<illegal_argument_exception>() { utf8.from_code_points_strict(new _int64[] { 55296 }); };
+            expect_throws<illegal_argument_exception>() { utf8.from_code_points_strict(new _int64[] { 1114112 }); };
+            expect_true(utf8.is_scalar_value(55295));
+            expect_false(utf8.is_scalar_value(55296));
+            expect_true(utf8.is_scalar_value(57344));
+            expect_false(utf8.is_scalar_value(1114112));
+        }
+        test "the bytes of the euro sign and of the grinning face" {
+            data := of(new _int64[] { 8364, 128512 }).data;
+            expect(sizeof(data)).should_be(7);
+            expect(data[0] & 255).should_be(226);
+            expect(data[1] & 255).should_be(130);
+            expect(data[2] & 255).should_be(172);
+            expect(data[3] & 255).should_be(240);
+            expect(data[4] & 255).should_be(159);
+            expect(data[5] & 255).should_be(152);
+            expect(data[6] & 255).should_be(128);
+        }
+        test "an empty text has no code points" {
+            expect(sizeof(utf8.code_points(""))).should_be(0);
+            expect(utf8.from_code_points(new _int64[0])).should_be("");
+            expect_true(utf8.is_valid(""));
+            expect(utf8.code_point_count("")).should_be(0);
+        }
+        test "the size of a code point in bytes" {
+            expect(utf8.size_of_point(65)).should_be(1);
+            expect(utf8.size_of_point(233)).should_be(2);
+            expect(utf8.size_of_point(8364)).should_be(3);
+            expect(utf8.size_of_point(128512)).should_be(4);
+            expect(utf8.size_of_point(55296)).should_be(3);
+        }
+    }
+
+    tests "utf16_and_utf32" {
+        test "UTF-16 units: a code point above U+FFFF is a surrogate pair" {
+            units := utf8.utf16_units(of(new _int64[] { 65, 8364, 128512, 1114111 }));
+            expect(sizeof(units)).should_be(6);
+            expect(units[0]).should_be(65);
+            expect(units[1]).should_be(8364);
+            expect(units[2]).should_be(55357);
+            expect(units[3]).should_be(56832);
+            expect(units[4]).should_be(56319);
+            expect(units[5]).should_be(57343);
+        }
+        test "UTF-16 bytes, both byte orders, round trip" {
+            t := of(new _int64[] { 72, 105, 8364, 128512 });
+            little := utf8.to_utf16(t, false);
+            big := utf8.to_utf16(t, true);
+            expect(sizeof(little)).should_be(10);
+            expect(little[0]).should_be(72);
+            expect(little[1]).should_be(0);
+            expect(big[0]).should_be(0);
+            expect(big[1]).should_be(72);
+            expect(utf8.from_utf16(little, false)).should_be(t);
+            expect(utf8.from_utf16(big, true)).should_be(t);
+        }
+        test "unpaired surrogates are replaced, or throw when strict" {
+            lone_high := new _int64[] { 65, 55357, 66 };
+            lone_low := new _int64[] { 65, 56832, 66 };
+            expect(listed(utf8.from_utf16_units(lone_high, false))).should_be("65 65533 66");
+            expect(listed(utf8.from_utf16_units(lone_low, false))).should_be("65 65533 66");
+            expect(listed(utf8.from_utf16_units(new _int64[] { 55357 }, false))).should_be("65533");
+            expect_throws<illegal_argument_exception>() { utf8.from_utf16_units(lone_high, true); };
+            expect_throws<illegal_argument_exception>() { utf8.from_utf16_units(lone_low, true); };
+            expect(listed(utf8.from_utf16_units(new _int64[] { 55357, 56832 }, true))).should_be("128512");
+        }
+        test "UTF-16 bytes of an odd length" {
+            odd := new _int8[] { 65, 0, 66 };
+            expect(listed(utf8.from_utf16(odd, false))).should_be("65 65533");
+            expect_throws<illegal_argument_exception>() { utf8.from_utf16_strict(odd, false); };
+        }
+        test "UTF-32 both byte orders, round trip, and bad values" {
+            t := of(new _int64[] { 65, 233, 128512 });
+            little := utf8.to_utf32(t, false);
+            big := utf8.to_utf32(t, true);
+            expect(sizeof(little)).should_be(12);
+            expect(little[0]).should_be(65);
+            expect(little[1]).should_be(0);
+            expect(big[3]).should_be(65);
+            expect(utf8.from_utf32(little, false)).should_be(t);
+            expect(utf8.from_utf32(big, true)).should_be(t);
+            surrogate := new _int8[] { 0, 0xD8 - 256, 0, 0 };
+            expect(listed(utf8.from_utf32(surrogate, false))).should_be("65533");
+            expect_throws<illegal_argument_exception>() { utf8.from_utf32_strict(surrogate, false); };
+            expect_throws<illegal_argument_exception>() { utf8.from_utf32_strict(new _int8[] { 65, 0, 0 }, false); };
+        }
+    }
+}

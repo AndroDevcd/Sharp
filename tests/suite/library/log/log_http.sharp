@@ -1,0 +1,272 @@
+mod suite.library.log.log_http;
+
+import ( std.testing, std.io, std.net, std.log )
+
+/**
+ * std.log: access_log on a real http_server on this machine's own address (any free port), asked by the HTTP client of
+ * the library - the request id (read, refused, made), the access line (fields and levels), skipped paths, what a handler
+ * logs meanwhile, and requests from several threads at once.
+ */
+
+class served {
+    static out := new string_writer();
+    static access : access_log? = null;
+    static handler_log : slog? = null;
+}
+
+def text_log(out: string_writer) : slog {
+    h := new text_handler(out);
+    h.options().show_time(false);
+    return new slog(h);
+}
+
+def lines_of_log() : list<string> {
+    out : list<string> = new list<string>();
+    parts : list<string> = io_strings.split_lines(served.out.to_string()!!);
+    for(i : _int64 = 0; i < parts.size(); i++) {
+        if(sizeof(parts.at(i).data) > 0) { out.add(parts.at(i)); }
+    }
+    return out;
+}
+
+/** the value of `key=` in a logfmt line (up to the next space; "" when it is not there) */
+def field(line: string, key: string) : string {
+    marker : string = " " + key + "=";
+    start : _int64 = -1;
+    for(i : _int64 = 0; i + sizeof(marker.data) <= sizeof(line.data); i++) {
+        if(line.substring(i, i + sizeof(marker.data)) == marker) { start = i + sizeof(marker.data); break; }
+    }
+    if(start < 0) { return ""; }
+    end : _int64 = start;
+    while(end < sizeof(line.data) && line.data[end] != ' ') { end++; }
+    return line.substring(start, end);
+}
+
+def build_server(configure: (access_log)()) : http_server {
+    server := new http_server();
+    server.show_errors = false;
+    server.workers = 4;
+    made := access_log.install(server, text_log(served.out));
+    configure(made);
+    served.access = made;
+    served.handler_log = text_log(served.out);
+    server.GET("/hello") { it.text("hello"); };
+    server.GET("/logs") {
+        served.handler_log!!.info("inside the handler");
+        it.text("logged");
+    };
+    server.GET("/gone") { it.status(404).text("nothing here"); };
+    server.GET("/down") { it.status(503).text("down"); };
+    server.GET("/nothing") { };
+    server.GET("/health") { it.text("ok"); };
+    server.GET("/fail") { throw new http_error(404, "no such thing"); };
+    server.GET("/big") {
+        big := new char_buffer(5000);
+        for(i : _int64 = 0; i < 5000; i++) { big.append_char('x'); }
+        it.text(big.build());
+    };
+    server.GET("/query") { it.text(it.query_or("q", "-")); };
+    return server;
+}
+
+class thread_job {
+    root : string;
+    number : _int64;
+    ids := new list<string>();
+    thread_job(root: string, number: _int64) {
+        self->root = root;
+        self->number = number;
+    }
+}
+
+def ask_many(args: object[]) : int {
+    job := args[0] as thread_job;
+    for(i : _int64 = 0; i < 15; i++) {
+        answer := http.GET(job.root + "/hello?n=" + job.number + "-" + i);
+        id : string? = answer.header("X-Request-Id");
+        if(id != null) { job.ids.add(id!!); }
+    }
+    return 0;
+}
+
+tests "suite.library.log.log_http" {
+    server : http_server?;
+    root : string = "";
+    before_each {
+        served.out = new string_writer();
+        server = build_server({ made -> });
+        root = "http://127.0.0.1:" + server!!.start(0, true);
+    }
+    after_each {
+        server!!.stop();
+        http.use(new http_client());
+    }
+
+    test "one line for a request, with method, path, status, duration, bytes and the caller" {
+        answer := http.GET(root + "/hello");
+        expect(answer.status).should_be(200);
+        lines := lines_of_log();
+        expect(lines.size()).should_be(1);
+        line : string = lines.at(0);
+        expect_true(line.starts_with("level=INFO msg=request request_id="));
+        expect(field(line, "method")).should_be("GET");
+        expect(field(line, "path")).should_be("/hello");
+        expect(field(line, "status")).should_be("200");
+        expect(field(line, "bytes")).should_be("5");
+        expect_true(field(line, "remote").starts_with("127.0.0.1"));
+        expect_true(sizeof(field(line, "duration").data) > 0);
+    }
+    test "the request id is made, put in the answer, and is the one in the log" {
+        answer := http.GET(root + "/hello");
+        id : string = answer.header("X-Request-Id")!!;
+        expect_true(access_log.is_safe_id(id));
+        expect(field(lines_of_log().at(0), "request_id")).should_be(id);
+    }
+    test "each request gets an id of its own" {
+        a := http.GET(root + "/hello").header("X-Request-Id")!!;
+        b := http.GET(root + "/hello").header("X-Request-Id")!!;
+        expect_true(a != b);
+    }
+    test "an id sent by the caller is believed, echoed and logged" {
+        answer := http.GET(root + "/hello") { it.header("X-Request-Id", "caller-id.42:a/b=c+d"); };
+        expect(answer.header("X-Request-Id")!!).should_be("caller-id.42:a/b=c+d");
+        // (written in quotes: logfmt quotes a value that has an equals sign)
+        expect(field(lines_of_log().at(0), "request_id")).should_be("\"caller-id.42:a/b=c+d\"");
+    }
+    test "an id with something unsafe in it is replaced" {
+        answer := http.GET(root + "/hello") { it.header("X-Request-Id", "bad id"); };
+        id : string = answer.header("X-Request-Id")!!;
+        expect_true(id != "bad id");
+        expect_true(access_log.is_safe_id(id));
+    }
+    test "an id that is too long is replaced" {
+        long := new char_buffer(300);
+        for(i : _int64 = 0; i < 200; i++) { long.append_char('a'); }
+        sent : string = long.build();
+        answer := http.GET(root + "/hello") { it.header("X-Request-Id", sent); };
+        expect(sizeof(answer.header("X-Request-Id")!!.data)).should_be(15);
+    }
+    test "is_safe_id: letters, digits and a few signs, 1 to 128 of them" {
+        expect_true(access_log.is_safe_id("a"));
+        expect_true(access_log.is_safe_id("3fa9c1d2-00001f"));
+        expect_false(access_log.is_safe_id(""));
+        expect_false(access_log.is_safe_id("a b"));
+        expect_false(access_log.is_safe_id("a\nb"));
+        expect_false(access_log.is_safe_id("a\"b"));
+        expect_false(access_log.is_safe_id("a;b"));
+        expect_false(access_log.is_safe_id(io_strings.repeat("a", 129)));
+        expect_true(access_log.is_safe_id(io_strings.repeat("a", 128)));
+    }
+    test "what the handler logs meanwhile carries the same request id" {
+        answer := http.GET(root + "/logs");
+        id : string = answer.header("X-Request-Id")!!;
+        lines := lines_of_log();
+        expect(lines.size()).should_be(2);
+        expect(lines.at(0)).should_be("level=INFO msg=\"inside the handler\" request_id=" + id);
+        expect(field(lines.at(1), "request_id")).should_be(id);
+    }
+    test "the level follows the status: 200 info, 404 warn, 503 error" {
+        http.GET(root + "/hello");
+        http.GET(root + "/gone");
+        http.GET(root + "/down");
+        lines := lines_of_log();
+        expect(lines.size()).should_be(3);
+        expect_true(lines.at(0).starts_with("level=INFO "));
+        expect_true(lines.at(1).starts_with("level=WARN "));
+        expect(field(lines.at(1), "status")).should_be("404");
+        expect_true(lines.at(2).starts_with("level=ERROR "));
+        expect(field(lines.at(2), "status")).should_be("503");
+    }
+    test "a handler that answers nothing is logged as 204 with no bytes" {
+        http.GET(root + "/nothing");
+        line : string = lines_of_log().at(0);
+        expect(field(line, "status")).should_be("204");
+        expect(field(line, "bytes")).should_be("0");
+    }
+    test "the size of the body is counted" {
+        http.GET(root + "/big");
+        expect(field(lines_of_log().at(0), "bytes")).should_be("5000");
+    }
+    test "the query string is not logged" {
+        http.GET(root + "/query?q=secret-value");
+        line : string = lines_of_log().at(0);
+        expect(field(line, "path")).should_be("/query");
+        expect_false(line.contains("secret-value"));
+    }
+    test "a handler that throws an http_error still gets its access line" {
+        answer := http.GET(root + "/fail");
+        expect(answer.status).should_be(404);
+        lines := lines_of_log();
+        expect(lines.size()).should_be(1);
+        expect_true(lines.at(0).starts_with("level=WARN "));
+        expect(field(lines.at(0), "status")).should_be("404");
+    }
+    test "the answers keep working with the id header next to the handler's own" {
+        answer := http.GET(root + "/hello");
+        expect(answer.text()).should_be("hello");
+        expect(answer.header("Content-Type")!!).should_be("text/plain; charset=utf-8");
+    }
+    test "many threads at once: every request has its own id and its own line" {
+        jobs := new list<thread_job>();
+        workers := new list<thread>();
+        for(k : _int64 = 0; k < 4; k++) {
+            job := new thread_job(root, k);
+            jobs.add(job);
+            w := new thread("ask" + k, 1, ask_many);
+            w.start(new object[] { job });
+            workers.add(w);
+        }
+        for(k : _int64 = 0; k < 4; k++) { workers.at(k).join(); }
+        seen := new hash_map<string, _int64>();
+        for(k : _int64 = 0; k < 4; k++) {
+            for(i : _int64 = 0; i < jobs.at(k).ids.size(); i++) { seen.put(jobs.at(k).ids.at(i), 1); }
+        }
+        expect(seen.size()).should_be(60);
+        lines := lines_of_log();
+        expect(lines.size()).should_be(60);
+        missing : _int64 = 0;
+        for(i : _int64 = 0; i < lines.size(); i++) {
+            if(!seen.contains_key(field(lines.at(i), "request_id"))) { missing++; }
+        }
+        expect(missing).should_be(0);
+    }
+
+    tests "settings" {
+        test "skip leaves a path out of the log but it still gets an id" {
+            server!!.stop();
+            served.out = new string_writer();
+            server = build_server({ made -> made.skip("/health"); });
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            answer := http.GET(root + "/health");
+            http.GET(root + "/hello");
+            expect_true(answer.header("X-Request-Id") != null);
+            expect(lines_of_log().size()).should_be(1);
+            expect(field(lines_of_log().at(0), "path")).should_be("/hello");
+        }
+        test "levels(false) makes every request info" {
+            server!!.stop();
+            served.out = new string_writer();
+            server = build_server({ made -> made.levels(false); });
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            http.GET(root + "/down");
+            expect_true(lines_of_log().at(0).starts_with("level=INFO "));
+        }
+        test "trust_request_id(false) always makes a new id" {
+            server!!.stop();
+            served.out = new string_writer();
+            server = build_server({ made -> made.trust_request_id(false); });
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            answer := http.GET(root + "/hello") { it.header("X-Request-Id", "mine"); };
+            expect_true(answer.header("X-Request-Id")!! != "mine");
+        }
+        test "another header name" {
+            server!!.stop();
+            served.out = new string_writer();
+            server = build_server({ made -> made.request_id_header("X-Correlation-Id"); });
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            answer := http.GET(root + "/hello") { it.header("X-Correlation-Id", "corr-1"); };
+            expect(answer.header("X-Correlation-Id")!!).should_be("corr-1");
+            expect(field(lines_of_log().at(0), "request_id")).should_be("corr-1");
+        }
+    }
+}

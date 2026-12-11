@@ -1,0 +1,275 @@
+mod suite.library.observability.vars;
+
+import ( std.testing, std.io, std.net, std.data, std.vars )
+
+/**
+ * std.vars: published variables of every kind, the one JSON object they make, many threads changing them, and the /debug pages asked over a
+ * real HTTP connection (local only without a rule, and a rule of your own).
+ */
+
+def bump(args: object[]) : int {
+    (args[0] as var_integer).increment();
+    mine := args[1] as var_counts;
+    for(i : _int64 = 0; i < 2000; i++) {
+        (args[0] as var_integer).increment();
+        mine.increment("route" + (i % 5));
+        (args[2] as var_decimal).add(0.5);
+    }
+    return 0;
+}
+
+tests "suite.library.observability.vars" {
+
+    tests "variables" {
+        test "a whole number" {
+            all := new vars();
+            jobs := all.integer("jobs");
+            jobs.increment();
+            jobs.add(9);
+            expect(jobs.read()).should_be(10);
+            jobs.write(3);
+            expect(jobs.read()).should_be(3);
+        }
+        test "a decimal" {
+            all := new vars();
+            load := all.decimal_number("load");
+            load.write(0.25);
+            load.add(0.5);
+            expect(load.read()).should_be(0.75);
+        }
+        test "a text" {
+            all := new vars();
+            build := all.text("build");
+            expect(build.read()).should_be("");
+            build.write("abc123");
+            expect(build.read()).should_be("abc123");
+        }
+        test "a table of counters" {
+            all := new vars();
+            hits := all.counts("hits");
+            hits.increment("a");
+            hits.add("a", 4);
+            hits.add("b", 2);
+            hits.write("c", 7);
+            expect(hits.read("a")).should_be(5);
+            expect(hits.read("b")).should_be(2);
+            expect(hits.read("c")).should_be(7);
+            expect(hits.read("never")).should_be(0);
+            expect(hits.size()).should_be(3);
+        }
+        test "asking for a name again gives the same variable" {
+            all := new vars();
+            all.integer("x").add(5);
+            expect(all.integer("x").read()).should_be(5);
+            expect_true(all.integer("x") == all.integer("x"));
+        }
+        test "a name of another kind is refused" {
+            all := new vars();
+            all.integer("x");
+            expect_throws<illegal_state_exception>() { all.text("x"); };
+            expect_throws<illegal_state_exception>() { all.counts("x"); };
+            expect_throws<illegal_state_exception>() { all.decimal_number("x"); };
+        }
+        test "publish takes a name once" {
+            all := new vars();
+            all.publish("x", new var_integer());
+            expect_throws<illegal_state_exception>() { all.publish("x", new var_integer()); };
+            expect_throws<illegal_argument_exception>() { all.publish("", new var_integer()); };
+        }
+        test "find gives the variable or null" {
+            all := new vars();
+            all.integer("x");
+            expect_true(all.find("x") != null);
+            expect_true(all.find("y") == null);
+        }
+    }
+
+    tests "json" {
+        test "every variable in the order it was published, then the runtime and the uptime" {
+            all := new vars();
+            all.integer("jobs").write(12);
+            all.text("build").write("abc");
+            all.decimal_number("load").write(0.5);
+            all.counts("by_route").add("/users", 3);
+            all.function("queue", { -> json_value.of_number(4) });
+            made := all.to_json();
+            keys := made.keys();
+            expect(keys.at(0)).should_be("jobs");
+            expect(keys.at(1)).should_be("build");
+            expect(keys.at(2)).should_be("load");
+            expect(keys.at(3)).should_be("by_route");
+            expect(keys.at(4)).should_be("queue");
+            expect(keys.at(5)).should_be("runtime");
+            expect(keys.at(6)).should_be("uptime_seconds");
+            expect(made.number_or("jobs", 0)).should_be(12);
+            expect(made.string_or("build", "")).should_be("abc");
+            expect(made.number_or("load", 0)).should_be(0.5);
+            expect(made.member("by_route").number_or("/users", 0)).should_be(3);
+            expect(made.number_or("queue", 0)).should_be(4);
+        }
+        test "the counts are sorted by name" {
+            all := new vars();
+            hits := all.counts("hits");
+            hits.increment("b");
+            hits.increment("a");
+            hits.increment("c");
+            expect(all.to_json().member("hits").to_string()!!).should_be("{\"a\":1,\"b\":1,\"c\":1}");
+        }
+        test "the runtime says what the collector does" {
+            runtime := new vars().to_json().member("runtime");
+            expect(runtime.string_or("gc_mode", "")).should_be("normal");
+            expect_true(runtime.number_or("memory_in_use_bytes", 0) > 0);
+            expect_true(runtime.number_or("memory_limit_bytes", 0) > runtime.number_or("memory_in_use_bytes", 0));
+            expect_true(runtime.has("collections"));
+            expect_true(runtime.has("longest_pause_ms"));
+        }
+        test "the uptime grows" {
+            all := new vars();
+            first := all.to_json().number_or("uptime_seconds", 0);
+            thread.sleep(30);
+            expect_true(all.to_json().number_or("uptime_seconds", 0) > first);
+        }
+        test "a function is worked out at each look" {
+            all := new vars();
+            counter := new atomic_int(0);
+            all.function("n", { -> json_value.of_number(counter.increment()) });
+            expect(all.to_json().number_or("n", 0)).should_be(1);
+            expect(all.to_json().number_or("n", 0)).should_be(2);
+        }
+        test "a function that throws shows the error and does not spoil the page" {
+            all := new vars();
+            all.integer("ok").write(1);
+            all.function("bad", { -> throw new illegal_state_exception("boom"); });
+            made := all.to_json();
+            expect(made.number_or("ok", 0)).should_be(1);
+            expect(made.string_or("bad", "")).should_contain("boom");
+        }
+        test "a function may give any json" {
+            all := new vars();
+            all.function("pools", { -> json_parser.parse("{\"a\":[1,2,3],\"b\":{\"c\":true}}") });
+            expect(all.to_json().member("pools").member("a").size()).should_be(3);
+            expect_true(all.to_json().member("pools").member("b").bool_or("c", false));
+        }
+        test "text with quotes is escaped by the json writer" {
+            all := new vars();
+            all.text("t").write("say \"hi\"\n");
+            expect(all.to_json().to_string()!!).should_contain("\"t\":\"say \\\"hi\\\"\\n\"");
+        }
+    }
+
+    tests "threads" {
+        test "many threads changing variables lose nothing" {
+            all := new vars();
+            jobs := all.integer("jobs");
+            hits := all.counts("hits");
+            load := all.decimal_number("load");
+            started := new list<thread>();
+            for(i : _int64 = 0; i < 8; i++) {
+                one := new thread("bump", 1, bump);
+                one.start(new object[] { jobs, hits, load });
+                started.add(one);
+            }
+            for(i : _int64 = 0; i < started.size(); i++) { started.at(i).join(); }
+            expect(jobs.read()).should_be(8 * 2001);
+            expect(hits.size()).should_be(5);
+            expect(hits.read("route0")).should_be(8 * 400);
+            expect(load.read()).should_be(8 * 2000 * 0.5);
+        }
+        test "the same name asked for by many threads is one variable" {
+            all := new vars();
+            started := new list<thread>();
+            for(i : _int64 = 0; i < 8; i++) {
+                one := new thread("ask", 1, ask_for_integer);
+                one.start(new object[] { all });
+                started.add(one);
+            }
+            for(i : _int64 = 0; i < started.size(); i++) { started.at(i).join(); }
+            expect(all.integer("shared").read()).should_be(8 * 100);
+        }
+    }
+
+    tests "pages" {
+        server : http_server?;
+        mine : vars?;
+        root : string = "";
+        before_each {
+            server = new http_server();
+            server!!.show_errors = false;
+            mine = new vars();
+        }
+        after_each {
+            server!!.stop();
+            http.use(new http_client());
+        }
+
+        test "/debug/vars answers the json to this machine" {
+            mine!!.integer("jobs").write(5);
+            vars_http.mount(server!!, mine!!, { call: http_exchange -> vars_http.is_local(call) });
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            answer := http.GET(root + "/debug/vars");
+            expect(answer.status).should_be(200);
+            expect(answer.header("Content-Type")!!).should_be("application/json");
+            expect(answer.json().number_or("jobs", 0)).should_be(5);
+            expect_true(answer.json().has("runtime"));
+        }
+        test "the numbers are as they are at each look" {
+            jobs := mine!!.integer("jobs");
+            vars_http.mount(server!!, mine!!, { call: http_exchange -> true });
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect(http.GET(root + "/debug/vars").json().number_or("jobs", 0)).should_be(0);
+            jobs.add(3);
+            expect(http.GET(root + "/debug/vars").json().number_or("jobs", 0)).should_be(3);
+        }
+        test "a rule that says no is a 404, as if the page were not there" {
+            vars_http.mount(server!!, mine!!, { call: http_exchange -> false });
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect(http.GET(root + "/debug/vars").status).should_be(404);
+            expect(http.GET(root + "/debug/profile").status).should_be(404);
+            expect(http.POST(root + "/debug/profile/reset").status).should_be(404);
+        }
+        test "a rule of your own sees the request" {
+            vars_http.mount(server!!, mine!!, { call: http_exchange -> call.header("X-Debug-Token") == "s3cret" });
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect(http.GET(root + "/debug/vars").status).should_be(404);
+            expect(http.GET(root + "/debug/vars") { it.header("X-Debug-Token", "wrong"); }.status).should_be(404);
+            expect(http.GET(root + "/debug/vars") { it.header("X-Debug-Token", "s3cret"); }.status).should_be(200);
+        }
+        test "the usual mount is for this machine: a request from here is let in" {
+            vars_http.mount(server!!);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect(http.GET(root + "/debug/vars").status).should_be(200);
+        }
+        test "is_local knows the addresses of this machine" {
+            expect_true(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new _int8[0], "127.0.0.1")));
+            expect_true(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new _int8[0], "127.0.5.9")));
+            expect_true(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new _int8[0], "::1")));
+            expect_false(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new _int8[0], "203.0.113.7")));
+            expect_false(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new _int8[0], "10.0.0.5")));
+            expect_false(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new _int8[0], "")));
+            expect_false(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new _int8[0], "1127.0.0.1")));
+        }
+        test "/debug/profile says plainly that the program was not compiled with -profile" {
+            vars_http.mount(server!!, mine!!, { call: http_exchange -> true });
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            answer := http.GET(root + "/debug/profile");
+            expect(answer.status).should_be(200);
+            expect(answer.text()).should_contain("-profile");
+        }
+        test "resetting the profile is 204" {
+            vars_http.mount(server!!, mine!!, { call: http_exchange -> true });
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect(http.POST(root + "/debug/profile/reset").status).should_be(204);
+        }
+        test "GET is the only way to read the vars" {
+            vars_http.mount(server!!, mine!!, { call: http_exchange -> true });
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect(http.POST(root + "/debug/vars").status).should_be(405);
+        }
+    }
+}
+
+def ask_for_integer(args: object[]) : int {
+    all := args[0] as vars;
+    for(i : _int64 = 0; i < 100; i++) { all.integer("shared").increment(); }
+    return 0;
+}

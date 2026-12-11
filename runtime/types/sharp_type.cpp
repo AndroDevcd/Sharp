@@ -23,7 +23,11 @@ bool is_type(object *o, Int type) {
         if(o->o->is_number_array()) {
             return (Int) o->o->element_type() == type;
         } else if(o->o->has_class()) {
-            auto objClass = vm.classes + o->o->class_id();
+            const uint32_t of = o->o->class_id();
+            // the answer is one bit of a table made when the program was loaded (types/sharp_class.h)
+            if(class_relations != nullptr && type >= 0 && type < (Int) vm.mf.classes && of < (uint32_t) vm.mf.classes)
+                return (class_relations[(size_t) type * class_relation_row_bytes + (of >> 3)] >> (of & 7)) & 1;
+            auto objClass = vm.classes + of;
             auto *referenceClass = vm.classes + type;
             return are_classes_related(objClass, referenceClass);
         }

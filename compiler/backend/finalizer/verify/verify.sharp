@@ -68,12 +68,8 @@ def verify_function(made: function_layout, layout: program_layout) : string? {
         if(opcode > OP_LAST) { return "word " + pc + " holds no instruction (" + opcode + ")"; }
         starts.replace(pc, 1);
         last = pc;
-        if(is_two_words(opcode)) {
-            if(pc + 1 >= words.count) { return "`" + opcode_name(opcode) + "` at " + pc + " runs past the end"; }
-            pc += 2;
-        } else {
-            pc += 1;
-        }
+        if(pc + instruction_words(opcode) > words.count) { return "`" + opcode_name(opcode) + "` at " + pc + " runs past the end"; }
+        pc += instruction_words(opcode);
     }
     if((words.at(last) & 0xff) != OP_RET) { return "the code does not end with `ret`"; }
 
@@ -81,13 +77,14 @@ def verify_function(made: function_layout, layout: program_layout) : string? {
     while(pc < words.count) {
         problem := check_instruction(words, pc, starts, code, layout);
         if(problem != null) { return problem; }
-        if(is_two_words(words.at(pc) & 0xff)) { pc += 2; } else { pc += 1; }
+        pc += instruction_words(words.at(pc) & 0xff);
     }
 
     tries_wrong := check_try_records(words, starts, code, layout);
     if(tries_wrong != null) { return tries_wrong; }
 
-    if(has_asm(made.ir!!) == 0) { return check_stack_heights(words, starts, made, layout); }
+    // (a function timed under a name hands that name to an interrupt, like an asm block: layout/profiled.sharp)
+    if(has_asm(made.ir!!) == 0 && made.profile_name < 0) { return check_stack_heights(words, starts, made, layout); }
     return null;
 }
 
@@ -143,6 +140,29 @@ def check_instruction(words: number_list, pc: _int64, starts: number_list, code:
         target : _int64 = words.at(pc + 1);
         if(target < 0 || target >= words.count || starts.at(target) == 0) {
             return "`" + name + "` at " + pc + " jumps to " + target + ", which is not the start of an instruction";
+        }
+    }
+    if(opcode == OP_VTAB_S) {
+        // the `count` words behind it are its numbers: nops, and the slots it names are in the frame
+        entries : _int64 = words.at(pc + 3);
+        if(entries < 1 || pc + 5 + entries > words.count) { return "`vtab_s` at " + pc + " has a table of " + entries + " that runs past the end"; }
+        for(entry : _int64 = 0; entry < entries; entry++) {
+            if((words.at(pc + 5 + entry) & 0xff) != OP_NOP) { return "`vtab_s` at " + pc + ": number " + entry + " of its table is no `nop`"; }
+        }
+        from : _int64 = raw_value(words.at(pc + 1));
+        if(field_d(word) < 0 || field_d(word) >= code.stack_size || from < 0 || from >= code.stack_size) {
+            return "`vtab_s` at " + pc + " names a slot outside the frame";
+        }
+    }
+    if(opcode == OP_JTAB_S) {
+        // the `count` instructions behind it are its table: jumps, one word each, and something comes after them
+        entries : _int64 = words.at(pc + 2);
+        if(entries < 1 || pc + 3 + entries >= words.count) { return "`jtab_s` at " + pc + " has a table of " + entries + " that runs past the end"; }
+        for(entry : _int64 = 0; entry < entries; entry++) {
+            if((words.at(pc + 3 + entry) & 0xff) != OP_JMP) { return "`jtab_s` at " + pc + ": entry " + entry + " of its table is no `jmp`"; }
+        }
+        if(field_d(word) < 0 || field_d(word) >= code.stack_size) {
+            return "`jtab_s` at " + pc + " names slot " + field_d(word) + " of a frame of " + code.stack_size;
         }
     }
     slot : _int64 = 0 - 1;

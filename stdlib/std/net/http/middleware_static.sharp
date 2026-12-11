@@ -1,0 +1,369 @@
+mod std.net;
+
+import ( std.io, std.c, std.system )
+
+/** is a path a symbolic link (unix) or a reparse point such as a junction or symlink (Windows)? the one question static_files asks the system that file does not answer */
+class path_links {
+    extern "unix:c" {
+        static def readlink(target: string, into: _int8[], count: c_size) : c_ssize;
+    }
+    extern "windows:kernel32" {
+        static def GetFileAttributesA(target: string) : c_uint;
+    }
+
+    /** true when `target` itself (not what it leads to) is a link; false for anything else, and for a path that does not exist */
+    static def is_link(target: string) : bool {
+        if(platform_info.is_windows()) {
+            found : _int64 = path_links.GetFileAttributesA(target);
+            return found != 4294967295 && found != 0 - 1 && (found & 0x400) != 0;
+        }
+        buffer := new _int8[8];
+        return path_links.readlink(target, buffer, 8) >= 0;
+    }
+}
+
+/**
+ * STATIC FILES for an http_server: a folder served under a path, the way a browser and a proxy expect files to be served
+ *
+ *      files := static_files.at("/assets", "public");          // GET /assets/app.js -> the file public/app.js
+ *      files.cache_control("public, max-age=31536000, immutable");      // for fingerprinted names; "no-cache" is the default
+ *      files.index("index.html");                              // GET /assets/ -> public/index.html (the default)
+ *      files.install(server);                                  // registers a before hook; the server's other routes are untouched
+ *
+ * WHAT IT ANSWERS (GET and HEAD only; every other method is left for the server's routes):
+ *   - 200 with the file, `Content-Type` by the file's ending (static_files.type_of), `Last-Modified`, a strong `ETag` and `Accept-Ranges: bytes`;
+ *   - 304 when `If-None-Match` has the ETag (weak comparison, a list, or `*`) or - without an If-None-Match - when `If-Modified-Since` is
+ *     not older than the file (RFC 9110 13.1: If-None-Match wins; an If-Modified-Since that is no date is ignored);
+ *   - 206 for ONE range (`Range: bytes=0-99`, `500-` , `-200` for the last 200) with `Content-Range`; 416 with `Content-Range: bytes * / size`
+ *     when it starts beyond the end; a range is ignored (200 with everything) when it is not in the form `bytes=a-b` or when
+ *     an `If-Range` does not name this very file (its ETag or its Last-Modified);
+ *   - 416 for MORE THAN ONE range: multipart/byteranges is not done and overlapping ranges are a known way to make a server write the same
+ *     file a thousand times, so the request is refused (RFC 9110 allows it);
+ *   - a directory: 301 to the path with a "/" at the end, then its index file; 404 when there is none (no listing, ever);
+ *   - 404 for everything else, and for every path that is refused below - a refused path is indistinguishable from a missing one.
+ *
+ * THE PATH IS UNTRUSTED. The part after the prefix is percent-decoded ONCE (a bad `%` sequence is 400) and then every segment is checked:
+ * "." is skipped, ".." is refused (also as %2e%2e, %2E., and after a backslash: both / and \ separate segments), a NUL byte, a control character,
+ * a backslash, ':' (a Windows drive or an NTFS stream "a.txt::$DATA"), any of < > " | ? * , a name that ends in '.' or ' ' (Windows drops
+ * those), a name of only dots, and the Windows device names (CON, PRN, AUX, NUL, COM1-9, LPT1-9, with any extension) are all refused on every system.
+ * Names that begin with '.' are refused too (`.env`, `.git`) unless `dotfiles(true)`. A double-encoded "%252e%252e" is decoded once, so it is the
+ * harmless file name "%2e%2e". After the segments are joined the result is checked to be inside the folder again.
+ * SYMBOLIC LINKS: refused by default - a link below the folder (any component after the folder itself) makes the path a 404; `follow_symlinks(true)`
+ * allows them (then the folder is only as safe as what its links lead to).
+ *
+ * LIMITS. A file is read whole into memory and answered whole (the server's answer is one array): files above `most_size` (32 MB) are refused with 403; use
+ * a proxy or the operating system's sendfile for big downloads. The ETag is made of the file's modification time and size (a file rewritten within the same
+ * second with the same size has the same ETag). No precompressed (.gz) siblings, no directory listings, no multipart ranges, If-Match and
+ * If-Unmodified-Since are not looked at. Compress with response_compression (the ETag it passes on is changed for the compressed form).
+ *
+ * Not thread-unsafe: a static_files holds only its settings, set them before install().
+ *
+ *      Go: http.FileServer (but with ranges and ETag). Java: Spring's ResourceHttpRequestHandler. Node: express.static / serve-static.
+ */
+class static_files {
+    private prefix : string;
+    private folder : string;
+    private index_name : string = "index.html";
+    private cache_text : string = "no-cache";
+    private show_hidden : bool = false;
+    private links : bool = false;
+    private sniff_guard : bool = true;
+    /** the largest file served (bytes) */
+    most_size : _int64 = 32 * 1024 * 1024;
+
+    private static const devices : string = "|CON|PRN|AUX|NUL|COM1|COM2|COM3|COM4|COM5|COM6|COM7|COM8|COM9|LPT1|LPT2|LPT3|LPT4|LPT5|LPT6|LPT7|LPT8|LPT9|";
+
+    private static_files(prefix: string, folder: string) {
+        self->prefix = prefix;
+        self->folder = folder;
+    }
+
+    /** serve `folder` under `prefix` ("/assets", or "/" for the whole site) */
+    static def at(prefix: string, folder: string) : static_files {
+        if(sizeof(prefix.data) == 0 || prefix.data!![0] != '/') { throw new illegal_argument_exception("static_files: the prefix begins with /"); }
+        cut : string = prefix;
+        while(sizeof(cut.data) > 1 && io_strings.ends_with(cut, "/")) { cut = io_strings.slice(cut, 0, sizeof(cut.data) - 1); }
+        if(sizeof(folder.data) == 0) { throw new illegal_argument_exception("static_files: the folder is empty"); }
+        return new static_files(cut, folder);
+    }
+
+    /** the file served for a directory ("index.html"; "" for none) */
+    def index(name: string) : self { index_name = name; return self; }
+
+    /** the Cache-Control of every answer ("no-cache": the browser may keep the file but must ask first; the ETag makes that a 304) */
+    def cache_control(value: string) : self {
+        mail_mime.check_value(value, "the cache-control value");
+        cache_text = value;
+        return self;
+    }
+
+    /** serve names that begin with '.' (false) */
+    def dotfiles(yes: bool) : self { show_hidden = yes; return self; }
+
+    /** follow symbolic links below the folder (false) */
+    def follow_symlinks(yes: bool) : self { links = yes; return self; }
+
+    /** add `X-Content-Type-Options: nosniff` (true) */
+    def nosniff(yes: bool) : self { sniff_guard = yes; return self; }
+
+    /** register with the server: a before hook that answers the requests under the prefix */
+    def install(server: http_server) {
+        me : static_files = self;
+        server.before({ call -> me.apply(call) });
+    }
+
+    // ================================================================ the type of a file
+
+    /** the media type of a file name, by its ending (a longer list than http_types.of_name's) */
+    static def type_of(name: string) : string {
+        dot : _int64 = io_strings.last_index_of(name, '.') as _int64;
+        if(dot < 0) { return "application/octet-stream"; }
+        ending : string = io_strings.to_lower(io_strings.slice_from(name, dot + 1));
+        if(ending == "avif") { return "image/avif"; }
+        if(ending == "bmp") { return "image/bmp"; }
+        if(ending == "tif" || ending == "tiff") { return "image/tiff"; }
+        if(ending == "woff") { return "font/woff"; }
+        if(ending == "ttf") { return "font/ttf"; }
+        if(ending == "otf") { return "font/otf"; }
+        if(ending == "map") { return "application/json"; }
+        if(ending == "webmanifest") { return "application/manifest+json"; }
+        if(ending == "webm") { return "video/webm"; }
+        if(ending == "ogg" || ending == "oga") { return "audio/ogg"; }
+        if(ending == "wav") { return "audio/wav"; }
+        if(ending == "gz") { return "application/gzip"; }
+        if(ending == "tar") { return "application/x-tar"; }
+        if(ending == "yaml" || ending == "yml") { return "application/yaml"; }
+        if(ending == "rss") { return "application/rss+xml"; }
+        if(ending == "atom") { return "application/atom+xml"; }
+        if(ending == "xhtml") { return "application/xhtml+xml"; }
+        if(ending == "log" || ending == "ini" || ending == "conf") { return "text/plain; charset=utf-8"; }
+        return http_types.of_name(name);
+    }
+
+    // ================================================================ the request
+
+    /** the decoded segments of the part of the path after the prefix; null when the path is refused (400 is said by the caller through `bad_encoding`) */
+    private def segments_of(rest: string) : list<string>? {
+        n : _int64 = sizeof(rest.data);
+        decoded := new byte_buffer(n + 1);
+        i : _int64 = 0;
+        while(i < n) {
+            ch : _int64 = rest.data!![i];
+            if(ch == '%') {
+                if(i + 2 >= n) { return null; }
+                high : _int64 = character.digit_value(rest.data!![i + 1], 16);
+                low : _int64 = character.digit_value(rest.data!![i + 2], 16);
+                if(high < 0 || low < 0) { return null; }
+                decoded.put_int8(high * 16 + low);
+                i = i + 3;
+            } else {
+                decoded.put_int8(ch);
+                i++;
+            }
+        }
+        bytes : _int8[] = decoded.to_array() ?: new _int8[0];
+        made := new list<string>();
+        current := new char_buffer();
+        for(k : _int64 = 0; k <= sizeof(bytes); k++) {
+            ch : _int64 = k < sizeof(bytes) ? (bytes[k] & 0xFF) : '/';
+            if(ch == '/' || ch == '\\') {
+                if(current.length() > 0) { made.add(current.build()); }
+                current.clear();
+            } else {
+                current.append_char(ch);
+            }
+        }
+        return made;
+    }
+
+    /** false for a segment that must not be served (see the top of this class) */
+    private def segment_ok(segment: string) : bool {
+        n : _int64 = sizeof(segment.data);
+        if(n == 0) { return true; }
+        if(segment == ".") { return true; }
+        if(segment == "..") { return false; }
+        for(i : _int64 = 0; i < n; i++) {
+            ch : _int64 = segment.data!![i];
+            if(ch < 32 || ch == 127 || ch == ':' || ch == '<' || ch == '>' || ch == '"' || ch == '|' || ch == '?' || ch == '*') { return false; }
+        }
+        last : _int64 = segment.data!![n - 1];
+        if(last == '.' || last == ' ') { return false; }
+        dotted : bool = true;
+        for(i : _int64 = 0; i < n; i++) { if(segment.data!![i] != '.') { dotted = false; } }
+        if(dotted) { return false; }
+        if(!show_hidden && segment.data!![0] == '.') { return false; }
+        dot : _int64 = io_strings.index_of(segment, '.') as _int64;
+        stem : string = io_strings.to_upper(dot < 0 ? segment : io_strings.slice(segment, 0, dot));
+        if(io_strings.contains(devices, "|" + stem + "|")) { return false; }
+        return true;
+    }
+
+    private static def refuse(call: http_exchange, status: _int64, text: string) {
+        call.status(status).text(text);
+    }
+
+    /** answer the request when it is for a file of this folder (the before hook) */
+    def apply(call: http_exchange) {
+        if(call.is_answered()) { return; }
+        method : string = call.method();
+        if(method != "GET" && method != "HEAD") { return; }
+        asked : string = call.path();
+        if(prefix != "/") {
+            if(!io_strings.starts_with(asked, prefix)) { return; }
+            if(sizeof(asked.data) > sizeof(prefix.data) && asked.data!![sizeof(prefix.data)] != '/') { return; }
+        }
+        rest : string = prefix == "/" ? asked : io_strings.slice_from(asked, sizeof(prefix.data));
+        parts : list<string>? = segments_of(rest);
+        if(parts == null) { refuse(call, 400, "bad percent-encoding in the path"); return; }
+        clean := new list<string>();
+        for(i : _int64 = 0; i < parts!!.size(); i++) {
+            if(!segment_ok(parts!!.at(i))) { refuse(call, 404, "not found"); return; }
+            if(parts!!.at(i) != ".") { clean.add(parts!!.at(i)); }
+        }
+        whole : char_buffer = new char_buffer();
+        whole.append(folder);
+        for(i : _int64 = 0; i < clean.size(); i++) {
+            if(!links) {
+                // a link anywhere below the folder is refused
+                if(path_links.is_link(whole.build() + "/" + clean.at(i))) { refuse(call, 404, "not found"); return; }
+            }
+            whole.append("/").append(clean.at(i));
+        }
+        target : string = whole.build();
+        if(!path.starts_with(path.normalize(target), path.normalize(folder))) { refuse(call, 404, "not found"); return; }
+        found : file = new file(target);
+        if(found.is_directory()) {
+            if(!io_strings.ends_with(asked, "/")) {
+                call.status(301).header("Location", asked + "/");
+                call.bytes(new _int8[0], "text/plain");
+                return;
+            }
+            if(sizeof(index_name.data) == 0) { refuse(call, 404, "not found"); return; }
+            found = new file(target + "/" + index_name);
+        }
+        if(!found.exists() || !found.is_file()) { refuse(call, 404, "not found"); return; }
+        if(!links && path_links.is_link(found.path)) { refuse(call, 404, "not found"); return; }
+        serve(call, found);
+    }
+
+    // ================================================================ one file
+
+    private static def hex_of(value: _int64) : string {
+        digits : string = "0123456789abcdef";
+        if(value <= 0) { return "0"; }
+        text := new char_buffer();
+        shift : _int64 = 60;
+        started : bool = false;
+        while(shift >= 0) {
+            digit : _int64 = (value >> shift) & 0xF;
+            if(digit != 0 || started) { text.append_char(digits.data!![digit]); started = true; }
+            shift = shift - 4;
+        }
+        return text.build();
+    }
+
+    /** the ETags of an If-None-Match / If-Range list: do any of them match `tag` (a strong tag)? `weak`: weak comparison (W/ is ignored) */
+    static def etag_matches(header: string, tag: string, weak: bool) : bool {
+        items := io_strings.split(header, ',');
+        for(i : _int64 = 0; i < items.size(); i++) {
+            item : string = io_strings.trim(items.at(i));
+            if(item == "*") { return weak; }
+            is_weak : bool = io_strings.starts_with(item, "W/");
+            if(is_weak) { item = io_strings.slice_from(item, 2); }
+            if(is_weak && !weak) { continue; }
+            if(item == tag) { return true; }
+        }
+        return false;
+    }
+
+    private def serve(call: http_exchange, found: file) {
+        size : _int64 = found.size();
+        if(size > most_size) { refuse(call, 403, "this file is too large to be served from memory"); return; }
+        modified : _int64 = found.last_modified();           // seconds since 1970
+        tag : string = "\"" + hex_of(modified) + "-" + hex_of(size) + "\"";
+        stamp : string = net_dates.http(modified);
+        call.header("ETag", tag).header("Last-Modified", stamp).header("Accept-Ranges", "bytes");
+        if(sizeof(cache_text.data) > 0) { call.header("Cache-Control", cache_text); }
+        if(sniff_guard) { call.header("X-Content-Type-Options", "nosniff"); }
+        type : string = type_of(found.name());
+
+        // ---- conditions (RFC 9110 13.2.2)
+        none_match : string? = call.header("If-None-Match");
+        if(none_match != null) {
+            if(etag_matches(none_match!!, tag, true)) { not_modified(call); return; }
+        } else {
+            since : string? = call.header("If-Modified-Since");
+            if(since != null) {
+                at : _int64 = net_dates.parse_http(since!!);
+                if(at >= 0 && modified <= at) { not_modified(call); return; }
+            }
+        }
+
+        // ---- a range
+        range : string? = call.header("Range");
+        if(range != null) {
+            same : bool = true;
+            if_range : string? = call.header("If-Range");
+            if(if_range != null) {
+                text : string = io_strings.trim(if_range!!);
+                same = (io_strings.starts_with(text, "\"") && text == tag) || text == stamp;
+            }
+            if(same) {
+                spec : string = io_strings.trim(range!!);
+                if(io_strings.starts_with(io_strings.to_lower(spec), "bytes=")) {
+                    wanted : string = io_strings.trim(io_strings.slice_from(spec, 6));
+                    if(io_strings.contains(wanted, ",")) {
+                        call.header("Content-Range", "bytes */" + size);
+                        refuse(call, 416, "more than one range is not served");
+                        return;
+                    }
+                    first : _int64 = 0 - 2;           // -2: the range is no range; -1: the suffix form
+                    last : _int64 = 0 - 2;
+                    dash : _int64 = io_strings.index_of(wanted, '-') as _int64;
+                    if(dash >= 0) {
+                        left : string = io_strings.trim(io_strings.slice(wanted, 0, dash));
+                        right : string = io_strings.trim(io_strings.slice_from(wanted, dash + 1));
+                        if(sizeof(left.data) == 0 && sizeof(right.data) > 0 && is_digits(right)) { first = 0 - 1; last = io_strings.parse_int(right) as _int64; }
+                        else if(sizeof(left.data) > 0 && is_digits(left) && sizeof(right.data) == 0) { first = io_strings.parse_int(left) as _int64; last = 0 - 1; }
+                        else if(sizeof(left.data) > 0 && is_digits(left) && sizeof(right.data) > 0 && is_digits(right)) {
+                            first = io_strings.parse_int(left) as _int64;
+                            last = io_strings.parse_int(right) as _int64;
+                            if(last < first) { first = 0 - 2; }
+                        }
+                    }
+                    if(first != 0 - 2) {
+                        from : _int64 = 0;
+                        to : _int64 = size - 1;
+                        if(first == 0 - 1) {
+                            if(last == 0) { call.header("Content-Range", "bytes */" + size); refuse(call, 416, "range not satisfiable"); return; }
+                            from = size - last < 0 ? 0 : size - last;
+                        } else {
+                            from = first;
+                            if(last >= 0 && last < to) { to = last; }
+                        }
+                        if(size == 0 || from >= size) { call.header("Content-Range", "bytes */" + size); refuse(call, 416, "range not satisfiable"); return; }
+                        whole : _int8[] = found.read_bytes() ?: new _int8[0];
+                        piece := new _int8[to - from + 1];
+                        for(i : _int64 = 0; i < sizeof(piece); i++) { piece[i] = whole[from + i]; }
+                        call.status(206).header("Content-Range", "bytes " + from + "-" + to + "/" + size);
+                        call.bytes(piece, type);
+                        return;
+                    }
+                }
+            }
+        }
+        call.bytes(found.read_bytes() ?: new _int8[0], type);
+    }
+
+    private static def is_digits(text: string) : bool {
+        if(sizeof(text.data) > 18) { return false; }
+        for(i : _int64 = 0; i < sizeof(text.data); i++) { if(text.data!![i] < '0' || text.data!![i] > '9') { return false; } }
+        return true;
+    }
+
+    private static def not_modified(call: http_exchange) {
+        call.status(304);
+        call.bytes(new _int8[0], "text/plain");
+        call.answered_headers().remove("Content-Type");
+    }
+}

@@ -1,0 +1,187 @@
+mod frontend.syntax.parser;
+
+import (
+    std.io,
+    frontend.lexer,
+    frontend.diagnostics,
+    frontend.syntax.tree
+)
+
+/**
+ * ANNOTATIONS
+ *
+ *      annotation ignore on field                                      declared, at the top of a file
+ *      annotation json(name: string = "", optional: bool = false)
+ *
+ *      class user {
+ *          @json("user_name")              name : string = "";         used, in front of a class,
+ *          @json(optional: true) @ignore   nick : string = "";         a field of a class or a function
+ *      }
+ *      @std.net#route("/users", "POST")
+ *      def create(@body text: string) { }                              ... or a parameter of a function
+ *
+ * An annotation is a name with a few constant values, put on a declaration.
+ * It does nothing by itself: the program reads it back through std.reflect
+ * (and the compiler acts on three of the library's own - backend/compiler/
+ * annotations).
+ *
+ * `annotation` and `on` are words only here: `annotation` in front of a name
+ * where a declaration starts, `on` after the declaration's name or its `)`.
+ * Everywhere else they stay free as names. `@` in front of a declaration is
+ * new; inside an expression `base@type` keeps its meaning.
+ *
+ * A `test "..." { }` and a group `tests "..." { }` take them too (`@flaky
+ * test "..." { }`; an annotation declared `on test`, or with no `on`):
+ * std.testing hands them to the running test (current_test()) and to the
+ * group (current_group()). They hang LAST under the test or the group, after
+ * its name and its body, which keep their places.
+ *
+ * An `annotation` declaration takes them as well: what stands in front of it
+ * is what the annotation CARRIES - wherever it is put, they are there too:
+ *
+ *      @slow @flaky(2)
+ *      annotation slow_network on test
+ *
+ * (They hang last under the declaration.)
+ *
+ * The parser reads the shape and nothing more. What the names mean, which
+ * values may be left out and where an annotation may go is checked with the
+ * declarations (backend/compiler/annotations/annotation_uses.sharp):
+ *
+ *      E0123   an annotation in front of something that takes none (a local variable, an import,
+ *              a `before_each` block, the `...` of a C function ...)
+ *      E0124   `annotation` declared inside a class or a function
+ *      E0125   modifiers in front of `annotation`
+ */
+
+/** does `annotation name` start here? */
+def annotation_declaration_follows(p: parse_state) : _int64 {
+    if(!p.at(T_IDENTIFIER) || p.peek(1) != T_IDENTIFIER) { return 0; }
+    if(p.current_text() == "annotation") { return 1; }
+    return 0;
+}
+
+/**
+ * annotation name [ ( name: type [= value], ... ) ] [ on place, place ]
+ *
+ * The node's token is the NAME. Children: [N_PARAMETERS] [N_ANNOTATION_PLACES]
+ * [N_ANNOTATIONS: what it carries].
+ * A parameter is an N_PARAMETER as a function has, with an N_INITIALIZER
+ * after its type when it has a default.
+ */
+def parse_annotation_declaration(p: parse_state, parent: _int64) : _int64 {
+    p.advance();                                    // annotation
+    declaration : _int64 = p.child(parent, N_ANNOTATION_DECL);
+    p.advance();                                    // the name
+
+    if(p.at(P_LPAREN)) {
+        parameters : _int64 = p.child(declaration, N_PARAMETERS);
+        opener : _int64 = p.position;
+        p.advance();
+        while(!p.at(P_RPAREN) && !p.at_end()) {
+            parameter : _int64 = p.child(parameters, N_PARAMETER);
+            if(p.expect(T_IDENTIFIER, "the name of a value of the annotation") == 0) { break; }
+            if(p.expect(P_COLON, "`:` and the type of the value") == 0) { break; }
+            parse_type(p, parameter);
+            if(p.at(P_ASSIGN)) {
+                parse_initializer(p, parameter);
+            }
+            if(p.accept(P_COMMA) == 0) { break; }
+        }
+        p.expect_closing(P_RPAREN, "`)` at the end of the annotation's values", opener);
+    }
+
+    if(p.at(T_IDENTIFIER) && p.current_text() == "on" && is_annotation_place(p.peek(1)) == 1) {
+        p.advance();                                // on
+        places : _int64 = p.child(declaration, N_ANNOTATION_PLACES);
+        p.child(places, N_NAME);
+        p.advance();
+        while(p.at(P_COMMA) && is_annotation_place(p.peek(1)) == 1) {
+            p.advance();
+            p.child(places, N_NAME);
+            p.advance();
+        }
+    }
+    p.accept(P_SEMICOLON);
+    return declaration;
+}
+
+/** `class`, or a word (`field`, `function`, `param`, `test`; a wrong word is reported with the declarations) */
+def is_annotation_place(kind: _int64) : _int64 {
+    if(kind == T_IDENTIFIER || kind == K_CLASS) { return 1; }
+    return 0;
+}
+
+/**
+ * @name   @name(values)   @module#name(values)   - one or more, in front of a declaration
+ *
+ * @return an N_ANNOTATIONS node that has no parent yet. Each N_ANNOTATION
+ *         (token: the `@`) holds the name as an N_TYPE_NAME and, when values
+ *         are written, an N_ARGUMENTS of expressions or of N_ANNOTATION_VALUE
+ *         (`name: value`, token: the name, child: the expression).
+ */
+def parse_annotations(p: parse_state) : _int64 {
+    annotations : _int64 = p.node(N_ANNOTATIONS);
+    while(p.at(P_AT)) {
+        annotation : _int64 = p.child(annotations, N_ANNOTATION);
+        p.advance();                                // @
+        if(!p.at(T_IDENTIFIER)) {
+            p.error("expected the name of an annotation after `@`");
+            break;
+        }
+        parse_type_name(p, annotation);
+        if(p.at(P_LPAREN)) {
+            arguments : _int64 = p.child(annotation, N_ARGUMENTS);
+            opener : _int64 = p.position;
+            p.advance();
+            while(!p.at(P_RPAREN) && !p.at_end()) {
+                if(p.at(T_IDENTIFIER) && p.peek(1) == P_COLON) {
+                    value : _int64 = p.child(arguments, N_ANNOTATION_VALUE);
+                    p.advance();
+                    p.advance();
+                    parse_expression_into(p, value);
+                } else {
+                    parse_expression_into(p, arguments);
+                }
+                if(p.accept(P_COMMA) == 0) { break; }
+            }
+            p.expect_closing(P_RPAREN, "`)` at the end of the annotation's values", opener);
+        }
+    }
+    return annotations;
+}
+
+/** can annotations be hung on this kind of declaration? (which of them may, is checked with the declarations) */
+def takes_annotations(kind: _int64) : _int64 {
+    if(kind == N_CLASS || kind == N_INTERFACE || kind == N_ENUM || kind == N_FUNCTION || kind == N_VARIABLE) { return 1; }
+    if(kind == N_TEST || kind == N_TESTS || kind == N_ANNOTATION_DECL) { return 1; }
+    return 0;
+}
+
+/** E0123: the annotations stand in front of something that takes none */
+def report_misplaced_annotations(p: parse_state, annotations: _int64, what: string) {
+    first : _int64 = p.tree.tokens!![p.tree.first_child!![annotations]];
+    p.report_at(first, "E0123", "an annotation goes on a class, a field of a class, a function, a parameter, an annotation, a test or a group of tests" + what,
+                p.start_of(first), p.end_of(first + 1))
+     .with_label("nothing here can carry it");
+    p.recovering = 0;
+}
+
+/** E0124: `annotation name` where it cannot be declared (the declaration is read all the same) */
+def report_annotation_declared_inside(p: parse_state, where: string) {
+    p.report("E0124", "an annotation is declared at the top of a file, not inside " + where)
+     .with_label("move this declaration out, next to the classes")
+     .with_note("an annotation is found by its module and its name alone: `@module#name`");
+    p.recovering = 0;
+}
+
+/** E0125: `private annotation x` */
+def report_modifiers_on_annotation(p: parse_state, modifiers: _int64) {
+    first : _int64 = p.tree.tokens!![p.tree.first_child!![modifiers]];
+    last : _int64 = p.position - 1;
+    written := new string(p.source, p.start_of(first), p.end_of(last));
+    p.report_at(first, "E0125", "an annotation declaration takes no modifiers: `" + written + "`", p.start_of(first), p.end_of(last))
+     .with_label("not allowed in front of `annotation`")
+     .with_repair("Remove `" + written + "`", p.start_of(first), p.start_of(p.position), "");
+    p.recovering = 0;
+}

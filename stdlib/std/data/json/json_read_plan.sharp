@@ -1,0 +1,93 @@
+mod std.data;
+
+import ( platform.kernel )
+
+/**
+ * WHAT THE VM NEEDS TO READ AN OBJECT OF A CLASS FROM JSON BY ITSELF
+ *
+ * Made by the code `@json` (std.json) writes for a class, once. The VM's native
+ * library goes through the text and puts every value straight into its field
+ * (runtime/interrupts/native/json_read.cpp, which says what the fields below hold
+ * and reads the first five by their places). What only the program can do - make
+ * an object of one of its classes, so that its constructor runs; a list; set a
+ * number that is held in an object; check the class's rules - it asks for, and
+ * `read` does it with `work`.
+ *
+ * Not written by hand.
+ */
+@keep
+class json_read_plan {
+    /* for every field, in order, its name in the text */
+    @keep private keys : string[];
+    /* for every field, what it is */
+    @keep private kinds : string[];
+    /* for every field, the plan of the class of the objects in it, when it has any */
+    @keep private plans : json_read_plan[];
+    /* for every field of an enum, the values of the enum */
+    @keep private enums : object[];
+    /* 1 when objects of the class have rules to check */
+    @keep private rules : _int64 = 0;
+    /*
+     * work(field, object, number):  -1 a new object of the class;  -2 check the rules of `object`;
+     * a field that is a list: a new list for it;  a field that holds a number in an object:
+     * set it in `object` to `number`
+     */
+    @keep private work : (_int64, object?, decimal)(object?);
+
+    /* how many objects and lists may be open inside each other here (deeper: read in Sharp) */
+    private static const deepest : _int64 = 16;
+
+    json_read_plan(keys: string[], kinds: string[], checked: bool, work: (_int64, object?, decimal)(object?)) {
+        self->keys = keys;
+        self->kinds = kinds;
+        self->work = work;
+        if(checked) { rules = 1; }
+        plans = new json_read_plan[sizeof(keys)];
+        enums = new object[sizeof(keys)];
+    }
+
+    /** the plan of the class of the objects in field number `field` */
+    def of(field: _int64, plan: json_read_plan) {
+        plans[field] = plan;
+    }
+
+    /** the values of the enum of field number `field` */
+    def values(field: _int64, all: object) {
+        enums[field] = all;
+    }
+
+    /**
+     * An object of the class from `text`, read by the VM; null when the VM did
+     * not read it (no native library, or something in the text it does not
+     * take): the caller then reads it itself, and says what is wrong.
+     */
+    def read(text: string) : object? {
+        if(!native_library.is_used()) { return null; }
+        // (where it is in the text and in the object: kept here between the calls, with
+        //  every object that is not in its place yet)
+        at := new decimal[8 + 4 * deepest];
+        held := new object[4 + 2 * deepest];
+        held[1] = self;
+        while(true) {
+            needed : _int64 = native_door.json_read_step(text, at, held);
+            if(needed == 0) { return held[3]; }
+            if(needed < 0) { return null; }
+
+            asked := held[1] as json_read_plan;
+            doing := asked.work;
+            field : _int64 = at[0];
+            if(needed == 1) {
+                held[0] = doing(-1, null, 0)!!;
+            } else if(needed == 2) {
+                held[0] = doing(field, null, 0)!!;
+            } else if(needed == 3) {
+                doing(field, held[2], at[1]);
+            } else {
+                // (a rule that is broken: read again in Sharp, which throws for it)
+                try { doing(-2, held[2], 0); }
+                catch(broken: json_exception) { return null; }
+            }
+        }
+        return null;
+    }
+}

@@ -1,0 +1,392 @@
+mod std.pki;
+
+import ( std.io, std.data, std.crypto )
+
+/**
+ * ASN.1 VALUES on top of std.crypto's DER reader and writer (`der`, `der_reader`, `der_item`): the kinds of value a certificate needs
+ * that the key code does not: booleans, signed integers, bit strings with unused bits, the character strings of names (UTF8,
+ * Printable, IA5, Teletex, Numeric, Visible, BMP, Universal) and the two time types.
+ *
+ *      reader := der_reader.top(bytes);
+ *      name := asn1.string_of(reader.read_any());                    // any of the string types, checked and turned into UTF-8 text
+ *      when := asn1.time_of(reader.read_any());                      // UTCTime or GeneralizedTime: seconds since 1970
+ *      out := der.sequence(native_crypto.join(asn1.utc_or_generalized(when), asn1.boolean(true)));
+ *
+ * Every reading function throws a crypto_exception ("asn1: ...") for a value that is not what DER allows: a BOOLEAN that is not
+ * 00 or FF, a character that its string type does not have, a time that is not in the one form DER allows (Z, with seconds, no
+ * fractions), a date that does not exist. Nothing reads outside its bytes.
+ *
+ * Not done: BER (indefinite lengths, constructed strings), tags above 30, REAL, ENUMERATED beyond a small number.
+ */
+class asn1 {
+    static const BOOLEAN : _int64 = 0x01;
+    static const ENUMERATED : _int64 = 0x0A;
+    static const NUMERIC_STRING : _int64 = 0x12;
+    static const TELETEX_STRING : _int64 = 0x14;
+    static const VISIBLE_STRING : _int64 = 0x1A;
+    static const UNIVERSAL_STRING : _int64 = 0x1C;
+    static const BMP_STRING : _int64 = 0x1E;
+
+    // ---------------------------------------------------------------- writing
+
+    /** TRUE is FF, FALSE 00 (DER) */
+    static def boolean(value: bool) : _int8[] {
+        if(value) { return new _int8[] { 1, 1, 0 - 1 }; }
+        return new _int8[] { 1, 1, 0 };
+    }
+
+    /** a signed integer from a small number (negative numbers in two's complement, the shortest form) */
+    static def integer_signed(value: _int64) : _int8[] {
+        if(value >= 0) { return der.integer(value); }
+        size : _int64 = 1;
+        while(size < 8 && value < 0 - (1 << (8 * size - 1))) { size++; }
+        raw := new _int8[size];
+        for(i : _int64 = 0; i < size; i++) { raw[size - 1 - i] = (value >> (8 * i)) & 0xFF; }
+        return der.element(der.INTEGER, raw);
+    }
+
+    /** a bit string with `unused` bits at the end of the last byte (0 to 7; they must be zero) */
+    static def bit_string_bits(content: _int8[]?, unused: _int64) : _int8[] {
+        if(unused < 0 || unused > 7 || (sizeof(content) == 0 && unused != 0)) { throw new crypto_exception("asn1: bad number of unused bits"); }
+        body := new _int8[sizeof(content) + 1];
+        body[0] = unused;
+        for(i : _int64 = 0; i < sizeof(content); i++) { body[i + 1] = content!![i]; }
+        if(unused > 0 && (body[sizeof(content)] & ((1 << unused) - 1)) != 0) { throw new crypto_exception("asn1: the unused bits of a bit string must be zero"); }
+        return der.element(der.BIT_STRING, body);
+    }
+
+    /** a PrintableString; throws when the text has a character that type does not have */
+    static def printable_string(text: string) : _int8[] {
+        if(!is_printable(text.data)) { throw new crypto_exception("asn1: not a PrintableString: " + text); }
+        return der.element(der.PRINTABLE_STRING, text.data);
+    }
+
+    /** an IA5String (ASCII) */
+    static def ia5_string(text: string) : _int8[] {
+        for(i : _int64 = 0; i < sizeof(text.data); i++) {
+            if((text.data[i] & 0xFF) > 127) { throw new crypto_exception("asn1: not an IA5String (ASCII): " + text); }
+        }
+        return der.element(der.IA5_STRING, text.data);
+    }
+
+    /** the shortest string type for a name value: PrintableString when it fits, else UTF8String */
+    static def name_string(text: string) : _int8[] {
+        if(is_printable(text.data)) { return der.element(der.PRINTABLE_STRING, text.data); }
+        return der.element(der.UTF8_STRING, text.data);
+    }
+
+    /** a time as DER (RFC 5280): UTCTime for the years 1950 to 2049, GeneralizedTime outside them, both in the form "...Z" with seconds */
+    static def utc_or_generalized(epoch: _int64) : _int8[] {
+        days : _int64 = epoch / 86400;
+        rest : _int64 = epoch - days * 86400;
+        if(rest < 0) { days = days - 1; rest = rest + 86400; }
+        c : _int64[] = pki_util.civil_from_days(days);
+        tail : string = pki_util.two(c[1], 2) + pki_util.two(c[2], 2) + pki_util.two(rest / 3600, 2) + pki_util.two((rest % 3600) / 60, 2) + pki_util.two(rest % 60, 2) + "Z";
+        if(c[0] >= 1950 && c[0] < 2050) {
+            return der.element(der.UTC_TIME, (pki_util.two(c[0] % 100, 2) + tail).data);
+        }
+        return der.element(der.GENERALIZED_TIME, (pki_util.two(c[0], 4) + tail).data);
+    }
+
+    // ---------------------------------------------------------------- reading
+
+    /** TRUE or FALSE; any other byte is not DER */
+    static def boolean_of(item: der_item) : bool {
+        expect_tag(item, der.BOOLEAN, "a BOOLEAN");
+        if(sizeof(item.content) != 1) { throw new crypto_exception("asn1: a BOOLEAN is one byte"); }
+        b : _int64 = item.content[0] & 0xFF;
+        if(b == 0) { return false; }
+        if(b == 0xFF) { return true; }
+        throw new crypto_exception("asn1: a BOOLEAN that is neither 00 nor FF is not DER");
+    }
+
+    /** a small enumerated or integer value (0 up to 2^53) */
+    static def small_of(item: der_item) : _int64 {
+        if(item.tag != der.INTEGER && item.tag != ENUMERATED) { throw new crypto_exception("asn1: expected an INTEGER or ENUMERATED"); }
+        body : _int8[] = item.content;
+        n : _int64 = sizeof(body);
+        if(n == 0) { throw new crypto_exception("asn1: an integer without bytes"); }
+        if((body[0] & 0x80) != 0) { throw new crypto_exception("asn1: a negative number where a positive one is needed"); }
+        if(n > 1 && body[0] == 0 && (body[1] & 0x80) == 0) { throw new crypto_exception("asn1: an integer written longer than it needs to be"); }
+        if(n > 8) { throw new crypto_exception("asn1: an integer too big for a number"); }
+        value : _int64 = 0;
+        for(i : _int64 = 0; i < n; i++) { value = (value << 8) | (body[i] & 0xFF); }
+        if(value < 0) { throw new crypto_exception("asn1: an integer too big for a number"); }
+        return value;
+    }
+
+    /**
+     * The bytes of an INTEGER as written (two's complement, shortest form checked), for numbers that are not read as numbers (a
+     * certificate's serial number): the exact content bytes.
+     */
+    static def integer_content(item: der_item) : _int8[] {
+        expect_tag(item, der.INTEGER, "an INTEGER");
+        body : _int8[] = item.content;
+        n : _int64 = sizeof(body);
+        if(n == 0) { throw new crypto_exception("asn1: an integer without bytes"); }
+        if(n > 1 && ((body[0] == 0 && (body[1] & 0x80) == 0) || (body[0] == 0xFF - 256 && (body[1] & 0x80) != 0))) {
+            throw new crypto_exception("asn1: an integer written longer than it needs to be");
+        }
+        return body;
+    }
+
+    /** the bytes of a BIT STRING and how many bits at the end do not count; the unused bits must be zero */
+    static def bit_string_of(item: der_item) : _int8[] {
+        expect_tag(item, der.BIT_STRING, "a BIT STRING");
+        body : _int8[] = item.content;
+        if(sizeof(body) < 1) { throw new crypto_exception("asn1: a BIT STRING without its first byte"); }
+        unused : _int64 = body[0] & 0xFF;
+        if(unused > 7 || (sizeof(body) == 1 && unused != 0)) { throw new crypto_exception("asn1: a BIT STRING with " + unused + " unused bits"); }
+        if(unused > 0 && (body[sizeof(body) - 1] & ((1 << unused) - 1)) != 0) { throw new crypto_exception("asn1: the unused bits of a BIT STRING are not zero (not DER)"); }
+        return native_crypto.slice(body, 1, sizeof(body) - 1);
+    }
+
+    /** the number of unused bits of a BIT STRING item */
+    static def unused_bits_of(item: der_item) : _int64 {
+        return item.content[0] & 0xFF;
+    }
+
+    /** is bit number `index` (0 = the first bit, the top bit of the first byte) of these bit string bytes set? */
+    static def bit_set(bits: _int8[], index: _int64) : bool {
+        byte : _int64 = index / 8;
+        if(byte >= sizeof(bits)) { return false; }
+        return (bits[byte] & (0x80 >> (index % 8))) != 0;
+    }
+
+    /**
+     * The text of any character string item, as UTF-8: UTF8String (checked), PrintableString, IA5String, VisibleString and
+     * NumericString (checked against their alphabets), TeletexString (read as Latin-1, as everybody does), BMPString (UTF-16BE) and
+     * UniversalString (UTF-32BE).
+     */
+    static def string_of(item: der_item) : string {
+        t : _int64 = item.tag;
+        data : _int8[] = item.content;
+        if(t == der.UTF8_STRING) {
+            text : string? = pki_util.text_of(data);
+            if(text == null) { throw new crypto_exception("asn1: a UTF8String that is not UTF-8"); }
+            return text!!;
+        }
+        if(t == der.PRINTABLE_STRING) {
+            if(!is_printable(data)) { throw new crypto_exception("asn1: a PrintableString with a character it does not have"); }
+            return string_from(data);
+        }
+        if(t == der.IA5_STRING || t == VISIBLE_STRING) {
+            for(i : _int64 = 0; i < sizeof(data); i++) {
+                c : _int64 = data[i] & 0xFF;
+                if(c > 127 || (t == VISIBLE_STRING && (c < 32 || c == 127))) { throw new crypto_exception("asn1: a character outside the alphabet of its string type"); }
+            }
+            return string_from(data);
+        }
+        if(t == NUMERIC_STRING) {
+            for(i : _int64 = 0; i < sizeof(data); i++) {
+                c : _int64 = data[i] & 0xFF;
+                if(c != 32 && (c < 48 || c > 57)) { throw new crypto_exception("asn1: a NumericString with a character that is not a digit or a space"); }
+            }
+            return string_from(data);
+        }
+        if(t == TELETEX_STRING) {
+            out := new list<_int64>();
+            for(i : _int64 = 0; i < sizeof(data); i++) { pki_util.append_utf8(out, data[i] & 0xFF); }
+            return string_from(pki_util.array_of(out));
+        }
+        if(t == BMP_STRING) {
+            if(sizeof(data) % 2 != 0) { throw new crypto_exception("asn1: a BMPString of an odd number of bytes"); }
+            out := new list<_int64>();
+            i : _int64 = 0;
+            while(i < sizeof(data)) {
+                unit : _int64 = ((data[i] & 0xFF) << 8) | (data[i + 1] & 0xFF);
+                i = i + 2;
+                if(unit >= 0xD800 && unit <= 0xDBFF) {
+                    if(i + 1 >= sizeof(data)) { throw new crypto_exception("asn1: a BMPString that ends inside a surrogate pair"); }
+                    low : _int64 = ((data[i] & 0xFF) << 8) | (data[i + 1] & 0xFF);
+                    i = i + 2;
+                    if(low < 0xDC00 || low > 0xDFFF) { throw new crypto_exception("asn1: a BMPString with a broken surrogate pair"); }
+                    unit = 0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00);
+                } else if(unit >= 0xDC00 && unit <= 0xDFFF) {
+                    throw new crypto_exception("asn1: a BMPString with a lone surrogate");
+                }
+                pki_util.append_utf8(out, unit);
+            }
+            return string_from(pki_util.array_of(out));
+        }
+        if(t == UNIVERSAL_STRING) {
+            if(sizeof(data) % 4 != 0) { throw new crypto_exception("asn1: a UniversalString whose size is not a multiple of 4"); }
+            out := new list<_int64>();
+            for(i : _int64 = 0; i < sizeof(data); i = i + 4) {
+                code : _int64 = ((data[i] & 0xFF) << 24) | ((data[i + 1] & 0xFF) << 16) | ((data[i + 2] & 0xFF) << 8) | (data[i + 3] & 0xFF);
+                if(code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) { throw new crypto_exception("asn1: a UniversalString with an impossible character"); }
+                pki_util.append_utf8(out, code);
+            }
+            return string_from(pki_util.array_of(out));
+        }
+        throw new crypto_exception("asn1: tag " + t + " is not a character string type");
+    }
+
+    /** is the tag one of the character string types string_of reads? */
+    static def is_string_tag(tag: _int64) : bool {
+        return tag == der.UTF8_STRING || tag == der.PRINTABLE_STRING || tag == der.IA5_STRING || tag == VISIBLE_STRING || tag == NUMERIC_STRING
+            || tag == TELETEX_STRING || tag == BMP_STRING || tag == UNIVERSAL_STRING;
+    }
+
+    /** seconds since 1970 of a UTCTime ("YYMMDDHHMMSSZ", 50 to 99 is 19xx, 00 to 49 is 20xx) or a GeneralizedTime ("YYYYMMDDHHMMSSZ") */
+    static def time_of(item: der_item) : _int64 {
+        data : _int8[] = item.content;
+        n : _int64 = sizeof(data);
+        year : _int64 = 0;
+        at : _int64 = 0;
+        if(item.tag == der.UTC_TIME) {
+            if(n != 13) { throw new crypto_exception("asn1: a UTCTime must be YYMMDDHHMMSSZ"); }
+            year = two_digits(data, 0);
+            if(year >= 50) { year = 1900 + year; } else { year = 2000 + year; }
+            at = 2;
+        } else if(item.tag == der.GENERALIZED_TIME) {
+            if(n != 15) { throw new crypto_exception("asn1: a GeneralizedTime must be YYYYMMDDHHMMSSZ (no fractions, no offsets)"); }
+            year = two_digits(data, 0) * 100 + two_digits(data, 2);
+            at = 4;
+        } else {
+            throw new crypto_exception("asn1: tag " + item.tag + " is not a time");
+        }
+        if((data[n - 1] & 0xFF) != 90) { throw new crypto_exception("asn1: a time must end in Z (UTC)"); }
+        month : _int64 = two_digits(data, at);
+        day : _int64 = two_digits(data, at + 2);
+        hour : _int64 = two_digits(data, at + 4);
+        minute : _int64 = two_digits(data, at + 6);
+        second : _int64 = two_digits(data, at + 8);
+        try {
+            return pki_util.epoch_of(year, month, day, hour, minute, second);
+        } catch(e: certificate_exception) {
+            throw new crypto_exception("asn1: a time with a date or hour that does not exist");
+        }
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    /** is every byte in the PrintableString alphabet (letters, digits, space and '()+,-./:=?)? */
+    static def is_printable(data: _int8[]?) : bool {
+        for(i : _int64 = 0; i < sizeof(data); i++) {
+            c : _int64 = data!![i] & 0xFF;
+            ok : bool = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 32 || c == 39 || c == 40 || c == 41 || c == 43
+                || c == 44 || c == 45 || c == 46 || c == 47 || c == 58 || c == 61 || c == 63;
+            if(!ok) { return false; }
+        }
+        return true;
+    }
+
+    private static def string_from(data: _int8[]) : string {
+        if(sizeof(data) == 0) { return ""; }
+        return new string(data);
+    }
+
+    private static def two_digits(data: _int8[], at: _int64) : _int64 {
+        a : _int64 = data[at] & 0xFF;
+        b : _int64 = data[at + 1] & 0xFF;
+        if(a < 48 || a > 57 || b < 48 || b > 57) { throw new crypto_exception("asn1: a digit was expected in a time"); }
+        return (a - 48) * 10 + (b - 48);
+    }
+
+    private static def expect_tag(item: der_item, tag: _int64, what: string) {
+        if(item.tag != tag) { throw new crypto_exception("asn1: expected " + what + " and found tag " + item.tag); }
+    }
+}
+
+/**
+ * One node of a parsed DER tree: its tag, whether it is constructed (holds nodes) and either its children or its content bytes.
+ * Made by `asn1_tree.parse`; used by tools that look at unknown structures (the way `openssl asn1parse` does) and by tests.
+ */
+class asn1_node {
+    tag : _int64;
+    constructed : bool;
+    content : _int8[];
+    children : list<asn1_node>;
+
+    asn1_node(tag: _int64, constructed: bool, content: _int8[], children: list<asn1_node>) {
+        self->tag = tag;
+        self->constructed = constructed;
+        self->content = content;
+        self->children = children;
+    }
+
+    /** one line per node, indented by depth: "SEQUENCE", "INTEGER 05", "OID 1.2.840.113549.1.1.1", "UTF8 text" ... */
+    def to_string() : string? {
+        return dump(0);
+    }
+
+    private def dump(depth: _int64) : string {
+        out := new string_builder("");
+        out.append(io_strings.repeat("  ", depth));
+        out.append(name_of(tag));
+        if(!constructed) {
+            if(tag == der.OBJECT_IDENTIFIER) {
+                out.append(" " + new der_reader(der.element(der.OBJECT_IDENTIFIER, content)).read_oid());
+            } else if(asn1.is_string_tag(tag)) {
+                out.append(" " + asn1.string_of(new der_item(tag, content)));
+            } else {
+                out.append(" " + pki_util.hex_of(content));
+            }
+        }
+        out.append("\n");
+        for(i : _int64 = 0; i < children.size(); i++) { out.append(children.at(i).dump(depth + 1)); }
+        return out.build();
+    }
+
+    static def name_of(tag: _int64) : string {
+        if(tag == der.SEQUENCE) { return "SEQUENCE"; }
+        if(tag == der.SET) { return "SET"; }
+        if(tag == der.INTEGER) { return "INTEGER"; }
+        if(tag == der.BOOLEAN) { return "BOOLEAN"; }
+        if(tag == der.BIT_STRING) { return "BIT STRING"; }
+        if(tag == der.OCTET_STRING) { return "OCTET STRING"; }
+        if(tag == der.NULL) { return "NULL"; }
+        if(tag == der.OBJECT_IDENTIFIER) { return "OBJECT"; }
+        if(tag == der.UTF8_STRING) { return "UTF8String"; }
+        if(tag == der.PRINTABLE_STRING) { return "PrintableString"; }
+        if(tag == der.IA5_STRING) { return "IA5String"; }
+        if(tag == der.UTC_TIME) { return "UTCTime"; }
+        if(tag == der.GENERALIZED_TIME) { return "GeneralizedTime"; }
+        if((tag & 0xC0) == 0x80) { return "[" + (tag & 0x1F) + "]"; }
+        return "tag " + tag;
+    }
+}
+
+/**
+ * Reads a whole DER value into a tree of asn1_node with a DEPTH LIMIT, strictly (shortest lengths, no indefinite lengths, no bytes
+ * after the value, every length inside its parent). The way to look at DER you know nothing about:
+ *
+ *      root := asn1_tree.parse(bytes);                 // crypto_exception for anything that is not DER; deeper than 32: too deep
+ *      print(root.to_string());
+ *
+ * Constructed elements (SEQUENCE, SET, [n] with the constructed bit) are opened; a BIT STRING or OCTET STRING is kept as bytes
+ * (look inside it yourself with `asn1_tree.parse(node.content)` where a standard says there is DER inside).
+ */
+class asn1_tree {
+    /** the deepest nesting read (a 4 KiB input could otherwise nest 2000 levels) */
+    static const most_depth : _int64 = 32;
+    /** the most nodes one tree may have */
+    static const most_nodes : _int64 = 100000;
+
+    static def parse(bytes: _int8[]?) : asn1_node {
+        counter := new _int64[1];
+        reader := new der_reader(bytes);
+        node : asn1_node = read_node(reader, 0, counter);
+        reader.finish();
+        return node;
+    }
+
+    private static def read_node(reader: der_reader, depth: _int64, counter: _int64[]) : asn1_node {
+        if(depth > most_depth) { throw new crypto_exception("asn1: nested deeper than " + most_depth + " levels"); }
+        counter[0] = counter[0] + 1;
+        if(counter[0] > most_nodes) { throw new crypto_exception("asn1: more than " + most_nodes + " elements"); }
+        item : der_item = reader.read_any();
+        constructed : bool = (item.tag & 0x20) != 0;
+        kids := new list<asn1_node>();
+        if(constructed) {
+            inner := new der_reader(item.content);
+            while(inner.has_more()) { kids.add(read_node(inner, depth + 1, counter)); }
+        } else if(item.tag == der.NULL && sizeof(item.content) != 0) {
+            throw new crypto_exception("asn1: a NULL with content");
+        } else if(item.tag == der.BOOLEAN) {
+            asn1.boolean_of(item);
+        }
+        return new asn1_node(item.tag, constructed, item.content, kids);
+    }
+}

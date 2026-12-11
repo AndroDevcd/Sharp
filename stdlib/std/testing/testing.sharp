@@ -1,6 +1,6 @@
 mod std.testing;
 
-import ( std.di, std.reflect, std.io.coroutines, platform )
+import ( std.di, std.reflect, std.io.coroutines, std.system, platform )
 
 /**
  * TESTING - small programs that check that your code does what you meant.
@@ -52,6 +52,13 @@ import ( std.di, std.reflect, std.io.coroutines, platform )
  *      before_all { ... }          in a group: run once, before the first of its tests
  *      after_all { ... }           in a group: run once, when the group ends
  *      skip_test("why")            leave the test here, counted as skipped and not as failed
+ *      @flaky test "name" { ... }  a test that fails now and then for reasons outside it: when it
+ *                                  fails that is said, and does not fail the run (flaky.sharp)
+ *      current_test()              inside a test: its name, group, file and line, and the annotations
+ *                                  written in front of it - has<t>(), find<t>() (test_info.sharp)
+ *      current_group()             the same for the group that is open: `@slow tests "import" { }`
+ *      find_group("shop.basket")   any group of the program by its full name; its find_test("..."),
+ *                                  find_group("..."), tests() and groups() lead to the rest
  *      test_run.at_end_of_test { ... }    inside a test: run this when the test ends, pass or fail -
  *                                  for a library's word that sets something up for one test
  *                                  (std.guikit.testing's set_content: the screen closes with the test)
@@ -163,6 +170,28 @@ stable class test_run {
     private static steps_closed : bool = true;                          // the running test's steps have all run: no more are taken (under lock(end_steps))
     private static wrong_so_far : string = "";                          // the running test's failure, once it is known ("" while none)
 
+    // the annotations of the test or the group that starts next (`annotated`), and the running test (`current`)
+    private static next_notes : list<annotation> = new list<annotation>();
+    // every group known so far, by its full name and in the order they became known: the ones the
+    // compiler's entry declared before the first test (declared_group), then any that was opened
+    // without being declared (a library's own word)
+    private static known_groups : hash_map<string, group_info> = new hash_map<string, group_info>();
+    private static known_in_order : list<group_info> = new list<group_info>();
+    private static running_info : test_info? = null;
+
+    // flaky tests (`@flaky test "..." { }`, flaky.sharp)
+    private static flaky_failed : _int64 = 0;                           // those that failed: said, and no failure of the run
+    private static flaky_names : list<string> = new list<string>();     // "group > test" of each of them
+
+    // timing (SHARP_TEST_TIMES=1, -test-times [n]): how many of the slowest tests to print at the end; 0: no report
+    private static times_wanted : _int64 = 0;
+    private static time_names : list<string> = new list<string>();      // "group > test" of every test that ran ...
+    private static time_millis : list<_int64> = new list<_int64>();     // ... and how long it took (same position)
+
+    // fast mode (SHARP_TEST_FAST=1, -test-fast): a test or group with `@slow` is left out and counted
+    private static fast : _int64 = 0;
+    private static slow_skipped : _int64 = 0;
+
     // -test-only: what to run ("group", "group.inner", or "group > test"); empty: everything
     private static only : list<string> = new list<string>();
     private static only_read : _int64 = 0;
@@ -179,6 +208,7 @@ stable class test_run {
     private static const green : _int64 = 32;
     private static const red : _int64 = 31;
     private static const yellow : _int64 = 33;
+    private static const magenta : _int64 = 35;     // a flaky test: its own colour, so that it is seen as the lines go by
 
     // ------------------------------------------------------------ groups
 
@@ -253,6 +283,9 @@ stable class test_run {
 
     /** see `open`. `line` below 0: the place is found from a stack trace (a group a library's word makes: `group(name, body)`) */
     private static def open_level(name: string, file: string, line: _int64) {
+        // its annotations (`annotated`): taken first, so that a group that is refused leaves none for the next
+        group_notes : list<annotation> = next_notes;
+        next_notes = new list<annotation>();
         if(inside_test == 1) {
             throw new illegal_state_exception("the group \"" + name + "\" was started inside a `test \"...\" { }`: a group holds tests, a test does not hold groups");
         }
@@ -275,7 +308,27 @@ stable class test_run {
         level.name = name;
         level.full = full;
         level.wanted = wanted;
+        // (a declared group is known already, its annotations with it: the ones handed over here are the same)
+        level.info = known_groups.at(full);
+        if(level.info == null) { level.info = remember_group(name, full, file, line, group_notes); }
         if(levels.size() > 0) { level.after_parent_lines = levels.last().lines_done; }
+        // FAST mode (-test-fast): a `@slow` group is left out whole - its lines do not run - said, and its declared tests counted (slow.sharp)
+        if(fast == 1 && wanted != 0 && level.info != null) {
+            group_slow : slow? = level.info!!.find<slow>();
+            if(group_slow != null) {
+                level.wanted = 0;
+                wanted = 0;
+                how_many : _int64 = declared_tests(level.info!!);
+                if(how_many < 1) { how_many = 1; }
+                slow_skipped = slow_skipped + how_many;
+                why_group : string = "skipped (slow)";
+                if(group_slow!!.why.size() > 0) { why_group = "skipped (slow: " + group_slow!!.why + ")"; }
+                if(!to_editor() && quiet == 0) {
+                    announce_groups();
+                    println(moved_in(levels.size()) + "  " + painted("skip", yellow) + "  group " + name + "   (" + why_group + "; its " + how_many + " tests are counted)");
+                }
+            }
+        }
         if(wanted != 0 && to_editor()) {
             if(line >= 0) { level.place = location_hint(file, line); }
             else { level.place = written_at(); }
@@ -670,17 +723,185 @@ stable class test_run {
     }
 
     /**
+     * An annotation of the test - or the group - that starts next: what
+     * `@flaky(3)` in front of a `test "name" { }` or a `tests "name" { }`
+     * becomes, called just before that test's `one` (that group's `group` or
+     * `open`)
+     *
+     *      test_run.annotated(new flaky(3));
+     *      test_run.one("name", file, line) { ... };
+     *
+     * The test reads them back as a program reads the annotations of a class
+     * (`current_test().find<flaky>()`, `current_group().find<flaky>()`), and
+     * this library reads `flaky` there itself. They belong to that one test
+     * or group: what starts after it starts with none. An annotation of a
+     * group is the group's alone - the tests in it do not have it.
+     */
+    static def annotated(note: annotation) {
+        if(!note.goes_on(annotation.on_test)) {
+            throw new illegal_state_exception("the annotation `" + class_name_of(note) + "` does not go on a test: declare it `on test`, or with no `on`");
+        }
+        if(annotation_lists.fits(next_notes, note, "the test")) { next_notes.add(note); }
+    }
+
+    /**
+     * The running test: its name, where it is written, its annotations
+     * (test_info.sharp). Also inside before_each, after_each and a step given
+     * to at_end_of_test, which run for one test.
+     *
+     * @throws illegal_state_exception  outside a test
+     */
+    /**
+     * The group that is open - the one a running test is in, or the one whose
+     * lines are running: its name, where it is written, its annotations, and
+     * the group around it (test_info.sharp).
+     *
+     * @throws illegal_state_exception  outside every group
+     */
+    static def current_group() : group_info {
+        if(levels.size() == 0 || levels.last().info == null) {
+            throw new illegal_state_exception("`current_group()` only works inside a `tests \"...\" { }` group: none is open");
+        }
+        return levels.last().info!!;
+    }
+
+    private static def remember_group(name: string, full: string, file: string, line: _int64, notes: list<annotation>) : group_info {
+        made := new group_info(name, full, file, line, notes);
+        known_groups.put(full, made);
+        known_in_order.add(made);
+        return made;
+    }
+
+    /**
+     * A group there is, said before any test runs: what a tests build's
+     * entry calls for every `tests "name" { }` of the program (and for each
+     * file's group of loose tests), with the annotations handed over just
+     * before it (`annotated`). `full` is its full name: "shop.basket".
+     */
+    static def declared_group(full: string, file: string, line: _int64) {
+        notes : list<annotation> = next_notes;
+        next_notes = new list<annotation>();
+        if(known_groups.at(full) != null) { return; }
+        name : string = full;
+        for(i : _int64 = full.size() - 1; i >= 0; i--) {
+            if(full.at(i).value == '.') {
+                name = part(full, i + 1, full.size());
+                break;
+            }
+        }
+        remember_group(name, full, file, line, notes);
+    }
+
+    /** a test there is, of the group `group` (its full name): said like `declared_group`, for every test whose name is written out */
+    static def declared_test(group: string, name: string, file: string, line: _int64) {
+        notes : list<annotation> = next_notes;
+        next_notes = new list<annotation>();
+        holder : group_info? = known_groups.at(group);
+        if(holder == null || holder!!.find_test(name) != null) { return; }
+        holder!!.know_test(new test_info(name, group, file, line, notes));
+    }
+
+    /**
+     * The group with this FULL name - "shop.basket", every group around it
+     * written out - or null when the program has none. Any group of the
+     * program, whether it ran yet or not (test_info.sharp).
+     */
+    static def find_group(full: string) : group_info? {
+        return known_groups.at(full);
+    }
+
+    /** the groups directly inside the group `full`, in the order they are declared (for group_info.groups()) */
+    static def groups_inside(full: string) : list<group_info> {
+        found := new list<group_info>();
+        start : string = full + ".";
+        for(i : _int64 = 0; i < known_in_order.size(); i++) {
+            inner : string = known_in_order.at(i).full_name();
+            if(inner.size() <= start.size() || part(inner, 0, start.size()) != start) { continue; }
+            if(index_of(part(inner, start.size(), inner.size()), ".") >= 0) { continue; }       // deeper than directly inside
+            found.add(known_in_order.at(i));
+        }
+        return found;
+    }
+
+    static def current() : test_info {
+        if(inside_test == 0 || running_info == null) {
+            throw new illegal_state_exception("`current_test()` only works inside a `test \"...\" { }` (and the before_each / after_each around it): no test is running");
+        }
+        return running_info!!;
+    }
+
+    /**
+     * How many more times the test `info` is tried while it fails; -1 when it
+     * is no flaky test. The nearest `flaky` decides: the test's own, then the
+     * group it is in, then the groups around that.
+     */
+    private static def flaky_retries(info: test_info) : _int64 {
+        how_flaky : flaky? = info.find<flaky>();
+        for(g : _int64 = levels.size() - 1; how_flaky == null && g >= 0; g--) {
+            if(levels.at(g).info != null) { how_flaky = levels.at(g).info!!.find<flaky>(); }
+        }
+        if(how_flaky == null) { return 0 - 1; }
+        if(how_flaky!!.retries < 0) { return 0; }
+        return how_flaky!!.retries;
+    }
+
+    /** a failure in one line: its first, or - for an exception nobody expected - its last (the class and what it said) */
+    private static def in_short(problem: string) : string {
+        if(index_of(problem, UNHANDLED) == 0) {
+            last_from : _int64 = problem.size();
+            while(last_from > 0 && problem.at(last_from - 1).value != 10) { last_from = last_from - 1; }
+            return part(problem, last_from, problem.size());
+        }
+        first_end : _int64 = 0;
+        while(first_end < problem.size() && problem.at(first_end).value != 10) { first_end = first_end + 1; }
+        return part(problem, 0, first_end);
+    }
+
+    /**
      * One test. `line` below 0: where it is written is found from a stack
      * trace (for an editor): a test made by a library's own word as the program runs.
      *
      * Each test of a group needs a name of its own - a name made as the
      * program runs ("adds $n" in a loop) included: a second test with the
      * name of one that ran before it in the group fails, and does not run.
+     *
+     * A FLAKY TEST - one with the annotation `flaky` (`@flaky`, `@flaky(3)`),
+     * or in a group that has it, the nearest one deciding how often - is
+     * tried again that many times while it fails - each try with the groups'
+     * before_each and after_each around it, as a test of its own - and its
+     * failure in the end is said, not counted.
      */
     private static def run_test(name: string, file: string, line: _int64, body: ()()) {
+        // its annotations (`annotated`): taken first, so that a test that is not run leaves none for the next
+        test_notes : list<annotation> = next_notes;
+        next_notes = new list<annotation>();
+        // (a declared test is known already, its annotations with it: the ones handed over here are the same)
+        known : test_info? = null;
+        if(levels.size() > 0 && levels.last().info != null) { known = levels.last().info!!.find_test(name); }
+        if(known == null) {
+            known = new test_info(name, group_name, file, line, test_notes);
+            if(levels.size() > 0 && levels.last().info != null) { levels.last().info!!.know_test(known!!); }
+        }
+        info : test_info = known!!;
         must_be_in_group("test \"" + name + "\" { }");
         if(levels.last().wanted == 0) { return; }
         if(!test_wanted(group_name, name)) { return; }
+        // FAST mode (-test-fast): a `@slow` test is left out, said and counted (slow.sharp)
+        if(fast == 1) {
+            slow_why : string? = why_slow(info);
+            if(slow_why != null) {
+                slow_skipped = slow_skipped + 1;
+                if(to_editor()) {
+                    tell_editor("testStarted name='" + escaped(name) + "'");
+                    tell_editor("testIgnored name='" + escaped(name) + "' message='" + escaped("skipped (" + slow_why!! + ")") + "'");
+                    tell_editor("testFinished name='" + escaped(name) + "' duration='0'");
+                } else if(quiet == 0) {
+                    announce_groups();
+                    println(moved_in(levels.size() - 1) + "  " + painted("skip", yellow) + "  " + name + "   (skipped (" + slow_why!! + "))");
+                }
+                return;
+            }
+        }
         run_due_before_alls();
         announce_groups();
         place : string = "";
@@ -711,8 +932,17 @@ stable class test_run {
         }
 
         inside_test = 1;
+        test_began : _int64 = 0;
+        if(times_wanted > 0) { test_began = real_millis(); }
         notes.clear();
         running = name;
+        running_info = info;
+        // -1: an ordinary test; from 0 on a flaky one, tried that many more times. Asked again after
+        // every try: the test, or a before_each, may have put `flaky` on while it ran (annotate)
+        retries : _int64 = flaky_retries(info);
+        tries : _int64 = 1;
+        if(retries > 0) { tries = retries + 1; }
+        tried : _int64 = 0;
         problem : string = "";
         went_wrong : _int64 = 0;
         began : _int64 = 0;
@@ -729,95 +959,140 @@ stable class test_run {
             went_wrong = 1;
             problem = "a second test called `" + name + "` in `" + group_name + "`: each test needs a name of its own";
         } else {
-            lock(end_steps) { steps_closed = false; }   // the test takes steps for its end from here on
-            coroutine_exceptions.hold();            // a coroutine that dies while the test runs fails the test (below)
-            try {
-                for(g : _int64 = 0; g < levels.size(); g++) {
-                    before : list<test_step> = levels.at(g).before;
-                    for(i : _int64 = 0; i < before.size(); i++) {
-                        before.at(i).run();
-                    }
-                }
-                body();
-            } catch(left: test_skipped) {
-                left_out = 1;
-                why_left_out = left.get_message();
-            } catch(failure: test_failure) {
-                went_wrong = 1;
-                problem = failure.get_message() + place_of(failure);
-            } catch(other: throwable) {
-                went_wrong = 1;
-                problem = unexpected(other);
-            }
-            wrong_so_far = problem;
-            try {
-                for(g : _int64 = levels.size() - 1; g >= 0; g--) {
-                    after : list<test_step> = levels.at(g).after;
-                    for(i : _int64 = 0; i < after.size(); i++) {
-                        after.at(i).run();
-                    }
-                }
-            } catch(late: throwable) {
-                if(went_wrong == 0) {
-                    went_wrong = 1;
-                    problem = "the test itself passed, but after_each threw:\n" + unexpected(late);
-                    wrong_so_far = problem;
-                }
-            }
-            // a coroutine the test started that already died is the test's failure: known before the
-            // steps below, so that failure_so_far() tells them (one that dies while they run: further down)
-            died_early : list<throwable> = coroutine_exceptions.held_so_far();
-            if(died_early.size() > 0 && went_wrong == 0 && left_out == 0) {
-                went_wrong = 1;
-                problem = coroutine_died(died_early);
-                wrong_so_far = problem;
-            }
-            // the steps given to at_end_of_test, the last one first; each runs, whatever the one before did.
-            // One is taken at a time under the lock (a thread the test started may still give one); when none
-            // is left the steps are closed in the same hold of the lock, so none given later stays behind
-            // for the next test
-            more : bool = true;
-            while(more) {
-                next_step : test_step? = null;
-                lock(end_steps) {
-                    if(end_steps.size() == 0) {
-                        steps_closed = true;
-                        more = false;
-                    } else {
-                        next_step = end_steps.last();
-                        end_steps.pop_last();
-                    }
-                }
-                if(next_step == null) { continue; }
-                step : test_step = next_step!!;
+            // (a flaky test that fails is tried again, `tries` times in all: each try is the whole of this)
+            for( ;; ) {
+                tried = tried + 1;
+                went_wrong = 0;
+                problem = "";
+                left_out = 0;
+                why_left_out = "";
+                lock(end_steps) { steps_closed = false; }   // the test takes steps for its end from here on
+                coroutine_exceptions.hold();            // a coroutine that dies while the test runs fails the test (below)
                 try {
-                    step.run();
+                    for(g : _int64 = 0; g < levels.size(); g++) {
+                        before : list<test_step> = levels.at(g).before;
+                        for(i : _int64 = 0; i < before.size(); i++) {
+                            before.at(i).run();
+                        }
+                    }
+                    body();
+                } catch(left: test_skipped) {
+                    left_out = 1;
+                    why_left_out = left.get_message();
+                } catch(failure: test_failure) {
+                    went_wrong = 1;
+                    problem = failure.get_message() + place_of(failure);
+                } catch(other: throwable) {
+                    went_wrong = 1;
+                    problem = unexpected(other);
+                }
+                wrong_so_far = problem;
+                try {
+                    for(g : _int64 = levels.size() - 1; g >= 0; g--) {
+                        after : list<test_step> = levels.at(g).after;
+                        for(i : _int64 = 0; i < after.size(); i++) {
+                            after.at(i).run();
+                        }
+                    }
                 } catch(late: throwable) {
                     if(went_wrong == 0) {
                         went_wrong = 1;
-                        if(left_out == 1) { problem = "the test was skipped (" + why_left_out + "), but a step at its end failed:\n" + problem_of(late); }
-                        else { problem = "the test itself passed, but a step at its end failed:\n" + problem_of(late); }
-                    } else {
-                        problem = problem + "\n\nand then a step at the end of the test failed too:\n" + problem_of(late);
+                        problem = "the test itself passed, but after_each threw:\n" + unexpected(late);
+                        wrong_so_far = problem;
                     }
+                }
+                // a coroutine the test started that already died is the test's failure: known before the
+                // steps below, so that failure_so_far() tells them (one that dies while they run: further down)
+                died_early : list<throwable> = coroutine_exceptions.held_so_far();
+                if(died_early.size() > 0 && went_wrong == 0 && left_out == 0) {
+                    went_wrong = 1;
+                    problem = coroutine_died(died_early);
                     wrong_so_far = problem;
                 }
+                // the steps given to at_end_of_test, the last one first; each runs, whatever the one before did.
+                // One is taken at a time under the lock (a thread the test started may still give one); when none
+                // is left the steps are closed in the same hold of the lock, so none given later stays behind
+                // for the next test
+                more : bool = true;
+                while(more) {
+                    next_step : test_step? = null;
+                    lock(end_steps) {
+                        if(end_steps.size() == 0) {
+                            steps_closed = true;
+                            more = false;
+                        } else {
+                            next_step = end_steps.last();
+                            end_steps.pop_last();
+                        }
+                    }
+                    if(next_step == null) { continue; }
+                    step : test_step = next_step!!;
+                    try {
+                        step.run();
+                    } catch(late: throwable) {
+                        if(went_wrong == 0) {
+                            went_wrong = 1;
+                            if(left_out == 1) { problem = "the test was skipped (" + why_left_out + "), but a step at its end failed:\n" + problem_of(late); }
+                            else { problem = "the test itself passed, but a step at its end failed:\n" + problem_of(late); }
+                        } else {
+                            problem = problem + "\n\nand then a step at the end of the test failed too:\n" + problem_of(late);
+                        }
+                        wrong_so_far = problem;
+                    }
+                }
+                wrong_so_far = "";
+                // a coroutine the test started ended with an exception nobody caught: that is the test's failure
+                died : list<throwable> = coroutine_exceptions.release();
+                if(died.size() > 0 && went_wrong == 0 && left_out == 0) {
+                    went_wrong = 1;
+                    problem = coroutine_died(died);
+                }
+                test_delays.let_go();                   // delays still waiting on the test's clock end with the test
+                retries = flaky_retries(info);
+                tries = 1;
+                if(retries > 0) { tries = retries + 1; }
+                if(went_wrong == 0 || left_out == 1 || tried >= tries) { break; }
+                replacements.clear();           // the next try starts as a test does: no stand-ins, no subjects
+                subject_parts.forget();
+                add_note("try " + tried + " of " + tries + " failed: " + in_short(problem));
             }
-            wrong_so_far = "";
-            // a coroutine the test started ended with an exception nobody caught: that is the test's failure
-            died : list<throwable> = coroutine_exceptions.release();
-            if(died.size() > 0 && went_wrong == 0 && left_out == 0) {
-                went_wrong = 1;
-                problem = coroutine_died(died);
-            }
-            test_delays.let_go();                   // delays still waiting on the test's clock end with the test
         }
         inside_test = 0;
+        running_info = null;
+        if(times_wanted > 0) {
+            time_names.add(group_name + " > " + name);
+            time_millis.add(real_millis() - test_began);
+        }
         replacements.clear();                   // the stand-ins a test provided end with it (mock.sharp)
         subject_parts.forget();                 // ... and so do its subjects (subject.sharp)
 
+        // a flaky test that failed: said and counted apart, no failure of the run. (A second test of
+        // one name is a mistake in the tests, flaky or not.)
+        forgiven : bool = went_wrong == 1 && retries >= 0 && !second;
+        flaky_said : string = "";
+        if(retries >= 0) {
+            flaky_said = "   (flaky)";
+            if(forgiven && tries > 1) { flaky_said = "   (failed all " + tries + " tries: not counted)"; }
+            else if(forgiven) { flaky_said = "   (failed: not counted)"; }
+            else if(tried > 1) { flaky_said = "   (flaky: passed on try " + tried + " of " + tries + ")"; }
+        }
+
         room : string = moved_in(levels.size() - 1);
-        if(left_out == 1 && went_wrong == 0) {
+        if(forgiven) {
+            flaky_failed = flaky_failed + 1;
+            flaky_names.add(group_name + " > " + name);
+            if(to_editor()) {
+                // (an editor's test view has passed, failed and ignored: a flaky failure is neither of the first two)
+                tell_editor("testStdOut name='" + escaped(name) + "' out='" + escaped(problem) + "|n'");
+                tell_editor("testIgnored name='" + escaped(name) + "' message='" + escaped("flaky: " + in_short(problem)) + "'");
+                tell_editor("testFinished name='" + escaped(name) + "' duration='" + (real_millis() - began) + "'");
+            } else {
+                if(quiet == 1) { println("  " + painted("flaky", magenta) + " " + group_name + " > " + name + flaky_said); }
+                else { println(room + "  " + painted("flaky", magenta) + " " + name + flaky_said); }
+                print_notes(room);
+                print_indented(problem);
+            }
+        } else if(left_out == 1 && went_wrong == 0) {
             // skip_test(...): neither passed nor failed
             skipped = skipped + 1;
             if(to_editor()) {
@@ -838,7 +1113,7 @@ stable class test_run {
         } else if(went_wrong == 0) {
             passed = passed + 1;
             if(quiet == 0) {
-                println(room + "  " + painted("ok", green) + "    " + name);
+                println(room + "  " + painted("ok", green) + "    " + name + painted_note(flaky_said));
                 print_notes(room);
             }
         } else {
@@ -904,7 +1179,124 @@ stable class test_run {
         for(i : _int64 = 0; i < sizeof(given); i++) {
             if(given[i] == "-test-only" && i + 1 < sizeof(given)) { only.add(given[i + 1]); }
             if(given[i] == "-only-failures") { quiet = 1; }
+            if(given[i] == "-test-fast") { fast = 1; }
+            if(given[i] == "-test-times") {
+                times_wanted = 40;
+                if(i + 1 < sizeof(given) && number_of(given[i + 1]) > 0) { times_wanted = number_of(given[i + 1]); }
+            }
         }
+        real_environment := new environment_hal();
+        fast_said : string? = real_environment.value("SHARP_TEST_FAST");
+        if(fast_said != null && fast_said!! != "0") { fast = 1; }
+        times_said : string? = real_environment.value("SHARP_TEST_TIMES");
+        if(times_said != null && times_said!! != "0") {
+            times_wanted = 40;
+            if(number_of(times_said!!) > 1) { times_wanted = number_of(times_said!!); }
+        }
+    }
+
+    /** a text of digits as a number; 0 for anything else */
+    private static def number_of(text: string) : _int64 {
+        if(text.size() == 0) { return 0; }
+        found : _int64 = 0;
+        for(i : _int64 = 0; i < text.size(); i++) {
+            c : _int64 = text.at(i).value;
+            if(c < 48 || c > 57) { return 0; }
+            found = found * 10 + (c - 48);
+        }
+        return found;
+    }
+
+    /** the reason the test (or a group around it) is `@slow`, "slow" alone when it gives none; null when it is no slow test */
+    private static def why_slow(info: test_info) : string? {
+        note : slow? = info.find<slow>();
+        for(g : _int64 = levels.size() - 1; note == null && g >= 0; g--) {
+            if(levels.at(g).info != null) { note = levels.at(g).info!!.find<slow>(); }
+        }
+        if(note == null) { return null; }
+        if(note!!.why.size() == 0) { return "slow"; }
+        return "slow: " + note!!.why;
+    }
+
+    /** how many tests a group declares, the groups inside it too (at least 1: the group itself was left out) */
+    private static def declared_tests(group: group_info) : _int64 {
+        total : _int64 = group.tests().size();
+        inner : list<group_info> = group.groups();
+        for(i : _int64 = 0; i < inner.size(); i++) { total = total + declared_tests(inner.at(i)); }
+        return total;
+    }
+
+    /** the report of SHARP_TEST_TIMES: the slowest tests, and how long each group took */
+    private static def print_times() {
+        if(times_wanted == 0) { return; }
+        println("");
+        println("the " + times_wanted + " slowest tests (seconds, full name):");
+        taken : list<_int64> = new list<_int64>();
+        shown : _int64 = 0;
+        while(shown < times_wanted && shown < time_names.size()) {
+            best : _int64 = 0 - 1;
+            for(i : _int64 = 0; i < time_names.size(); i++) {
+                if(taken_has(taken, i)) { continue; }
+                if(best < 0 || time_millis.at(i) > time_millis.at(best)) { best = i; }
+            }
+            if(best < 0) { break; }
+            taken.add(best);
+            println("  " + seconds_text(time_millis.at(best)) + "  " + time_names.at(best));
+            shown = shown + 1;
+        }
+        // the groups, by their first two (suite.library) and first three (suite.library.net) names
+        total_millis : list<_int64> = new list<_int64>();
+        keys : list<string> = new list<string>();
+        all_millis : _int64 = 0;
+        for(i : _int64 = 0; i < time_names.size(); i++) {
+            named : string = time_names.at(i);
+            all_millis = all_millis + time_millis.at(i);
+            // the test's group is what stands before " > "; the test counts for the group's first two and first three names
+            group_end : _int64 = index_of(named, " > ");
+            if(group_end < 0) { continue; }
+            dots : _int64 = 0;
+            for(c : _int64 = 0; c <= group_end; c++) {
+                if(c < group_end && named.at(c).value != '.') { continue; }
+                dots = dots + 1;
+                if(dots != 2 && dots != 3) { continue; }
+                prefix : string = part(named, 0, c);
+                found : _int64 = 0 - 1;
+                for(k : _int64 = 0; k < keys.size(); k++) { if(keys.at(k) == prefix) { found = k; break; } }
+                if(found < 0) { keys.add(prefix); total_millis.add(time_millis.at(i)); }
+                else { total_millis.put(found, total_millis.at(found) + time_millis.at(i)); }
+            }
+        }
+        println("");
+        println("all tests together: " + seconds_text(all_millis) + " s");
+        println("time per group (seconds, the time of the tests in it, the groups inside included):");
+        done : list<_int64> = new list<_int64>();
+        for(shown_groups : _int64 = 0; shown_groups < 300 && shown_groups < keys.size(); shown_groups++) {
+            best : _int64 = 0 - 1;
+            for(i : _int64 = 0; i < keys.size(); i++) {
+                if(taken_has(done, i)) { continue; }
+                if(best < 0 || total_millis.at(i) > total_millis.at(best)) { best = i; }
+            }
+            if(best < 0) { break; }
+            done.add(best);
+            println("  " + seconds_text(total_millis.at(best)) + "  " + keys.at(best));
+        }
+        println("");
+    }
+
+    private static def taken_has(taken: list<_int64>, index: _int64) : bool {
+        for(i : _int64 = 0; i < taken.size(); i++) { if(taken.at(i) == index) { return true; } }
+        return false;
+    }
+
+    /** milliseconds as "  12.345" */
+    private static def seconds_text(millis: _int64) : string {
+        if(millis < 0) { millis = 0; }
+        rest : _int64 = millis % 1000;
+        tail : string = "" + rest;
+        while(tail.size() < 3) { tail = "0" + tail; }
+        whole : string = "" + (millis / 1000);
+        while(whole.size() < 6) { whole = " " + whole; }
+        return whole + "." + tail;
     }
 
     /** the group of a `-test-only` name: all of it, or what stands before " > " (a group's name holds no " > ") */
@@ -1099,7 +1491,7 @@ stable class test_run {
     }
 
     /**
-     * `words` in a colour - `ok` green, `FAIL` red, `skip` yellow - when a person
+     * `words` in a colour - `ok` green, `FAIL` red, `skip` yellow, `flaky` magenta - when a person
      * reads them on a console that shows colours. As they are when the output
      * goes to a file, to another program (a script that reads the lines) or to
      * an editor: colour codes there are noise.
@@ -1107,11 +1499,7 @@ stable class test_run {
     private static def painted(words: string, colour: _int64) : string {
         if(in_colour == 0) {
             in_colour = 2;
-            shows : _int64 = 0;
-            asm {
-                int 0x6a
-                smovr2 [shows], cmt
-            }
+            shows : _int64 = terminal_shows_colour();
             if(shows != 0 && !to_editor()) { in_colour = 1; }
         }
         if(in_colour == 2) { return words; }
@@ -1120,6 +1508,12 @@ stable class test_run {
         code : string = "";
         code += escape;
         return code + "[" + colour + "m" + words + code + "[0m";
+    }
+
+    /** the words after a flaky test's name - "   (flaky)" - in the colour of flaky tests ("" stays "") */
+    private static def painted_note(words: string) : string {
+        if(words.size() == 0) { return ""; }
+        return "   " + painted(part(words, 3, words.size()), magenta);
     }
 
     /** one line for the editor's test view, sent at once (output into a pipe is collected otherwise) */
@@ -1303,7 +1697,7 @@ stable class test_run {
     }
 
     /** the class of what was thrown: "nullptr_exception" */
-    private static def class_name_of(thrown: throwable) : string {
+    private static def class_name_of(thrown: object) : string {
         try {
             found := reflect.of(thrown);
             if(found != null) { return found!!.name; }
@@ -1430,6 +1824,7 @@ stable class test_run {
      * failed (or a -test-only name fit nothing):
      *
      *      RESULT PASS <name> (<n> tests)
+     *      RESULT PASS <name> (<n> tests, <k> flaky failed)    k flaky tests failed: said, and no failure
      *      RESULT FAIL <name> (<k> of <n> tests failed)
      *      RESULT FAIL <name> (<n> tests run, none failed: a -test-only name fit no group or test, or several)
      *
@@ -1446,7 +1841,8 @@ stable class test_run {
             println("RESULT FAIL " + name + " (" + said + ")");
             exit(new int(1));
         }
-        println("RESULT PASS " + name + " (" + total + " tests)");
+        if(flaky_failed > 0) { println("RESULT PASS " + name + " (" + total + " tests, " + flaky_failed + " flaky failed)"); }
+        else { println("RESULT PASS " + name + " (" + total + " tests)"); }
         exit(new int(0));
     }
 
@@ -1456,8 +1852,20 @@ stable class test_run {
     }
 
     private static def and_skipped() : string {
-        if(skipped == 0) { return ""; }
-        return ", " + skipped + " skipped";
+        result : string = "";
+        if(skipped > 0) { result = ", " + skipped + " skipped"; }
+        if(slow_skipped > 0) { result = result + ", " + slow_skipped + " skipped as slow"; }
+        return result;
+    }
+
+    private static def and_flaky() : string {
+        if(flaky_failed == 0) { return ""; }
+        return ", " + flaky_failed + " flaky failed";
+    }
+
+    /** how many flaky tests failed so far: each was said, and none fails the run */
+    static def flaky_count() : _int64 {
+        return flaky_failed;
     }
 
     /** how many tests were skipped so far (skip_test) */
@@ -1499,17 +1907,30 @@ stable class test_run {
         if(only.size() > 0) {
             println("only a part of the tests was run (-test-only)");
         }
+        if(slow_skipped > 0) {
+            println("FAST run (-test-fast): " + slow_skipped + " tests marked @slow were left out");
+        }
+        print_times();
+        if(flaky_failed > 0) {
+            println("flaky tests that failed (not counted as failures):");
+            for(i : _int64 = 0; i < flaky_names.size(); i++) {
+                println("  " + flaky_names.at(i));
+            }
+            println("");
+        }
         if(failed > 0) {
             println("failed:");
             for(i : _int64 = 0; i < failures.size(); i++) {
                 println("  " + failures.at(i));
             }
             println("");
-            println(painted("" + failed + " failed, " + passed + " passed (" + (failed + passed) + " tests)" + and_skipped(), red));
-        } else if(passed == 0) {
+            println(painted("" + failed + " failed, " + passed + " passed (" + (failed + passed) + " tests)" + and_skipped() + and_flaky(), red));
+        } else if(passed == 0 && flaky_failed == 0) {
             println("no tests were run" + and_skipped());
+        } else if(passed == 0) {
+            println("no test passed" + and_skipped() + and_flaky());
         } else {
-            println(painted("all " + passed + " tests passed" + and_skipped(), green));
+            println(painted("all " + passed + " tests passed" + and_skipped() + and_flaky(), green));
         }
         return failed + wrong_names;
     }
@@ -1529,6 +1950,7 @@ local stable class test_group {
     tests_ran : _int64 = 0;         // tests under it (in groups inside it too) that were run
     test_names : hash_map<string, _int64> = new hash_map<string, _int64>();    // the names of its own tests that ran
     name : string = "";             // its own name, without the groups around it
+    info : group_info? = null;      // what current_group() gives: its place and its annotations
     full : string = "";             // its full name, with the groups around it: "shop.basket"
     place : string = "";            // for an editor: where it is written (` locationHint='...'`), taken when it started
     announced : _int64 = 0;         // 1: it was said that the group started (0: only looked into so far, -test-only)
@@ -1609,6 +2031,42 @@ def note(what: string, value: _int64) {
 def note(what: string, value: bool) {
     if(value) { test_run.add_note(what + ": true"); }
     else { test_run.add_note(what + ": false"); }
+}
+
+/**
+ * The running test: its name, group, file and line, and the annotations
+ * written in front of it (test_info.sharp).
+ *
+ *      @issue(412)
+ *      test "imports a large file" {
+ *          note("issue", current_test().find<issue>()!!.number);
+ *      }
+ */
+def current_test() : test_info {
+    return test_run.current();
+}
+
+/**
+ * The group that is open - the one the running test is in: its name, file
+ * and line, its annotations, and the group around it (test_info.sharp).
+ *
+ *      before_each {
+ *          if(current_group().has<slow>() && small_machine()) { skip_test("too slow here"); }
+ *      }
+ */
+def current_group() : group_info {
+    return test_run.current_group();
+}
+
+/**
+ * Any group of the program by its FULL name - every group around it written
+ * out, joined by dots - or null when there is none: whether it ran yet or
+ * not. From there, its tests and the groups in it (test_info.sharp):
+ *
+ *      find_group("shop.basket")!!.find_test("adds up")!!.annotate(new slow());
+ */
+def find_group(full_name: string) : group_info? {
+    return test_run.find_group(full_name);
 }
 
 /** fail the test here, with your own words (for a check none of the expect forms can say) */

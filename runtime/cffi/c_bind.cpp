@@ -217,7 +217,7 @@ static void open_library(c_library &library, const std::string &wanted_by) {
         "the C library \"" + library.name + "\" could not be opened (it is needed for `" + wanted_by + "`)." + refused +
         "\n    Looked for:" + looked +
         "\n    Say where it is before the first call:  c_library(\"" + library.name + "\", \"path/to/the/file\");"
-        "\n    or in the project's settings.json:  \"c_libraries\": { \"" + library.name + "\": { \"windows\": \"...\", \"linux\": \"...\" } }");
+        "\n    or list the file in the project's settings.json:  \"native\": { \"libraries\": [ \"libs/" + library.name + ".dll\" ] }");
 }
 
 // ---------------------------------------------------------------------------------

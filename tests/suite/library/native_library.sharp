@@ -1,0 +1,859 @@
+mod suite.library.native_library;
+
+import ( std.testing, std.io, std.crypto, std.compress, std.util, std.text, std.data, std.json, std.time, std.math )
+
+/**
+ * The VM's native library (std#native_library; runtime/native_library):
+ * fingerprints, CRC-32, DEFLATE, the search of a regular expression, the
+ * reading and writing of JSON done by the processor directly. The
+ * standard library has each written in Sharp too, and the two must agree:
+ * every test here does the work both ways - `native_library.use` on, then
+ * off - and holds one against the other, and against answers that are known.
+ */
+
+/** a whole number of `limbs` limbs of nine digits (no zero in front): the same one for the same seed */
+def made_big(limbs: _int64, seed: _int64) : big_integer {
+    out := new string_builder("");
+    state : _int64 = seed;
+    for(i : _int64 = 0; i < limbs * 9; i++) {
+        state = (state * 1103515245 + 12345) & 2147483647;
+        digit : _int64 = (state >> 16) % 10;
+        if(i == 0 && digit == 0) { digit = 7; }
+        out.append("" + digit);
+    }
+    return new big_integer(out.build());
+}
+
+/** a + b, the larger minus the smaller, a * b, the larger divided by the smaller and what is left: as one text */
+def big_work(a: big_integer, b: big_integer) : string {
+    large : big_integer = a;
+    small : big_integer = b;
+    if(a < b) { large = b; small = a; }
+    out := new string_builder("");
+    out.append((a + b).to_string()!!).append(" ").append((large - small).to_string()!!).append(" ").append((a * b).to_string()!!);
+    out.append(" ").append((large / small).to_string()!!).append(" ").append((large % small).to_string()!!);
+    return out.build();
+}
+
+/** the five results of big_work with the VM's native library and without it: the same? */
+def big_both_ways(limbs_a: _int64, limbs_b: _int64, seed: _int64) : bool {
+    a := made_big(limbs_a, seed);
+    b := made_big(limbs_b, seed + 1);
+    native_library.use = true;
+    by_vm := big_work(a, b);
+    native_library.use = false;
+    by_sharp := big_work(a, b);
+    native_library.use = true;
+    return by_vm == by_sharp;
+}
+
+/** bytes with a pattern of their own for every length */
+def pattern(count: _int64, step: _int64) : _int8[] {
+    made := new _int8[count];
+    for(i : _int64 = 0; i < count; i++) { made[i] = ((i * step + (i >> 8)) & 0xFF) as _int8; }
+    return made;
+}
+
+/** bytes no compressor can make smaller */
+def noise(count: _int64) : _int8[] {
+    made := new _int8[count];
+    seed : _int64 = 4711;
+    for(i : _int64 = 0; i < count; i++) {
+        seed = (seed * 1103515245 + 12345) & 2147483647;
+        made[i] = ((seed >> 16) & 0xFF) as _int8;
+    }
+    return made;
+}
+
+/** text like a log: lines that repeat in parts */
+def log_text(lines: _int64) : _int8[] {
+    out := new string_builder("");
+    words := new string[] { "GET", "POST", "/index.html", "/api/users", "200", "404", "Mozilla/5.0", "ok" };
+    seed : _int64 = 99;
+    for(i : _int64 = 0; i < lines; i++) {
+        seed = (seed * 1103515245 + 12345) & 2147483647;
+        out.append("2026-12-07 ").append(words[(seed >> 16) % 8]).append(" ").append(words[(seed >> 8) % 8]).append(" ").append("" + (seed % 1000)).append("\n");
+    }
+    return out.build().data!!;
+}
+
+// ---- objects of classes with @json, written by the VM (std.data#json_plan)
+
+enum nj_shade { red, green, blue }
+
+@json
+class nj_place { street : string = "1 \"Main\" Street\n\ttab \\ é ü 日本"; zip : _int64 = -90210; }
+
+@json
+class nj_every {
+    @key("user_id") id : _int64 = 7;
+    name : string = "a\bz\r\n";
+    small : _int8 = -5;
+    wide : _uint64 = 4000000000000;
+    ratio : decimal = 0.1;
+    whole : decimal = 3;
+    huge : decimal = 12345678901234567890.5;
+    yes : bool = true;
+    no : bool = false;
+    maybe : _int64? = 5;
+    none : _int64? = null;
+    part : decimal? = 2.5;
+    boxed : int = 42;
+    boxed_part : double = 1.25;
+    missing : long? = null;
+    shade : nj_shade = nj_shade.green;
+    unshaded : nj_shade? = null;
+    home : nj_place = new nj_place();
+    work : nj_place? = null;
+    tags : list<string> = new list<string>();
+    empty : list<string> = new list<string>();
+    counts : list<_int64> = new list<_int64>();
+    parts : list<decimal> = new list<decimal>();
+    flags : list<bool> = new list<bool>();
+    places : list<nj_place> = new list<nj_place>();
+    gaps : list<nj_place?> = new list<nj_place?>();
+    shades : list<nj_shade> = new list<nj_shade>();
+    deep : list<list<_int64>> = new list<list<_int64>>();
+    boxes : list<int> = new list<int>();
+    words : list<string?> = new list<string?>();
+    private secret : string = "s";
+}
+
+@json
+class nj_node { label : string = "n"; below : list<nj_node> = new list<nj_node>(); next : nj_node? = null; }
+
+@json
+class nj_nothing { }
+
+/** has a date: written in Sharp */
+@json
+class nj_dated { day : date = date.of(2026, 12, 8); place : nj_place = new nj_place(); }
+
+@json
+class nj_parent { a : _int64 = 1; }
+
+/** a class below one with @json, with a field of its own */
+class nj_child base nj_parent { b : _int64 = 2; }
+
+def nj_filled() : nj_every {
+    made := new nj_every();
+    made.tags.add("a"); made.tags.add("b\r");
+    made.counts.add(1); made.counts.add(-200000);
+    made.parts.add(1.5); made.parts.add(2);
+    made.flags.add(true); made.flags.add(false);
+    made.places.add(new nj_place()); made.places.add(new nj_place());
+    made.gaps.add(null); made.gaps.add(new nj_place());
+    made.shades.add(nj_shade.blue);
+    one := new list<_int64>(); one.add(9); made.deep.add(one); made.deep.add(new list<_int64>());
+    made.boxes.add(new int(3));
+    made.words.add("w"); made.words.add(null);
+    return made;
+}
+
+/** every kind the VM reads */
+@json
+class nj_read {
+    @key("user_id") id : _int64 = 1;
+    small : _int8 = 2;
+    wide : _uint32 = 3;
+    price : decimal = 4;
+    on : bool = false;
+    name : string = "n";
+    note : string? = null;
+    maybe : _int64? = null;
+    ratio : decimal? = null;
+    boxed : int = 0;
+    shade : nj_shade = nj_shade.red;
+    other : nj_shade? = null;
+    home : nj_place = new nj_place();
+    away : nj_place? = null;
+    places : list<nj_place> = new list<nj_place>();
+    gaps : list<nj_place?> = new list<nj_place?>();
+    words : list<string> = new list<string>();
+    counts : list<_int64> = new list<_int64>();
+    parts : list<decimal> = new list<decimal>();
+    tiny : list<_int8> = new list<_int8>();
+    flags : list<bool> = new list<bool>();
+    shades : list<nj_shade> = new list<nj_shade>();
+    private secret : string = "s";
+    const kind : string = "read";
+}
+
+@json
+class nj_ruled {
+    @required @max_length(5) title : string = "";
+    @min(1) @max(9) count : _int64 = 1;
+}
+
+@json
+class nj_all_ruled { items : list<nj_ruled> = new list<nj_ruled>(); }
+
+/** what reading gives in Sharp: the object as text, or what it threw */
+def nj_in_sharp(text: string) : string {
+    try {
+        from := new json_reader(text);
+        made := nj_read.read_json(from);
+        from.finish();
+        return made.to_json();
+    } catch(wrong: exception) { return "throws " + wrong.get_message(); }
+}
+
+def nj_read_back(text: string) : string {
+    try { return nj_read.from_json(text).to_json(); }
+    catch(wrong: exception) { return "throws " + wrong.get_message(); }
+}
+
+def nj_rules_say(text: string) : string {
+    try { return nj_all_ruled.from_json(text).to_json(); }
+    catch(wrong: json_exception) { return "throws " + wrong.get_message(); }
+}
+
+/** compressed with the native library and without it; each stream read with it and without it */
+def read_both_ways(data: _int8[]) : bool {
+    native_library.use = true;
+    by_it := deflate.compress(data);
+    fine : bool = same_bytes(deflate.decompress(by_it), data);
+    native_library.use = false;
+    by_sharp := deflate.compress(data);
+    fine = fine && same_bytes(deflate.decompress(by_it), data);         // Sharp reads what the native library wrote
+    fine = fine && same_bytes(deflate.decompress(by_sharp), data);
+    native_library.use = true;
+    fine = fine && same_bytes(deflate.decompress(by_sharp), data);      // and the other way round
+    return fine;
+}
+
+/**
+ * Everything a pattern says about a text, as one text: does the whole fit,
+ * where is the first match, every match with every group and where it lies,
+ * the text with the matches replaced, the text split at them.
+ */
+def all_about(pattern: string, ignore_case: bool, text: string) : string {
+    made := new regex(pattern, ignore_case);
+    out := new string_builder("");
+    out.append("" + made.matches(text)).append(" ").append("" + made.contains(text)).append(" ").append("" + (made.index_of(text) as _int64))
+        .append(" ").append("" + (made.count(text) as _int64));
+    found := made.find_all(text);
+    for(i : _int64 = 0; i < sizeof(found); i++) {
+        out.append(" [");
+        for(g : _int64 = 0; g < found[i].group_count(); g++) {
+            out.append("" + (found[i].group_start(g) as _int64)).append("-").append("" + (found[i].group_end(g) as _int64)).append(",");
+        }
+        out.append(found[i].value()).append("]");
+    }
+    out.append(" ").append(made.replace_all(text, "<\\0>"));
+    out.append(" ").append(made.replace_first(text, "<\\0>"));
+    pieces := made.split(text);
+    for(i : _int64 = 0; i < sizeof(pieces); i++) { out.append("|").append(pieces[i]); }
+    return out.build();
+}
+
+/** what reading `text` as JSON gives: the value written out again, or what was said to be wrong with it */
+def read_as_json(text: string) : string {
+    try {
+        return "value " + json_writer.to_compact(json_parser.parse(text));
+    } catch(e: json_exception) {
+        return "refused: " + e.get_message();
+    }
+    return "";
+}
+
+/** the same answer with the native library and without it? "" when so, else both */
+def json_both_ways(text: string) : string {
+    native_library.use = true;
+    by_it := read_as_json(text);
+    native_library.use = false;
+    by_sharp := read_as_json(text);
+    native_library.use = true;
+    if(by_it == by_sharp) { return ""; }
+    return by_it + "  /  " + by_sharp;
+}
+
+/** `text` made long enough to be handed to the native library, by white space JSON allows around a value */
+def padded(text: string) : string {
+    return "                                                                " + text + "\n\t \r\n";
+}
+
+def same_bytes(a: _int8[], b: _int8[]) : bool {
+    if(sizeof(a) != sizeof(b)) { return false; }
+    for(i : _int64 = 0; i < sizeof(a); i++) { if(a[i] != b[i]) { return false; } }
+    return true;
+}
+
+tests "suite.library.native_library" {
+    after_each { native_library.use = true; }
+
+    test "the VM has it, and it can be switched off" {
+        expect_true(native_library.is_there());
+        expect_true(native_library.is_used());
+        native_library.use = false;
+        expect_false(native_library.is_used());
+    }
+
+    test "fingerprints that are known: with it and without" {
+        for(way : _int64 = 0; way < 2; way++) {
+            native_library.use = way == 0;
+            expect(sha256.hex("abc")).should_be("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+            expect(sha256.hex("")).should_be("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+            expect(sha1.hex("abc")).should_be("a9993e364706816aba3e25717850c26c9cd0d89d");
+            expect(md5.hex("abc")).should_be("900150983cd24fb0d6963f7d28e17f72");
+            expect(hmac.sha256_hex("key", "The quick brown fox jumps over the lazy dog")).should_be("f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8");
+            expect(hashing.crc32("123456789")).should_be(3421780262);
+        }
+    }
+
+    test "fingerprints of every length around a block, the same both ways" {
+        for(count : _int64 = 0; count < 200; count++) {
+            data := pattern(count, 7);
+            native_library.use = true;
+            with_it : string = sha256.hex_of(data) + sha1.hex_of(data) + md5.hex_of(data);
+            native_library.use = false;
+            expect(sha256.hex_of(data) + sha1.hex_of(data) + md5.hex_of(data)).should_be(with_it);
+        }
+    }
+
+    test "a megabyte, and data added in pieces that cut across blocks" {
+        big := pattern(1000003, 13);
+        native_library.use = true;
+        with_it : string = sha256.hex_of(big) + sha1.hex_of(big) + md5.hex_of(big) + hashing.crc32(big);
+        pieces := new sha256();
+        pieces.add("ab").add_bytes(pattern(100, 3)).add("c").add_bytes(pattern(777, 5)).add_bytes(pattern(64, 9)).add_bytes(pattern(129, 11));
+        in_pieces : string = pieces.hex();
+        native_library.use = false;
+        expect(sha256.hex_of(big) + sha1.hex_of(big) + md5.hex_of(big) + hashing.crc32(big)).should_be(with_it);
+        again := new sha256();
+        again.add("ab").add_bytes(pattern(100, 3)).add("c").add_bytes(pattern(777, 5)).add_bytes(pattern(64, 9)).add_bytes(pattern(129, 11));
+        expect(again.hex()).should_be(in_pieces);
+    }
+
+    test "deflate: what one way writes the other reads - text, a pattern, noise, nothing, one byte" {
+        expect_true(read_both_ways(log_text(6000)));
+        expect_true(read_both_ways(pattern(70000, 3)));
+        expect_true(read_both_ways(noise(40000)));
+        expect_true(read_both_ways(new _int8[0]));
+        expect_true(read_both_ways(pattern(1, 1)));
+        expect_true(read_both_ways(pattern(300, 0)));               // (the same byte 300 times: one long repeat)
+    }
+
+    test "deflate: text comes out smaller with it (codes made for the data), and never much larger than what went in" {
+        text := log_text(6000);
+        native_library.use = true;
+        with_it : _int64 = sizeof(deflate.compress(text));
+        native_library.use = false;
+        without : _int64 = sizeof(deflate.compress(text));
+        expect_true(with_it < without);
+        native_library.use = true;
+        noisy := noise(40000);
+        expect_true(sizeof(deflate.compress(noisy)) < 40000 + 600);
+    }
+
+    test "deflate: many blocks - more symbols than one block holds" {
+        data := noise(200000);
+        for(i : _int64 = 0; i < 200000; i += 3) { data[i] = 'a'; }
+        packed := deflate.compress(data);
+        expect_true(same_bytes(deflate.decompress(packed), data));
+        native_library.use = false;
+        expect_true(same_bytes(deflate.decompress(packed), data));
+    }
+
+    test "gzip and zlib through it: round trips, the checksum, several streams in one" {
+        text := log_text(3000);
+        expect_true(same_bytes(gzip.decompress(gzip.compress(text)), text));
+        expect_true(same_bytes(zlib.decompress(zlib.compress(text)), text));
+        first := gzip.compress(pattern(5000, 3));
+        second := gzip.compress(pattern(700, 5));
+        both := new _int8[sizeof(first) + sizeof(second)];
+        memcopy(first, both, 0, 0, sizeof(first));
+        memcopy(second, both, sizeof(first), 0, sizeof(second));
+        expect(sizeof(gzip.decompress(both))).should_be(5700);
+        damaged := gzip.compress(text);
+        damaged[sizeof(damaged) - 6] = (damaged[sizeof(damaged) - 6] ^ 1) as _int8;
+        expect_throws<compress_exception>() { gzip.decompress(damaged); };
+    }
+
+    test "a regular expression: the same matches, groups, replacements and pieces both ways" {
+        patterns := new string[] {
+            "a", "abc", "a|b", "(a|ab)(c|bcd)(d*)", "a*", "a+", "a?", "a*?", "a+?b", "(a*)*b", "(a+)+$", "(x*)*", "(a|b)*c", ".*", ".*x", ".+?x",
+            "\\d+", "\\w+@\\w+\\.com", "(\\w+)@(\\w+)\\.(com|org)", "^\\s*(\\w+)\\s*=\\s*(.*?)\\s*$", "\\bcat\\b", "\\Bcat", "[a-c]+", "[^a-c]+",
+            "a{2,3}", "a{2,}", "(ab){1,2}c", "x*y*z*", "(ERROR|WARN) .*took (\\d+)ms", "[A-Z][a-z]*", "$", "^", "", "\\.", "a.c", "(a)|(b)|(c)",
+            "(\\d{4})-(\\d{2})-(\\d{2})", "o*o", "[/\\w]+", "é+"
+        };
+        texts := new string[] {
+            "", "a", "b", "abc", "abcd", "aaa", "aaab", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac", "abababc", "xyz", "xxyyzz", "caaat cat catalog bobcat",
+            "bob@example.com, carol@site.org; dave@x.com", "  key = some value  ", "2026-12-07 12:41:13 ERROR user=carol path=/api/v1/items/9 took 412ms",
+            "Hello World, Again", "line one\nline two\n\nline four", "no match here!", "ooooo", "ééé and é", "a.c abc a\nc", "1 22 333 4444"
+        };
+        different : _int64 = 0;
+        first_different : string = "";
+        for(ignore : _int64 = 0; ignore < 2; ignore++) {
+            for(p : _int64 = 0; p < sizeof(patterns); p++) {
+                for(t : _int64 = 0; t < sizeof(texts); t++) {
+                    native_library.use = true;
+                    by_it := all_about(patterns[p], ignore == 1, texts[t]);
+                    native_library.use = false;
+                    by_sharp := all_about(patterns[p], ignore == 1, texts[t]);
+                    if(by_it != by_sharp) {
+                        if(different == 0) { first_different = patterns[p] + " on \"" + texts[t] + "\": " + by_it + " / " + by_sharp; }
+                        different++;
+                    }
+                }
+            }
+        }
+        expect(first_different == "");
+        expect(different == 0);
+    }
+
+    test "a regular expression: the patterns only the library reads - a group once more, looking ahead and behind, names, never giving back" {
+        native_library.use = true;
+        again := new regex("\\b(\\w+) \\1\\b");
+        expect(again.find("it was the the best of of times")!!.value() == "the the");
+        expect(again.count("it was the the best of of times") == 2);
+        expect(again.replace_all("it was the the best of of times", "\\1") == "it was the best of times");
+        expect(new regex("\\d+(?= dollars)").find("7 euros and 12 dollars")!!.value() == "12");
+        expect(new regex("\\d+(?! dollars)\\b").find("12 dollars and 7 euros")!!.value() == "7");
+        expect(new regex("(?<=\\$)\\d+").find("cost: $45 or 50")!!.value() == "45");
+        expect(new regex("(?<!\\$)\\b\\d+").find("cost: $45 or 50")!!.value() == "50");
+        named := new regex("(?<year>\\d{4})-(?<month>\\d{2})");
+        expect(named.group_count() == 2);
+        expect(named.find("on 2026-12")!!.group(1) == "2026");
+        expect(named.find("on 2026-12")!!.group(2) == "12");
+        expect(new regex("(?i)hello").contains("say HeLLo"));
+        expect(new regex("(?m)^b$").contains("a\nb\nc"));
+        expect(!new regex("^b$").contains("a\nb\nc"));
+        expect(!new regex("a++a").contains("aaaa"));
+        expect(new regex("[[:alpha:]]+").find("12 abc 34")!!.value() == "abc");
+        pieces := new regex("(?<=,)\\s*").split("a,  b,c");
+        expect(sizeof(pieces) == 3);
+        expect(pieces[1] == "b,");
+        // what is no pattern for the library either is refused with this class's words
+        said : string = "";
+        try { new regex("(?<=a"); } catch(problem: parse_exception) { said = problem.get_message(); }
+        expect(said.contains("regex"));
+        // without the library such a pattern is none
+        native_library.use = false;
+        refused : bool = false;
+        try { new regex("(?=x)y"); } catch(problem: parse_exception) { refused = true; }
+        native_library.use = true;
+        expect(refused);
+        // a pattern made with the library, searched after it was switched off: said, not answered wrongly
+        kept := new regex("(a)\\1");
+        native_library.use = false;
+        told : bool = false;
+        try { kept.contains("aa"); } catch(problem: illegal_state_exception) { told = true; }
+        native_library.use = true;
+        expect(told);
+    }
+
+    test "a regular expression: many patterns on one thread (more than the library keeps ready), each still right" {
+        native_library.use = true;
+        wrong : _int64 = 0;
+        for(round : _int64 = 0; round < 3; round++) {
+            for(i : _int64 = 0; i < 150; i++) {
+                made := new regex("x" + i + "y+");
+                if(made.count("x" + i + "yy x" + i + "y x" + (i + 1) + "y") != 2) { wrong++; }
+            }
+        }
+        expect(wrong == 0);
+    }
+
+    test "a regular expression: known answers through it" {
+        native_library.use = true;
+        expect_true(native_library.is_used());
+        found := new regex("(\\w+)@(\\w+)\\.com").find("mail bob@example.com now");
+        expect(found!!.value() == "bob@example.com");
+        expect(found!!.group(1) == "bob");
+        expect(found!!.group(2) == "example");
+        expect(found!!.start() as _int64 == 5);
+        expect(new regex("\\d+").replace_all("2026-12-07 x", "#") == "#-#-# x");
+        expect_true(new regex("HELLO", true).matches("hello"));
+        expect_false(new regex("a+b").contains("aaaa"));
+        expect(new regex("\\bcat\\b").count("cat, cat and cat; not catalog") as _int64 == 3);
+    }
+
+    test "a regular expression: a pattern that could take forever does not, and one pattern after another on one thread" {
+        native_library.use = true;
+        text := new string_builder("");
+        for(i : _int64 = 0; i < 20000; i++) { text.append("a"); }
+        long_text := text.build();
+        expect_false(new regex("(a*)*b").contains(long_text));
+        expect_false(new regex("(a+)+b$").contains(long_text));
+        expect_true(new regex("a*").matches(long_text));
+        // the same program with other sets, in turns: each is searched with its own
+        low := new regex("[a-c]+");
+        high := new regex("[x-z]+");
+        for(i : _int64 = 0; i < 50; i++) {
+            expect(low.find("xyz abc")!!.value() == "abc");
+            expect(high.find("xyz abc")!!.value() == "xyz");
+        }
+        // a longer text after a shorter one, and back
+        expect(new regex("a").count(long_text) as _int64 == 20000);
+        expect(new regex("a").count("a") as _int64 == 1);
+    }
+
+    test "JSON: the same value both ways - every kind, escapes, numbers of every size, a name twice" {
+        texts := new string[] {
+            "null", "true", "false", "0", "-0", "-0.0", "12", "-7", "3.25", "1e3", "1E+3", "25e-1", "1e22", "1e23", "1e-22", "1e-23", "0.1", "123456789012345678901234567890",
+            "9007199254740993", "900719925474099", "9007199254740991.5", "1.7976931348623157e308", "5e-324", "0.30000000000000004", "2.5e1000", "\"\"", "\"plain\"",
+            "\"a \\\"quote\\\", a back slash \\\\, a slash \\/, \\b\\f\\n\\r\\t\"", "\"\\u00e9 \\u20ac \\ud83d\\ude00\"", "\"é straight € 😀\"", "[]", "{}", "[ ]", "{ }",
+            "[1,2,3]", "[ 1 , 2 , 3 ]", "[[[[[]]]]]", "[[],{},[{}],{\"a\":[]}]", "{\"a\":1}", "{\"a\":1,\"b\":[true,false,null],\"c\":{\"d\":\"e\"}}",
+            "{\"a\":1,\"a\":2}", "{\"a\":1,\"b\":2,\"a\":3,\"c\":4,\"b\":5}", "{\"\":1,\"\":2}", "{\"with \\\"escape\\\"\":1,\"with \\\"escape\\\"\":2,\"plain\":3}",
+            "{\"a name that is longer than sixty-four characters, so that it is not one of the shared ones\":1,\"b\":2}",
+            "[{\"id\":1,\"name\":\"a\"},{\"id\":2,\"name\":\"b\"},{\"name\":\"c\",\"id\":3},{\"id\":4,\"id\":5}]",
+            "{\"a\":{\"a\":{\"a\":{\"a\":1}}},\"b\":{\"a\":2}}"
+        };
+        for(i : _int64 = 0; i < sizeof(texts); i++) {
+            expect(json_both_ways(padded(texts[i])) == "");
+            expect(json_both_ways(padded("[" + texts[i] + ", " + texts[i] + "]")) == "");
+            expect(json_both_ways(padded("{\"first\":" + texts[i] + ",\"second\":[" + texts[i] + "]}")) == "");
+        }
+        native_library.use = true;
+        expect(read_as_json(padded("{\"a\":1,\"b\":2,\"a\":3}")) == "value {\"a\":3,\"b\":2}");
+        expect(read_as_json(padded("[1, 2.5, \"x\", null, true, {\"k\":[]}]")) == "value [1,2.5,\"x\",null,true,{\"k\":[]}]");
+    }
+
+    test "JSON: what is not JSON is refused both ways, with the same words about what and where" {
+        texts := new string[] {
+            "", " ", "nul", "nulll", "true1", "tru", "falsey", "01", "-", "-a", "1.", "1.e3", "1e", "1e+", ".5", "+1", "0x10", "\"open", "\"bad \\x escape\"",
+            "\"\\u12\"", "\"\\u12G4\"", "\"\\ud83d alone\"", "\"\\ude00 first\"", "\"a tab\there\"", "\"ends in a back slash\\", "[", "[1", "[1,", "[1,]", "[,1]", "[1 2]", "]",
+            "{", "{\"a\"", "{\"a\":", "{\"a\":1", "{\"a\":1,", "{\"a\":1,}", "{a:1}", "{\"a\" 1}", "{\"a\":1 \"b\":2}", "{1:2}", "}", "[1]]", "{} {}", "1 2", "[1}", "{\"a\":1]",
+            "\"\\", "[\"a\", \"b\\q\"]", "{\"k\\q\":1}", "[1e5, 2e, 3]", "nan", "Infinity", "'single'"
+        };
+        for(i : _int64 = 0; i < sizeof(texts); i++) {
+            expect(json_both_ways(padded(texts[i])) == "");
+            expect(json_both_ways(padded("[1, {\"in\": " + texts[i] + "}]")) == "");
+        }
+        native_library.use = true;
+        expect_throws<json_exception>() { json_parser.parse(padded("[1, 2,, 3]")); };
+    }
+
+    test "JSON: nesting to the limit and one beyond it, more names than are numbered, a large text" {
+        deep := new string_builder("");
+        for(i : _int64 = 0; i < 40; i++) { deep.append("[{\"d\":"); }
+        deep.append("1");
+        for(i : _int64 = 0; i < 40; i++) { deep.append("}]"); }
+        for(way : _int64 = 0; way < 2; way++) {
+            native_library.use = way == 0;
+            expect(json_writer.to_compact(new json_parser().set_max_depth(80).parse_text(deep.build())) == deep.build());
+            expect_throws<json_exception>() { new json_parser().set_max_depth(79).parse_text(deep.build()); };
+        }
+        native_library.use = true;
+
+        many := new string_builder("{");
+        for(i : _int64 = 0; i < 6000; i++) {
+            if(i > 0) { many.append(","); }
+            many.append("\"name").append("" + i).append("\":").append("" + i);
+        }
+        many.append(",\"name17\":-1}");
+        expect(json_both_ways(many.build()) == "");
+        value := json_parser.parse(many.build());
+        expect(value.size() == 6000);
+        expect(value.member("name17").as_int() == 0 - 1);
+        expect(value.member("name5999").as_int() == 5999);
+
+        records := new string_builder("[");
+        for(i : _int64 = 0; i < 3000; i++) {
+            if(i > 0) { records.append(",\n  "); }
+            records.append("{\"id\":").append("" + i).append(",\"name\":\"user ").append("" + i).append("\",\"score\":").append("" + i).append(".25,\"tags\":[\"a\",\"b\"],\"note\":\"line\\n")
+                .append("" + i).append("\",\"none\":null,\"on\":").append(i % 2 == 0 ? "true" : "false").append("}");
+        }
+        records.append("]");
+        expect(json_both_ways(records.build()) == "");
+        parsed := json_parser.parse(records.build());
+        expect(parsed.size() == 3000);
+        expect(parsed.at(2999).member("name").as_string() == "user 2999");
+        expect(parsed.at(1234).member("score").as_number() == 1234.25);
+        expect(parsed.at(7).member("note").as_string() == "line\n7");
+        // what was made in one piece can be changed like any other
+        parsed.at(0).put("id", json_value.of_number(99)).put("more", json_value.of_bool(true));
+        parsed.at(0).member("tags").add(json_value.of_string("c"));
+        expect(json_writer.to_compact(parsed.at(0)) == "{\"id\":99,\"name\":\"user 0\",\"score\":0.25,\"tags\":[\"a\",\"b\",\"c\"],\"note\":\"line\\n0\",\"none\":null,\"on\":true,\"more\":true}");
+    }
+
+    test "JSON written: whole numbers, fractions, long and short strings, every escape" {
+        value := json_value.new_array();
+        value.add(json_value.of_number(0)).add(json_value.of_number(7)).add(json_value.of_number(0 - 12)).add(json_value.of_number(1000000))
+            .add(json_value.of_number(999999999999999)).add(json_value.of_number(1000000000000000)).add(json_value.of_number(2.5)).add(json_value.of_number(0 - 0.125))
+            .add(json_value.of_string("")).add(json_value.of_string("short")).add(json_value.of_string("a string that is longer than the few characters copied one by one"))
+            .add(json_value.of_string("quote \" back slash \\ in the middle of a longer piece of text, and a tab\tand the end\n"))
+            .add(json_value.of_string("\"")).add(json_value.of_string("é and € stay as they are"));
+        text := json_writer.to_compact(value);
+        expect(text == "[0,7,-12,1000000,999999999999999," + io_strings.number_to_string(1000000000000000) + ",2.5,-0.125,\"\",\"short\","
+            + "\"a string that is longer than the few characters copied one by one\","
+            + "\"quote \\\" back slash \\\\ in the middle of a longer piece of text, and a tab\\tand the end\\n\",\"\\\"\",\"é and € stay as they are\"]");
+        expect(json_writer.to_compact(json_parser.parse(text)) == text);
+        expect(new json_writer().set_ascii_only(true).write(json_value.of_string("é €")) == "\"\\u00e9 \\u20ac\"");
+    }
+
+    test "JSON written: the same text both ways - on one line, indented, nothing but ASCII; nested, empty, every kind" {
+        texts := new string[] {
+            "null", "true", "false", "0", "-7", "2.5", "1e+30", "\"\"", "\"plain\"", "[]", "{}", "[[]]", "[{}]", "{\"a\":{}}", "{\"a\":[]}",
+            "[1,2,3]", "{\"name\":\"Ada\",\"age\":36,\"tags\":[\"a\",\"b\"],\"more\":{\"deep\":[[1,[2,[3,{\"x\":null}]]]],\"on\":true,\"off\":false}}",
+            "[\"quote \\\" back \\\\ tab \\t line \\n return \\r bell \\u0007 del \\u007f\",\"é € 😀 and plain\"]",
+            "{\"a name with \\\"quotes\\\" and é\":1,\"\":2}", "[0.1,0.30000000000000004,123456789012345680000,1e-7,999999999999999,1000000000000000]"
+        };
+        different : _int64 = 0;
+        first_different : string = "";
+        for(t : _int64 = 0; t < sizeof(texts); t++) {
+            for(way : _int64 = 0; way < 4; way++) {
+                writer := new json_writer();
+                if(way == 1) { writer.set_indent(2); }
+                if(way == 2) { writer.set_ascii_only(true); }
+                if(way == 3) { writer.set_indent(5).set_ascii_only(true); }
+                native_library.use = true;
+                value := json_parser.parse(texts[t]);
+                by_it := writer.write(value);
+                native_library.use = false;
+                by_sharp := writer.write(value);
+                if(by_it != by_sharp) {
+                    if(different == 0) { first_different = texts[t] + ": " + by_it + " / " + by_sharp; }
+                    different++;
+                }
+            }
+        }
+        native_library.use = true;
+        expect(first_different == "");
+        expect(different == 0);
+        // a document made piece by piece, and one changed after it was read
+        made := json_value.new_object();
+        made.put_string("name", "Ada").put_number("age", 36).put_bool("here", true).put_null("nothing");
+        made.put("list", json_value.new_array().add(json_value.of_number(1)).add(json_value.of_string("two")));
+        expect(json_writer.to_compact(made) == "{\"name\":\"Ada\",\"age\":36,\"here\":true,\"nothing\":null,\"list\":[1,\"two\"]}");
+        read := json_parser.parse("{\"a\":1,\"b\":2,\"c\":3}");
+        read.put_number("d", 4);
+        read.put_string("a", "first");
+        expect(json_writer.to_compact(read) == "{\"a\":\"first\",\"b\":2,\"c\":3,\"d\":4}");
+        // sorted names are written in Sharp, with the library there too
+        expect(new json_writer().set_sort_keys(true).write(json_parser.parse("{\"b\":1,\"a\":2}")) == "{\"a\":2,\"b\":1}");
+    }
+
+    test "JSON written: a number JSON cannot express is refused both ways" {
+        for(way : _int64 = 0; way < 2; way++) {
+            native_library.use = way == 0;
+            refused : bool = false;
+            try {
+                zero : decimal = 0;
+                json_writer.to_compact(json_value.new_array().add(json_value.of_number(1)).add(json_value.of_number(zero / zero)));
+            } catch(problem: json_exception) {
+                refused = true;
+            }
+            expect(refused);
+        }
+        native_library.use = true;
+    }
+
+    test "JSON of a class: the VM writes the same text as the code in Sharp" {
+        made := nj_filled();
+        chain := new nj_node();
+        chain.below.add(new nj_node());
+        chain.next = new nj_node();
+        native_library.use = true;
+        by_it := nj_every.sharp_json_plan().write(made);
+        chained := nj_node.sharp_json_plan().write(chain);
+        empty := nj_nothing.sharp_json_plan().write(new nj_nothing());
+        whole := made.to_json();
+        native_library.use = false;
+        plain := made.to_json();
+        expect(by_it != null);
+        expect(by_it!! == plain);
+        expect(whole == plain);
+        expect(chained != null && chained!! == chain.to_json());
+        expect(empty != null && empty!! == "{}");
+        native_library.use = true;
+    }
+
+    test "JSON of a class: what the VM does not write is written in Sharp" {
+        native_library.use = true;
+        // a class below, with more fields than the plan knows
+        expect(nj_parent.sharp_json_plan().write(new nj_child()) == null);
+        expect(new nj_child().to_json() == "{\"a\":1}");
+        // a date
+        expect(new nj_dated().to_json().starts_with("{\"day\":\"2026-12-08\",\"place\":{"));
+        // deeper than the VM walks
+        top := new nj_node();
+        at : nj_node = top;
+        for(i : _int64 = 0; i < 500; i++) { below := new nj_node(); at.next = below; at = below; }
+        expect(nj_node.sharp_json_plan().write(top) == null);
+        deep := top.to_json();
+        native_library.use = false;
+        expect(deep == top.to_json());
+        // a number JSON cannot express is refused both ways
+        for(way : _int64 = 0; way < 2; way++) {
+            native_library.use = way == 0;
+            zero : decimal = 0;
+            bad := new nj_every();
+            bad.ratio = zero / zero;
+            expect_throws<json_exception>() { bad.to_json(); };
+        }
+        native_library.use = true;
+    }
+
+    test "JSON of a class: the VM reads what the code in Sharp reads" {
+        native_library.use = true;
+        texts := new list<string>();
+        texts.add("{}");
+        texts.add("{\"user_id\":-12,\"small\":127,\"wide\":4000000000,\"price\":12.5e-1,\"on\":true,\"name\":\"a \\\"q\\\" \\u00e9 \\ud83d\\ude00 \\n/\",\"note\":\"x\",\"maybe\":7,\"ratio\":0.1,\"boxed\":42,\"shade\":\"blue\",\"other\":\"green\",\"home\":{\"street\":\"s\",\"zip\":9},\"away\":{},\"places\":[{\"zip\":1},{\"zip\":2}],\"gaps\":[null,{\"zip\":3},null],\"words\":[\"a\",\"\",\"c\"],\"counts\":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23],\"parts\":[0.1,-0.0,1e23,123456.789012345678,9007199254740993],\"tiny\":[-128,127],\"flags\":[true,false],\"shades\":[\"red\",\"blue\"],\"kind\":\"no\",\"secret\":\"t\"}");
+        texts.add("  { \"price\" : 3 , \"user_id\":\n2,\t\"words\" : [ ] , \"home\" : { } }  ");
+        texts.add("{\"zzz\":{\"a\":[1,\"}\",{}]},\"user_id\":4,\"y\":[[]],\"x\":null,\"w\":-1.5e+3,\"v\":true}");
+        texts.add("{\"user_id\":null,\"name\":null,\"home\":null,\"maybe\":null,\"words\":null}");
+        texts.add("{\"words\":[\"a\"],\"user_id\":1,\"words\":[\"b\"],\"user_id\":2}");
+        texts.add("{\"shade\":\"pink\",\"user\\u005fid\":77}");
+        foreach(text in texts) {
+            expect(nj_read.sharp_json_read_plan().read(text) != null);
+            expect(nj_read_back(text) == nj_in_sharp(text));
+        }
+    }
+
+    test "JSON of a class: what the VM does not read is read in Sharp, with the same words" {
+        native_library.use = true;
+        texts := new list<string>();
+        texts.add("{\"small\":300}");
+        texts.add("{\"user_id\":2.75}");
+        texts.add("{\"wide\":-1}");
+        texts.add("{\"shades\":[\"pink\"]}");
+        texts.add("{\"words\":[null]}");
+        texts.add("{\"places\":[null]}");
+        texts.add("{\"user_id\":\"1\"}");
+        texts.add("{\"name\":1}");
+        texts.add("{\"words\":{}}");
+        texts.add("[]");
+        texts.add("");
+        texts.add("{\"user_id\":1");
+        texts.add("{\"name\":\"abc");
+        texts.add("{\"user_id\":1,}");
+        texts.add("{\"words\":[\"a\",]}");
+        texts.add("{,\"user_id\":1}");
+        texts.add("{\"user_id\" 1}");
+        texts.add("{} x");
+        texts.add("{\"user_id\":01}");
+        texts.add("{\"on\":truex}");
+        texts.add("{\"name\":\"\\q\"}");
+        texts.add("{\"name\":\"\\udc00\"}");
+        texts.add("{\"name\":\"a\tb\"}");
+        foreach(text in texts) {
+            expect(nj_read.sharp_json_read_plan().read(text) == null);
+            expect(nj_read_back(text) == nj_in_sharp(text));
+        }
+        // deeper than the VM keeps track of
+        deep : string = "{\"label\":\"end\"}";
+        for(i : _int64 = 0; i < 40; i++) { deep = "{\"next\":" + deep + "}"; }
+        expect(nj_node.sharp_json_read_plan().read(deep) == null);
+        expect(nj_node.from_json(deep).to_json().contains("\"end\""));
+    }
+
+    test "JSON of a class: rules are kept when the VM reads" {
+        native_library.use = true;
+        good : string = "{\"items\":[{\"title\":\"ok\",\"count\":3}]}";
+        expect(nj_all_ruled.sharp_json_read_plan().read(good) != null);
+        expect(nj_rules_say(good) == good);
+        expect(nj_rules_say("{\"items\":[{\"title\":\"too long\"}]}").contains("`title` must have at most 5"));
+        expect(nj_rules_say("{\"items\":[{\"title\":\"ok\",\"count\":12}]}").contains("`count` must be at most 9"));
+        expect(nj_rules_say("{\"items\":[{\"count\":2}]}").contains("`title` is required"));
+        expect(nj_rules_say("{\"items\":[{\"title\":null}]}").contains("`title` is required"));
+    }
+
+    test "JSON of a class: many objects read while the collector runs" {
+        native_library.use = true;
+        listed := new string_builder("{\"places\":[");
+        for(i : _int64 = 0; i < 200; i++) {
+            if(i > 0) { listed.append(","); }
+            listed.append("{\"street\":\"street " + i + "\",\"zip\":" + i + "}");
+        }
+        listed.append("],\"words\":[\"a\",\"b\"],\"maybe\":3}");
+        text : string = listed.build();
+        expected : string = nj_in_sharp(text);
+        kept := new list<nj_read>();
+        for(i : _int64 = 0; i < 3000; i++) {
+            one := nj_read.from_json(text);
+            if(i % 250 == 0) { kept.add(one); }
+        }
+        foreach(one in kept) { expect(one.to_json() == expected); }
+    }
+
+    test "damaged streams are refused both ways" {
+        for(way : _int64 = 0; way < 2; way++) {
+            native_library.use = way == 0;
+            expect_throws<compress_exception>() { deflate.decompress(pattern(500, 7)); };
+            cut := deflate.compress(log_text(500));
+            expect_throws<compress_exception>() { deflate.decompress(copy(cut, 0, sizeof(cut) / 2)!!); };
+        }
+    }
+
+    tests "big_integer_and_random" {
+        test "big integers: the VM and Sharp agree, short numbers and long ones" {
+            sizes := new _int64[] { 1, 2, 3, 10, 70, 150, 400 };
+            for(i : _int64 = 0; i < sizeof(sizes); i++) {
+                for(k : _int64 = 0; k < sizeof(sizes); k++) {
+                    expect(big_both_ways(sizes[i], sizes[k], sizes[i] * 31 + sizes[k]));
+                }
+            }
+        }
+
+        test "big integers: a long product divides back" {
+            native_library.use = true;
+            a := made_big(300, 11);
+            b := made_big(200, 12);
+            rest := made_big(150, 13);
+            product := a * b;
+            expect((product / b) == a);
+            expect((product % b).is_zero());
+            more := product + rest;
+            expect((more / b) == a);
+            expect((more % b) == rest);
+            expect((more - product) == rest);
+        }
+
+        test "big integers: a number divided by itself and by one" {
+            native_library.use = true;
+            a := made_big(120, 21);
+            expect((a / a) == big_integer.one());
+            expect((a % a).is_zero());
+            expect((a / big_integer.one()) == a);
+            expect((big_integer.one() / a).is_zero());
+            expect((a * big_integer.zero()).is_zero());
+        }
+
+        test "big integers: factorials and powers agree" {
+            native_library.use = true;
+            f_vm := big_integer.factorial(400).to_string()!!;
+            p_vm := big_integer.of(7).pow(3000).to_string()!!;
+            native_library.use = false;
+            f_sharp := big_integer.factorial(400).to_string()!!;
+            p_sharp := big_integer.of(7).pow(3000).to_string()!!;
+            native_library.use = true;
+            expect(f_vm).should_be(f_sharp);
+            expect(p_vm).should_be(p_sharp);
+        }
+
+        test "random bytes: the count and that two draws differ, with the VM and without it" {
+            for(way : _int64 = 0; way < 2; way++) {
+                native_library.use = way == 0;
+                expect(sizeof(secure_random.bytes(1000))).should_be(1000);
+                expect(sizeof(secure_random.bytes(0))).should_be(0);
+                expect_false(crypto.same(secure_random.bytes(32), secure_random.bytes(32)));
+            }
+            native_library.use = true;
+        }
+
+        test "random bytes: not all of them are the same" {
+            native_library.use = true;
+            drawn := secure_random.bytes(4000);
+            seen := new _int64[256];
+            for(i : _int64 = 0; i < sizeof(drawn); i++) { seen[drawn[i] & 255]++; }
+            kinds : _int64 = 0;
+            for(i : _int64 = 0; i < 256; i++) { if(seen[i] > 0) { kinds++; } }
+            expect_true(kinds > 200);
+        }
+
+        test "uuids: a thousand are all different and well formed" {
+            native_library.use = true;
+            seen := new list<string>();
+            for(i : _int64 = 0; i < 1000; i++) {
+                made := uuid.random();
+                expect(made.version_number()).should_be(4);
+                expect(made.variant()).should_be(2);
+                text := made.to_string()!!;
+                expect_false(seen.contains(text));
+                seen.add(text);
+            }
+        }
+    }
+}

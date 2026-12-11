@@ -23,12 +23,12 @@ With what is in the repository now - its VM, compiler and library, never the ins
 from the top of the repository:
 
 ```
-bash test.sh suite                                      every test
-bash test.sh suite suite.library                        a folder and everything in it
-bash test.sh suite suite.library.collections.queues     one group
-bash test.sh suite suite.jit suite.strings              several
-bash test.sh suite O                                    built with -O
-bash test.sh suite windows                              on the Windows VM too (from Git Bash)
+python3 test.py suite                                      every test
+python3 test.py suite suite.library                        a folder and everything in it
+python3 test.py suite suite.library.collections.queues     one group
+python3 test.py suite suite.jit suite.strings              several
+python3 test.py suite O                                    built with -O
+python3 test.py suite windows                              on the Windows VM too (on Windows)
 ```
 
 Every script builds it the same way, with `suite_build` of compiler/tests/suite_program.sh: the
@@ -47,7 +47,7 @@ sharp -nojit build/outputs/suite_tests
 
 The suite is always built with the standard library of the repository, not the installed one: its
 `settings.json` says so (`"standard_library": "../../stdlib"`). The installed compiler and VM are
-the ones that build and run it here; `bash test.sh suite` uses the repository's for those too.
+the ones that build and run it here; `python3 test.py suite` uses the repository's for those too.
 
 Run it with `tests/suite` as the current folder. `-test-only` may be given more than once, and a
 group may be named by the end of its name (`queues` for `suite.library.collections.queues`; when
@@ -60,7 +60,7 @@ the full names of the failed ones under `failed:`, and last `all N tests passed`
 code is 0 when every test passed, 1 otherwise. The whole of it runs in seconds.
 
 A complete check is four runs: built plain and with `-O`, each run with the JIT and with `-nojit`.
-`bash test.sh vm full` does that (test 8 of `build-scripts/test.sh`), and when a run dies without
+`python3 test.py vm full` does that (test 8 of `test.py`), and when a run dies without
 its summary it runs it again one top-level group at a time, to name the group that crashes.
 
 ## Folders are groups

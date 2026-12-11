@@ -5,6 +5,8 @@ import (
     std.system,
     platform,
     platform.kernel,
+    std.data,
+    backend.types.program,
     configuration
 )
 
@@ -15,7 +17,7 @@ import (
  *      sharpc main.sharp -o app -watch     the files named
  *      sharpc -p -run -watch               ... and run the program after every build that worked
  *
- * (Not with `-coverage` or `-profile`: configuration/command_line.sharp refuses the pair.)
+ * (Not with `-coverage`: configuration/command_line.sharp refuses the pair.)
  *
  * It builds once, then waits. When a watched file is saved, added or deleted
  * it says which, builds again, and waits again - until Ctrl+C. Every line it
@@ -40,7 +42,8 @@ import (
  * the project is watched from the next build on. A file is "changed" when
  * the time it was last written differs from the time noted before the
  * build - a save DURING a build is therefore seen right after it. The
- * library's own files (-L) are not watched.
+ * library's own files (-L) are not watched; the files of a package that is LINKED (packages.local: the
+ * working copy) are, and so are packages.lock and packages.local - a package from the cache is not.
  * (Other tools: `tsc --watch`, `cargo watch`, Gradle's `--continuous`.)
  */
 
@@ -71,7 +74,10 @@ def watch_and_build(args: string[]) : int {
 
         println("[watch] building ...");
         began : _int64 = nano_time().value;
-        code : _int64 = process.execute(command);
+        // (Windows: cmd.exe takes the first and the last quote of a line off when the line starts with one - the line gets a pair of its own, as in project.sharp, run_program)
+        line : string = command;
+        if(build.is_windows()) { line = "\"" + command + "\""; }
+        code : _int64 = process.execute(line);
         tenths : _int64 = (nano_time().value - began) / 100000000;
         took := "" + (tenths / 10) + "." + (tenths % 10) + " s";
         if(code == 0) { println("[watch] built in " + took); }
@@ -87,25 +93,81 @@ def watch_and_build(args: string[]) : int {
     return 0;
 }
 
+/**
+ * Every .sharp file of the project, and of the packages that are LINKED (the working copy): the files whose change starts
+ * a build. What the build itself writes in build/ (generated, generators) is not the project's: watching it would build for ever.
+ */
+def project_sources() : list<string> {
+    found_files := new list<string>();
+    folder := project_folder();
+    try {
+        foreach(found in sharp_files_below(folder)) {
+            if(is_in_folder(found, folder + "/build") == 1) { continue; }
+            if(!contains(found_files, found)) { found_files.add(found); }
+        }
+    } catch(io_exception) {
+        // (the build itself says that the folder cannot be read)
+    }
+    foreach(linked in linked_folders()) {
+        try {
+            foreach(found in sharp_files_below(linked)) {
+                if(!contains(found_files, found)) { found_files.add(found); }
+            }
+        } catch(io_exception) {
+            // (the build itself says that the folder cannot be read)
+        }
+    }
+    return found_files;
+}
+
 /** the files whose change starts a build, each with the time it was last written */
 def files_to_watch() : list<watched_file> {
     paths := new list<string>();
     foreach(named in options.source_files) { paths.add(new file(named).absolute_path()); }
     if(options.compile_mode == compilation_mode.project_mode) {
         folder := project_folder();
-        try {
-            foreach(found in sharp_files_below(folder)) {
-                if(!contains(paths, found)) { paths.add(found); }
-            }
-        } catch(io_exception) {
-            // (the build itself says that the folder cannot be read)
+        foreach(found in project_sources()) {
+            if(!contains(paths, found)) { paths.add(found); }
         }
         paths.add(folder + "/settings.json");
+        // the lock and the links decide which packages are built with; a linked package is the project's working copy
+        paths.add(folder + "/packages.lock");
+        paths.add(folder + "/packages.local");
+        foreach(linked in linked_folders()) {
+            paths.add(linked + "/settings.json");
+        }
     }
 
     watched := new list<watched_file>();
     foreach(path in paths) { watched.add(new watched_file(path, written_time_of(path))); }
     return watched;
+}
+
+/**
+ * The folders packages.local says the project's packages are linked to: a link is the author's working copy, so
+ * a change in it is a change of the project. (A package from the cache is not watched: `hone` changes the cache
+ * and the lock, and the lock is watched.) A file that is not readable is no link.
+ */
+def linked_folders() : list<string> {
+    folders := new list<string>();
+    links_file := new file(project_folder() + "/packages.local");
+    if(!links_file.exists()) { return folders; }
+    try {
+        parsed := new json_parser().parse_text(links_file.read_text());
+        if(parsed.is_object()) {
+            foreach(address in parsed.keys()) {
+                said := parsed.find(address)!!;
+                if(!said.is_string()) { continue; }
+                written : string = said.as_string();
+                path : string = written;
+                if(is_absolute_place(written) == 0) { path = project_folder() + "/" + written; }
+                folders.add(new file(path).absolute_path());
+            }
+        }
+    } catch(e: throwable) {
+        // (the build says what is wrong with the file)
+    }
+    return folders;
 }
 
 /** the folder of the project being built: the one named with -P, or the one the compiler was started in */
@@ -146,7 +208,7 @@ def wait_for_a_change(watched: list<watched_file>) : string {
         }
         if(options.compile_mode == compilation_mode.project_mode) {
             try {
-                foreach(found in sharp_files_below(project_folder())) {
+                foreach(found in project_sources()) {
                     if(!is_watched(watched, found)) { changed.add(short_name_of(found) + " (new)"); }
                 }
             } catch(io_exception) {

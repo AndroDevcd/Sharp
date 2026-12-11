@@ -39,7 +39,8 @@ class SharpLexerOnRealFilesTest {
             // an unterminated string would show as a string-text token that does not end in a quote
             // and is followed directly by a line end
             for ((i, token) in tokens.withIndex()) {
-                if (token.type == SharpTokenKinds.STRING_TEXT && token.start > 0 && text[token.start] == '"' && !token.text.endsWith("\"")) {
+                // (state 0: the piece that OPENS a string. A piece inside a string or a text block may begin with a quote that is text)
+                if (token.type == SharpTokenKinds.STRING_TEXT && token.state == 0 && token.start > 0 && text[token.start] == '"' && !token.text.endsWith("\"")) {
                     val next = tokens.getOrNull(i + 1)
                     val continues = next != null && (next.type == SharpTokenKinds.STRING_ESCAPE || next.type == SharpTokenKinds.INTERP_NAME || next.type == SharpTokenKinds.INTERP_OPEN)
                     assertTrue("${file.path}: unterminated string at ${token.start}", continues)

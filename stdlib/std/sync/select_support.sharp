@@ -1,0 +1,294 @@
+mod std.sync;
+
+import (
+    std.io,
+    std.io.fiber
+)
+
+/**
+ * select_support.sharp - the three small classes under `selector` and
+ * everything it can wait for (select_channel, event): select_ticket, chan_node
+ * and node_queue. Nothing here is meant to be called from a program.
+ *
+ * THE PROBLEM A select HAS
+ * A select waits on SEVERAL things with ONE fiber, and exactly one of them may
+ * win. Every wait of the library (waiter) is claimed by whoever resumes it,
+ * under the lock of the resource it waits for - but a select has as many
+ * resources as it has cases, each with its own lock, and the claim of the one
+ * winner must be a single step across all of them.
+ *
+ * THE ANSWER
+ *   select_ticket   one per select() call. Its `state` says who won: 0 still
+ *                   open, case number + 1 once a case won, -1 once the select
+ *                   gave up (time out, cancellation). Every change of `state`
+ *                   happens under ONE global lock (`gate`), so "claim my
+ *                   ticket and the ticket of the select on the other side"
+ *                   is one step (claim_both) and two selects that meet in a
+ *                   channel can never both be left without a partner.
+ *   chan_node       what a select (or a plain send / receive that has to wait)
+ *                   leaves in the queue of a channel or event: the ticket, the
+ *                   case number, the element that travels.
+ *   node_queue      the queue of nodes; first come first served, O(1) removal.
+ *
+ * LOCKING ORDER (the whole of it)
+ *   the lock of ONE channel / event  ->  select_ticket.gate
+ *   and nothing is ever taken while `gate` is held. Waking the select
+ *   (select_ticket.wake) happens after the lock of the channel is released.
+ *   `gate` is a private object, not a lock stripe: a stripe may be shared with
+ *   the channel that is locked while the gate is taken.
+ *
+ * Plain operations (send, receive, wait) never touch the gate unless a select
+ * is the other side of the exchange.
+ */
+
+/** The shared verdict of one select() call (see the top of this file). */
+class select_ticket {
+
+    /** the one lock all verdicts are made under; taken last, never while taking another lock */
+    private static gate : object = new _object_();
+
+    /** 0 open, case + 1 a case won, -1 the select gave up. Written under `gate`. */
+    state : _int64 = 0;
+    /** the waiter the select sleeps on; set before the first node is queued */
+    sleeper : waiter?;
+
+    /** claim the ticket for case `index`; true when this call won it */
+    def claim(index: _int64) : bool {
+        won : _int64 = 0;
+        lock(gate) {
+            if(state == 0) {
+                state = index + 1;
+                won = 1;
+            }
+        }
+        return won != 0;
+    }
+
+    /** the select gives up (time out, cancelled): wins only if nobody has won yet */
+    def give_up() {
+        lock(gate) {
+            if(state == 0) {
+                state = 0 - 1;
+            }
+        }
+    }
+
+    /** 0 open, case + 1, or -1 */
+    def verdict() : _int64 {
+        seen : _int64 = 0;
+        lock(gate) {
+            seen = state;
+        }
+        return seen;
+    }
+
+    /** true as soon as somebody won the ticket or the select gave up */
+    def is_claimed() : bool {
+        return verdict() != 0;
+    }
+
+    /**
+     * Claim two tickets in one step (a select arriving at a channel where a
+     * select waits). 1 both are claimed now; 0 `second` was not open (nothing
+     * changed); 2 `first` was not open (nothing changed).
+     */
+    static def claim_both(first: select_ticket, first_index: _int64, second: select_ticket, second_index: _int64) : _int64 {
+        outcome : _int64 = 1;
+        lock(gate) {
+            if(second.state != 0) {
+                outcome = 0;
+            } else if(first.state != 0) {
+                outcome = 2;
+            } else {
+                second.state = second_index + 1;
+                first.state = first_index + 1;
+            }
+        }
+        return outcome;
+    }
+
+    /** wake the select that sleeps on this ticket. Call it after a claim, with no lock held. */
+    def wake() {
+        s := sleeper;
+        if(s == null) {
+            return;
+        }
+
+        won : _int64 = 0;
+        guard := s!!.guard;
+        lock(guard) {
+            if(s!!.resume(1)) {
+                won = 1;
+            }
+        }
+        if(won != 0) {
+            s!!.unpark();
+        }
+    }
+}
+
+/**
+ * One entry in the queue of a channel or an event: either a plain operation
+ * that waits (`w` is its waiter) or a case of a select (`ticket`).
+ * `item` is the element that travels (the one a waiting sender offers, or the
+ * one that was handed to a waiting receiver); `result` says how the wait ended:
+ * 1 an exchange happened, 4 the channel / event was closed.
+ */
+class chan_node {
+
+    ticket : select_ticket?;
+    index : _int64 = 0;
+    w : waiter?;
+    item : object?;
+    result : _int64 = 0;
+
+    /** links of the node_queue this node is in */
+    next : chan_node?;
+    prev : chan_node?;
+    queue : node_queue?;
+    /** the lock of the resource whose queue this node is in, to take it out again */
+    home : object?;
+    /** link used to collect claimed nodes that are woken together after the lock is released */
+    after : chan_node?;
+
+    /** a plain operation that waits on `w` */
+    chan_node(w: waiter) {
+        self->w = w;
+    }
+
+    /** a case of a select */
+    chan_node(ticket: select_ticket?, index: _int64) {
+        self->ticket = ticket;
+        self->index = index;
+    }
+
+    /** Wake the one that waits behind this (already claimed) node. After the lock is released. */
+    def wake() {
+        if(w != null) {
+            w!!.unpark();
+        } else {
+            ticket!!.wake();
+        }
+    }
+
+    /**
+     * Take the node out of its queue if it is still in one (the select is over,
+     * or the plain wait was cancelled). Takes the lock of the resource itself.
+     */
+    def leave() {
+        q := queue;
+        if(q != null) {
+            guard := home;
+            lock(guard) {
+                q!!.remove(self);
+            }
+        }
+    }
+
+    /**
+     * Claim `queued`, a node that sits in a queue, for an exchange with
+     * `arrival` (a case of a select that is looking for a partner) or with a
+     * plain operation (`arrival` null). Call it under the lock of the queue.
+     *
+     * @return 1 `queued` is claimed (and `arrival`'s ticket, when there is one);
+     *         0 `queued` is dead (its wait ended): take it out and try the next;
+     *         2 the ticket of `arrival` was gone: stop, nothing was claimed
+     * `queued.result` is set to `result` first (the element, for a waiting
+     * receiver, must be in queued.item before the call).
+     */
+    static def claim_queued(arrival: chan_node?, queued: chan_node, result: _int64) : _int64 {
+        queued.result = result;
+
+        mine := queued.w;
+        if(mine != null) {
+            // plain waiters are only ever claimed under this very lock: what is seen now stays true
+            if(mine!!.state != 0) {
+                return 0;
+            }
+            if(arrival != null) {
+                if(!arrival!!.ticket!!.claim(arrival!!.index)) {
+                    return 2;
+                }
+            }
+            mine!!.resume(result);
+            return 1;
+        }
+
+        their := queued.ticket!!;
+        if(arrival == null) {
+            if(their.claim(queued.index)) {
+                return 1;
+            }
+            return 0;
+        }
+        return select_ticket.claim_both(arrival!!.ticket!!, arrival!!.index, their, queued.index);
+    }
+
+    /** wake a chain of claimed nodes (linked through `after`) */
+    static def wake_all(chain: chan_node?) {
+        current := chain;
+        while(current != null) {
+            following := current!!.after;
+            current!!.after = null;
+            current!!.wake();
+            current = following;
+        }
+    }
+}
+
+/** A first-come-first-served queue of chan_node, guarded by the lock it was made with. Every call needs that lock. */
+class node_queue {
+
+    private head : chan_node?;
+    private tail : chan_node?;
+    private count : _int64 = 0;
+    private guard : object;
+
+    node_queue(guard: object) {
+        self->guard = guard;
+    }
+
+    def size() : _int64 { return count; }
+    def is_empty() : bool { return count == 0; }
+
+    /** the oldest node, still in the queue */
+    def peek() : chan_node? { return head; }
+
+    def add(n: chan_node) {
+        n.queue = self;
+        n.home = guard;
+        n.next = null;
+        n.prev = tail;
+        if(tail == null) {
+            head = n;
+        } else {
+            tail!!.next = n;
+        }
+        tail = n;
+        count++;
+    }
+
+    /** take `n` out when it is in THIS queue; otherwise nothing happens */
+    def remove(n: chan_node) {
+        if(n.queue != self) {
+            return;
+        }
+
+        before := n.prev;
+        following := n.next;
+        if(before == null) {
+            head = following;
+        } else {
+            before!!.next = following;
+        }
+        if(following == null) {
+            tail = before;
+        } else {
+            following!!.prev = before;
+        }
+        n.next = null;
+        n.prev = null;
+        n.queue = null;
+        count--;
+    }
+}

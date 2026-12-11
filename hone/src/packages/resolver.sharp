@@ -1,0 +1,243 @@
+mod hone.packages;
+
+import ( std.io, std.data, hone, hone.project )
+
+/** a package version that has been unpacked and read: where it is, its hash, and what it needs itself */
+class loaded_package {
+    address : package_address;
+    version : semver;
+    /** the folder its files are in: the cache's, or the folder of a link */
+    folder : string;
+    sha256 : string = "";
+    /** a link: the folder is the person's own, not a download, and there is no hash */
+    linked : bool = false;
+    /** the packages it needs: address to the version it asks for */
+    dependencies : dictionary<string, string> = new dictionary<string, string>();
+
+    loaded_package(address: package_address, version: semver, folder: string) {
+        self->address = address;
+        self->version = version;
+        self->folder = folder;
+    }
+}
+
+/** one package of the answer: the version chosen, and everyone who asked for it */
+class resolved_package {
+    package : loaded_package;
+    /** "this project wants 1.2.0", "github.com/a/b 1.0.0 wants 1.3.0" ... */
+    asked : list<string> = new list<string>();
+    /** who asked: "this project" or "github.com/a/b 1.0.0" */
+    askers : list<string> = new list<string>();
+
+    resolved_package(package: loaded_package) {
+        self->package = package;
+    }
+}
+
+/** a package somebody asked for that has not been looked at yet */
+class pending_request {
+    address : string;
+    version : string;
+    who : string;
+
+    pending_request(address: string, version: string, who: string) {
+        self->address = address;
+        self->version = version;
+        self->who = who;
+    }
+}
+
+/**
+ * THE ANSWER of a resolution: every package the build uses, also those that came in through other packages.
+ */
+class resolution {
+    items : list<resolved_package> = new list<resolved_package>();
+
+    def find(address: string) : resolved_package? {
+        foreach(item in items) { if(item.package.address.text() == address) { return item; } }
+        return null;
+    }
+
+    /** the lock this answer makes: a line for every package that is downloaded; a link keeps the line it had */
+    def to_lock(before: dictionary<string, lock_entry>) : list<lock_entry> {
+        made := new list<lock_entry>();
+        foreach(item in items) {
+            address : string = item.package.address.text();
+            if(item.package.linked) {
+                kept := before.at(address);
+                if(kept != null) { made.add(kept!!); }
+            } else {
+                made.add(new lock_entry(address, item.package.version.text(), item.package.sha256));
+            }
+        }
+        return made;
+    }
+}
+
+/**
+ * CHOOSING THE VERSIONS (one rule):
+ *
+ *   - you get the version you asked for;
+ *   - two packages that want different versions of a third: the higher one wins;
+ *   - never a newer one than anybody asked for, unless `hone update` moves it: the versions the lock holds are
+ *     kept while the package is still needed;
+ *   - two different MAJOR versions of one package (1.x and 2.x) is an error that says who asked for which.
+ *
+ * A package's own needs are its settings.json `packages`, read after it is unpacked: the whole closure is resolved.
+ *
+ * It works in passes. A pass takes the requests in order, chooses a version for each package the first time it
+ * is asked for, and reads its needs. When a later request wants a higher version of one that is chosen, the pass
+ * stops, the higher version becomes the least that may be chosen (`floors`), and the pass starts again (what the
+ * lower version needed is then not asked for). The floors only go up, so it ends.
+ *
+ * Nothing in the project is changed here; what the resolver does touch is the cache (downloads) and the memory.
+ */
+class resolver {
+    private context : hone_context;
+    private files : project_files;
+    /** the lock as it is now: the versions to keep, and the hashes to check downloads against */
+    private locked : dictionary<string, lock_entry>;
+    private links : dictionary<string, string>;
+    /** the lowest version that may be chosen for a package (the lock's, what `update` asked for, what a pass found) */
+    private floors : dictionary<string, semver> = new dictionary<string, semver>();
+    /** the packages already unpacked and read: "address@version" */
+    private known : dictionary<string, loaded_package> = new dictionary<string, loaded_package>();
+
+    resolver(context: hone_context, files: project_files, locked: dictionary<string, lock_entry>, links: dictionary<string, string>) {
+        self->context = context;
+        self->files = files;
+        self->locked = locked;
+        self->links = links;
+        foreach(address in locked.keys()) {
+            at := semver.parse(locked.at_or_default(address, new lock_entry("", "", "")).version);
+            if(at != null) { floors.put(address, at!!); }
+        }
+    }
+
+    /** this version, or a higher one, is what will be chosen for `address` */
+    def raise_floor(address: string, version: semver) {
+        current := floors.at(address);
+        if(current == null || version.is_newer_than(current!!)) { floors.put(address, version); }
+    }
+
+    /**
+     * The packages a project asks for (address to version), and everything they need. What the project writes is
+     * what it gets (the lock's version of a package the project names itself is not a floor; only what other
+     * packages ask for can raise it).
+     */
+    def resolve(wanted: dictionary<string, string>) : resolution {
+        foreach(address in wanted.keys()) { floors.remove(address); }
+        while(true) {
+            answer := pass(wanted);
+            if(answer != null) { return answer!!; }
+        }
+        return new resolution();
+    }
+
+    /** one pass; null when it stopped to start again with a higher floor */
+    private def pass(wanted: dictionary<string, string>) : resolution? {
+        chosen := new dictionary<string, resolved_package>();
+        answer := new resolution();
+        queue := new list<pending_request>();
+        foreach(address in wanted.keys()) { queue.add(new pending_request(address, wanted.at_or_default(address, ""), "this project")); }
+
+        next : _int64 = 0;
+        while(next < queue.size()) {
+            request := queue.at(next);
+            next++;
+            asked := semver.parse(request.version);
+            if(asked == null) { throw new hone_error("`" + request.version + "` is not a version (asked for " + request.address + " by " + request.who + ")"); }
+            line : string = request.who + " wants " + asked!!.text();
+            have := chosen.at(request.address);
+            if(have == null) {
+                version : semver = asked!!;
+                floor := floors.at(request.address);
+                if(floor != null && floor!!.same_major(version) && floor!!.is_newer_than(version)) { version = floor!!; }
+                made := new resolved_package(load(package_address.parse(request.address), version));
+                made.asked.add(line);
+                made.askers.add(request.who);
+                chosen.put(request.address, made);
+                answer.items.add(made);
+                label : string = request.address + " " + version.text();
+                foreach(need in made.package.dependencies.keys()) {
+                    queue.add(new pending_request(need, made.package.dependencies.at_or_default(need, ""), label));
+                }
+            } else {
+                have!!.asked.add(line);
+                have!!.askers.add(request.who);
+                if(have!!.package.linked) { continue; }
+                if(!asked!!.same_major(have!!.package.version)) { throw two_majors(request.address, have!!); }
+                if(asked!!.is_newer_than(have!!.package.version)) {
+                    raise_floor(request.address, asked!!);
+                    return null;
+                }
+            }
+        }
+        return answer;
+    }
+
+    private def two_majors(address: string, have: resolved_package) : hone_error {
+        return new hone_error(address + " is asked for at two different major versions: " + io_strings.join(have.asked, "; "))
+            .with_help("a package cannot be used in 1.x and 2.x at once: change what one of them asks for, or leave it out");
+    }
+
+    /** a package version unpacked, checked against the lock and the rules, and its needs read */
+    private def load(address: package_address, version: semver) : loaded_package {
+        name : string = address.text();
+        link := links.at(name);
+        if(link != null) { return load_link(address, version, files.link_path(link!!)); }
+
+        key : string = name + "@" + version.text();
+        remembered := known.at(key);
+        if(remembered != null) { return remembered!!; }
+
+        fresh : bool = false;
+        folder : string = "";
+        if(context.cache.has(address, version.text())) {
+            folder = context.cache.folder_of(address, version.text());
+        } else {
+            folder = context.cache.download(context.host, address, version.text());
+            fresh = true;
+        }
+        hash : string = tree_hash.of(folder);
+        entry := locked.at(name);
+        if(entry != null && entry!!.version == version.text() && entry!!.sha256 != hash) {
+            if(!fresh) {
+                // the cache may be damaged: ask the host once more before saying the code is not the code that was locked
+                folder = context.cache.download(context.host, address, version.text());
+                hash = tree_hash.of(folder);
+            }
+            if(entry!!.sha256 != hash) {
+                context.cache.remove(address, version.text());
+                throw new hone_error(name + " " + version.text() + " is not the code this project was locked to")
+                    .with_help("a tag was moved or the download changed; nothing was built from it. To use the new code on purpose, delete its line from packages.lock and run `hone install`");
+            }
+        }
+
+        loaded := new loaded_package(address, version, folder);
+        loaded.sha256 = hash;
+        settings := project_files.settings_of(folder);
+        if(settings != null) {
+            refused := package_rules.refusal(settings!!, name, version.text(), context.here);
+            if(refused != null) { throw new hone_error(refused!!).with_help("nothing was changed"); }
+        }
+        problems := package_rules.problems(folder, address, version.text(), context.sharp_version, false);
+        if(problems.size() > 0) {
+            throw new hone_error(name + " " + version.text() + " cannot be used:\n  - " + io_strings.join(problems, "\n  - ")).with_help("nothing was changed");
+        }
+        loaded.dependencies = project_files.packages_of(settings!!, "settings.json of " + name);
+        known.put(key, loaded);
+        return loaded;
+    }
+
+    /** a package that is a folder of the person's own: it is used as it stands; its needs are still resolved */
+    private def load_link(address: package_address, version: semver, folder: string) : loaded_package {
+        loaded := new loaded_package(address, version, folder);
+        loaded.linked = true;
+        settings := project_files.settings_of(folder);
+        if(settings != null) {
+            loaded.dependencies = project_files.packages_of(settings!!, "settings.json of " + folder);
+        }
+        return loaded;
+    }
+}

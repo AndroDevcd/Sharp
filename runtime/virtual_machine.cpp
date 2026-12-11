@@ -20,6 +20,7 @@
 #include "util/time.h"
 #include "multitasking/fiber/task_controller.h"
 #include "interrupts/native/math_functions.h"
+#include "interrupts/text_support.h"
 #include "interrupts/native/random_numbers.h"
 #include "vm_initializer.h"
 #include "util/File.h"
@@ -902,6 +903,14 @@ void main_vm_loop(sharp_function *frame)
                 TC(TC_REG_DEC(dual_arg2) TC_RT(dual_arg1) = tk_dec;)
                 regs[dual_arg1].d = fabs(regs[dual_arg2].d);
                 branch
+            STRHASH:    // the hash of the text of the object in slot b (a header read, once it is worked out)
+                TC(TC_RT(dual_arg1) = tk_int;)
+                regs[dual_arg1].i = text_hash_of((task->fp + dual_arg2)->obj.o);
+                branch
+            STREQ:      // do the objects of slots b and c hold the same characters?
+                TC(TC_RT(triple_arg1) = tk_int;)
+                regs[triple_arg1].i = text_same_of((task->fp + triple_arg2)->obj.o, (task->fp + triple_arg3)->obj.o) ? 1 : 0;
+                branch
             DMATH_S:
                 TC(TC_ST(task->fp + triple_arg1) = tk_dec;)
                 SLOT(triple_arg1).d = math_function((int)triple_arg3, SLOT(triple_arg2).d, 0);
@@ -1276,6 +1285,37 @@ void main_vm_loop(sharp_function *frame)
             DJGE_K: slot_jump(SLOT(triple_arg1).d >= (double)triple_arg2)
             DJEQ_K: slot_jump(SLOT(triple_arg1).d == (double)triple_arg2)
             DJNE_K: slot_jump(SLOT(triple_arg1).d != (double)triple_arg2)
+            // fp[a] looked up among `count` values from `low` on: on to its own of the jumps that follow, or behind them
+            JTAB_S: {
+                const uint64_t at = (uint64_t)SLOT(single_arg).i - (uint64_t)(int64_t)raw_arg2;
+                const uint64_t entries = (uint32_t)*(task->pc+2);
+                const uint64_t on = 3 + (at < entries ? at : entries);
+                branch_for(on)
+            }
+            // fp[d] = the (fp[a] - low)-th of the `count` numbers behind the instruction (each in a NOP), or `other`
+            VTAB_S: {
+                TC(TC_ST(task->fp + single_arg) = tk_int;)
+                const uint64_t at = (uint64_t)SLOT((int32_t)*(task->pc+1)).i - (uint64_t)(int64_t)(int32_t)*(task->pc+2);
+                const uint64_t entries = (uint32_t)*(task->pc+3);
+                SLOT(single_arg).i = at < entries ? (Int)((int32_t)*(task->pc + 5 + at) >> 8) : (Int)(int32_t)*(task->pc+4);
+                branch_for(5)
+            }
+            // fp[a] = fp[b] / <second word>, and the remainder: a division by a number written in the program
+            IDIV_S:
+                TC(TC_ST(task->fp + triple_arg1) = tk_int;)
+                SLOT(triple_arg1).i = vm_quotient((Int)SLOT(triple_arg2).i, (Int)raw_arg2);
+                branch_for(2)
+            IMOD_S:
+                TC(TC_ST(task->fp + triple_arg1) = tk_int;)
+                SLOT(triple_arg1).i = vm_remainder((Int)SLOT(triple_arg2).i, (Int)raw_arg2);
+                branch_for(2)
+            // fp[d] = the number of the class of the object in fp[<second word>], -1 when it has none
+            CLASSOF_S: {
+                TC(TC_ST(task->fp + single_arg) = tk_int;)
+                const sharp_object *of = (task->fp + raw_arg2)->obj.o;
+                SLOT(single_arg).i = of != nullptr && of->has_class() ? (Int)of->class_id() : (Int)-1;
+                branch_for(2)
+            }
         state_check:
         if(thread->signal) {
             // the garbage collector's safe point (memory/tracing_collector.h)

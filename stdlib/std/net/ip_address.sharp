@@ -1,0 +1,552 @@
+mod std.net;
+
+import ( std.io )
+
+/**
+ * AN INTERNET ADDRESS (IP version 4 or 6): parsed, compared, written, and asked what kind it is
+ *
+ *      one := ip_address.parse("203.0.113.7");
+ *      two := ip_address.parse("2001:DB8:0:0:0:0:0:1");
+ *      two.to_string()                         // "2001:db8::1" (the form RFC 5952 recommends)
+ *      one.is_private()                        // false
+ *      ip_address.parse("fe80::1").is_link_local()
+ *      ip_address.try_parse("1.2.3")           // null - no exception for text that is not an address
+ *      ip_address.parse("::ffff:10.0.0.1").unmap()     // the version 4 address 10.0.0.1
+ *      ip_address.of_number(3221225985)        // 192.0.2.1 (a version 4 address from its 32 bits)
+ *
+ * WHAT IS ACCEPTED. Version 4: exactly four decimal numbers 0 to 255 with dots, no leading zeros ("010" could be 8 or
+ * 10 depending on who reads it, and that disagreement is how filters are bypassed, so it is refused), no spaces,
+ * nothing shorthand ("127.1" and "0x7f.0.0.1" are NOT addresses here). Version 6 (RFC 4291): eight groups of one to
+ * four hex digits in either case, one "::" for a run of zero groups (also for just one group, as RFC 4291 allows),
+ * and a version 4 address in the last 32 bits ("::ffff:192.0.2.1", "64:ff9b::192.0.2.1"). Refused: ":::", two "::",
+ * a single leading or trailing colon, five hex digits in a group, more than eight groups, "[::1]" (brackets belong to
+ * a URL: see strip_brackets), and a zone ("fe80::1%eth0") unless you ask with parse_scoped.
+ *
+ * WHAT IS WRITTEN: version 4 as "a.b.c.d"; version 6 in lower case without leading zeros, the longest run of two or
+ * more zero groups (the first when equal) written "::", and an address that is version 4 inside version 6 as
+ * "::ffff:a.b.c.d" (RFC 5952 section 5).
+ *
+ * THE KINDS (for a version 6 address that holds a version 4 one - "::ffff:10.0.0.1" - the answer is the version 4 one):
+ *      is_unspecified   0.0.0.0, ::                       is_loopback    127.0.0.0/8, ::1
+ *      is_private       10/8 172.16/12 192.168/16, fc00::/7 (RFC 1918, RFC 4193)
+ *      is_link_local    169.254/16, fe80::/10             is_multicast   224.0.0.0/4, ff00::/8
+ *      is_shared        100.64/10 (carrier grade NAT, RFC 6598)
+ *      is_global        none of the above, and not broadcast, "this network" 0/8, 192.0.0.0/24, documentation
+ *                       ranges (192.0.2/24, 198.51.100/24, 203.0.113/24, 2001:db8::/32), benchmarking 198.18/15,
+ *                       reserved 240/4 - i.e. an address worth contacting on the open internet. A conservative
+ *                       test, not the IANA registry in full.
+ *
+ * Immutable, and safe to share between threads. equals() compares the family and every bit (a zone is not part of
+ * it); hash() agrees with it.
+ *
+ *      Java comparison: java.net.InetAddress (which resolves names; this does not). Go: net/netip.Addr.
+ *      Python: ipaddress.ip_address.
+ */
+class ip_address {
+    private raw : _int8[];
+    private zone_name : string = "";
+
+    private ip_address(bytes: _int8[], zone: string) {
+        raw = bytes;
+        zone_name = zone;
+    }
+
+    // ================================================================ making one
+
+    /** the version 4 address a.b.c.d (each 0 to 255) */
+    static def v4(a: _int64, b: _int64, c: _int64, d: _int64) : ip_address {
+        if(a < 0 || a > 255 || b < 0 || b > 255 || c < 0 || c > 255 || d < 0 || d > 255) {
+            throw new illegal_argument_exception("ip_address.v4: every part is 0 to 255");
+        }
+        bytes := new _int8[4];
+        bytes[0] = a; bytes[1] = b; bytes[2] = c; bytes[3] = d;
+        return new ip_address(bytes, "");
+    }
+
+    /** a version 4 address from its 32 bits (0 to 4294967295; 16777217 is 1.0.0.1) */
+    static def of_number(value: _int64) : ip_address {
+        if(value < 0 || value > 4294967295) { throw new illegal_argument_exception("ip_address.of_number: " + value + " is not 32 bits"); }
+        bytes := new _int8[4];
+        bytes[0] = (value >> 24) & 0xFF; bytes[1] = (value >> 16) & 0xFF; bytes[2] = (value >> 8) & 0xFF; bytes[3] = value & 0xFF;
+        return new ip_address(bytes, "");
+    }
+
+    /** a version 6 address from its two halves, as 64 bit numbers (the sign is just a bit: 0 - 1 is all ones) */
+    static def of_halves(high: _int64, low: _int64) : ip_address {
+        bytes := new _int8[16];
+        for(i : _int64 = 0; i < 8; i++) {
+            bytes[i] = (high >> (56 - 8 * i)) & 0xFF;
+            bytes[8 + i] = (low >> (56 - 8 * i)) & 0xFF;
+        }
+        return new ip_address(bytes, "");
+    }
+
+    /** the address of 4 bytes (version 4) or 16 bytes (version 6), most significant first; a copy is made */
+    static def of_bytes(bytes: _int8[]) : ip_address {
+        if(sizeof(bytes) != 4 && sizeof(bytes) != 16) {
+            throw new illegal_argument_exception("ip_address.of_bytes: an address is 4 or 16 bytes, not " + sizeof(bytes));
+        }
+        return new ip_address(copy_of(bytes), "");
+    }
+
+    /** the same, from the 4 or 16 bytes at `at` of `data` (a name server's answer) */
+    static def of_bytes_at(data: _int8[], at: _int64, count: _int64) : ip_address {
+        if(count != 4 && count != 16) { throw new illegal_argument_exception("ip_address.of_bytes_at: an address is 4 or 16 bytes, not " + count); }
+        if(at < 0 || at + count > sizeof(data)) { throw new illegal_argument_exception("ip_address.of_bytes_at: the address is not inside the data"); }
+        bytes := new _int8[count];
+        for(i : _int64 = 0; i < count; i++) { bytes[i] = data[at + i]; }
+        return new ip_address(bytes, "");
+    }
+
+    private static def copy_of(bytes: _int8[]) : _int8[] {
+        made := new _int8[sizeof(bytes)];
+        for(i : _int64 = 0; i < sizeof(bytes); i++) { made[i] = bytes[i]; }
+        return made;
+    }
+
+    static def unspecified_v4() : ip_address { return v4(0, 0, 0, 0); }
+    static def loopback_v4() : ip_address { return v4(127, 0, 0, 1); }
+    static def loopback_v6() : ip_address { return of_halves(0, 1); }
+
+    // ================================================================ parsing
+
+    /** the address `text` is; throws parse_exception (an illegal_argument_exception) when it is none, saying why */
+    static def parse(text: string) : ip_address {
+        why : string = problem_of(text, false);
+        if(sizeof(why.data) > 0) { throw new parse_exception("`" + shown(text) + "` is not an IP address: " + why); }
+        return made_of(text, false);
+    }
+
+    /** the address `text` is, or null */
+    static def try_parse(text: string) : ip_address? {
+        if(sizeof(problem_of(text, false).data) > 0) { return null; }
+        return made_of(text, false);
+    }
+
+    /** like parse, but a version 6 address may end in "%zone" ("fe80::1%eth0", "fe80::1%12"): the zone is kept (zone()) */
+    static def parse_scoped(text: string) : ip_address {
+        why : string = problem_of(text, true);
+        if(sizeof(why.data) > 0) { throw new parse_exception("`" + shown(text) + "` is not an IP address: " + why); }
+        return made_of(text, true);
+    }
+
+    /** "[2001:db8::1]" is "2001:db8::1" (what stands between the brackets of a URL's host); anything else comes back as it is */
+    static def strip_brackets(text: string) : string {
+        n : _int64 = sizeof(text.data);
+        if(n >= 2 && text.data!![0] == '[' && text.data!![n - 1] == ']') { return io_strings.slice(text, 1, n - 1); }
+        return text;
+    }
+
+    private static def shown(text: string) : string {
+        if(sizeof(text.data) > 60) { return io_strings.slice(text, 0, 60) + "..."; }
+        return text;
+    }
+
+    /** "" when `text` is an address; else what is wrong with it */
+    private static def problem_of(text: string, allow_zone: bool) : string {
+        n : _int64 = sizeof(text.data);
+        if(n == 0) { return "it is empty"; }
+        if(n > 80) { return "it is far too long"; }
+        has_colon : bool = false;
+        has_dot : bool = false;
+        for(i : _int64 = 0; i < n; i++) {
+            ch : _int64 = text.data!![i];
+            if(ch == ':') { has_colon = true; }
+            if(ch == '.') { has_dot = true; }
+        }
+        if(!has_colon) {
+            if(!has_dot) { return "it has no dots and no colons"; }
+            return v4_problem(text);
+        }
+        body : string = text;
+        if(io_strings.index_of(text, '%') >= 0) {
+            if(!allow_zone) { return "a zone (%...) is not accepted here"; }
+            at : _int64 = io_strings.index_of(text, '%') as _int64;
+            zone : string = io_strings.slice_from(text, at + 1);
+            if(sizeof(zone.data) == 0) { return "the zone after % is empty"; }
+            if(sizeof(zone.data) > 32) { return "the zone is too long"; }
+            for(i : _int64 = 0; i < sizeof(zone.data); i++) {
+                z : _int64 = zone.data!![i];
+                if(z <= 32 || z == '%' || z == '/' || z == '[' || z == ']' || z > 126) { return "the zone has a character that cannot be in one"; }
+            }
+            body = io_strings.slice(text, 0, at);
+        }
+        return v6_problem(body);
+    }
+
+    private static def is_digit(ch: _int64) : bool { return ch >= '0' && ch <= '9'; }
+
+    private static def v4_problem(text: string) : string {
+        parts := io_strings.split(text, '.');
+        if(parts.size() != 4) { return "a version 4 address has four numbers with dots between them"; }
+        for(i : _int64 = 0; i < 4; i++) {
+            part : string = parts.at(i);
+            n : _int64 = sizeof(part.data);
+            if(n == 0) { return "a number is missing between two dots"; }
+            if(n > 3) { return "`" + part + "` is more than three digits"; }
+            for(k : _int64 = 0; k < n; k++) {
+                if(!is_digit(part.data!![k])) { return "`" + part + "` is not a decimal number"; }
+            }
+            if(n > 1 && part.data!![0] == '0') { return "`" + part + "` has a leading zero (it could mean octal)"; }
+            if(io_strings.parse_int(part) > 255) { return "`" + part + "` is more than 255"; }
+        }
+        return "";
+    }
+
+    /** the number of groups of a version 6 text (an embedded version 4 address counts two), or a negative number: -1 .. a problem */
+    private static def v6_problem(body: string) : string {
+        n : _int64 = sizeof(body.data);
+        if(n < 2) { return "too short"; }
+        groups : _int64 = 0;
+        gap : bool = false;
+        i : _int64 = 0;
+        if(body.data!![0] == ':') {
+            if(body.data!![1] != ':') { return "it begins with a single colon"; }
+            gap = true;
+            i = 2;
+        }
+        if(i >= n) { return ""; }       // "::"
+        while(i < n) {
+            start : _int64 = i;
+            while(i < n && body.data!![i] != ':') { i++; }
+            group : string = io_strings.slice(body, start, i);
+            size : _int64 = sizeof(group.data);
+            if(size == 0) { return "an empty group"; }
+            if(io_strings.index_of(group, '.') >= 0) {
+                if(i != n) { return "the version 4 part must be the end"; }
+                inner : string = v4_problem(group);
+                if(sizeof(inner.data) > 0) { return "the version 4 part is wrong: " + inner; }
+                groups = groups + 2;
+                break;
+            }
+            if(size > 4) { return "a group `" + group + "` has more than four digits"; }
+            for(k : _int64 = 0; k < size; k++) {
+                if(character.digit_value(group.data!![k], 16) < 0) { return "a group `" + group + "` has a character that is not a hex digit"; }
+            }
+            groups++;
+            if(i >= n) { break; }
+            // at a colon
+            if(i + 1 < n && body.data!![i + 1] == ':') {
+                if(gap) { return "there is more than one `::`"; }
+                gap = true;
+                i = i + 2;
+                if(i >= n) { break; }       // ends with "::"
+            } else {
+                i++;
+                if(i >= n) { return "it ends with a single colon"; }
+            }
+        }
+        if(gap && groups > 7) { return "`::` must stand for at least one group of zeros, and there are " + groups + " groups already"; }
+        if(!gap && groups != 8) { return "a version 6 address has eight groups (or a `::`); this has " + groups; }
+        if(groups > 8) { return "more than eight groups"; }
+        return "";
+    }
+
+    /** `text` has been checked by problem_of */
+    private static def made_of(text: string, allow_zone: bool) : ip_address {
+        if(io_strings.index_of(text, ':') < 0) {
+            parts := io_strings.split(text, '.');
+            bytes := new _int8[4];
+            for(i : _int64 = 0; i < 4; i++) { bytes[i] = io_strings.parse_int(parts.at(i)); }
+            return new ip_address(bytes, "");
+        }
+        zone : string = "";
+        body : string = text;
+        at : _int64 = io_strings.index_of(text, '%') as _int64;
+        if(at >= 0) {
+            zone = io_strings.slice_from(text, at + 1);
+            body = io_strings.slice(text, 0, at);
+        }
+        // the groups before "::" and after it, as 16 bit numbers; an embedded version 4 address makes two
+        head := new list<_int64>();
+        tail := new list<_int64>();
+        into : list<_int64> = head;
+        n : _int64 = sizeof(body.data);
+        i : _int64 = 0;
+        if(body.data!![0] == ':') { into = tail; i = 2; }
+        while(i < n) {
+            start : _int64 = i;
+            while(i < n && body.data!![i] != ':') { i++; }
+            group : string = io_strings.slice(body, start, i);
+            if(io_strings.index_of(group, '.') >= 0) {
+                parts := io_strings.split(group, '.');
+                into.add(io_strings.parse_int(parts.at(0)) * 256 + io_strings.parse_int(parts.at(1)));
+                into.add(io_strings.parse_int(parts.at(2)) * 256 + io_strings.parse_int(parts.at(3)));
+                break;
+            }
+            value : _int64 = 0;
+            for(k : _int64 = 0; k < sizeof(group.data); k++) { value = value * 16 + character.digit_value(group.data!![k], 16); }
+            into.add(value);
+            if(i < n && i + 1 < n && body.data!![i + 1] == ':') { into = tail; i = i + 2; } else { i++; }
+        }
+        bytes := new _int8[16];
+        for(k : _int64 = 0; k < head.size(); k++) {
+            bytes[2 * k] = (head.at(k) >> 8) & 0xFF;
+            bytes[2 * k + 1] = head.at(k) & 0xFF;
+        }
+        first : _int64 = 8 - tail.size();
+        for(k : _int64 = 0; k < tail.size(); k++) {
+            bytes[2 * (first + k)] = (tail.at(k) >> 8) & 0xFF;
+            bytes[2 * (first + k) + 1] = tail.at(k) & 0xFF;
+        }
+        return new ip_address(bytes, zone);
+    }
+
+    // ================================================================ what it is
+
+    def is_v4() : bool { return sizeof(raw) == 4; }
+    def is_v6() : bool { return sizeof(raw) == 16; }
+    /** 4 or 16 */
+    def size() : _int64 { return sizeof(raw); }
+    /** the zone of a scoped version 6 address ("eth0"), else "" */
+    def zone() : string { return zone_name; }
+    /** the same address without its zone */
+    def without_zone() : ip_address { return new ip_address(raw, ""); }
+
+    /** a copy of the bytes, most significant first (4 or 16) */
+    def bytes() : _int8[] { return copy_of(raw); }
+
+    /** byte `index` as 0 to 255 */
+    def byte_at(index: _int64) : _int64 { return raw[index] & 0xFF; }
+
+    /** a version 4 address as its 32 bits (0 to 4294967295); throws illegal_state_exception for a version 6 one (see unmap) */
+    def to_number() : _int64 {
+        if(!is_v4()) { throw new illegal_state_exception("ip_address.to_number: " + to_string() + " is a version 6 address; use high() and low()"); }
+        return ((raw[0] & 0xFF) << 24) | ((raw[1] & 0xFF) << 16) | ((raw[2] & 0xFF) << 8) | (raw[3] & 0xFF);
+    }
+
+    /** the first 64 bits of a version 6 address, as a signed number with those bits */
+    def high() : _int64 { return half(0); }
+    /** the last 64 bits of a version 6 address */
+    def low() : _int64 { return half(8); }
+
+    private def half(from: _int64) : _int64 {
+        if(!is_v6()) { throw new illegal_state_exception("ip_address.high/low: " + to_string() + " is a version 4 address; use to_number()"); }
+        value : _int64 = 0;
+        for(i : _int64 = 0; i < 8; i++) { value = (value << 8) | (raw[from + i] & 0xFF); }
+        return value;
+    }
+
+    /** is this a version 6 address that holds a version 4 one ("::ffff:a.b.c.d")? */
+    def is_v4_mapped() : bool {
+        if(!is_v6()) { return false; }
+        for(i : _int64 = 0; i < 10; i++) { if(raw[i] != 0) { return false; } }
+        return (raw[10] & 0xFF) == 0xFF && (raw[11] & 0xFF) == 0xFF;
+    }
+
+    /** the version 4 address inside "::ffff:a.b.c.d"; any other address comes back as it is */
+    def unmap() : ip_address {
+        if(!is_v4_mapped()) { return self; }
+        return of_bytes_at(raw, 12, 4);
+    }
+
+    /** the version 4 address as "::ffff:a.b.c.d" (a version 6 one as it is) */
+    def map() : ip_address {
+        if(is_v6()) { return self; }
+        bytes := new _int8[16];
+        bytes[10] = 0xFF; bytes[11] = 0xFF;
+        for(i : _int64 = 0; i < 4; i++) { bytes[12 + i] = raw[i]; }
+        return new ip_address(bytes, "");
+    }
+
+    // ================================================================ the kinds
+
+    def is_unspecified() : bool {
+        a : ip_address = unmap();
+        for(i : _int64 = 0; i < sizeof(a.raw); i++) { if(a.raw[i] != 0) { return false; } }
+        return true;
+    }
+
+    def is_loopback() : bool {
+        a : ip_address = unmap();
+        if(a.is_v4()) { return (a.raw[0] & 0xFF) == 127; }
+        for(i : _int64 = 0; i < 15; i++) { if(a.raw[i] != 0) { return false; } }
+        return a.raw[15] == 1;
+    }
+
+    def is_private() : bool {
+        a : ip_address = unmap();
+        first : _int64 = a.raw[0] & 0xFF;
+        second : _int64 = a.raw[1] & 0xFF;
+        if(a.is_v4()) { return first == 10 || (first == 172 && second >= 16 && second <= 31) || (first == 192 && second == 168); }
+        return (first & 0xFE) == 0xFC;
+    }
+
+    def is_link_local() : bool {
+        a : ip_address = unmap();
+        first : _int64 = a.raw[0] & 0xFF;
+        second : _int64 = a.raw[1] & 0xFF;
+        if(a.is_v4()) { return first == 169 && second == 254; }
+        return first == 0xFE && (second & 0xC0) == 0x80;
+    }
+
+    def is_multicast() : bool {
+        a : ip_address = unmap();
+        first : _int64 = a.raw[0] & 0xFF;
+        if(a.is_v4()) { return first >= 224 && first <= 239; }
+        return first == 0xFF;
+    }
+
+    /** 100.64.0.0/10, the shared address space of carrier grade NAT */
+    def is_shared() : bool {
+        a : ip_address = unmap();
+        return a.is_v4() && (a.raw[0] & 0xFF) == 100 && ((a.raw[1] & 0xFF) & 0xC0) == 64;
+    }
+
+    /** an address to contact over the open internet: see the top of this class */
+    def is_global() : bool {
+        a : ip_address = unmap();
+        if(a.is_unspecified() || a.is_loopback() || a.is_private() || a.is_link_local() || a.is_multicast() || a.is_shared()) { return false; }
+        first : _int64 = a.raw[0] & 0xFF;
+        second : _int64 = a.raw[1] & 0xFF;
+        third : _int64 = a.raw[2] & 0xFF;
+        if(a.is_v4()) {
+            if(first == 0 || first >= 240) { return false; }                          // this network, reserved, broadcast
+            if(first == 192 && second == 0 && (third == 0 || third == 2)) { return false; }
+            if(first == 198 && (second == 18 || second == 19)) { return false; }
+            if(first == 198 && second == 51 && third == 100) { return false; }
+            if(first == 203 && second == 0 && third == 113) { return false; }
+            return true;
+        }
+        if(first == 0x20 && second == 0x01 && third == 0x0D && (a.raw[3] & 0xFF) == 0xB8) { return false; }    // documentation
+        return true;
+    }
+
+    // ================================================================ comparing
+
+    /** the same family and the same bits (zones do not count) */
+    def equals(other: ip_address) : bool {
+        if(sizeof(raw) != sizeof(other.raw)) { return false; }
+        for(i : _int64 = 0; i < sizeof(raw); i++) { if(raw[i] != other.raw[i]) { return false; } }
+        return true;
+    }
+
+    /** a negative number, 0 or a positive one: version 4 before version 6, then by the bytes */
+    def compare_to(other: ip_address) : _int64 {
+        if(sizeof(raw) != sizeof(other.raw)) { return sizeof(raw) < sizeof(other.raw) ? 0 - 1 : 1; }
+        for(i : _int64 = 0; i < sizeof(raw); i++) {
+            x : _int64 = raw[i] & 0xFF;
+            y : _int64 = other.raw[i] & 0xFF;
+            if(x != y) { return x < y ? 0 - 1 : 1; }
+        }
+        return 0;
+    }
+
+    /** a number that is the same for equal addresses */
+    def hash() : _int64 {
+        h : _int64 = 17 + sizeof(raw);
+        for(i : _int64 = 0; i < sizeof(raw); i++) { h = (h * 31 + (raw[i] & 0xFF)) & 0x7FFFFFFF; }
+        return h;
+    }
+
+    /** the address one higher (255.255.255.255 and ffff:...:ffff have none: null) */
+    def next() : ip_address? {
+        bytes := copy_of(raw);
+        i : _int64 = sizeof(bytes) - 1;
+        while(i >= 0) {
+            if((bytes[i] & 0xFF) != 0xFF) { bytes[i] = (bytes[i] & 0xFF) + 1; return new ip_address(bytes, ""); }
+            bytes[i] = 0;
+            i--;
+        }
+        return null;
+    }
+
+    /** the address one lower (0.0.0.0 and :: have none: null) */
+    def previous() : ip_address? {
+        bytes := copy_of(raw);
+        i : _int64 = sizeof(bytes) - 1;
+        while(i >= 0) {
+            if(bytes[i] != 0) { bytes[i] = (bytes[i] & 0xFF) - 1; return new ip_address(bytes, ""); }
+            bytes[i] = 0xFF;
+            i--;
+        }
+        return null;
+    }
+
+    // ================================================================ writing
+
+    /** the text of the address (see the top of this class); with its zone for a scoped one */
+    override def to_string() : string? {
+        if(is_v4()) { return v4_text(raw, 0); }
+        text := new char_buffer();
+        // the longest run of zero groups (two or more)
+        best_at : _int64 = 0 - 1;
+        best_length : _int64 = 0;
+        run_at : _int64 = 0 - 1;
+        run_length : _int64 = 0;
+        for(g : _int64 = 0; g < 8; g++) {
+            zero : bool = raw[2 * g] == 0 && raw[2 * g + 1] == 0;
+            if(zero) {
+                if(run_at < 0) { run_at = g; run_length = 0; }
+                run_length++;
+                if(run_length > best_length) { best_length = run_length; best_at = run_at; }
+            } else {
+                run_at = 0 - 1;
+            }
+        }
+        if(best_length < 2) { best_at = 0 - 1; }
+        mapped : bool = is_v4_mapped();
+        last_group : _int64 = mapped ? 6 : 8;
+        g : _int64 = 0;
+        after_gap : bool = false;
+        while(g < last_group) {
+            if(g == best_at) {
+                text.append("::");
+                g = g + best_length;
+                after_gap = true;
+                continue;
+            }
+            if(g > 0 && !after_gap) { text.append(":"); }
+            after_gap = false;
+            value : _int64 = ((raw[2 * g] & 0xFF) << 8) | (raw[2 * g + 1] & 0xFF);
+            text.append(hex_text(value));
+            g++;
+        }
+        if(mapped) {
+            if(!after_gap) { text.append(":"); }
+            text.append(v4_text(raw, 12));
+        }
+        if(sizeof(zone_name.data) > 0) { text.append("%").append(zone_name); }
+        return text.to_string();
+    }
+
+    private static def v4_text(bytes: _int8[], at: _int64) : string {
+        return "" + (bytes[at] & 0xFF) + "." + (bytes[at + 1] & 0xFF) + "." + (bytes[at + 2] & 0xFF) + "." + (bytes[at + 3] & 0xFF);
+    }
+
+    private static def hex_text(value: _int64) : string {
+        digits : string = "0123456789abcdef";
+        if(value == 0) { return "0"; }
+        text := new char_buffer();
+        started : bool = false;
+        for(shift : _int64 = 12; shift >= 0; shift = shift - 4) {
+            digit : _int64 = (value >> shift) & 0xF;
+            if(digit != 0 || started) { text.append_char(digits.data!![digit]); started = true; }
+        }
+        return text.build();
+    }
+
+    /** a text for a URL's host: version 6 in brackets ("[::1]") */
+    def to_host() : string {
+        if(is_v6()) { return "[" + to_string()!! + "]"; }
+        return to_string()!!;
+    }
+
+    /** the name of the reverse DNS zone entry: "7.113.0.203.in-addr.arpa" (version 4), nibbles and "ip6.arpa" (version 6) */
+    def reverse_name() : string {
+        text := new char_buffer();
+        digits : string = "0123456789abcdef";
+        if(is_v4()) {
+            for(i : _int64 = 3; i >= 0; i--) { text.append("" + (raw[i] & 0xFF)).append("."); }
+            text.append("in-addr.arpa");
+            return text.build();
+        }
+        for(i : _int64 = 15; i >= 0; i--) {
+            text.append_char(digits.data!![raw[i] & 0xF]).append(".").append_char(digits.data!![(raw[i] >> 4) & 0xF]).append(".");
+        }
+        text.append("ip6.arpa");
+        return text.build();
+    }
+}
+
+// check-timing comment (to be reverted)

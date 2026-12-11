@@ -1,0 +1,279 @@
+mod std.net.api;
+
+import ( std.io, std.net )
+
+/**
+ * THE SETTINGS OF A RATE LIMIT: what the lambda of `@rate_config` is given, and calls to say more than
+ * `@rate_limit(limit, per_ms)` does. Every function returns the settings, so the calls chain.
+ *
+ *      @POST("/todos")
+ *      @rate_limit(100, 3600000, "todo_add")
+ *      @rate_config({ it ->
+ *          it.burst(10, 1000)                                  // at most 10 in any second
+ *            .sliding()                                        // the hour slides too
+ *            .key_by_header("X-Api-Key")                       // who is counted: the client's address without this
+ *            .cost_by { call -> call.body_bytes().size() > 100000 ? 5 : 1 }
+ *            .limit_for { call -> call.header("X-Plan") == "pro" ? 1000 : 100 }
+ *            .exempt { call -> call.header("X-Admin") == "yes" }
+ *            .shadow();                                        // count, report, never refuse
+ *      })
+ *
+ * The lambda runs ONCE, when the server's routes are made. What it sets is kept; the functions it is given
+ * (`key_by`, `cost_by`, `limit_for`, `exempt`) run for every request.
+ *
+ * WHAT IS THERE WITHOUT SAYING
+ *   - the caller is told by the client's address (the proxy's `X-Forwarded-For` only when the server trusts
+ *     that proxy: rate_limiting.trust_proxy)
+ *   - a call costs 1
+ *   - a burst window of 40% of the limit per 60 seconds, enforced - for a limit over a window of at least
+ *     two minutes (a shorter window is a burst window already). `no_burst()` takes it away.
+ *   - the long window is fixed and anchored at the caller's first call
+ *   - when the store breaks the call is refused (500): a failing store must not open every limit at once
+ */
+class rate_settings {
+    /** the burst window every limit over a long enough window has, unless it says another (milliseconds) */
+    static const DEFAULT_BURST_WINDOW_MS : _int64 = 60000;
+    static const DEFAULT_BURST_PERCENT : _int64 = 40;
+
+    static const KEY_ADDRESS : _int64 = 0;
+    static const KEY_HEADER : _int64 = 1;
+    static const KEY_FUNCTION : _int64 = 2;
+
+    private bucket_name : string;
+    private limit_value : _int64;
+    private window_ms : _int64;
+
+    private slides : bool = false;
+    private mode_value : _int64 = rate_rule.ENFORCE;
+
+    private burst_off : bool = false;
+    private burst_said : bool = false;
+    private burst_count : _int64 = 0;
+    private burst_percent_value : _int64 = DEFAULT_BURST_PERCENT;
+    private burst_ms : _int64 = DEFAULT_BURST_WINDOW_MS;
+    private burst_mode_value : _int64 = rate_rule.ENFORCE;
+
+    private key_kind_value : _int64 = KEY_ADDRESS;
+    private key_header_value : string = "";
+    private key_function : (http_exchange)(string)? = null;
+    private cost_value : _int64 = 1;
+    private cost_function : (http_exchange)(_int64)? = null;
+    private limit_function : (http_exchange)(_int64)? = null;
+    private exempt_function : (http_exchange)(bool)? = null;
+    private shows_limits : bool = false;
+    private opens_on_failure : bool = false;
+    private stacked := new list<rate_settings>();
+
+    /** the settings of the bucket `bucket`: `limit` calls (weights) in `per_ms` milliseconds */
+    rate_settings(bucket: string, limit: _int64, per_ms: _int64) {
+        if(limit < 1) { throw new illegal_argument_exception("a rate limit allows at least 1 call, not " + limit + " (bucket `" + bucket + "`)"); }
+        if(per_ms < 1) { throw new illegal_argument_exception("the time of a rate limit is at least 1 millisecond, not " + per_ms + " (bucket `" + bucket + "`)"); }
+        bucket_name = bucket;
+        limit_value = limit;
+        window_ms = per_ms;
+    }
+
+    // ================================================================ the short window
+
+    /** at most `max` (weights) in any `per_ms` milliseconds, on top of the long window (a sliding window; `per_ms` is held between 10 ms and 5 minutes) */
+    def burst(max: _int64, per_ms: _int64) : self {
+        burst_said = true;
+        burst_off = false;
+        burst_count = max < 1 ? 1 : max;
+        burst_ms = rate_algorithm.clamp_burst_window(per_ms);
+        return self;
+    }
+
+    /** at most `percent` percent of the limit (1 to 100; never fewer than 3 calls) in any `per_ms` milliseconds */
+    def burst_percent(percent: _int64, per_ms: _int64) : self {
+        burst_said = true;
+        burst_off = false;
+        burst_count = 0;
+        burst_percent_value = percent;
+        burst_ms = rate_algorithm.clamp_burst_window(per_ms);
+        return self;
+    }
+
+    /** no burst window: only the long one counts */
+    def no_burst() : self {
+        burst_off = true;
+        return self;
+    }
+
+    /** the burst window counts and reports what it would refuse, but refuses nothing (measure before enforcing) */
+    def burst_shadow() : self {
+        burst_mode_value = rate_rule.SHADOW;
+        return self;
+    }
+
+    // ================================================================ the long window
+
+    /** the long window slides (the counter the burst window uses) instead of being fixed from the first call: nothing to gain at its edge */
+    def sliding() : self {
+        slides = true;
+        return self;
+    }
+
+    // ================================================================ who is counted
+
+    /** the calls of one client address are counted together (what there is without saying) */
+    def key_by_ip() : self {
+        key_kind_value = KEY_ADDRESS;
+        return self;
+    }
+
+    /**
+     * the calls with one value of the header `name` (an API key) are counted together. A call without it
+     * falls back to its client address. The value is never kept as it is when the store is a file: only its fingerprint.
+     */
+    def key_by_header(name: string) : self {
+        key_kind_value = KEY_HEADER;
+        key_header_value = name;
+        return self;
+    }
+
+    /** the calls for which `find` gives the same text are counted together; "" falls back to the client address */
+    def key_by(find: (http_exchange)(string)) : self {
+        key_kind_value = KEY_FUNCTION;
+        key_function = find;
+        return self;
+    }
+
+    // ================================================================ what a call costs, how much there is
+
+    /** every call costs `weight` (at least 1) */
+    def cost(weight: _int64) : self {
+        cost_value = weight < 1 ? 1 : weight;
+        return self;
+    }
+
+    /** a call costs what `weigh` says (at least 1): the SERVER decides, never the client */
+    def cost_by(weigh: (http_exchange)(_int64)) : self {
+        cost_function = weigh;
+        return self;
+    }
+
+    /** the limit of a call is what `choose` says (at least 1), the one of `@rate_limit` where it is not asked: plans and tiers */
+    def limit_for(choose: (http_exchange)(_int64)) : self {
+        limit_function = choose;
+        return self;
+    }
+
+    /** a call for which `skip` says true is not counted at all */
+    def exempt(skip: (http_exchange)(bool)) : self {
+        exempt_function = skip;
+        return self;
+    }
+
+    // ================================================================ what happens
+
+    /** count and report, refuse nothing: the arithmetic is done and `would_block` said, the call goes on */
+    def shadow() : self {
+        mode_value = rate_rule.SHADOW;
+        return self;
+    }
+
+    /** the kill switch: this limit is not looked at */
+    def off() : self {
+        mode_value = rate_rule.OFF;
+        return self;
+    }
+
+    /** every answer carries RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset, and a refusal says what the limit is (it does not otherwise) */
+    def expose_limits() : self {
+        shows_limits = true;
+        return self;
+    }
+
+    /** when the store fails, the call goes on (it is refused with 500 otherwise) */
+    def fail_open() : self {
+        opens_on_failure = true;
+        return self;
+    }
+
+    /**
+     * A second limit on the same route, with a name and rule of its own and its own settings - per client
+     * address AND per API key, say. A call goes on only when every limit lets it.
+     *
+     *      it.also("per_key", 50, 60000, { more -> more.key_by_header("X-Api-Key"); });
+     */
+    def also(bucket: string, limit: _int64, per_ms: _int64, setup: (rate_settings)()) : self {
+        other := new rate_settings(bucket, limit, per_ms);
+        setup(other);
+        stacked.add(other);
+        return self;
+    }
+
+    // ================================================================ what the server asks
+
+    def bucket() : string { return bucket_name; }
+    def limit() : _int64 { return limit_value; }
+    def per_ms() : _int64 { return window_ms; }
+    def mode() : _int64 { return mode_value; }
+    def key_kind() : _int64 { return key_kind_value; }
+    def key_header() : string { return key_header_value; }
+    def key_function_set() : bool { return key_function != null; }
+    def fixed_cost() : _int64 { return cost_value; }
+    def shows() : bool { return shows_limits; }
+    def fails_open() : bool { return opens_on_failure; }
+    def also_limits() : list<rate_settings> { return stacked; }
+
+    /** the key of a call, as these settings say; "" when it is the client address (the caller finds that) */
+    def key_of(call: http_exchange) : string {
+        if(key_kind_value == KEY_HEADER) {
+            found := call.header(key_header_value);
+            if(found == null) { return ""; }
+            return "h:" + found!!;
+        }
+        if(key_kind_value == KEY_FUNCTION) {
+            made : string = key_function!!(call);
+            if(sizeof(made.data) == 0) { return ""; }
+            return "k:" + made;
+        }
+        return "";
+    }
+
+    /** what the call costs */
+    def cost_of(call: http_exchange) : _int64 {
+        if(cost_function == null) { return cost_value; }
+        weight : _int64 = cost_function!!(call);
+        return weight < 1 ? 1 : weight;
+    }
+
+    /** is this call outside the limit? */
+    def is_exempt(call: http_exchange) : bool {
+        if(exempt_function == null) { return false; }
+        return exempt_function!!(call);
+    }
+
+    /** the limit for this call: `limit_for`'s answer, or the one given with the bucket */
+    def limit_of(call: http_exchange) : _int64 {
+        if(limit_function == null) { return limit_value; }
+        chosen : _int64 = limit_function!!(call);
+        return chosen < 1 ? 1 : chosen;
+    }
+
+    /** the numbers the algorithm works with, for a call that has `limit` */
+    def rule_for(limit: _int64) : rate_rule {
+        rule := new rate_rule();
+        rule.limit = limit;
+        rule.window_ms = window_ms;
+        rule.sliding = slides;
+        rule.mode = mode_value;
+        if(burst_off) { return rule; }
+        if(burst_said) {
+            rule.burst_mode = burst_mode_value;
+            rule.burst_window_ms = burst_ms;
+            if(burst_count > 0) { rule.burst_max = burst_count; }
+            else { rule.burst_max = rate_algorithm.burst_allowance(limit, burst_percent_value); }
+            return rule;
+        }
+        // no burst window said: one of 40% a minute, for a long window that is much longer than that
+        if(window_ms >= 2 * DEFAULT_BURST_WINDOW_MS) {
+            rule.burst_mode = burst_mode_value;
+            rule.burst_window_ms = DEFAULT_BURST_WINDOW_MS;
+            rule.burst_max = rate_algorithm.burst_allowance(limit, DEFAULT_BURST_PERCENT);
+        }
+        return rule;
+    }
+}

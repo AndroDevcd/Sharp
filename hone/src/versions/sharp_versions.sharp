@@ -1,0 +1,349 @@
+mod hone.versions;
+
+import ( std.io, std.net, std.data, std.crypto, std.system, std.util, hone, hone.packages )
+
+/**
+ * WHERE THE SHARP VERSIONS LIVE and what is known about each (the layout is the contract with the installers and the starters):
+ *
+ *      <root>/bin/                     the starters (never change between versions)
+ *      <root>/versions/<v>/            a whole release: VERSION.txt, sharp(.exe), sdb(.exe), compiler/, lib/, examples/, hone/ ...
+ *      <root>/versions/<v>-dev/        a development build (and <v>-snapshot): listed as dev / snapshot, never downloaded over,
+ *                                      never removed by prune, never offered as newer
+ *      <root>/current                  a text file: the version in use, one line
+ *      <root>/packages/, github.token  hone's own (never touched by `hone sharp`)
+ */
+class sharp_root {
+    /**
+     * The install root: SHARP_INSTALL_ROOT, else SHARP_ROOT, else the folder above `versions` when HONE_HOME is
+     * <root>/versions/<v>, else the default folder when it is there. null: none can be found.
+     */
+    static def choose(install_root: string?, sharp_root_variable: string?, hone_home: string?, default_root: string) : string? {
+        if(install_root != null && install_root!!.trim().size() > 0) { return install_root!!.trim(); }
+        if(sharp_root_variable != null && sharp_root_variable!!.trim().size() > 0) { return sharp_root_variable!!.trim(); }
+        if(hone_home != null && hone_home!!.trim().size() > 0) {
+            home : string = path.clean(hone_home!!.trim());
+            above : string = path.parent(home);
+            if(above.size() > 0 && path.file_name(above) == "versions") { return path.to_unix(path.parent(above)); }
+        }
+        if(new file(default_root).is_directory()) { return default_root; }
+        return null;
+    }
+
+    /** the default install folder of this system */
+    static def default_root() : string {
+        if(platform_info.is_windows()) {
+            return environment.value_or("LOCALAPPDATA", platform_info.home_directory() + "/AppData/Local") + "/Sharp";
+        }
+        return environment.value_or("HOME", platform_info.home_directory()) + "/.sharp";
+    }
+
+    /** the root of this run, from the environment */
+    static def of_environment() : string? {
+        return choose(environment.value("SHARP_INSTALL_ROOT"), environment.value("SHARP_ROOT"), environment.value("HONE_HOME"), default_root());
+    }
+}
+
+/** one installed version folder */
+class sharp_version_folder {
+    /** the folder's name: 0.7.0, 0.7.1-dev, 0.7.1-snapshot */
+    name : string;
+    folder : string;
+    /** "release", "dev" or "snapshot" */
+    kind : string;
+    /** the number without -dev / -snapshot, for ordering */
+    number : semver;
+
+    sharp_version_folder(name: string, folder: string, kind: string, number: semver) {
+        self->name = name;
+        self->folder = folder;
+        self->kind = kind;
+        self->number = number;
+    }
+
+    def is_release() : bool { return kind == "release"; }
+
+    /** release first, then dev, then snapshot (for the order of the same number) */
+    def rank() : _int64 { return kind == "release" ? 0 : (kind == "dev" ? 1 : 2); }
+
+    /** a line of VERSION.txt: the text after `label:` (the first of the labels that is there); "" when none is */
+    private def said(labels: list<string>) : string {
+        listing := new file(folder + "/VERSION.txt");
+        if(!listing.is_file()) { return ""; }
+        foreach(line in listing.read_text().split("\n")) {
+            foreach(label in labels) {
+                if(line.starts_with(label)) { return line.substring_after(":").trim(); }
+            }
+        }
+        return "";
+    }
+
+    /** the VM's version as VERSION.txt says it ("" when it does not) */
+    def vm() : string {
+        labels := new list<string>();
+        labels.add("virtual machine");
+        return said(labels).split(" ")[0];
+    }
+
+    /** the date VERSION.txt gives ("built: 2026-12-10, ..." or "released: ..."), "" when none */
+    def date() : string {
+        labels := new list<string>();
+        labels.add("released");
+        labels.add("built");
+        text : string = said(labels);
+        comma : _int64 = text.index_of(",") as _int64;
+        if(comma >= 0) { text = text.substring(0, comma); }
+        return text.trim();
+    }
+}
+
+/** the folder of installed versions of an install root */
+class sharp_folders {
+    root : string;
+
+    sharp_folders(root: string) {
+        self->root = root;
+    }
+
+    def versions_folder() : string { return root + "/versions"; }
+    def folder_of(name: string) : string { return versions_folder() + "/" + name; }
+    def current_path() : string { return root + "/current"; }
+
+    /** the version in use, as `current` says it; null when there is no `current` */
+    def current() : string? {
+        f := new file(current_path());
+        if(!f.is_file()) { return null; }
+        text : string = f.read_text().trim();
+        if(text.size() == 0) { return null; }
+        return text;
+    }
+
+    /** the installed versions, newest first (a dev build after the release of the same number) */
+    def installed() : list<sharp_version_folder> {
+        found := new list<sharp_version_folder>();
+        listing := new file(versions_folder());
+        if(!listing.is_directory()) { return found; }
+        foreach(entry in listing.list_files()) {
+            if(!entry.is_directory()) { continue; }
+            name : string = entry.name();
+            if(name.starts_with(".") || name.ends_with(".part") || name.ends_with(".removing")) { continue; }
+            kind : string = "release";
+            stem : string = name;
+            if(name.ends_with("-dev")) { kind = "dev"; stem = name.substring(0, name.size() - 4); }
+            else if(name.ends_with("-snapshot")) { kind = "snapshot"; stem = name.substring(0, name.size() - 9); }
+            number := semver.parse(stem);
+            if(number == null) { continue; }
+            found.add(new sharp_version_folder(name, entry.path, kind, number!!));
+        }
+        found.sort({ a, b -> b.number.compare(a.number) != 0 ? b.number.compare(a.number) : a.rank() - b.rank() });
+        return found;
+    }
+
+    def find(name: string) : sharp_version_folder? {
+        foreach(item in installed()) { if(item.name == name) { return item; } }
+        return null;
+    }
+
+    /** make `name` the version in use: a temporary file, then it takes the place of `current` */
+    def switch_to(name: string) {
+        file_utils.ensure_directory(root);
+        temporary : string = temp_files.new_path_in(root, ".current-", "");
+        file_utils.write_text(temporary, name + "\n");
+        old : string? = current();
+        try {
+            if(new file(current_path()).exists()) { new file(current_path()).remove(); }
+            file_utils.move(temporary, current_path());
+        } catch(failed: throwable) {
+            // put back what was there, and leave no temporary file
+            if(old != null && !new file(current_path()).exists()) { file_utils.write_text(current_path(), old!! + "\n"); }
+            file_utils.delete_tree(temporary);
+            throw failed;
+        }
+    }
+}
+
+/** one zip of a release: the one for one platform (`windows-x64`, `linux-x64`, `linux-arm64`, `linux-arm32` ...) */
+class sharp_download {
+    platform : string;
+    url : string = "";
+    size : decimal = 0;
+    sha256 : string = "";
+
+    sharp_download(platform: string) {
+        self->platform = platform;
+    }
+}
+
+/** one release in versions.json */
+class sharp_release {
+    version : semver;
+    released : string = "";
+    vm : string = "";
+    notes : string = "";
+    /** one zip per platform, in the order of versions.json */
+    downloads : list<sharp_download> = new list<sharp_download>();
+
+    sharp_release(version: semver) {
+        self->version = version;
+    }
+
+    /** the zip for a platform; null when this release has none */
+    def download_for(platform: string) : sharp_download? {
+        foreach(item in downloads) { if(item.platform == platform) { return item; } }
+        return null;
+    }
+
+    def has_build_for(platform: string) : bool { return download_for(platform) != null; }
+
+    /** the platforms this release has a zip for, as a list text: `linux-x64, windows-x64` */
+    def platforms_text() : string {
+        names := new list<string>();
+        foreach(item in downloads) { names.add(item.platform); }
+        return io_strings.join(names, ", ");
+    }
+}
+
+/**
+ * versions.json: the releases there are.
+ *
+ *      { "format": 2, "latest": "0.7.0", "releases": [ { "version": "0.7.0", "released": "2026-12-20", "vm": "4.0.43r19",
+ *          "notes": "https://...", "downloads": {
+ *              "linux-x64": { "url": "https://.../sharp-0.7.0-linux-x64.zip", "size": 65012345, "sha256": "..." },
+ *              "windows-x64": { ... } } } ] }
+ *
+ * ONE ZIP PER PLATFORM; a release lists the platforms it was built for, and a machine takes only its own.
+ *
+ * An unknown `format` is refused ("update hone first").
+ */
+class sharp_manifest {
+    static const understood : decimal = 2;
+
+    static def parse(text: string) : list<sharp_release> {
+        document : json_value? = null;
+        try {
+            document = json_parser.parse(text);
+        } catch(broken: json_exception) {
+            throw new hone_error("versions.json is not JSON: " + broken.get_message());
+        }
+        if(!document!!.is_object()) { throw new hone_error("versions.json must hold one JSON object"); }
+        if(document!!.number_or("format", 0) != understood) {
+            throw new hone_error("this versions.json is newer than this hone understands")
+                .with_help("run hone sharp update with a newer hone, or install Sharp by hand");
+        }
+        found := new list<sharp_release>();
+        listed := document!!.find("releases");
+        if(listed == null || !listed!!.is_array()) { throw new hone_error("versions.json has no list of releases"); }
+        for(i : _int64 = 0; i < listed!!.size(); i++) {
+            entry := listed!!.at(i);
+            number := semver.parse(entry.string_or("version", ""));
+            if(number == null) { throw new hone_error("versions.json has a release with no version like 0.7.0"); }
+            made := new sharp_release(number!!);
+            made.released = entry.string_or("released", "");
+            made.vm = entry.string_or("vm", "");
+            made.notes = entry.string_or("notes", "");
+            downloads := entry.find("downloads");
+            if(downloads == null || !downloads!!.is_object() || downloads!!.keys().size() == 0) {
+                throw new hone_error("versions.json: release " + number!!.text() + " has no downloads");
+            }
+            foreach(platform in downloads!!.keys()) {
+                one := downloads!!.member(platform);
+                made_one := new sharp_download(platform);
+                made_one.url = one.string_or("url", "");
+                made_one.size = one.number_or("size", 0);
+                made_one.sha256 = one.string_or("sha256", "").to_lower();
+                if(made_one.url.size() == 0 || made_one.sha256.size() != 64) {
+                    throw new hone_error("versions.json: the " + platform + " download of release " + number!!.text() + " has no url or no sha256");
+                }
+                made.downloads.add(made_one);
+            }
+            found.add(made);
+        }
+        found.sort({ a, b -> b.version.compare(a.version) });
+        return found;
+    }
+}
+
+/** WHERE THE RELEASES COME FROM: the real site, or (tests, HONE_SHARP_HOST_FOLDER) a folder */
+interface sharp_host {
+    /** the releases there are, newest first */
+    def releases() : list<sharp_release>;
+
+    /** the release's zip for one platform, into the file `into` (only the zip of the machine's platform is ever asked for) */
+    def fetch(item: sharp_download, into: string);
+}
+
+/** a folder holding versions.json and the zip files it names (relative urls), for tests */
+class sharp_folder_host : sharp_host {
+    root : string;
+    /** the zips that were asked for, in order (a test counts them: only the machine's platform's zip is ever asked for) */
+    asked_for : list<string> = new list<string>();
+
+    sharp_folder_host(root: string) {
+        self->root = root;
+    }
+
+    override def releases() : list<sharp_release> {
+        listing := new file(root + "/versions.json");
+        if(!listing.is_file()) { throw new hone_error("could not reach the list of Sharp versions (no versions.json in " + root + ")"); }
+        return sharp_manifest.parse(listing.read_text());
+    }
+
+    override def fetch(item: sharp_download, into: string) {
+        if(item.url.contains("://")) { throw new hone_error("the folder host holds its zips beside versions.json: " + item.url + " is an address"); }
+        source := new file(root + "/" + item.url);
+        if(!source.is_file()) { throw new hone_error("the download " + item.url + " is not there"); }
+        asked_for.add(item.url);
+        file_utils.copy(source.path, into);
+    }
+}
+
+/**
+ * THE REAL HOST: versions.json on the Sharp site (GitHub Pages), and the zip the manifest names, over https only, through the
+ * proxy the environment names (as every request of hone).
+ *
+ * THE ADDRESS OF THE SITE IS THE ONE CONSTANT BELOW. It is the address GitHub Pages gives the repository AndroDevcd/Sharp;
+ * versions.json is NOT published there yet.
+ */
+class sharp_web_host : sharp_host {
+    static const site : string = "https://androdevcd.github.io/Sharp";
+
+    private client : http_client = new http_client();
+    base_address : string = site;
+
+    sharp_web_host() {
+        client.agent = "hone/" + hone_cli.version();
+        client.use_proxy_from_environment();
+    }
+
+    override def releases() : list<sharp_release> {
+        answer := ask_site(base_address + "/versions.json");
+        if(!answer.ok()) { throw new hone_error("could not get the list of Sharp versions (" + base_address + "/versions.json answered " + answer.status + ")"); }
+        listed := sharp_manifest.parse(answer.text());
+        foreach(item in listed) {
+            foreach(one in item.downloads) {
+                if(!one.url.starts_with("https://")) { throw new hone_error("versions.json names a download that is not https: " + one.url); }
+            }
+        }
+        return listed;
+    }
+
+    override def fetch(item: sharp_download, into: string) {
+        if(!item.url.starts_with("https://")) { throw new hone_error("a download must be https: " + item.url); }
+        answer := ask_site(item.url);
+        if(!answer.ok()) { throw new hone_error("the download " + item.url + " answered " + answer.status); }
+        file_utils.ensure_directory(new file(into).parent_path()!!);
+        new file(into).write_bytes(answer.bytes());
+    }
+
+    private def ask_site(where: string) : http_response {
+        try {
+            return client.send(new http_request("GET", where));
+        } catch(failed: http_exception) {
+            via := http_proxy.from_environment(true);
+            if(via != null && via!!.applies_to("androdevcd.github.io", 443)) {
+                throw new hone_error("could not reach the Sharp site through the proxy " + via!!.host + ":" + via!!.port)
+                    .with_help("check HTTPS_PROXY (and NO_PROXY), or unset them to go direct");
+            }
+            throw new hone_error("could not reach the Sharp site (" + failed.get_message() + ")").with_help("check the network");
+        }
+    }
+}

@@ -1,0 +1,247 @@
+mod std.pki;
+
+import ( std.io, std.data, std.crypto )
+
+/** The limits a token check applies before it reads anything: how big a token may be and how small an RSA key. */
+class jws_limits {
+    /** the longest compact token in characters (16 KiB); a longer one is refused before any decoding */
+    most_size : _int64 = 16384;
+    /** the smallest RSA key in bits that signs or verifies (2048, as RFC 7518 says) */
+    min_rsa_bits : _int64 = 2048;
+
+    jws_limits() {}
+}
+
+/** What a good signature check found: the header, the payload bytes, the algorithm, and the key that verified. */
+class jws_result {
+    header : json_value;
+    payload : _int8[];
+    algorithm : string;
+    key : jwk;
+
+    jws_result(header: json_value, payload: _int8[], algorithm: string, key: jwk) {
+        self->header = header;
+        self->payload = payload;
+        self->algorithm = algorithm;
+        self->key = key;
+    }
+
+    /** the payload as text (UTF-8); token_exception("malformed") when it is not */
+    def payload_text() : string {
+        text : string? = pki_util.text_of(payload);
+        if(text == null) { throw new token_exception("malformed", "the payload is not UTF-8 text"); }
+        return text!!;
+    }
+}
+
+/**
+ * JSON WEB SIGNATURES (RFC 7515), compact form: `header.payload.signature`, each part Base64url. This is the signing and the
+ * checking of the bytes; `jwt_verifier` builds the checks of claims (expiry, issuer, audience ...) on top.
+ *
+ *      key := jwk.of_private(ec_private_key.generate(ec_curve.P256)).with_kid("k1");
+ *      token := jws.sign("ES256", key, payload_bytes);                          // header {"alg":"ES256","kid":"k1"}
+ *      result := jws.verify(token, allowed, keys, new jws_limits());            // jws_result, or token_exception
+ *
+ * ALGORITHMS: HS256 HS384 HS512 (HMAC), RS256 RS384 RS512 (RSA PKCS#1 v1.5), PS256 PS384 PS512 (RSA-PSS, salt as long as the hash),
+ * ES256 (P-256, SHA-256), ES384 (P-384, SHA-384), ES512 (P-521, SHA-512; the "512" is the hash), EdDSA (Ed25519). Never "none",
+ * on either side. ES256K, Ed448 and the others are not offered.
+ *
+ * HOW A TOKEN IS CHECKED (every failure is a token_exception with a reason; none is a `false`):
+ *   1. the size is under the limit, there are exactly three parts of strict Base64url (no padding, no spaces, no other alphabet);
+ *   2. the header is a JSON object without repeated names; `alg` is a text and one of the ALLOWED algorithms the caller names -
+ *      the token does not choose how it is checked; "none" is never allowed even if the caller lists it; `crit` (a header that
+ *      says "you must understand these other members") makes the token unacceptable since none are understood; `b64` is refused;
+ *   3. the keys: only keys given by the caller are used (never a key named by the token: `jku`, `jwk` and `x5u` are ignored);
+ *      `kid` picks among them, a token without `kid` is tried against each key that suits; a key must suit the algorithm by
+ *      its kind (an RSA key never verifies an HS256 token, so a public key can not be misused as an HMAC secret), its curve
+ *      (ES256 needs P-256), its `use` (not "enc"), `key_ops` (verify, when listed) and `alg` (when set it must match);
+ *   4. HMAC keys must be at least as long as the hash (RFC 7518 3.2), RSA keys at least `min_rsa_bits`;
+ *   5. the signature is checked over the exact bytes `header.payload` that were sent (HMAC with a constant-time comparison).
+ *
+ * Reasons: "malformed", "algorithm", "key", "signature", "unsupported". Java: Nimbus JOSE / jjwt; Go: golang-jwt, go-jose.
+ */
+class jws {
+    /** the algorithms this class implements */
+    static def algorithms() : list<string> {
+        made := new list<string>();
+        names := new string[] { "HS256", "HS384", "HS512", "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA" };
+        for(i : _int64 = 0; i < sizeof(names); i++) { made.add(names[i]); }
+        return made;
+    }
+
+    /** the hash of an algorithm name; 0 for EdDSA and unknown names */
+    static def hash_of(algorithm: string) : _int64 {
+        if(algorithm == "HS256" || algorithm == "RS256" || algorithm == "PS256" || algorithm == "ES256") { return hash_kind.SHA256; }
+        if(algorithm == "HS384" || algorithm == "RS384" || algorithm == "PS384" || algorithm == "ES384") { return hash_kind.SHA384; }
+        if(algorithm == "HS512" || algorithm == "RS512" || algorithm == "PS512" || algorithm == "ES512") { return hash_kind.SHA512; }
+        return 0;
+    }
+
+    static def is_known(algorithm: string) : bool {
+        return algorithm == "EdDSA" || hash_of(algorithm) != 0;
+    }
+
+    // ---------------------------------------------------------------- signing
+
+    /** a token for `payload` signed with `key` (a private key, or a symmetric key for HS*). The header is {"alg":...} and {"kid":...} when the key has one. */
+    static def sign(algorithm: string, key: jwk, payload: _int8[]?) : string {
+        header := json_value.new_object();
+        header.put_string("alg", algorithm);
+        if(key.kid != null) { header.put_string("kid", key.kid!!); }
+        return sign(header, key, payload);
+    }
+
+    /** the same with a header of the caller ("typ", "cty" ...); its "alg" names the algorithm */
+    static def sign(header: json_value, key: jwk, payload: _int8[]?) : string {
+        if(!header.has("alg") || !header.member("alg").is_string()) { throw new token_exception("algorithm", "the header has no alg"); }
+        algorithm : string = header.member("alg").as_string();
+        if(algorithm == "none" || !is_known(algorithm)) { throw new token_exception("algorithm", "the algorithm " + algorithm + " is not offered"); }
+        if(header.has("crit") || header.has("b64")) { throw new token_exception("unsupported", "crit and b64 headers are not supported"); }
+        input : string = pki_util.base64url_encode(header.to_string()!!.data) + "." + pki_util.base64url_encode(payload);
+        signature : _int8[] = sign_input(algorithm, key, input.data!!, new jws_limits());
+        return input + "." + pki_util.base64url_encode(signature);
+    }
+
+    /** the signature of `input` (the ASCII bytes of header.payload) */
+    static def sign_input(algorithm: string, key: jwk, input: _int8[], limits: jws_limits) : _int8[] {
+        if(!key.suits(algorithm)) { throw new token_exception("key", "this " + key.kty + " key does not suit " + algorithm); }
+        kind : _int64 = hash_of(algorithm);
+        try {
+            if(key.kty == jwk.OCT) {
+                check_secret(key.secret()!!, kind);
+                return mac.hmac(kind, key.secret(), input);
+            }
+            priv : private_key? = key.private_key();
+            if(priv == null) { throw new token_exception("key", "a private key is needed to sign"); }
+            if(key.kty == jwk.RSA) {
+                check_rsa_size(key, limits);
+                if(algorithm.starts_with("RS")) { return (priv as rsa_private_key).sign_pkcs1(kind, input); }
+                return (priv as rsa_private_key).sign_pss(kind, input, hash_kind.size_of(kind));
+            }
+            if(algorithm == "EdDSA") { return (priv as ed25519_private_key).sign(input); }
+            return (priv as ec_private_key).sign_raw(kind, input);
+        } catch(e: token_exception) {
+            throw e;
+        } catch(e: crypto_exception) {
+            throw new token_exception("key", "signing failed: " + e.get_message());
+        }
+    }
+
+    // ---------------------------------------------------------------- verifying
+
+    /** checks a compact token; see the class doc. `allowed` is the list of algorithm names the caller accepts, `keys` the keys it trusts. */
+    static def verify(token: string, allowed: list<string>, keys: list<jwk>, limits: jws_limits) : jws_result {
+        if(token.size() > limits.most_size) { throw new token_exception("malformed", "the token is longer than " + limits.most_size + " characters"); }
+        parts : list<string> = io_strings.split(token, '.');
+        if(parts.size() == 5) { throw new token_exception("malformed", "this is an encrypted token (JWE), not a signed one"); }
+        if(parts.size() != 3) { throw new token_exception("malformed", "a signed token has three parts separated by dots"); }
+        header_bytes : _int8[] = pki_util.base64url_decode(parts.at(0), "the header");
+        payload_bytes : _int8[] = pki_util.base64url_decode(parts.at(1), "the payload");
+        signature : _int8[] = pki_util.base64url_decode(parts.at(2), "the signature");
+        header_text : string? = pki_util.text_of(header_bytes);
+        if(header_text == null || sizeof(header_bytes) == 0) { throw new token_exception("malformed", "the header is not UTF-8 JSON"); }
+        header : json_value = jws_json.parse_object(header_text!!, "the header");
+
+        alg_value : json_value? = header.find("alg");
+        if(alg_value == null || !alg_value!!.is_string()) { throw new token_exception("malformed", "the header has no alg text"); }
+        algorithm : string = alg_value!!.as_string();
+        if(algorithm == "none" || io_strings.to_lower(algorithm) == "none") { throw new token_exception("algorithm", "unsigned tokens (alg none) are never accepted"); }
+        if(!is_known(algorithm)) { throw new token_exception("algorithm", "the algorithm " + algorithm + " is not one this library has"); }
+        if(!allowed.contains(algorithm)) { throw new token_exception("algorithm", "the algorithm " + algorithm + " is not among the allowed ones"); }
+        if(header.has("crit")) { throw new token_exception("unsupported", "the header has crit: extensions this verifier does not understand"); }
+        if(header.has("b64")) { throw new token_exception("unsupported", "the header has b64: unencoded payloads are not supported"); }
+        wanted : string? = null;
+        kid_value : json_value? = header.find("kid");
+        if(kid_value != null) {
+            if(!kid_value!!.is_string()) { throw new token_exception("malformed", "kid must be a text"); }
+            wanted = kid_value!!.as_string();
+        }
+
+        candidates := new list<jwk>();
+        for(i : _int64 = 0; i < keys.size(); i++) {
+            k : jwk = keys.at(i);
+            if(wanted != null && (k.kid == null || k.kid!! != wanted!!)) { continue; }
+            if(!k.suits(algorithm)) { continue; }
+            if(k.usage != null && k.usage!! != "sig") { continue; }
+            if(k.alg != null && k.alg!! != algorithm) { continue; }
+            if(k.key_ops.size() > 0 && !k.key_ops.contains("verify")) { continue; }
+            candidates.add(k);
+        }
+        if(candidates.size() == 0) {
+            if(wanted != null) { throw new token_exception("key", "no key with kid " + shown(wanted!!) + " that suits " + algorithm); }
+            throw new token_exception("key", "no key that suits " + algorithm);
+        }
+        input : _int8[] = (parts.at(0) + "." + parts.at(1)).data!!;
+        refusal : token_exception? = null;
+        for(i : _int64 = 0; i < candidates.size(); i++) {
+            try {
+                if(check_signature(algorithm, candidates.at(i), input, signature, limits)) {
+                    return new jws_result(header, payload_bytes, algorithm, candidates.at(i));
+                }
+            } catch(e: token_exception) {
+                refusal = e;
+            }
+        }
+        if(refusal != null) { throw refusal!!; }
+        throw new token_exception("signature", "the signature does not match");
+    }
+
+    /** a key id as a short safe text for a message (no control characters, at most 40 characters) */
+    private static def shown(text: string) : string {
+        out := new string_builder("\"");
+        for(i : _int64 = 0; i < sizeof(text.data) && i < 40; i++) {
+            c : _int64 = text.data[i] & 0xFF;
+            if(c < 32 || c > 126) { out.append("?"); } else { out.append(io_strings.from_char(c)); }
+        }
+        out.append("\"");
+        return out.build();
+    }
+
+    private static def check_signature(algorithm: string, key: jwk, input: _int8[], signature: _int8[], limits: jws_limits) : bool {
+        kind : _int64 = hash_of(algorithm);
+        try {
+            if(key.kty == jwk.OCT) {
+                check_secret(key.secret()!!, kind);
+                return mac.verify(kind, key.secret(), input, signature);
+            }
+            pub : public_key = key.public_key()!!;
+            if(key.kty == jwk.RSA) {
+                check_rsa_size(key, limits);
+                r : rsa_public_key = pub as rsa_public_key;
+                if(algorithm.starts_with("RS")) { return r.verify_pkcs1(kind, input, signature); }
+                return r.verify_pss(kind, input, signature, hash_kind.size_of(kind));
+            }
+            if(algorithm == "EdDSA") { return (pub as ed25519_public_key).verify(input, signature); }
+            return (pub as ec_public_key).verify_raw(kind, input, signature);
+        } catch(e: token_exception) {
+            throw e;
+        } catch(e: crypto_exception) {
+            return false;
+        }
+    }
+
+    private static def check_secret(secret: _int8[], kind: _int64) {
+        if(sizeof(secret) < hash_kind.size_of(kind)) {
+            throw new token_exception("key", "an HMAC key must be at least as long as the hash (" + hash_kind.size_of(kind) + " bytes), this one has " + sizeof(secret));
+        }
+    }
+
+    private static def check_rsa_size(key: jwk, limits: jws_limits) {
+        if(key.bits() < limits.min_rsa_bits) {
+            throw new token_exception("key", "an RSA key of " + key.bits() + " bits is below the minimum of " + limits.min_rsa_bits);
+        }
+    }
+
+    /**
+     * The header and payload of a token WITHOUT checking anything: for looking at the `kid` or `iss` to decide which key to fetch. Never
+     * act on what this returns; verify first. token_exception("malformed") for a token that is not three Base64url parts of JSON.
+     */
+    static def peek_header(token: string) : json_value {
+        if(token.size() > 65536) { throw new token_exception("malformed", "the token is too long"); }
+        parts : list<string> = io_strings.split(token, '.');
+        if(parts.size() < 2) { throw new token_exception("malformed", "not a token"); }
+        text : string? = pki_util.text_of(pki_util.base64url_decode(parts.at(0), "the header"));
+        if(text == null) { throw new token_exception("malformed", "the header is not UTF-8"); }
+        return jws_json.parse_object(text!!, "the header");
+    }
+}

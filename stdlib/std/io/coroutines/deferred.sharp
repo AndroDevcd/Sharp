@@ -69,7 +69,7 @@ class deferred<t> base job {
         if(state == 5) {        // job.CANCELLED
             throw failure!!;
         }
-        return result!!;
+        return result as t;     // (not `!!`: a deferred<thing?> may have null as its answer)
     }
 
     /**

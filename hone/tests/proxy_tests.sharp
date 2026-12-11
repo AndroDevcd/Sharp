@@ -1,0 +1,169 @@
+mod hone_tests;
+
+import ( std.io, std.net, std.compress, std.system, std.testing, hone, hone.hosts, hone.packages )
+
+/** what GitHub's tag list looks like for a repository with the tags v1.0.0 and v1.1.0, as the body of an answer */
+def tag_list_answer() : string {
+    body := "001e# service=git-upload-pack\n0000"
+        + fixture.pkt("1111111111111111111111111111111111111111 refs/tags/v1.0.0\n")
+        + fixture.pkt("2222222222222222222222222222222222222222 refs/tags/v1.1.0\n")
+        + "0000";
+    return "HTTP/1.1 200 OK\r\nContent-Type: application/x-git-upload-pack-advertisement\r\nContent-Length: " + body.size() + "\r\nConnection: close\r\n\r\n" + body;
+}
+
+def clear_proxy_variables() {
+    environment.remove("HTTPS_PROXY");
+    environment.remove("HTTP_PROXY");
+    environment.remove("NO_PROXY");
+    environment.remove("https_proxy");
+    environment.remove("http_proxy");
+    environment.remove("no_proxy");
+}
+
+/**
+ * hone behind a proxy: the requests go through the proxy the environment names, over a pretend network (no real socket,
+ * no real proxy). The proxy's login is in its address (user:s3cret@...) and must never be shown.
+ */
+tests "hone.proxy" {
+    net : mock_network_hal;
+    before_each {
+        clear_proxy_variables();
+        net = test_network();
+    }
+    after_each {
+        clear_proxy_variables();
+        temp_files.cleanup();
+    }
+
+    test "the tag list goes through the proxy named by HTTPS_PROXY, with its login" {
+        environment.put("HTTPS_PROXY", "http://alice:s3cret@10.9.9.9:3128");
+        proxy := net.tcp("10.9.9.9", 3128);
+        proxy.on_data {
+            if(it.request.text().starts_with("CONNECT")) { it.respond.text("HTTP/1.1 200 Connection established\r\n\r\n"); }
+            else { it.respond.text(tag_list_answer()); }
+        };
+        tags := new github_host(null).tags(package_address.parse("github.com/o/r"));
+        expect(tags.size()).should_be(2);
+        expect(tags.at(1)).should_be("v1.1.0");
+        seen := proxy.received_text();
+        expect_true(seen.starts_with("CONNECT github.com:443 HTTP/1.1\r\n"));
+        expect(seen).should_contain("Proxy-Authorization: Basic ");
+        expect(seen).should_contain("GET /o/r.git/info/refs?service=git-upload-pack HTTP/1.1");
+        expect_false(seen.contains("GET https://"));
+    }
+
+    test "the lower case name works too" {
+        environment.put("https_proxy", "10.9.9.9:3128");
+        proxy := net.tcp("10.9.9.9", 3128);
+        proxy.on_data {
+            if(it.request.text().starts_with("CONNECT")) { it.respond.text("HTTP/1.1 200 Connection established\r\n\r\n"); }
+            else { it.respond.text(tag_list_answer()); }
+        };
+        expect(new github_host(null).tags(package_address.parse("github.com/o/r")).size()).should_be(2);
+        expect(proxy.received_text()).should_contain("CONNECT github.com:443");
+    }
+
+    test "NO_PROXY naming github.com goes direct and the proxy is never asked" {
+        environment.put("HTTPS_PROXY", "10.9.9.9:3128");
+        environment.put("NO_PROXY", "github.com");
+        proxy := net.tcp("10.9.9.9", 3128);
+        proxy.on_data { it.respond.text("HTTP/1.1 500 should not be asked\r\n\r\n"); };
+        direct := net.tcp("github.com", 443);
+        direct.on_data { it.respond.text(tag_list_answer()); };
+        tags := new github_host(null).tags(package_address.parse("github.com/o/r"));
+        expect(tags.size()).should_be(2);
+        expect(proxy.received_text()).should_be("");
+        expect(direct.received_text()).should_contain("GET /o/r.git/info/refs?service=git-upload-pack");
+    }
+
+    test "no variable, no proxy" {
+        proxy := net.tcp("10.9.9.9", 3128);
+        proxy.on_data { it.respond.text("HTTP/1.1 500 should not be asked\r\n\r\n"); };
+        direct := net.tcp("github.com", 443);
+        direct.on_data { it.respond.text(tag_list_answer()); };
+        expect(new github_host(null).tags(package_address.parse("github.com/o/r")).size()).should_be(2);
+        expect(proxy.received_text()).should_be("");
+    }
+
+    test "the token goes only into the tunnelled request, never into the proxy's CONNECT" {
+        environment.put("HTTPS_PROXY", "http://alice:s3cret@10.9.9.9:3128");
+        proxy := net.tcp("10.9.9.9", 3128);
+        proxy.on_data {
+            if(it.request.text().starts_with("CONNECT")) { it.respond.text("HTTP/1.1 200 Connection established\r\n\r\n"); }
+            else { it.respond.text("HTTP/1.1 200 OK\r\nContent-Length: 19\r\nConnection: close\r\n\r\n{\"login\":\"octocat\"}"); }
+        };
+        answer := new github_host(null).check_token("ghp_tunnelled_token");
+        expect_true(answer.ok);
+        expect(answer.login).should_be("octocat");
+        seen := proxy.received_text();
+        head_end : _int64 = seen.index_of("\r\n\r\n") as _int64;
+        connect_part : string = seen.substring(0, head_end);
+        expect_true(connect_part.starts_with("CONNECT api.github.com:443"));
+        expect_false(connect_part.contains("ghp_tunnelled_token"));
+        expect_false(connect_part.contains("Bearer"));
+        expect(seen.substring(head_end)).should_contain("Authorization: Bearer ghp_tunnelled_token");
+    }
+
+    test "a proxy that cannot be reached is said so, without its login" {
+        environment.put("HTTPS_PROXY", "http://alice:s3cret@10.9.9.9:3128");
+        net.tcp("10.9.9.9", 3128).refuse();
+        fx := new fixture();
+        app := fx.project("");
+        lost := new hone_context(new github_host(null), new package_cache(fx.cache_root), output.silent());
+        code := hone_cli.run(new string[] { "install", "github.com/o/r", "-p", app }, lost);
+        expect(code).should_be(1);
+        lines := lost.out.lines();
+        expect(lines.at(0)).should_be("hone: could not reach GitHub through the proxy 10.9.9.9:3128");
+        expect(lines.at(1)).should_start_with("help: ");
+        foreach(line in lines) {
+            expect_false(line.contains("s3cret"));
+            expect_false(line.contains("alice"));
+        }
+        expect_false(file_utils.exists(app + "/packages.lock"));
+    }
+
+    test "a proxy that wants a login (407) says so, without a login" {
+        environment.put("HTTPS_PROXY", "http://alice:s3cret@10.9.9.9:3128");
+        proxy := net.tcp("10.9.9.9", 3128);
+        proxy.on_data { it.respond.text("HTTP/1.1 407 Proxy Authentication Required\r\n\r\n"); };
+        fx := new fixture();
+        app := fx.project("");
+        lost := new hone_context(new github_host(null), new package_cache(fx.cache_root), output.silent());
+        code := hone_cli.run(new string[] { "install", "github.com/o/r", "-p", app }, lost);
+        expect(code).should_be(1);
+        expect(lost.out.lines().at(0)).should_be("hone: could not reach GitHub through the proxy 10.9.9.9:3128");
+        expect(lost.out.lines().at(1)).should_contain("the proxy wants a login");
+        foreach(line in lost.out.lines()) {
+            expect_false(line.contains("s3cret"));
+            expect_false(line.contains("alice"));
+        }
+    }
+
+    test "the download of an archive goes through the proxy too" {
+        environment.put("HTTPS_PROXY", "10.9.9.9:3128");
+        made := new zip_builder();
+        made.add("r-1.0.0/settings.json", "{ }");
+        zipped := made.bytes();
+        head : string = "HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\nContent-Length: " + sizeof(zipped) + "\r\nConnection: close\r\n\r\n";
+        whole := new _int8[head.size() + sizeof(zipped)];
+        for(i : _int64 = 0; i < head.size(); i++) { whole[i] = head.data!![i]; }
+        for(i : _int64 = 0; i < sizeof(zipped); i++) { whole[head.size() + i] = zipped[i]; }
+        proxy := net.tcp("10.9.9.9", 3128);
+        proxy.on_data {
+            if(it.request.text().starts_with("CONNECT")) { it.respond.text("HTTP/1.1 200 Connection established\r\n\r\n"); }
+            else { it.respond.bytes(whole); }
+        };
+        work := temp_files.create_directory("hone_proxy_").path;
+        new github_host(null).fetch(package_address.parse("github.com/o/r"), "v1.0.0", work + "/out");
+        expect_true(file_utils.exists(work + "/out/settings.json"));
+        expect(proxy.received_text()).should_contain("GET /o/r/archive/refs/tags/v1.0.0.zip HTTP/1.1");
+    }
+
+    test "a token check that cannot reach GitHub through the proxy does not show the login either" {
+        environment.put("HTTPS_PROXY", "http://alice:s3cret@10.9.9.9:3128");
+        net.tcp("10.9.9.9", 3128).refuse();
+        answer := new github_host(null).check_token("ghp_x");
+        expect_true(answer.unreachable);
+        expect(answer.problem).should_be("through the proxy 10.9.9.9:3128");
+    }
+}

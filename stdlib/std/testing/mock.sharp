@@ -109,6 +109,30 @@ import ( std.di, std.io, std.reflect )
  * as whole numbers - two ids that differ by one are two ids, however large -
  * and decimals as decimals.
  *
+ * DOING SOMETHING when the call is made, and working the answer out then:
+ *
+ *      given { pins.write(any_number(), any_number()); }.does { levels[it.integer_at(0)] = it.integer_at(1); };
+ *      given { pins.read(any_number()); }.returns_integer { return levels[it.integer_at(0)]; };
+ *
+ * `.does { }` is for a function that gives nothing back: the block runs every
+ * time the call is made. `.returns_integer { }` is `.returns(value)` for an
+ * answer that is not known when the test is set up: the block runs at the
+ * call and what it returns is the answer - and so `returns_decimal`,
+ * `returns_text`, `returns_bool` and `returns_object`, one for each kind of
+ * answer. In all of them `it` is the call:
+ *
+ *      it.integer_at(0)    the first argument, a whole number
+ *      it.decimal_at(0)    a decimal (a whole number is given as one too)
+ *      it.text_at(0)       a text
+ *      it.bool_at(0)       true or false
+ *      it.object_at(0)     any argument as an object (null when it is null; a number boxed)
+ *      it.count()          how many arguments the call has
+ *
+ * Asking for an argument the call does not have, or for one as something it is
+ * not (`integer_at` of a text), fails the test and says what the call was.
+ * A fake that remembers - pins that give back what was written to them - is a
+ * few of these over an array of the test.
+ *
  * The block must make exactly ONE call on a mock. None, or more than one, is
  * an error that lists what was found - so it is never a guess which call the
  * `.returns` belongs to. Other code in the block (building an argument, a
@@ -199,6 +223,14 @@ class mock : mock_holder {
         }
         if(answer!!.failure != null) {
             throw answer!!.failure!!;
+        }
+        // (outside the lock: the block is the test's own code, and may call this mock again)
+        if(answer!!.action != null) {
+            answer!!.action!!(arrived);
+            return null;
+        }
+        if(answer!!.maker != null) {
+            return answer!!.maker!!(arrived);
         }
         return answer!!.value;
     }
@@ -560,6 +592,11 @@ stable class mock_args {
         return items.size();
     }
 
+    /** the argument at a place (0 is the first); the caller checked that there is one */
+    def at(index: _int64) : mock_arg {
+        return items.at(index);
+    }
+
     /**
      * The first argument as an object; null when there is none. A number
      * comes boxed - a whole number as a `long`, a decimal as a `double` -
@@ -699,6 +736,24 @@ stable class mock_arg {
         return false;
     }
 
+    /** what the argument is, for a message: "a text", "a whole number" ... */
+    def kind_words() : string {
+        if(is_truth == 1) { return "true or false"; }
+        if(is_number == 1) {
+            if(is_whole == 1) { return "a whole number"; }
+            return "a decimal";
+        }
+        if(thing == null) { return "null"; }
+        if(thing is string) { return "a text"; }
+        if(thing is boolean) { return "true or false"; }
+        held := new held_number(thing!!);
+        if(held.is_one) {
+            if(thing is double) { return "a decimal"; }
+            return "a whole number";
+        }
+        return "an object";
+    }
+
     /** as a PATTERN: does it accept the argument a real call had? */
     def accepts(real: mock_arg) : bool {
         if(is_number != real.is_number || is_truth != real.is_truth) {
@@ -788,6 +843,100 @@ stable class mock_call {
     def words() : string {
         return function + "(" + args.words() + ")";
     }
+
+    // ------------------------------------------------------------------------
+    // The arguments, for the block of given { }.does { } / .returns { }: `it`
+    // there is the call. The place counts from 0. A place the call does not
+    // have, or an argument that is not what was asked for, fails the test.
+    // ------------------------------------------------------------------------
+
+    /** how many arguments the call has */
+    def count() : _int64 {
+        return args.count();
+    }
+
+    /** the argument at `place`, a whole number */
+    def integer_at(place: _int64) : _int64 {
+        found : mock_arg = argument(place, "integer_at");
+        if(found.is_truth == 0 && found.is_number == 1 && found.is_whole == 1) { return found.whole; }
+        if(found.is_number == 0 && found.thing != null && !(found.thing is boolean) && !(found.thing is double)) {
+            held := new held_number(found.thing!!);
+            if(held.is_one) { return held.whole; }
+        }
+        return mismatch(place, "integer_at", "a whole number", found) as _int64;
+    }
+
+    /** the argument at `place`, a decimal; a whole number is given as a decimal too */
+    def decimal_at(place: _int64) : decimal {
+        found : mock_arg = argument(place, "decimal_at");
+        if(found.is_truth == 0 && found.is_number == 1) { return found.number; }
+        if(found.is_number == 0 && found.thing != null && !(found.thing is boolean)) {
+            held := new held_number(found.thing!!);
+            if(held.is_one) { return held.number; }
+        }
+        return mismatch(place, "decimal_at", "a decimal", found);
+    }
+
+    /** the argument at `place`, a text */
+    def text_at(place: _int64) : string {
+        found : mock_arg = argument(place, "text_at");
+        if(found.is_number == 0 && found.is_truth == 0 && found.thing != null && found.thing is string) {
+            return found.thing as string;
+        }
+        mismatch(place, "text_at", "a text", found);
+        return "";
+    }
+
+    /** the argument at `place`, true or false */
+    def bool_at(place: _int64) : bool {
+        found : mock_arg = argument(place, "bool_at");
+        if(found.is_truth == 1) { return found.whole != 0; }
+        if(found.is_number == 0 && found.thing != null && found.thing is boolean) {
+            return (found.thing as boolean).value;
+        }
+        return mismatch(place, "bool_at", "true or false", found) != 0;
+    }
+
+    /**
+     * The argument at `place` as an object, whatever it is: null when it is
+     * null, a whole number as a `long`, a decimal as a `double`, true or
+     * false as a `boolean`.
+     */
+    def object_at(place: _int64) : object? {
+        found : mock_arg = argument(place, "object_at");
+        if(found.is_truth == 1) { return new boolean(found.whole != 0); }
+        if(found.is_whole == 1) { return new long(found.whole); }
+        if(found.is_number == 1) { return new double(found.number); }
+        return found.thing;
+    }
+
+    /** the argument at a place, or the failure that says the call has none there */
+    private def argument(place: _int64, asked: string) : mock_arg {
+        if(place < 0 || place >= args.count()) {
+            has : string = "" + args.count() + " arguments (0 to " + (args.count() - 1) + ")";
+            if(args.count() == 0) { has = "no arguments"; }
+            if(args.count() == 1) { has = "one argument (0)"; }
+            throw new test_failure("`" + asked + "(" + place + ")`: the call `" + words() + "` has " + has
+                + ", so there is no argument " + place);
+        }
+        return args.at(place);
+    }
+
+    /** the failure for an argument that is not what was asked for */
+    private def mismatch(place: _int64, asked: string, wanted: string, found: mock_arg) : decimal {
+        throw new test_failure("`" + asked + "(" + place + ")`: argument " + place + " of the call `" + words() + "` is "
+            + found.kind_words() + ", not " + wanted
+            + "\nread it with " + reader_for(found) + "(" + place + ")");
+    }
+
+    private def reader_for(found: mock_arg) : string {
+        kind : string = found.kind_words();
+        if(kind == "a whole number") { return "integer_at"; }
+        if(kind == "a decimal") { return "decimal_at"; }
+        if(kind == "a text") { return "text_at"; }
+        if(kind == "true or false") { return "bool_at"; }
+        return "object_at";
+    }
 }
 
 /** one given: the call it is for, and what that call gives back (or throws) */
@@ -796,6 +945,8 @@ stable class mock_stub {
     any_arguments : _int64 = 0;     // 1: whatever the arguments are
     value : object?;
     failure : throwable?;
+    action : (mock_call)()?;        // given { }.does { }: run when the call is made (it gives nothing back)
+    maker : (mock_call)(object?)?;  // given { }.returns { }: run when the call is made; what it returns is the answer
 
     mock_stub(wanted: mock_call) {
         pattern = wanted;
@@ -1011,6 +1162,61 @@ stable class stubbing {
     /** the call throws this instead of giving anything back */
     def throws(problem: throwable) {
         stub.failure = problem;
+        stub.pattern.owner.add_stub(stub);
+    }
+
+    /**
+     * Every time the call is made, run this block. For a function that gives
+     * nothing back: what a real one would do, done by the test.
+     *
+     *      given { pins.write(any_number(), any_number()); }.does { levels[it.integer_at(0)] = it.integer_at(1); };
+     *
+     * `it` is the call (mock_call): integer_at, decimal_at, text_at, bool_at,
+     * object_at read its arguments. The call is still written down, so
+     * verify { } counts it as before.
+     */
+    def does(action: (mock_call)()) {
+        stub.action = action;
+        stub.pattern.owner.add_stub(stub);
+    }
+
+    /**
+     * The call gives back what this block returns - worked out when the call
+     * is made, from its arguments and from whatever happened before:
+     *
+     *      given { pins.read(any_number()); }.returns_integer { return levels[it.integer_at(0)]; };
+     *
+     * One word for each kind of answer, named like the readers of the
+     * arguments: the block must return that kind, which the compiler checks.
+     * (One word `returns { }` for all of them is not possible: the compiler
+     * does not choose between functions by what a block returns.)
+     */
+    def returns_integer(answer: (mock_call)(_int64)) {
+        stub.maker = { call: mock_call -> (object?) return new long(answer(call)); };
+        stub.pattern.owner.add_stub(stub);
+    }
+
+    /** the same for a decimal */
+    def returns_decimal(answer: (mock_call)(decimal)) {
+        stub.maker = { call: mock_call -> (object?) return new double(answer(call)); };
+        stub.pattern.owner.add_stub(stub);
+    }
+
+    /** the same for true or false */
+    def returns_bool(answer: (mock_call)(bool)) {
+        stub.maker = { call: mock_call -> (object?) return new boolean(answer(call)); };
+        stub.pattern.owner.add_stub(stub);
+    }
+
+    /** the same for a text */
+    def returns_text(answer: (mock_call)(string)) {
+        stub.maker = { call: mock_call -> (object?) return answer(call); };
+        stub.pattern.owner.add_stub(stub);
+    }
+
+    /** the same for any other object (null for a function whose result may be null) */
+    def returns_object(answer: (mock_call)(object?)) {
+        stub.maker = answer;
         stub.pattern.owner.add_stub(stub);
     }
 }

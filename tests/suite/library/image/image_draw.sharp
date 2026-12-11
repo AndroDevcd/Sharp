@@ -1,0 +1,325 @@
+mod suite.library.image_draw;
+
+import ( std.testing, std.image, std.io, std.math )
+
+/**
+ * Compositing (Porter-Duff, checked against the formulas written out in the test) and the drawing of lines and shapes.
+ */
+
+/** the colour a Porter-Duff rule gives, worked out the plain way with fractions: each channel 0 to 255 (not premultiplied) */
+def reference(mode: _int64, s: _int64, d: _int64, opacity: decimal) : _int64 {
+    as_ : decimal = (s & 255) / 255.0 * opacity;
+    ad : decimal = (d & 255) / 255.0;
+    fa : decimal = 0;
+    fb : decimal = 0;
+    if(mode == 0) { fa = 0; fb = 0; }
+    else if(mode == 1) { fa = 1; fb = 0; }
+    else if(mode == 2) { fa = 0; fb = 1; }
+    else if(mode == 3) { fa = 1; fb = 1 - as_; }
+    else if(mode == 4) { fa = 1 - ad; fb = 1; }
+    else if(mode == 5) { fa = ad; fb = 0; }
+    else if(mode == 6) { fa = 0; fb = as_; }
+    else if(mode == 7) { fa = 1 - ad; fb = 0; }
+    else if(mode == 8) { fa = 0; fb = 1 - as_; }
+    else if(mode == 9) { fa = ad; fb = 1 - as_; }
+    else if(mode == 10) { fa = 1 - ad; fb = as_; }
+    else if(mode == 11) { fa = 1 - ad; fb = 1 - as_; }
+    else { fa = 1; fb = 1; }
+    oa : decimal = as_ * fa + ad * fb;
+    if(oa > 1) { oa = 1; }
+    if(oa <= 0) { return 0; }
+    result : _int64 = 0;
+    for(c : _int64 = 0; c < 3; c++) {
+        cs : decimal = ((s >> (24 - c * 8)) & 255) / 255.0 * as_;
+        cd : decimal = ((d >> (24 - c * 8)) & 255) / 255.0 * ad;
+        oc : decimal = cs * fa + cd * fb;
+        if(oc > oa) { oc = oa; }
+        v : _int64 = floor(oc / oa * 255 + 0.5) as _int64;
+        result = (result << 8) | v;
+    }
+    return (result << 8) | (floor(oa * 255 + 0.5) as _int64);
+}
+
+def mode_of(number: _int64) : blend_mode {
+    all := blend_mode.values();
+    for(i : _int64 = 0; i < sizeof(all); i++) {
+        if(all[i].ordinal == number) { return all[i]; }
+    }
+    throw new illegal_argument_exception("no blend mode " + number);
+}
+
+def close_to(a: _int64, b: _int64) : bool {
+    // (what colour a fully transparent pixel has does not matter)
+    if((a & 255) == 0 && (b & 255) == 0) { return true; }
+    for(c : _int64 = 0; c < 4; c++) {
+        d := ((a >> (c * 8)) & 255) - ((b >> (c * 8)) & 255);
+        if(d < 0) { d = 0 - d; }
+        if(d > 1) { return false; }
+    }
+    return true;
+}
+
+def hex(v: _int64) : string {
+    digits := "0123456789abcdef";
+    out := "";
+    for(i : _int64 = 7; i >= 0; i--) { out = out + digits.substring((v >> (i * 4)) & 15, ((v >> (i * 4)) & 15) + 1); }
+    return out;
+}
+
+tests "suite.library.image.draw" {
+    tests "compositing" {
+        test "every Porter-Duff rule agrees with its formula for a spread of alphas and colours" {
+            colors := new _int64[] { image.rgba(255, 0, 0, 255), image.rgba(0, 0, 255, 128), image.rgba(30, 200, 90, 64), image.rgba(200, 100, 50, 0), image.rgba(10, 250, 130, 255), image.rgba(255, 255, 255, 200) };
+            for(mode : _int64 = 0; mode < 13; mode++) {
+                for(i : _int64 = 0; i < sizeof(colors); i++) {
+                    for(j : _int64 = 0; j < sizeof(colors); j++) {
+                        dst := new image(1, 1);
+                        dst.put(0, 0, colors[j]);
+                        src := new image(1, 1);
+                        src.put(0, 0, colors[i]);
+                        dst.draw(src, 0, 0, mode_of(mode), 1.0);
+                        want := reference(mode, colors[i], colors[j], 1.0);
+                        got := dst.pixel(0, 0);
+                        expect(close_to(got, want), "mode " + mode + " source " + hex(colors[i]) + " over " + hex(colors[j]) + ": got " + hex(got) + " wanted " + hex(want));
+                    }
+                }
+            }
+        }
+        test "opacity scales the alpha of the source" {
+            colors := new _int64[] { image.rgba(255, 0, 0, 255), image.rgba(0, 0, 255, 128) };
+            opacities := new decimal[] { 0.0, 0.25, 0.5, 1.0 };
+            for(mode : _int64 = 0; mode < 13; mode++) {
+                for(o : _int64 = 0; o < sizeof(opacities); o++) {
+                    dst := new image(1, 1);
+                    dst.put(0, 0, colors[1]);
+                    src := new image(1, 1);
+                    src.put(0, 0, colors[0]);
+                    dst.draw(src, 0, 0, mode_of(mode), opacities[o]);
+                    want := reference(mode, colors[0], colors[1], opacities[o]);
+                    expect(close_to(dst.pixel(0, 0), want), "mode " + mode + " opacity " + opacities[o] + ": got " + hex(dst.pixel(0, 0)) + " wanted " + hex(want));
+                }
+            }
+        }
+        test "an opaque source over anything covers it" {
+            dst := new image(2, 2);
+            dst.fill(image.rgba(1, 2, 3, 4));
+            src := new image(2, 2);
+            src.fill(image.rgba(200, 100, 50, 255));
+            dst.draw(src, 0, 0);
+            expect(dst.pixel(1, 1)).should_be(image.rgba(200, 100, 50, 255));
+        }
+        test "a transparent source changes nothing" {
+            dst := new image(2, 2);
+            dst.fill(image.rgba(1, 2, 3, 4));
+            before := dst.copy();
+            dst.draw(new image(2, 2), 0, 0);
+            expect(dst.same_as(before));
+        }
+        test "half transparent red over opaque blue mixes the colours" {
+            dst := new image(1, 1);
+            dst.fill(image.rgba(0, 0, 255, 255));
+            src := new image(1, 1);
+            src.fill(image.rgba(255, 0, 0, 128));
+            dst.draw(src, 0, 0);
+            expect(dst.pixel(0, 0)).should_be(image.rgba(128, 0, 127, 255));
+        }
+        test "half transparent red over nothing stays red, half transparent" {
+            dst := new image(1, 1);
+            src := new image(1, 1);
+            src.fill(image.rgba(255, 0, 0, 128));
+            dst.draw(src, 0, 0);
+            expect(dst.pixel(0, 0)).should_be(image.rgba(255, 0, 0, 128));
+        }
+        test "the source lands where it is told and the rest is left alone" {
+            dst := new image(6, 4);
+            dst.fill(image.rgba(0, 0, 0, 255));
+            src := new image(2, 2);
+            src.fill(image.rgba(255, 255, 255, 255));
+            dst.draw(src, 3, 1);
+            expect(dst.pixel(3, 1)).should_be(image.rgba(255, 255, 255, 255));
+            expect(dst.pixel(4, 2)).should_be(image.rgba(255, 255, 255, 255));
+            expect(dst.pixel(2, 1)).should_be(image.rgba(0, 0, 0, 255));
+            expect(dst.pixel(5, 1)).should_be(image.rgba(0, 0, 0, 255));
+            expect(dst.pixel(3, 3)).should_be(image.rgba(0, 0, 0, 255));
+        }
+        test "a source that hangs over the edges is cut, on every side" {
+            dst := new image(4, 4);
+            dst.fill(image.rgba(0, 0, 0, 255));
+            src := new image(3, 3);
+            src.fill(image.rgba(255, 0, 0, 255));
+            dst.draw(src, 0 - 2, 0 - 2);
+            expect(dst.pixel(0, 0)).should_be(image.rgba(255, 0, 0, 255));
+            expect(dst.pixel(1, 1)).should_be(image.rgba(0, 0, 0, 255));
+            dst.draw(src, 3, 3);
+            expect(dst.pixel(3, 3)).should_be(image.rgba(255, 0, 0, 255));
+            expect(dst.pixel(2, 3)).should_be(image.rgba(0, 0, 0, 255));
+        }
+        test "a source wholly outside changes nothing and does not fail" {
+            dst := new image(4, 4);
+            dst.fill(image.rgba(9, 9, 9, 255));
+            before := dst.copy();
+            src := new image(2, 2);
+            src.fill(image.rgba(255, 0, 0, 255));
+            dst.draw(src, 100, 100);
+            dst.draw(src, 0 - 100, 0 - 100);
+            dst.draw(src, 4, 0);
+            dst.draw(src, 0 - 2, 0);
+            expect(dst.same_as(before));
+        }
+        test "drawing a picture on itself copy works through a copy" {
+            pic := new image(4, 4);
+            pic.fill(image.rgba(10, 20, 30, 255));
+            pic.draw(pic.copy(), 1, 1, blend_mode.source, 1.0);
+            expect(pic.pixel(3, 3)).should_be(image.rgba(10, 20, 30, 255));
+        }
+        test "source replaces, clear empties, destination keeps" {
+            dst := new image(2, 1);
+            dst.fill(image.rgba(10, 20, 30, 255));
+            src := new image(2, 1);
+            src.fill(image.rgba(200, 100, 50, 77));
+            keep := dst.copy();
+            dst.draw(src, 0, 0, blend_mode.destination, 1.0);
+            expect(dst.same_as(keep));
+            dst.draw(src, 0, 0, blend_mode.source, 1.0);
+            expect(dst.pixel(0, 0)).should_be(image.rgba(200, 100, 50, 77));
+            dst.draw(src, 0, 0, blend_mode.clear, 1.0);
+            expect(dst.pixel(1, 0)).should_be(0);
+        }
+        test "a bad opacity is cut to the range" {
+            dst := new image(1, 1);
+            dst.fill(image.rgba(0, 0, 255, 255));
+            src := new image(1, 1);
+            src.fill(image.rgba(255, 0, 0, 255));
+            dst.draw(src, 0, 0, blend_mode.source_over, 5.0);
+            expect(dst.pixel(0, 0)).should_be(image.rgba(255, 0, 0, 255));
+            dst.fill(image.rgba(0, 0, 255, 255));
+            dst.draw(src, 0, 0, blend_mode.source_over, 0 - 1.0);
+            expect(dst.pixel(0, 0)).should_be(image.rgba(0, 0, 255, 255));
+        }
+    }
+
+    tests "drawing" {
+        test "fill and fill_rect, with the part outside left out" {
+            pic := new image(5, 5);
+            pic.fill(image.rgba(1, 2, 3, 4));
+            expect(pic.pixel(4, 4)).should_be(image.rgba(1, 2, 3, 4));
+            pic.fill_rect(1, 1, 2, 2, image.rgba(9, 9, 9, 9));
+            expect(pic.pixel(1, 1)).should_be(image.rgba(9, 9, 9, 9));
+            expect(pic.pixel(2, 2)).should_be(image.rgba(9, 9, 9, 9));
+            expect(pic.pixel(3, 3)).should_be(image.rgba(1, 2, 3, 4));
+            pic.fill_rect(3, 3, 100, 100, image.rgba(7, 7, 7, 7));
+            expect(pic.pixel(4, 4)).should_be(image.rgba(7, 7, 7, 7));
+            pic.fill_rect(0 - 10, 0 - 10, 11, 11, image.rgba(5, 5, 5, 5));
+            expect(pic.pixel(0, 0)).should_be(image.rgba(5, 5, 5, 5));
+            expect(pic.pixel(1, 0)).should_be(image.rgba(1, 2, 3, 4));
+            pic.fill_rect(2, 2, 0, 0, 0);
+            pic.fill_rect(50, 50, 3, 3, 0);
+        }
+        test "a horizontal, a vertical and a diagonal line include both ends" {
+            pic := new image(8, 8);
+            red := image.rgba(255, 0, 0, 255);
+            pic.line(1, 2, 6, 2, red);
+            for(x : _int64 = 1; x <= 6; x++) { expect(pic.pixel(x, 2)).should_be(red); }
+            expect(pic.pixel(0, 2)).should_be(0);
+            expect(pic.pixel(7, 2)).should_be(0);
+            pic.line(3, 4, 3, 7, red);
+            for(y : _int64 = 4; y <= 7; y++) { expect(pic.pixel(3, y)).should_be(red); }
+            pic.line(0, 0, 7, 7, red);
+            for(i : _int64 = 0; i < 8; i++) { expect(pic.pixel(i, i)).should_be(red); }
+        }
+        test "a line drawn backwards is the same line" {
+            a := new image(10, 10);
+            b := new image(10, 10);
+            a.line(1, 8, 8, 3, 0xFFFFFFFF);
+            b.line(8, 3, 1, 8, 0xFFFFFFFF);
+            expect(a.same_as(b));
+        }
+        test "a line that leaves the picture is cut, not an error" {
+            pic := new image(5, 5);
+            pic.line(0 - 10, 2, 20, 2, 0xFF0000FF);
+            expect(pic.pixel(0, 2)).should_be(0xFF0000FF);
+            expect(pic.pixel(4, 2)).should_be(0xFF0000FF);
+            pic.line(0 - 100, 0 - 100, 0 - 50, 0 - 50, 1);
+        }
+        test "a rect is an outline of one pixel" {
+            pic := new image(8, 8);
+            pic.rect(1, 1, 5, 4, 0xFFFFFFFF);
+            expect(pic.pixel(1, 1)).should_be(0xFFFFFFFF);
+            expect(pic.pixel(5, 1)).should_be(0xFFFFFFFF);
+            expect(pic.pixel(1, 4)).should_be(0xFFFFFFFF);
+            expect(pic.pixel(5, 4)).should_be(0xFFFFFFFF);
+            expect(pic.pixel(3, 2)).should_be(0);
+            expect(pic.pixel(3, 1)).should_be(0xFFFFFFFF);
+            expect(pic.pixel(6, 1)).should_be(0);
+        }
+        test "a circle is symmetric and has the right extent" {
+            pic := new image(21, 21);
+            pic.circle(10, 10, 6, 0xFFFFFFFF);
+            expect(pic.pixel(16, 10)).should_be(0xFFFFFFFF);
+            expect(pic.pixel(4, 10)).should_be(0xFFFFFFFF);
+            expect(pic.pixel(10, 16)).should_be(0xFFFFFFFF);
+            expect(pic.pixel(10, 4)).should_be(0xFFFFFFFF);
+            expect(pic.pixel(10, 10)).should_be(0);
+            expect(pic.pixel(17, 10)).should_be(0);
+            for(y : _int64 = 0; y < 21; y++) {
+                for(x : _int64 = 0; x < 21; x++) {
+                    expect(pic.pixel(x, y)).named("mirror " + x + "," + y).should_be(pic.pixel(20 - x, y));
+                    expect(pic.pixel(x, y)).named("flip " + x + "," + y).should_be(pic.pixel(x, 20 - y));
+                }
+            }
+        }
+        test "a circle of radius 0 is a point, a circle partly outside is cut" {
+            pic := new image(5, 5);
+            pic.circle(2, 2, 0, 0xFFFFFFFF);
+            expect(pic.pixel(2, 2)).should_be(0xFFFFFFFF);
+            pic.circle(0, 0, 3, 0xFFFFFFFF);
+            expect(pic.pixel(3, 0)).should_be(0xFFFFFFFF);
+            pic.circle(100, 100, 3, 1);
+        }
+        test "a filled circle has about pi r squared pixels and is round" {
+            pic := new image(41, 41);
+            pic.fill_circle(20, 20, 15, 0xFFFFFFFF);
+            count : _int64 = 0;
+            for(y : _int64 = 0; y < 41; y++) {
+                for(x : _int64 = 0; x < 41; x++) {
+                    if(pic.pixel(x, y) != 0) { count++; }
+                }
+            }
+            // pi * 15 * 15 = 706.9; the disc reaches half a pixel past r, like the outline: pi * 15.5 * 15.5 = 754.8
+            expect(count >= 700 && count <= 760, "count " + count);
+            expect(pic.pixel(20, 20)).should_be(0xFFFFFFFF);
+            expect(pic.pixel(35, 20)).should_be(0xFFFFFFFF);
+            expect(pic.pixel(5, 20)).should_be(0xFFFFFFFF);
+            expect(pic.pixel(20, 5)).should_be(0xFFFFFFFF);
+            expect(pic.pixel(32, 32)).should_be(0);
+            expect(pic.pixel(36, 20)).should_be(0);
+        }
+        test "drawing functions chain" {
+            pic := new image(10, 10);
+            same := pic.fill(1).fill_rect(0, 0, 2, 2, 2).line(0, 9, 9, 9, 3).rect(1, 1, 3, 3, 4).circle(5, 5, 2, 5);
+            expect(same).should_be(pic);
+        }
+        test "put and pixel outside the picture throw" {
+            pic := new image(3, 3);
+            expect_throws<out_of_bounds_exception>() { pic.pixel(3, 0); };
+            expect_throws<out_of_bounds_exception>() { pic.pixel(0, 0 - 1); };
+            expect_throws<out_of_bounds_exception>() { pic.put(0, 3, 1); };
+        }
+        test "bad sizes of a new picture throw" {
+            expect_throws<illegal_argument_exception>() { new image(0, 5); };
+            expect_throws<illegal_argument_exception>() { new image(5, 0 - 1); };
+            expect_throws<image_limit_exception>() { new image(100000, 100000); };
+            expect_throws<illegal_argument_exception>() { new image(2, 2, new _int8[15]); };
+        }
+        test "an image made of an array uses that array" {
+            bytes := new _int8[16];
+            pic := new image(2, 2, bytes);
+            pic.put(1, 1, image.rgba(1, 2, 3, 4));
+            expect(bytes[12]).should_be(1);
+            expect(bytes[15]).should_be(4);
+        }
+        test "colours are cut to the range of a byte" {
+            expect(image.rgba(300, 0 - 5, 128, 256)).should_be(image.rgba(255, 0, 128, 255));
+        }
+    }
+}

@@ -1,0 +1,844 @@
+mod std.sql;
+
+import ( std.io, std.data, std.crypto, std.net )
+
+/**
+ * A MYSQL / MARIADB CONNECTION (client protocol, written in Sharp over std.net's tcp and tls)
+ *
+ *      pool := databases.open("mysql://app:secret@db.internal/shop?tls=require");
+ *      pool.sql("insert into items (name, price) values (?, ?)").with("lamp").with(19.5).execute().last_id;   // AUTO_INCREMENT
+ *
+ * WHAT IT SPEAKS
+ *   - Handshake version 10, TLS (the SSL request; `tls` / `sslmode` of db_settings), the logins mysql_native_password
+ *     and caching_sha2_password (the fast path with the scramble, and over TLS the full path with the password in the
+ *     clear INSIDE the encrypted connection), an authentication switch to either, mysql_clear_password and
+ *     sha256_password over TLS only (a password is never sent in the clear on a plain connection).
+ *   - Statements without values go as COM_QUERY, the text protocol (results as text, converted by column type).
+ *     Statements with values are PREPARED on the server (COM_STMT_PREPARE), run with COM_STMT_EXECUTE with the values
+ *     in the BINARY protocol (and the rows come back in the binary protocol), and kept by their text: an LRU cache
+ *     of 64 statements (option `statement_cache`; 0: none), closed on the server when they leave it.
+ *   - Rows are read from the connection as the cursor asks; the connection is busy until the result is read to its
+ *     end or closed. Several statements in one text (`multi_statements=true` in the URL) give several results: query()
+ *     reads the first, the others are read away.
+ *   - Errors carry the SQLSTATE and the MySQL error number (`code`): 1062 duplicate key, 1213 deadlock, 1205 lock wait.
+ *   - Transactions: START TRANSACTION [READ ONLY] after SET TRANSACTION ISOLATION LEVEL, COMMIT, ROLLBACK.
+ *   - ping (COM_PING), cancel (KILL QUERY on a second connection), timeouts (as pg_connection: cancel, then close).
+ *
+ * WHAT IS NOT HERE: the RSA key exchange of caching_sha2_password / sha256_password on a connection without TLS (Sharp
+ * has no RSA: over plain TCP a server that does not have the password cached refuses us with a message that says so,
+ * so use TLS), ed25519 and other plugins, LOCAL INFILE (never sent: a server that asks gets an empty answer and an
+ * error), the compressed protocol, session tracking, COM_STMT_SEND_LONG_DATA (a value must fit in one packet, i.e.
+ * the server's max_allowed_packet), unix sockets, a connect timeout. Checked against the documented packets and
+ * fake servers only - see doc/SQL.md for what a test against a real MySQL and MariaDB should cover.
+ *
+ * VALUES: tinyint(1) is a WHOLE number (MySQL has no bool); DATETIME and TIMESTAMP are TIMESTAMP kind without a zone
+ * (the session's time zone, UTC unless set); a BIGINT UNSIGNED above 2^63 is EXACT (its digits); TINYINT UNSIGNED etc.
+ * fit WHOLE; BINARY / BLOB (character set 63) are BYTES; BIT(n) up to 64 is a WHOLE number; YEAR is WHOLE.
+ *
+ *      Java comparison: Connector/J; Go: go-sql-driver/mysql; Python: PyMySQL.
+ */
+class mysql_statement {
+    id : _int64 = 0;
+    text : string = "";
+    parameters : _int64 = 0;
+    columns : my_column[] = new my_column[0];
+    pinned : bool = false;
+}
+
+class mysql_connection : db_connection {
+    private stream : db_stream;
+    private settings : db_settings;
+    private sequence : _int64 = 0;
+    private closed : bool = false;
+    private active : mysql_cursor? = null;
+    private version_text : string = "";
+    private connection_number : _int64 = 0;
+    private capabilities : _int64 = 0;
+    private client_flags : _int64 = 0;
+    private status_flags : _int64 = 0;
+    private using_tls : bool = false;
+    private tcp : tcp_socket? = null;
+    private encrypted_by_caller : bool = false;
+    private statements := new hash_map<string, mysql_statement>();
+    private order := new list<string>();
+    private cache_limit : _int64 = 64;
+    private max_message : _int64 = 268435456;
+    private timeout_ms : _int64 = 0;
+    private in_transaction_now : bool = false;
+
+    mysql_connection(stream: db_stream, settings: db_settings) {
+        self->stream = stream;
+        self->settings = settings;
+        cache : string = settings.option_or("statement_cache", "64");
+        if(io_strings.is_int(cache)) { cache_limit = io_strings.parse_int(cache); }
+        limit : string = settings.option_or("max_message_bytes", "");
+        if(limit.size() > 0 && io_strings.is_int(limit)) { max_message = io_strings.parse_int(limit); }
+    }
+
+    // ================================================================ connecting
+
+    /** connect to the server of the settings and log in; throws db_error (db_connection_lost when it cannot be reached) */
+    static def connect(settings: db_settings) : mysql_connection {
+        port : _int64 = settings.port_or(3306);
+        wire : tcp_socket? = null;
+        try {
+            wire = tcp_socket.connect(settings.host, port);
+        } catch(problem: socket_exception) {
+            throw new db_connection_lost("could not connect to " + settings.host + ":" + port + ": " + problem.get_message());
+        }
+        made := new mysql_connection(new db_stream(wire!!), settings);
+        made.tcp = wire;
+        try {
+            made.handshake();
+        } catch(problem: throwable) {
+            made.stream.close();
+            throw problem;
+        }
+        return made;
+    }
+
+    /** log in over a connection that exists (no TLS is started on it): for tests, and for a tunnel (ssh, stunnel) the caller trusts */
+    static def over(wire: connection, settings: db_settings) : mysql_connection {
+        return over(wire, settings, false);
+    }
+
+    /**
+     * Log in over a connection that exists. `encrypted`: the caller says the wire is encrypted already (a tunnel), so
+     * the login methods that send the password in the clear (caching_sha2_password's full path, mysql_clear_password) are allowed.
+     */
+    static def over(wire: connection, settings: db_settings, encrypted: bool) : mysql_connection {
+        made := new mysql_connection(new db_stream(wire), settings);
+        made.using_tls = encrypted;
+        try {
+            made.handshake();
+        } catch(problem: throwable) {
+            made.stream.close();
+            throw problem;
+        }
+        return made;
+    }
+
+    private def bad(text: string) : db_protocol_error {
+        closed = true;
+        stream.close();
+        return new db_protocol_error("MySQL protocol error: " + text);
+    }
+
+    private def handshake() {
+        stream.set_timeout(settings.connect_timeout_ms);
+        sequence = 0;
+        first : _int8[] = read_packet();
+        if((first[0] & 0xFF) == 0xFF) { throw mysql_protocol.error_of(first); }
+        reader := new my_reader(first);
+        protocol : _int64 = reader.int8();
+        if(protocol != 10) { throw bad("the server speaks protocol version " + protocol + ", not 10"); }
+        version_text = reader.cstring();
+        connection_number = reader.int32();
+        part_one : _int8[] = reader.bytes(8);
+        reader.skip(1);
+        low : _int64 = reader.int16();
+        if(reader.remaining() == 0) { throw new db_error("the server is too old: it does not speak the 4.1 protocol"); }
+        reader.int8();                                  // the server's character set
+        status_flags = reader.int16();
+        high : _int64 = reader.int16();
+        capabilities = low | (high << 16);
+        data_length : _int64 = reader.int8();
+        reader.skip(10);
+        part_two_length : _int64 = data_length - 8;
+        if(part_two_length < 13) { part_two_length = 13; }
+        if(part_two_length > reader.remaining()) { part_two_length = reader.remaining(); }
+        part_two : _int8[] = reader.bytes(part_two_length);
+        plugin : string = "mysql_native_password";
+        if((capabilities & mysql_protocol.CLIENT_PLUGIN_AUTH) != 0 && reader.remaining() > 0) {
+            rest : _int8[] = reader.rest();
+            end : _int64 = sizeof(rest);
+            while(end > 0 && rest[end - 1] == 0) { end--; }
+            plugin = db_bytes.text_of(rest, 0, end);
+        }
+        // the scramble is 20 bytes: 8 and the first 12 of the others (the last of those is a zero)
+        scramble := new byte_buffer();
+        scramble.put_bytes(part_one);
+        scramble.put_bytes(part_two);
+        scramble_bytes : _int8[] = scramble.to_array()!!;
+        if(sizeof(scramble_bytes) > 20) { scramble_bytes = copy(scramble_bytes, 0, 20)!!; }
+        if((capabilities & mysql_protocol.CLIENT_PROTOCOL_41) == 0) { throw new db_error("the server does not speak the 4.1 protocol"); }
+
+        wanted : _int64 = mysql_protocol.CLIENT_LONG_PASSWORD | mysql_protocol.CLIENT_LONG_FLAG | mysql_protocol.CLIENT_PROTOCOL_41
+            | mysql_protocol.CLIENT_TRANSACTIONS | mysql_protocol.CLIENT_SECURE_CONNECTION | mysql_protocol.CLIENT_MULTI_RESULTS
+            | mysql_protocol.CLIENT_PS_MULTI_RESULTS | mysql_protocol.CLIENT_PLUGIN_AUTH | mysql_protocol.CLIENT_PLUGIN_AUTH_LENENC_CLIENT_DATA;
+        if(settings.database.size() > 0) { wanted = wanted | mysql_protocol.CLIENT_CONNECT_WITH_DB; }
+        if(settings.option_or("multi_statements", "false") == "true") { wanted = wanted | mysql_protocol.CLIENT_MULTI_STATEMENTS; }
+        client_flags = wanted & capabilities;
+
+        if(settings.tls != db_settings.TLS_DISABLE) {
+            if((capabilities & mysql_protocol.CLIENT_SSL) != 0 && tcp != null) {
+                client_flags = client_flags | mysql_protocol.CLIENT_SSL;
+                request := new byte_buffer();
+                mysql_protocol.put_le(request, client_flags, 4);
+                mysql_protocol.put_le(request, 16777216, 4);
+                request.put_int8(mysql_protocol.UTF8MB4_GENERAL_CI);
+                request.put_bytes(new _int8[23]);
+                write_packet(request.to_array()!!);
+                if(stream.held() > 0) { throw bad("the server sent bytes before the TLS handshake"); }
+                try {
+                    stream.use_wire(tls_socket.over(tcp!!, settings.host));
+                } catch(problem: socket_exception) {
+                    throw new db_connection_lost("TLS could not be started: " + problem.get_message());
+                }
+                using_tls = true;
+            } else if(settings.tls >= db_settings.TLS_REQUIRE) {
+                throw new db_error("the server does not do TLS and the settings require it");
+            }
+        }
+
+        response := new byte_buffer();
+        mysql_protocol.put_le(response, client_flags, 4);
+        mysql_protocol.put_le(response, 16777216, 4);
+        response.put_int8(mysql_protocol.UTF8MB4_GENERAL_CI);
+        response.put_bytes(new _int8[23]);
+        mysql_protocol.put_cstring(response, settings.user);
+        token : _int8[] = auth_response(plugin, scramble_bytes);
+        if((client_flags & mysql_protocol.CLIENT_PLUGIN_AUTH_LENENC_CLIENT_DATA) != 0) { mysql_protocol.put_lenenc_bytes(response, token); }
+        else { response.put_int8(sizeof(token)); response.put_bytes(token); }
+        if((client_flags & mysql_protocol.CLIENT_CONNECT_WITH_DB) != 0) { mysql_protocol.put_cstring(response, settings.database); }
+        mysql_protocol.put_cstring(response, plugin);
+        write_packet(response.to_array()!!);
+
+        // the answer: OK, an error, a request to use another method, or more data of this one
+        current_scramble : _int8[] = scramble_bytes;
+        while(true) {
+            p : _int8[] = read_packet();
+            kind : _int64 = p[0] & 0xFF;
+            if(kind == 0) { break; }
+            if(kind == 0xFF) { throw mysql_protocol.error_of(p); }
+            if(kind == 0xFE) {
+                switch_reader := new my_reader(p);
+                switch_reader.int8();
+                if(switch_reader.remaining() == 0) { throw new db_error("the server asks for the old password method (pre 4.1), which this client does not have"); }
+                new_plugin : string = switch_reader.cstring();
+                rest : _int8[] = switch_reader.rest();
+                end : _int64 = sizeof(rest);
+                while(end > 0 && rest[end - 1] == 0) { end--; }
+                current_scramble = copy(rest, 0, end) ?: new _int8[0];
+                plugin = new_plugin;
+                answer : _int8[] = auth_response(plugin, current_scramble);
+                write_packet(answer);
+                continue;
+            }
+            if(kind == 1) {
+                if(sizeof(p) < 2) { throw bad("an authentication packet with no data"); }
+                step : _int64 = p[1] & 0xFF;
+                if(step == 3) { continue; }                      // fast authentication succeeded: OK follows
+                if(step == 4) {
+                    if(!using_tls) {
+                        throw new db_error("the server wants the full login of caching_sha2_password (its cache does not hold this password yet), which needs TLS or the server's RSA key; this client has no RSA: connect with TLS (tls=require)");
+                    }
+                    clear := new byte_buffer();
+                    clear.put_string(settings.password);
+                    clear.put_int8(0);
+                    write_packet(clear.to_array()!!);
+                    continue;
+                }
+                throw bad("authentication data " + step + " that this client does not know (the RSA key exchange is not supported)");
+            }
+            throw bad("a packet starting with " + kind + " during login");
+        }
+        stream.set_timeout(0);
+    }
+
+    /** the answer for the server's challenge by the named plugin */
+    private def auth_response(plugin: string, scramble: _int8[]) : _int8[] {
+        if(plugin == "mysql_native_password") { return mysql_protocol.native_token(settings.password, scramble); }
+        if(plugin == "caching_sha2_password") { return mysql_protocol.sha2_token(settings.password, scramble); }
+        if(plugin == "mysql_clear_password" || plugin == "sha256_password") {
+            if(!using_tls) { throw new db_error("the login method " + plugin + " sends the password in the clear: it is only used over TLS (tls=require)"); }
+            clear := new byte_buffer();
+            clear.put_string(settings.password);
+            clear.put_int8(0);
+            return clear.to_array()!!;
+        }
+        throw new db_error("the login method `" + plugin + "` is not known to this client (mysql_native_password, caching_sha2_password, and over TLS mysql_clear_password and sha256_password are)");
+    }
+
+    // ================================================================ packets
+
+    /** the next packet, with the continuation packets of a long one joined; the sequence number is checked */
+    def read_packet() : _int8[] {
+        try {
+            whole : byte_buffer? = null;
+            total : _int64 = 0;
+            while(true) {
+                header : _int8[] = stream.take(4);
+                length : _int64 = db_bytes.le24(header, 0);
+                number : _int64 = header[3] & 0xFF;
+                if(number != sequence) { throw bad("a packet with the sequence number " + number + " where " + sequence + " was expected"); }
+                sequence = (sequence + 1) & 0xFF;
+                total = total + length;
+                if(total > max_message) { throw bad("a packet of " + total + " bytes (the limit is " + max_message + ")"); }
+                body : _int8[] = stream.take(length);
+                if(length < 0xFFFFFF) {
+                    if(whole == null) {
+                        if(length == 0) { throw bad("an empty packet"); }
+                        return body;
+                    }
+                    whole!!.put_bytes(body);
+                    return whole!!.to_array() ?: new _int8[0];
+                }
+                if(whole == null) { whole = new byte_buffer(); }
+                whole!!.put_bytes(body);
+            }
+        } catch(problem: db_timeout) {
+            closed = true;
+            quietly_cancel();
+            stream.close();
+            throw problem;
+        } catch(problem: db_connection_lost) {
+            closed = true;
+            throw problem;
+        }
+        throw bad("unreachable");
+    }
+
+    /** send a payload as one packet or several (a payload of exactly 0xFFFFFF bytes is followed by an empty packet) */
+    def write_packet(payload: _int8[]) {
+        total : _int64 = sizeof(payload);
+        at : _int64 = 0;
+        out := new byte_buffer(total + 16);
+        while(true) {
+            part : _int64 = total - at;
+            if(part > 0xFFFFFF) { part = 0xFFFFFF; }
+            mysql_protocol.put_le(out, part, 3);
+            out.put_int8(sequence);
+            sequence = (sequence + 1) & 0xFF;
+            if(part > 0) { out.put_bytes(copy(payload, at, at + part)); }
+            at = at + part;
+            if(part < 0xFFFFFF) { break; }
+        }
+        try {
+            stream.write_all(out);
+        } catch(problem: db_connection_lost) {
+            closed = true;
+            throw problem;
+        }
+    }
+
+    /** a command starts a new exchange: the sequence is 0 */
+    private def send_command(code: _int64, body: byte_buffer?) {
+        sequence = 0;
+        packet := new byte_buffer();
+        packet.put_int8(code);
+        if(body != null) { packet.put_buffer(body!!); }
+        write_packet(packet.to_array()!!);
+    }
+
+    private def usable() {
+        if(closed || stream.is_broken()) { throw new db_connection_lost("the connection is closed"); }
+        if(active != null) { throw new db_error("a result of this connection is still being read: read it to its end or close() it first"); }
+    }
+
+    def protocol_error(text: string) : db_protocol_error { return bad(text); }
+    def max_message_bytes() : _int64 { return max_message; }
+
+    /** (for the cursor) the exchange is over */
+    def ready() { active = null; }
+
+    /** (for the cursor) the server's status flags from an OK or EOF packet */
+    def note_status(flags: _int64) {
+        status_flags = flags;
+        in_transaction_now = (flags & 1) != 0;
+    }
+
+    def in_transaction() : bool { return in_transaction_now; }
+
+    // ================================================================ asking
+
+    private def text_cursor(text: string) : mysql_cursor {
+        sequence = 0;
+        packet := new byte_buffer();
+        packet.put_int8(0x03);
+        packet.put_string(text);
+        write_packet(packet.to_array()!!);
+        made := new mysql_cursor(self, false, new my_column[0], text);
+        active = made;
+        made.start();
+        return made;
+    }
+
+    private def remember(statement: mysql_statement) {
+        if(cache_limit <= 0) { return; }
+        statements.put(statement.text, statement);
+        order.add(statement.text);
+        while(order.size() > cache_limit) {
+            oldest : string = order.at(0);
+            order.remove_at(0);
+            gone : mysql_statement? = statements.at(oldest);
+            statements.remove(oldest);
+            if(gone != null && !gone!!.pinned) { close_statement(gone!!); }
+        }
+    }
+
+    /** the server forgets the statement (COM_STMT_CLOSE has no answer) */
+    private def close_statement(statement: mysql_statement) {
+        if(closed) { return; }
+        try {
+            body := new byte_buffer();
+            mysql_protocol.put_le(body, statement.id, 4);
+            send_command(0x19, body);
+        } catch(problem: throwable) { }
+    }
+
+    private def prepare_on_server(text: string) : mysql_statement {
+        body := new byte_buffer();
+        body.put_string(text);
+        send_command(0x16, body);
+        p : _int8[] = read_packet();
+        if((p[0] & 0xFF) == 0xFF) { throw mysql_protocol.error_of(p).in_statement(text); }
+        if((p[0] & 0xFF) != 0) { throw bad("the answer to prepare starts with " + (p[0] & 0xFF)); }
+        reader := new my_reader(p);
+        reader.int8();
+        made := new mysql_statement();
+        made.text = text;
+        made.id = reader.int32();
+        columns : _int64 = reader.int16();
+        made.parameters = reader.int16();
+        if(columns > 4096 || made.parameters > 65535) { throw bad("a statement with " + columns + " columns and " + made.parameters + " parameters"); }
+        if(made.parameters > 0) {
+            for(i : _int64 = 0; i < made.parameters; i++) { read_packet(); }
+            expect_eof(read_packet());
+        }
+        made.columns = new my_column[columns];
+        if(columns > 0) {
+            for(i : _int64 = 0; i < columns; i++) { made.columns[i] = mysql_protocol.column_of(read_packet()); }
+            expect_eof(read_packet());
+        }
+        return made;
+    }
+
+    private def expect_eof(p: _int8[]) {
+        if(!mysql_protocol.is_eof(p)) { throw bad("an end-of-definitions packet was expected"); }
+        status_flags = db_bytes.le16(p, 3);
+    }
+
+    private def run_prepared(statement: mysql_statement, args: db_value[], text: string) : mysql_cursor {
+        if(sizeof(args) != statement.parameters) {
+            throw new db_error("the statement takes " + statement.parameters + " value(s) and was given " + sizeof(args)).in_statement(text);
+        }
+        body := new byte_buffer();
+        mysql_protocol.put_le(body, statement.id, 4);
+        body.put_int8(0);                       // no cursor
+        mysql_protocol.put_le(body, 1, 4);      // one iteration
+        count : _int64 = sizeof(args);
+        if(count > 0) {
+            bitmap := new _int8[(count + 7) / 8];
+            for(i : _int64 = 0; i < count; i++) {
+                if(args[i].is_null()) { bitmap[i / 8] = (bitmap[i / 8] & 0xFF) | (1 << (i % 8)); }
+            }
+            body.put_bytes(bitmap);
+            body.put_int8(1);                   // the types follow
+            values := new byte_buffer();
+            for(i : _int64 = 0; i < count; i++) { put_value(body, values, args[i]); }
+            body.put_buffer(values);
+        }
+        send_command(0x17, body);
+        made := new mysql_cursor(self, true, statement.columns, text);
+        active = made;
+        made.start();
+        return made;
+    }
+
+    /** a value's type goes into `types`, its bytes into `values` */
+    private static def put_value(types: byte_buffer, values: byte_buffer, value: db_value) {
+        kind : _int64 = value.kind;
+        if(kind == db_value.NOTHING) { types.put_int8(mysql_protocol.T_NULL); types.put_int8(0); return; }
+        if(kind == db_value.WHOLE || kind == db_value.BOOL) {
+            types.put_int8(mysql_protocol.T_LONGLONG); types.put_int8(0);
+            mysql_protocol.put_le(values, value.whole, 8);
+            return;
+        }
+        if(kind == db_value.REAL) {
+            types.put_int8(mysql_protocol.T_DOUBLE); types.put_int8(0);
+            raw := new byte_buffer();
+            raw.little_endian();
+            raw.put_float64(value.real);
+            values.put_buffer(raw);
+            return;
+        }
+        if(kind == db_value.BYTES) {
+            types.put_int8(mysql_protocol.T_BLOB); types.put_int8(0);
+            mysql_protocol.put_lenenc_bytes(values, value.bytes);
+            return;
+        }
+        if(kind == db_value.ARRAY) { throw new db_error("MySQL has no array values: send a json text (with_json) or one value for each item"); }
+        types.put_int8(mysql_protocol.T_VAR_STRING); types.put_int8(0);
+        text : string = value.as_text();
+        if(kind == db_value.TIMESTAMP || kind == db_value.TIMESTAMP_ZONE) { text = io_strings.replace_char(text, 'T', ' '); }
+        mysql_protocol.put_lenenc_bytes(values, text.data);
+    }
+
+    private def prepared_cursor(text: string, args: db_value[]) : mysql_cursor {
+        statement : mysql_statement? = statements.at(text);
+        if(statement == null) {
+            statement = prepare_on_server(text);
+            remember(statement!!);
+        }
+        return run_prepared(statement!!, args, text);
+    }
+
+    override def query(text: string, args: db_value[]) : db_cursor {
+        usable();
+        try {
+            if(sizeof(args) == 0) { return text_cursor(text); }
+            return prepared_cursor(text, args);
+        } catch(problem: db_error) {
+            if(problem.statement.size() == 0 && problem.sqlstate.size() > 0) { problem.in_statement(text); }
+            throw problem;
+        }
+    }
+
+    override def execute(text: string, args: db_value[]) : db_outcome {
+        cursor : db_cursor = query(text, args);
+        cursor.close();
+        return cursor.outcome();
+    }
+
+    override def prepare(text: string) : db_prepared {
+        usable();
+        statement : mysql_statement = prepare_on_server(text);
+        statement.pinned = true;
+        return new mysql_prepared(self, statement, text);
+    }
+
+    /** (for mysql_prepared) */
+    def run_prepared_statement(statement: mysql_statement, args: db_value[], text: string) : mysql_cursor {
+        usable();
+        return run_prepared(statement, args, text);
+    }
+
+    def release_prepared(statement: mysql_statement) {
+        usable_quietly(statement);
+    }
+
+    private def usable_quietly(statement: mysql_statement) {
+        if(!closed && active == null) { close_statement(statement); }
+    }
+
+    // ================================================================ transactions
+
+    override def begin(level: _int64, read_only: bool) {
+        shown : string = db_isolation.sql_text(level);
+        if(shown.size() > 0) { execute("SET TRANSACTION ISOLATION LEVEL " + shown, new db_value[0]); }
+        text : string = "START TRANSACTION";
+        if(read_only) { text = text + " READ ONLY"; }
+        execute(text, new db_value[0]);
+    }
+
+    override def commit() { execute("COMMIT", new db_value[0]); }
+    override def rollback() { execute("ROLLBACK", new db_value[0]); }
+
+    override def ping() : bool {
+        if(closed || stream.is_broken() || active != null) { return false; }
+        try {
+            send_command(0x0E, null);
+            p : _int8[] = read_packet();
+            if((p[0] & 0xFF) != 0) { close(); return false; }
+            return true;
+        } catch(problem: throwable) {
+            close();
+            return false;
+        }
+    }
+
+    override def close() {
+        if(closed && stream.is_broken()) { return; }
+        if(!closed) {
+            closed = true;
+            try { send_command(0x01, null); } catch(problem: throwable) { }
+        }
+        stream.close();
+    }
+
+    override def is_open() : bool { return !closed && !stream.is_broken(); }
+    override def server_version() : string { return version_text; }
+
+    override def set_timeout(milliseconds: _int64) {
+        timeout_ms = milliseconds;
+        if(!closed) { stream.set_timeout(milliseconds); }
+    }
+
+    /** KILL QUERY on a second connection, with the same login */
+    override def cancel() : bool {
+        if(connection_number == 0) { return false; }
+        return send_cancel();
+    }
+
+    private def quietly_cancel() {
+        try { send_cancel(); } catch(problem: throwable) { }
+    }
+
+    private def send_cancel() : bool {
+        try {
+            other := mysql_connection.connect(settings);
+            other.set_timeout(2000);
+            other.execute("KILL QUERY " + connection_number, new db_value[0]);
+            other.close();
+            return true;
+        } catch(problem: throwable) {
+            return false;
+        }
+    }
+
+    def connection_id() : _int64 { return connection_number; }
+    def is_tls() : bool { return using_tls; }
+}
+
+/** the rows of one statement, read off the connection as fetch() asks */
+class mysql_cursor : db_cursor {
+    private owner : mysql_connection;
+    private binary : bool;
+    private columns_known : my_column[];
+    private text : string;
+    private columns_made : db_column[]? = null;
+    private done : bool = false;
+    private affected : _int64 = 0;
+    private last : _int64 = 0 - 1;
+    private rows_seen : _int64 = 0;
+    private has_rows : bool = false;
+
+    mysql_cursor(owner: mysql_connection, binary: bool, columns: my_column[], text: string) {
+        self->owner = owner;
+        self->binary = binary;
+        self->columns_known = columns;
+        self->text = text;
+    }
+
+    /** read the first packet: an error, an OK (no rows), or the definitions of the columns */
+    def start() {
+        p : _int8[] = owner.read_packet();
+        kind : _int64 = p[0] & 0xFF;
+        if(kind == 0xFF) {
+            done = true;
+            owner.ready();
+            throw mysql_protocol.error_of(p).in_statement(text);
+        }
+        if(kind == 0x00) {
+            read_ok(p);
+            return;
+        }
+        if(kind == 0xFB) {
+            // LOCAL INFILE: the server asks for a file of this machine. Never: an empty packet says there is none.
+            owner.write_packet(new _int8[0]);
+            answer : _int8[] = owner.read_packet();
+            done = true;
+            owner.ready();
+            if((answer[0] & 0xFF) == 0xFF) {
+                problem : db_error = mysql_protocol.error_of(answer);
+                throw new db_error("the server asked for a file of this machine (LOCAL INFILE), which this client never sends: " + problem.server_message).in_statement(text);
+            }
+            throw new db_error("the server asked for a file of this machine (LOCAL INFILE), which this client never sends").in_statement(text);
+        }
+        reader := new my_reader(p);
+        count : _int64 = reader.lenenc();
+        if(count < 1 || count > 4096) { throw owner.protocol_error("a result with " + count + " columns"); }
+        if(reader.remaining() != 0) { throw owner.protocol_error("a column count with bytes behind it"); }
+        found := new my_column[count];
+        for(i : _int64 = 0; i < count; i++) { found[i] = mysql_protocol.column_of(owner.read_packet()); }
+        eof : _int8[] = owner.read_packet();
+        if(!mysql_protocol.is_eof(eof)) { throw owner.protocol_error("the column definitions are not followed by an end packet"); }
+        // a prepared statement told its columns already; the ones of the result are the ones that count
+        columns_known = found;
+        has_rows = true;
+    }
+
+    private def read_ok(p: _int8[]) {
+        reader := new my_reader(p);
+        reader.int8();
+        affected = reader.lenenc();
+        last = reader.lenenc();
+        status : _int64 = reader.int16();
+        owner.note_status(status);
+        done = true;
+        if((status & mysql_protocol.MORE_RESULTS) != 0) { drain_more(); }
+        owner.ready();
+    }
+
+    /** the results that follow the first, read away (an error among them is thrown after the rest) */
+    private def drain_more() {
+        more : bool = true;
+        while(more) {
+            p : _int8[] = owner.read_packet();
+            kind : _int64 = p[0] & 0xFF;
+            if(kind == 0xFF) {
+                owner.ready();
+                throw mysql_protocol.error_of(p).in_statement(text);
+            }
+            if(kind == 0x00) {
+                reader := new my_reader(p);
+                reader.int8();
+                reader.lenenc();
+                reader.lenenc();
+                status : _int64 = reader.int16();
+                owner.note_status(status);
+                more = (status & mysql_protocol.MORE_RESULTS) != 0;
+                continue;
+            }
+            reader := new my_reader(p);
+            count : _int64 = reader.lenenc();
+            if(count < 1 || count > 4096) { throw owner.protocol_error("a result with " + count + " columns"); }
+            for(i : _int64 = 0; i < count; i++) { owner.read_packet(); }
+            if(!mysql_protocol.is_eof(owner.read_packet())) { throw owner.protocol_error("the column definitions are not followed by an end packet"); }
+            more = false;
+            while(true) {
+                row : _int8[] = owner.read_packet();
+                if((row[0] & 0xFF) == 0xFF) { owner.ready(); throw mysql_protocol.error_of(row).in_statement(text); }
+                if(mysql_protocol.is_eof(row)) {
+                    status : _int64 = db_bytes.le16(row, 3);
+                    owner.note_status(status);
+                    more = (status & mysql_protocol.MORE_RESULTS) != 0;
+                    break;
+                }
+            }
+        }
+    }
+
+    override def columns() : db_column[] {
+        if(columns_made == null) {
+            made := new db_column[sizeof(columns_known)];
+            for(i : _int64 = 0; i < sizeof(columns_known); i++) {
+                column : my_column = columns_known[i];
+                made[i] = db_column.of(column.name, mysql_protocol.name_of(column.type), mysql_protocol.kind_of(column));
+            }
+            columns_made = made;
+        }
+        return columns_made!!;
+    }
+
+    override def fetch() : db_value[]? {
+        if(done) { return null; }
+        p : _int8[] = owner.read_packet();
+        kind : _int64 = p[0] & 0xFF;
+        if(kind == 0xFF) {
+            done = true;
+            owner.ready();
+            throw mysql_protocol.error_of(p).in_statement(text);
+        }
+        if(mysql_protocol.is_eof(p)) {
+            status : _int64 = db_bytes.le16(p, 3);
+            owner.note_status(status);
+            done = true;
+            if((status & mysql_protocol.MORE_RESULTS) != 0) { drain_more(); }
+            owner.ready();
+            return null;
+        }
+        rows_seen++;
+        if(binary) { return binary_row(p); }
+        return text_row(p);
+    }
+
+    private def text_row(p: _int8[]) : db_value[] {
+        count : _int64 = sizeof(columns_known);
+        values := new db_value[count];
+        reader := new my_reader(p);
+        for(i : _int64 = 0; i < count; i++) {
+            if(reader.remaining() == 0) { throw owner.protocol_error("a row with fewer values than the " + count + " columns"); }
+            if(reader.peek() == 0xFB) { reader.int8(); values[i] = db_value.nothing(); continue; }
+            length : _int64 = reader.lenenc();
+            if(length > reader.remaining()) { throw owner.protocol_error("a value of " + length + " bytes in a row with " + reader.remaining() + " left"); }
+            at : _int64 = reader.position();
+            try {
+                values[i] = mysql_protocol.decode_text(columns_known[i], p, at, length);
+            } catch(problem: db_protocol_error) {
+                throw owner.protocol_error(problem.get_message());
+            }
+            reader.skip(length);
+        }
+        if(reader.remaining() != 0) { throw owner.protocol_error("a row with bytes left after its " + count + " values"); }
+        return values;
+    }
+
+    private def binary_row(p: _int8[]) : db_value[] {
+        count : _int64 = sizeof(columns_known);
+        values := new db_value[count];
+        reader := new my_reader(p);
+        if(reader.int8() != 0) { throw owner.protocol_error("a binary row that does not start with 0"); }
+        bitmap : _int8[] = reader.bytes((count + 7 + 2) / 8);
+        for(i : _int64 = 0; i < count; i++) {
+            bit : _int64 = i + 2;
+            if(((bitmap[bit / 8] >> (bit % 8)) & 1) != 0) { values[i] = db_value.nothing(); continue; }
+            try {
+                values[i] = mysql_protocol.decode_binary(columns_known[i], reader);
+            } catch(problem: db_protocol_error) {
+                throw owner.protocol_error(problem.get_message());
+            }
+        }
+        if(reader.remaining() != 0) { throw owner.protocol_error("a binary row with bytes left after its " + count + " values"); }
+        return values;
+    }
+
+    override def close() {
+        while(!done) {
+            p : _int8[] = owner.read_packet();
+            kind : _int64 = p[0] & 0xFF;
+            if(kind == 0xFF) {
+                done = true;
+                owner.ready();
+                throw mysql_protocol.error_of(p).in_statement(text);
+            }
+            if(mysql_protocol.is_eof(p)) {
+                status : _int64 = db_bytes.le16(p, 3);
+                owner.note_status(status);
+                done = true;
+                if((status & mysql_protocol.MORE_RESULTS) != 0) { drain_more(); }
+                owner.ready();
+            }
+        }
+    }
+
+    override def outcome() : db_outcome {
+        if(has_rows) { return db_outcome.of(rows_seen, 0 - 1); }
+        return db_outcome.of(affected, last);
+    }
+}
+
+class mysql_prepared : db_prepared {
+    private owner : mysql_connection;
+    private statement : mysql_statement;
+    private text : string;
+    private closed : bool = false;
+
+    mysql_prepared(owner: mysql_connection, statement: mysql_statement, text: string) {
+        self->owner = owner;
+        self->statement = statement;
+        self->text = text;
+    }
+
+    override def execute(args: db_value[]) : db_outcome {
+        cursor : mysql_cursor = run(args);
+        cursor.close();
+        return cursor.outcome();
+    }
+
+    override def query(args: db_value[]) : db_cursor {
+        return run(args);
+    }
+
+    private def run(args: db_value[]) : mysql_cursor {
+        if(closed) { throw new db_error("the prepared statement is closed"); }
+        return owner.run_prepared_statement(statement, args, text);
+    }
+
+    override def parameter_count() : _int64 { return statement.parameters; }
+
+    override def close() {
+        if(closed) { return; }
+        closed = true;
+        owner.release_prepared(statement);
+    }
+}
+
+class mysql_driver : db_driver {
+    override def name() : string { return "mysql"; }
+
+    override def open(settings: db_settings) : db_connection {
+        return mysql_connection.connect(settings);
+    }
+}

@@ -1,0 +1,171 @@
+mod std.metrics;
+
+import ( std.io, std.math )
+
+/**
+ * A HISTOGRAM: how observations spread over ranges - how long requests took, how large the answers were. A scraper
+ * can work out quantiles of it (histogram_quantile) AND add the histograms of many servers together, which a
+ * summary cannot.
+ *
+ *      took := metrics.histogram("request_seconds", "Time to answer a request.");          // the latency buckets
+ *      took.observe(0.042);
+ *      took.time { handle(call); };                                    // the seconds a block took, observed
+ *
+ *      sizes := metrics.histogram("answer_bytes", "Size of answers.", histogram.exponential(100, 10, 6));
+ *      // buckets: 100, 1000, 10000, 100000, 1000000, 10000000 (and +Inf, always)
+ *
+ * BUCKETS are upper bounds ("less than or equal"), strictly rising, finite; `+Inf` is added and is not given.
+ * `histogram.latency()` is the default (0.005 ... 10 seconds, the ones Prometheus' own clients use),
+ * `histogram.linear(start, width, count)` and `histogram.exponential(start, factor, count)` make others.
+ *
+ * ON THE EXPOSITION a histogram is `name_bucket{le="..."}` (each one CUMULATIVE: the observations up to that bound),
+ * `name_sum` and `name_count` (equal to the `+Inf` bucket). Inside, each observation changes ONE non-cumulative cell, the sum
+ * and nothing else, with atomics: no lock, exact totals. A scrape that runs while observations arrive may see an
+ * observation in the cells and not yet in the sum; the buckets and the count always agree with each other, because the
+ * count is worked out from the cells.
+ *
+ * NaN is not an observation: it is left out (it would make the sum NaN for good). Infinity counts in the
+ * `+Inf` bucket and makes the sum infinite, as it does elsewhere.
+ *
+ *      Go comparison: prometheus.Histogram; Java: Micrometer's DistributionSummary / Timer with histogram buckets.
+ */
+class histogram : metric_family {
+    private metric_name : string = "";
+    private metric_help : string = "";
+    private bounds : decimal[];
+    private cells : list<atomic_int> = new list<atomic_int>();      // one more than there are bounds: the last is +Inf
+    private total : atomic_decimal = new atomic_decimal(0);
+
+    /** the usual latency buckets, in seconds: 0.005 0.01 0.025 0.05 0.1 0.25 0.5 1 2.5 5 10 */
+    static def latency() : decimal[] {
+        return new decimal[] { 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10 };
+    }
+
+    /** `count` buckets: start, start + width, start + 2 * width ... */
+    static def linear(start: decimal, width: decimal, count: _int64) : decimal[] {
+        if(count < 1) { throw new metrics_exception("histogram.linear: count must be at least 1"); }
+        if(width <= 0) { throw new metrics_exception("histogram.linear: width must be above 0"); }
+        made := new decimal[count];
+        for(i : _int64 = 0; i < count; i++) { made[i] = start + width * i; }
+        return made;
+    }
+
+    /** `count` buckets: start, start * factor, start * factor * factor ... */
+    static def exponential(start: decimal, factor: decimal, count: _int64) : decimal[] {
+        if(count < 1) { throw new metrics_exception("histogram.exponential: count must be at least 1"); }
+        if(start <= 0) { throw new metrics_exception("histogram.exponential: start must be above 0"); }
+        if(factor <= 1) { throw new metrics_exception("histogram.exponential: factor must be above 1"); }
+        made := new decimal[count];
+        at : decimal = start;
+        for(i : _int64 = 0; i < count; i++) { made[i] = at; at = at * factor; }
+        return made;
+    }
+
+    /** a histogram with the latency buckets, in no registry */
+    histogram() {
+        setup(latency());
+    }
+
+    /** a histogram with these buckets, in no registry (what a histogram_vec makes for each series) */
+    histogram(buckets: decimal[]) {
+        setup(buckets);
+    }
+
+    histogram(name: string, help: string, buckets: decimal[]) {
+        metric_rules.check_metric_name(name);
+        metric_name = name;
+        metric_help = help;
+        setup(buckets);
+    }
+
+    private def setup(buckets: decimal[]) {
+        n : _int64 = sizeof(buckets);
+        bounds = new decimal[n];
+        for(i : _int64 = 0; i < n; i++) {
+            one : decimal = buckets[i];
+            if(one != one || one > 1.7976931348623157e308 || one < 0 - 1.7976931348623157e308) {
+                throw new metrics_exception("a bucket bound must be a finite number (+Inf is always there): " + one);
+            }
+            if(i > 0 && one <= buckets[i - 1]) {
+                throw new metrics_exception("the buckets must rise: " + one + " follows " + buckets[i - 1]);
+            }
+            bounds[i] = one;
+        }
+        for(i : _int64 = 0; i <= n; i++) { cells.add(new atomic_int(0)); }
+    }
+
+    /** the upper bounds of the buckets (without +Inf) */
+    def buckets() : decimal[] { return bounds; }
+
+    /** which cell takes `value`: the first bound that is >= value, else the last (+Inf) - a binary search */
+    private def cell_of(value: decimal) : _int64 {
+        low : _int64 = 0;
+        high : _int64 = sizeof(bounds);
+        while(low < high) {
+            middle : _int64 = (low + high) / 2;
+            if(bounds[middle] >= value) { high = middle; } else { low = middle + 1; }
+        }
+        return low;
+    }
+
+    /** one observation (NaN is left out) */
+    def observe(value: decimal) {
+        if(value != value) { return; }
+        cells.at(cell_of(value)).increment();
+        total.add(value);
+    }
+
+    /** run `work` and observe how many seconds it took (also when it throws) */
+    def time(work: ()()) {
+        began : _int64 = nano_time().value;
+        try {
+            work();
+        } catch(problem: throwable) {
+            observe((nano_time().value - began) / 1000000000.0);
+            throw problem;
+        }
+        observe((nano_time().value - began) / 1000000000.0);
+    }
+
+    /** how many observations there have been */
+    def count() : _int64 {
+        sum : _int64 = 0;
+        for(i : _int64 = 0; i < cells.size(); i++) { sum = sum + cells.at(i).read(); }
+        return sum;
+    }
+
+    /** the sum of the observations */
+    def sum() : decimal { return total.read(); }
+
+    override def name() : string { return metric_name; }
+    override def help() : string { return metric_help; }
+    override def kind() : string { return "histogram"; }
+    override def labels() : list<string> { return new list<string>(); }
+
+    override def collect(into: list<metric_sample>) {
+        collect_labelled(into, new list<string>(), new list<string>());
+    }
+
+    /** (for histogram_vec) the readings of this histogram, each carrying the labels given */
+    def collect_labelled(into: list<metric_sample>, names: list<string>, values: list<string>) {
+        n : _int64 = sizeof(bounds);
+        seen := new _int64[n + 1];
+        for(i : _int64 = 0; i <= n; i++) { seen[i] = cells.at(i).read(); }
+        running : _int64 = 0;
+        for(i : _int64 = 0; i <= n; i++) {
+            running = running + seen[i];
+            one := new metric_sample("_bucket", running);
+            for(k : _int64 = 0; k < names.size(); k++) { one.label(names.at(k), values.at(k)); }
+            one.label("le", i < n ? metric_rules.number(bounds[i]) : "+Inf");
+            into.add(one);
+        }
+        sum_sample := new metric_sample("_sum", total.read());
+        count_sample := new metric_sample("_count", running);
+        for(k : _int64 = 0; k < names.size(); k++) {
+            sum_sample.label(names.at(k), values.at(k));
+            count_sample.label(names.at(k), values.at(k));
+        }
+        into.add(sum_sample);
+        into.add(count_sample);
+    }
+}

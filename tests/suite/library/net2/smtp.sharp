@@ -1,0 +1,752 @@
+mod suite.library.net2.smtp;
+
+import ( std.testing, std.io, std.net, std.data )
+
+/**
+ * A PRETEND SMTP SERVER that is a connection: what the client writes is kept byte for byte, and the answers it has
+ * been told to give come back from read(). One conversation, no sockets.
+ */
+class fake_smtp : connection {
+    /** everything the client wrote, exactly */
+    written := new char_buffer();
+    private outbox := new list<string>();
+    private line_buffer := new char_buffer();
+    private data_buffer := new char_buffer();
+    private in_data : bool = false;
+    private login_step : _int64 = 0;
+    private cram : bool = false;
+    private closed : bool = false;
+    tls : bool = false;
+    /** the messages the server took, as the client sent them (with the dot stuffing still in) */
+    messages := new list<string>();
+    /** the extensions of its EHLO */
+    extensions := new list<string>();
+    /** recipients (addresses) it answers 550 to */
+    rejected := new list<string>();
+    /** an answer of its own to a verb ("MAIL" -> "452 too much mail") */
+    answers := new hash_map<string, string>();
+    /** bytes added to the answer to STARTTLS (a response injection) */
+    injection : string = "";
+    /** the number of times each verb was received */
+    verbs := new list<string>();
+    /** what it says when the client connects */
+    greeting : string = "220 fake.example ESMTP ready";
+
+    fake_smtp() {
+        extensions.add("STARTTLS");
+        extensions.add("AUTH PLAIN LOGIN CRAM-MD5 XOAUTH2");
+        extensions.add("SIZE 1000000");
+        extensions.add("PIPELINING");
+        extensions.add("8BITMIME");
+        say(greeting);
+    }
+
+    def say(line: string) {
+        outbox.add(line + "\r\n");
+    }
+
+    def no_extensions() { extensions.clear(); }
+
+    override def read(most: _int64) : _int8[] {
+        if(outbox.size() == 0) { return new _int8[0]; }
+        first : string = outbox.at(0);
+        outbox.remove_at(0);
+        return first.data!!;
+    }
+
+    override def write(data: _int8[], count: _int64) : _int64 {
+        text := new string(data, 0, count);
+        written.append(text);
+        if(in_data) {
+            data_buffer.append(text);
+            whole : string = data_buffer.build();
+            if(io_strings.ends_with(whole, "\r\n.\r\n")) {
+                in_data = false;
+                messages.add(io_strings.slice(whole, 0, sizeof(whole.data) - 3));
+                data_buffer.clear();
+                say(answer_for("DATA_END", "250 2.0.0 queued"));
+            }
+            return count;
+        }
+        line_buffer.append(text);
+        while(true) {
+            all : string = line_buffer.build();
+            end : _int64 = io_strings.index_of_text(all, "\r\n", 0) as _int64;
+            if(end < 0) { break; }
+            line_buffer.clear();
+            line_buffer.append(io_strings.slice_from(all, end + 2));
+            handle(io_strings.slice(all, 0, end));
+        }
+        return count;
+    }
+
+    private def answer_for(verb: string, fallback: string) : string {
+        custom : string? = answers.at(verb);
+        if(custom != null) { return custom!!; }
+        return fallback;
+    }
+
+    private def handle(line: string) {
+        if(login_step == 1) { login_step = 2; say("334 UGFzc3dvcmQ6"); return; }
+        if(login_step == 2) { login_step = 0; say("235 2.7.0 welcome"); return; }
+        if(cram) { cram = false; say("235 2.7.0 welcome"); return; }
+        space : _int64 = io_strings.index_of(line, ' ') as _int64;
+        verb : string = io_strings.to_upper(space < 0 ? line : io_strings.slice(line, 0, space));
+        verbs.add(verb);
+        if(verb == "EHLO") {
+            if(answers.contains_key("EHLO")) { say(answers.at("EHLO")!!); return; }
+            say("250" + (extensions.size() > 0 ? "-" : " ") + "fake.example greets " + io_strings.slice_from(line, 5));
+            for(i : _int64 = 0; i < extensions.size(); i++) {
+                if(tls && extensions.at(i) == "STARTTLS") { continue; }
+                say("250" + (i == extensions.size() - 1 ? " " : "-") + extensions.at(i));
+            }
+        } else if(verb == "HELO") { say("250 fake.example"); }
+        else if(verb == "STARTTLS") {
+            outbox.add("220 2.0.0 go ahead\r\n" + injection);
+        } else if(verb == "AUTH") {
+            if(io_strings.contains(line, "CRAM-MD5")) { cram = true; say("334 PDE4OTYuNjk3MTcwOTUyQHBvc3RvZmZpY2UucmVzdG9uLm1jaS5uZXQ+"); }
+            else if(io_strings.contains(line, "LOGIN")) { login_step = 1; say("334 VXNlcm5hbWU6"); }
+            else { say(answer_for("AUTH", "235 2.7.0 welcome")); }
+        } else if(verb == "MAIL") { say(answer_for("MAIL", "250 2.1.0 sender ok")); }
+        else if(verb == "RCPT") {
+            for(i : _int64 = 0; i < rejected.size(); i++) {
+                if(io_strings.contains(line, "<" + rejected.at(i) + ">")) { say("550 5.1.1 no such user"); return; }
+            }
+            say(answer_for("RCPT", "250 2.1.5 recipient ok"));
+        } else if(verb == "DATA") {
+            in_data = true;
+            say(answer_for("DATA", "354 end with <CRLF>.<CRLF>"));
+            if(answers.contains_key("DATA")) { in_data = false; }
+        } else if(verb == "RSET") { say("250 2.0.0 reset"); }
+        else if(verb == "QUIT") { say("221 2.0.0 bye"); closed = true; }
+        else { say("502 5.5.2 what"); }
+    }
+
+    override def close() { closed = true; }
+
+    def is_closed() : bool { return closed; }
+    def client_text() : string { return written.build(); }
+}
+
+def client_on(server: fake_smtp, security: _int64) : smtp_client {
+    client := smtp_client.over(server, "mail.example.org");
+    client.security = security;
+    client.hello_name = "client.example.com";
+    client.on_upgrade({ wire: connection -> (connection) server.tls = true; return wire; });
+    return client;
+}
+
+def simple_mail() : mail_message {
+    mail := new mail_message();
+    mail.from("me@example.com").to("you@example.org").subject("hi").text("Hello\n.dot line\nbye");
+    mail.date(784111777).message_id("<fixed@example.com>");
+    return mail;
+}
+
+def bytes_text(data: _int8[]) : string {
+    return new string(data, 0, sizeof(data));
+}
+
+/** std.net smtp_client against a pretend server (byte exact), the encodings of mail, and the message builder */
+tests "suite.library.net2.smtp" {
+    tests "conversation" {
+        test "a plain conversation, byte for byte" {
+            server := new fake_smtp();
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            client.send_raw("me@example.com", one_of("you@example.org"), "Subject: hi\r\n\r\nHello\r\n".data!!);
+            client.close();
+            expect(server.client_text()).should_be(
+                "EHLO client.example.com\r\n"
+                + "MAIL FROM:<me@example.com> SIZE=" + sizeof("Subject: hi\r\n\r\nHello\r\n.\r\n".data) + "\r\n"
+                + "RCPT TO:<you@example.org>\r\n"
+                + "DATA\r\n"
+                + "Subject: hi\r\n\r\nHello\r\n.\r\n"
+                + "QUIT\r\n");
+            expect(server.messages.size()).should_be(1);
+            expect(server.messages.at(0)).should_be("Subject: hi\r\n\r\nHello\r\n");
+            expect_true(server.is_closed());
+        }
+        test "without pipelining every command waits for its answer" {
+            server := new fake_smtp();
+            server.extensions.remove("PIPELINING");
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            client.send_raw("", two_of("a@example.org", "b@example.org"), "x\r\n".data!!);
+            expect(server.verbs.size()).should_be(5);
+            expect(server.client_text()).should_be("EHLO client.example.com\r\nMAIL FROM:<> SIZE=6\r\nRCPT TO:<a@example.org>\r\nRCPT TO:<b@example.org>\r\nDATA\r\nx\r\n.\r\n");
+        }
+        test "HELO when the server does not know EHLO" {
+            server := new fake_smtp();
+            server.answers.put("EHLO", "502 5.5.1 not here");
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            client.send_raw("me@example.com", one_of("you@example.org"), "x\r\n".data!!);
+            expect_true(io_strings.starts_with(server.client_text(), "EHLO client.example.com\r\nHELO client.example.com\r\nMAIL FROM:<me@example.com>\r\n"));
+        }
+        test "STARTTLS is done and the hello is said again" {
+            server := new fake_smtp();
+            client : smtp_client = client_on(server, smtp_client.STARTTLS);
+            client.send_raw("me@example.com", one_of("you@example.org"), "x\r\n".data!!);
+            expect_true(io_strings.starts_with(server.client_text(), "EHLO client.example.com\r\nSTARTTLS\r\nEHLO client.example.com\r\nMAIL FROM:"));
+            expect_true(server.tls);
+            expect_true(client.is_secure());
+        }
+        test "STARTTLS that the server does not offer is an error, never a plain send" {
+            server := new fake_smtp();
+            server.extensions.remove("STARTTLS");
+            client : smtp_client = client_on(server, smtp_client.STARTTLS);
+            expect_throws<smtp_exception>() { client.send_raw("me@example.com", one_of("you@example.org"), "x\r\n".data!!); };
+            expect(server.messages.size()).should_be(0);
+            expect_false(io_strings.contains(server.client_text(), "MAIL FROM"));
+        }
+        test "STARTTLS if offered goes on plain when it is not offered" {
+            server := new fake_smtp();
+            server.extensions.remove("STARTTLS");
+            client : smtp_client = client_on(server, smtp_client.STARTTLS_IF_OFFERED);
+            client.send_raw("me@example.com", one_of("you@example.org"), "x\r\n".data!!);
+            expect(server.messages.size()).should_be(1);
+            expect_false(client.is_secure());
+        }
+        test "bytes injected after the STARTTLS answer are refused" {
+            server := new fake_smtp();
+            server.injection = "250 2.0.0 injected\r\n";
+            client : smtp_client = client_on(server, smtp_client.STARTTLS);
+            expect_throws<smtp_exception>() { client.send_raw("me@example.com", one_of("you@example.org"), "x\r\n".data!!); };
+            expect_false(server.tls);
+        }
+        test "the greeting must be 220" {
+            server := new fake_smtp();
+            server.greeting = "554 no service";
+            second := new fake_smtp();
+            second.say("554 go away");
+            client : smtp_client = client_on(new_with_greeting("554 go away"), smtp_client.NONE);
+            expect_throws<smtp_exception>() { client.open(); };
+        }
+        test "a server that closes in the middle" {
+            server := new fake_smtp();
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            server.read(100);
+            expect_throws<smtp_exception>() { client.open(); };
+        }
+    }
+
+    tests "answers_and_limits" {
+        test "a rejected recipient fails the send by default, with a reset" {
+            server := new fake_smtp();
+            server.rejected.add("bad@example.org");
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            e : smtp_exception? = null;
+            try {
+                client.send_raw("me@example.com", two_of("good@example.org", "bad@example.org"), "x\r\n".data!!);
+            } catch(caught: smtp_exception) {
+                e = caught;
+            }
+            expect_true(e != null);
+            expect(e!!.code).should_be(550);
+            expect_true(io_strings.contains(e!!.get_message()!!, "bad@example.org"));
+            expect(server.messages.size()).should_be(0);
+            expect_true(io_strings.ends_with(server.client_text(), "RSET\r\n"));
+            expect_false(io_strings.contains(server.client_text(), "DATA"));
+        }
+        test "or it goes to the others and says who was rejected" {
+            server := new fake_smtp();
+            server.rejected.add("bad@example.org");
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            client.reject_partial = false;
+            rejected : list<string> = client.send_raw("me@example.com", two_of("good@example.org", "bad@example.org"), "x\r\n".data!!);
+            expect(rejected.size()).should_be(1);
+            expect(rejected.at(0)).should_be("bad@example.org");
+            expect(server.messages.size()).should_be(1);
+        }
+        test "all recipients rejected is an error even when partial is allowed" {
+            server := new fake_smtp();
+            server.rejected.add("bad@example.org");
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            client.reject_partial = false;
+            expect_throws<smtp_exception>() { client.send_raw("me@example.com", one_of("bad@example.org"), "x\r\n".data!!); };
+        }
+        test "a sender the server refuses" {
+            server := new fake_smtp();
+            server.answers.put("MAIL", "553 5.1.8 not allowed");
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            e : smtp_exception? = null;
+            try { client.send_raw("me@example.com", one_of("you@example.org"), "x\r\n".data!!); } catch(caught: smtp_exception) { e = caught; }
+            expect(e!!.code).should_be(553);
+            expect_false(e!!.is_temporary());
+        }
+        test "a temporary failure says so" {
+            server := new fake_smtp();
+            server.answers.put("DATA_END", "451 4.3.0 try later");
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            e : smtp_exception? = null;
+            try { client.send_raw("me@example.com", one_of("you@example.org"), "x\r\n".data!!); } catch(caught: smtp_exception) { e = caught; }
+            expect(e!!.code).should_be(451);
+            expect_true(e!!.is_temporary());
+        }
+        test "the server's SIZE is kept: nothing is sent when it is too big" {
+            server := new fake_smtp();
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            big := new _int8[1000100];
+            for(i : _int64 = 0; i < sizeof(big); i++) { big[i] = (i % 60 == 59) ? 10 : 97; }
+            e : smtp_exception? = null;
+            try { client.send_raw("me@example.com", one_of("you@example.org"), big); } catch(caught: smtp_exception) { e = caught; }
+            expect(e!!.code).should_be(552);
+            expect_false(io_strings.contains(server.client_text(), "MAIL FROM"));
+        }
+        test "our own limit" {
+            server := new fake_smtp();
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            client.most_size = 10;
+            expect_throws<smtp_exception>() { client.send_raw("me@example.com", one_of("you@example.org"), "a longer message than ten\r\n".data!!); };
+        }
+        test "addresses that could break the command are refused before anything is written" {
+            server := new fake_smtp();
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            expect_throws<illegal_argument_exception>() { client.send_raw("me@example.com", one_of("you@example.org>\r\nRCPT TO:<x@y.org"), "x\r\n".data!!); };
+            expect_throws<illegal_argument_exception>() { client.send_raw("me@example.com\r\nDATA", one_of("you@example.org"), "x\r\n".data!!); };
+            expect_throws<illegal_argument_exception>() { client.send_raw("me@example.com", new list<string>(), "x\r\n".data!!); };
+            expect(server.client_text()).should_be("");
+        }
+        test "two messages on one connection" {
+            server := new fake_smtp();
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            client.send_raw("me@example.com", one_of("you@example.org"), "one\r\n".data!!);
+            client.send_raw("me@example.com", one_of("you@example.org"), "two\r\n".data!!);
+            expect(server.messages.size()).should_be(2);
+            expect(server.messages.at(1)).should_be("two\r\n");
+            expect(server.verbs.size()).should_be(1 + 2 * 3);
+        }
+        test "an answer that is no SMTP" {
+            server := new fake_smtp();
+            server.answers.put("EHLO", "hello there");
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            expect_throws<smtp_exception>() { client.open(); };
+        }
+        test "a line that is far too long" {
+            server := new fake_smtp();
+            server.answers.put("EHLO", "250 " + io_strings.repeat("x", 5000));
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            expect_throws<smtp_exception>() { client.open(); };
+        }
+    }
+
+    tests "dot_stuffing" {
+        test "lines that begin with a dot are doubled and every line end is CRLF" {
+            out : string = bytes_text(smtp_client.stuffed(".a\n..b\r\n.\rc.d\n\n.".data!!));
+            expect(out).should_be("..a\r\n...b\r\n..\r\nc.d\r\n\r\n..\r\n.\r\n");
+        }
+        test "a body without a final line end gets one" {
+            expect(bytes_text(smtp_client.stuffed("abc".data!!))).should_be("abc\r\n.\r\n");
+            expect(bytes_text(smtp_client.stuffed("abc\r\n".data!!))).should_be("abc\r\n.\r\n");
+            expect(bytes_text(smtp_client.stuffed(new _int8[0]))).should_be(".\r\n");
+        }
+        test "a lone dot line inside a message cannot end it early" {
+            server := new fake_smtp();
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            client.send_raw("me@example.com", one_of("you@example.org"), "first\r\n.\r\nQUIT\r\nsecond\r\n".data!!);
+            expect(server.messages.size()).should_be(1);
+            expect(server.messages.at(0)).should_be("first\r\n..\r\nQUIT\r\nsecond\r\n");
+        }
+        test "smuggling with bare line ends does not work" {
+            server := new fake_smtp();
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            client.send_raw("me@example.com", one_of("you@example.org"), "a\n.\nMAIL FROM:<evil@example.net>\n".data!!);
+            expect(server.messages.size()).should_be(1);
+            expect(server.messages.at(0)).should_be("a\r\n..\r\nMAIL FROM:<evil@example.net>\r\n");
+        }
+    }
+
+    tests "login" {
+        test "PLAIN over TLS: the RFC 4616 example" {
+            server := new fake_smtp();
+            client : smtp_client = client_on(server, smtp_client.STARTTLS);
+            client.login("tim", "tanstaaf");
+            client.open();
+            expect_true(io_strings.contains(server.client_text(), "AUTH PLAIN AHRpbQB0YW5zdGFhZg==\r\n"));
+            expect_true(client.is_logged_in());
+        }
+        test "LOGIN" {
+            server := new fake_smtp();
+            server.extensions.put(1, "AUTH LOGIN");
+            client : smtp_client = client_on(server, smtp_client.STARTTLS);
+            client.login("tim", "tanstaaf");
+            client.open();
+            expect_true(io_strings.contains(server.client_text(), "AUTH LOGIN\r\ndGlt\r\ndGFuc3RhYWY=\r\n"));
+        }
+        test "CRAM-MD5: the RFC 2195 example, and no password in the clear" {
+            server := new fake_smtp();
+            server.extensions.put(1, "AUTH CRAM-MD5");
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            client.login("tim", "tanstaaftanstaaf");
+            client.open();
+            expect_true(io_strings.contains(server.client_text(), "AUTH CRAM-MD5\r\ndGltIGI5MTNhNjAyYzdlZGE3YTQ5NWI0ZTZlNzMzNGQzODkw\r\n"));
+            expect_false(io_strings.contains(server.client_text(), "tanstaaftanstaaf"));
+        }
+        test "XOAUTH2" {
+            server := new fake_smtp();
+            client : smtp_client = client_on(server, smtp_client.STARTTLS);
+            client.login_oauth("someuser@example.com", "ya29.vF9dft4qmTc2Nvb3RlckBhdHRhdmlzdGEuY29tCg");
+            client.open();
+            expect_true(io_strings.contains(server.client_text(),
+                "AUTH XOAUTH2 dXNlcj1zb21ldXNlckBleGFtcGxlLmNvbQFhdXRoPUJlYXJlciB5YTI5LnZGOWRmdDRxbVRjMk52YjNSbGNrQmhkSFJoZG1semRHRXVZMjl0Q2cBAQ==\r\n"));
+        }
+        test "XOAUTH2 failure is answered with an empty line and thrown" {
+            server := new fake_smtp();
+            server.answers.put("AUTH", "334 eyJzdGF0dXMiOiI0MDAifQ==");
+            client : smtp_client = client_on(server, smtp_client.STARTTLS);
+            client.login_oauth("someuser@example.com", "bad");
+            expect_throws<smtp_exception>() { client.open(); };
+        }
+        test "a password is not sent over a connection without TLS" {
+            server := new fake_smtp();
+            server.extensions.put(1, "AUTH PLAIN LOGIN");
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            client.login("tim", "tanstaaf");
+            expect_throws<smtp_exception>() { client.open(); };
+            expect_false(io_strings.contains(server.client_text(), "AUTH"));
+        }
+        test "unless it is allowed" {
+            server := new fake_smtp();
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            client.allow_plain_auth = true;
+            client.login("tim", "tanstaaf");
+            client.open();
+            expect_true(io_strings.contains(server.client_text(), "AUTH PLAIN "));
+        }
+        test "without TLS CRAM-MD5 is chosen when it is offered" {
+            server := new fake_smtp();
+            client : smtp_client = client_on(server, smtp_client.NONE);
+            client.login("tim", "tanstaaftanstaaf");
+            client.open();
+            expect_true(io_strings.contains(server.client_text(), "AUTH CRAM-MD5\r\n"));
+        }
+        test "a method the server does not offer" {
+            server := new fake_smtp();
+            server.extensions.put(1, "AUTH PLAIN");
+            client : smtp_client = client_on(server, smtp_client.STARTTLS);
+            client.auth_method = "CRAM-MD5";
+            client.login("tim", "x");
+            expect_throws<smtp_exception>() { client.open(); };
+        }
+        test "a login that is refused" {
+            server := new fake_smtp();
+            server.answers.put("AUTH", "535 5.7.8 bad credentials");
+            client : smtp_client = client_on(server, smtp_client.STARTTLS);
+            client.login("tim", "wrong");
+            e : smtp_exception? = null;
+            try { client.open(); } catch(caught: smtp_exception) { e = caught; }
+            expect(e!!.code).should_be(535);
+            expect_false(io_strings.contains(e!!.get_message()!!, "wrong"));
+        }
+        test "a login when the server has no AUTH" {
+            server := new fake_smtp();
+            server.extensions.put(1, "SIZE 100000");
+            client : smtp_client = client_on(server, smtp_client.STARTTLS);
+            client.login("tim", "x");
+            expect_throws<smtp_exception>() { client.open(); };
+        }
+    }
+
+    tests "mime" {
+        test "encoded words" {
+            expect(mail_mime.encode_words("plain ascii")).should_be("plain ascii");
+            expect(mail_mime.encode_words("Grüße")).should_be("=?UTF-8?B?R3LDvMOfZQ==?=");
+            expect(mail_mime.decode_words("=?UTF-8?B?R3LDvMOfZQ==?=")).should_be("Grüße");
+            expect(mail_mime.decode_words("=?UTF-8?Q?Gr=C3=BC=C3=9Fe?=")).should_be("Grüße");
+            expect(mail_mime.decode_words("=?utf-8?q?a_b?=")).should_be("a b");
+            expect(mail_mime.decode_words("Re: =?UTF-8?B?R3LDvMOfZQ==?= =?UTF-8?B?R3LDvMOfZQ==?= end")).should_be("Re: GrüßeGrüße end");
+            expect(mail_mime.decode_words("=?broken")).should_be("=?broken");
+        }
+        test "long texts become several words and no character is cut" {
+            text : string = io_strings.repeat("日本語のテキスト", 12);
+            encoded : string = mail_mime.encode_words(text);
+            words := io_strings.split(encoded, ' ');
+            expect_true(words.size() >= 3);
+            for(i : _int64 = 0; i < words.size(); i++) {
+                expect_true(sizeof(words.at(i).data) <= 75);
+                expect_true(io_strings.starts_with(words.at(i), "=?UTF-8?B?") && io_strings.ends_with(words.at(i), "?="));
+            }
+            expect(mail_mime.decode_words(encoded)).should_be(text);
+        }
+        test "quoted-printable" {
+            expect(mail_mime.quoted_printable("Hello".data!!)).should_be("Hello");
+            expect(mail_mime.quoted_printable("a=b".data!!)).should_be("a=3Db");
+            expect(mail_mime.quoted_printable("Grüße".data!!)).should_be("Gr=C3=BC=C3=9Fe");
+            expect(mail_mime.quoted_printable("trailing space \nnext".data!!)).should_be("trailing space=20\r\nnext");
+            expect(mail_mime.quoted_printable("tab\t".data!!)).should_be("tab=09");
+            expect(mail_mime.quoted_printable("a\nb\rc\r\nd".data!!)).should_be("a\r\nb\r\nc\r\nd");
+        }
+        test "quoted-printable lines are at most 76 long and decode back" {
+            text : string = io_strings.repeat("zażółć gęślą jaźń 0123456789 ", 40) + "\n" + io_strings.repeat("x", 300);
+            encoded : string = mail_mime.quoted_printable(text.data!!);
+            lines := io_strings.split_lines(encoded);
+            for(i : _int64 = 0; i < lines.size(); i++) { expect_true(sizeof(lines.at(i).data) <= 76); }
+            expect(bytes_text(mail_mime.decode_quoted_printable(encoded))).should_be(mail_mime.crlf(text));
+        }
+        test "decoding quoted-printable" {
+            expect(bytes_text(mail_mime.decode_quoted_printable("soft=\r\nbreak =3d =3D=zz=\n!"))).should_be("softbreak = ==zz!");
+        }
+        test "base64 lines" {
+            data := new _int8[200];
+            for(i : _int64 = 0; i < 200; i++) { data[i] = i; }
+            encoded : string = mail_mime.base64_lines(data);
+            lines := io_strings.split_lines(encoded);
+            expect(lines.size()).should_be(4);
+            for(i : _int64 = 0; i < 3; i++) { expect(sizeof(lines.at(i).data)).should_be(76); }
+            expect_false(io_strings.ends_with(encoded, "\n"));
+            decoded : _int8[]? = base64.decode_bytes(encoded);
+            expect(sizeof(decoded!!)).should_be(200);
+            expect(decoded!![199]).should_be(199 - 256);
+        }
+        test "folding at 78" {
+            value : string = io_strings.repeat("word ", 40);
+            folded : string = mail_mime.fold("Subject", io_strings.trim(value));
+            lines := io_strings.split_lines(folded);
+            expect_true(lines.size() >= 3);
+            for(i : _int64 = 0; i < lines.size(); i++) {
+                expect_true(sizeof(lines.at(i).data) <= 78);
+                if(i > 0) { expect_true(io_strings.starts_with(lines.at(i), " ")); }
+            }
+            expect(io_strings.replace_text(folded, "\r\n ", " ")).should_be("Subject: " + io_strings.trim(value));
+        }
+        test "a word longer than the line stays whole; one longer than 998 is refused" {
+            word : string = io_strings.repeat("x", 200);
+            expect(mail_mime.fold("X-Long", "a " + word + " b")).should_be("X-Long: a\r\n " + word + "\r\n b");
+            expect_throws<illegal_argument_exception>() { mail_mime.fold("X-Long", io_strings.repeat("x", 1000)); };
+        }
+        test "header injection" {
+            expect_throws<illegal_argument_exception>() { mail_mime.check_header("Subject", "hi\r\nBcc: victim@example.com"); };
+            expect_throws<illegal_argument_exception>() { mail_mime.check_header("Subject", "hi\nBcc: x"); };
+            expect_throws<illegal_argument_exception>() { mail_mime.check_header("Subject", "hi\rx"); };
+            expect_throws<illegal_argument_exception>() { mail_mime.check_header("Sub ject", "x"); };
+            expect_throws<illegal_argument_exception>() { mail_mime.check_header("Sub:ject", "x"); };
+            expect_throws<illegal_argument_exception>() { mail_mime.check_header("", "x"); };
+            expect_throws<illegal_argument_exception>() { mail_mime.check_header("X-A\r\nB", "x"); };
+            mail_mime.check_header("X-Ok", "fine value");
+        }
+        test "http and mail dates" {
+            expect(net_dates.http(784111777)).should_be("Sun, 06 Nov 1994 08:49:37 GMT");
+            expect(net_dates.mail(784111777)).should_be("Sun, 06 Nov 1994 08:49:37 +0000");
+            expect(net_dates.http(0)).should_be("Thu, 01 Jan 1970 00:00:00 GMT");
+            expect(net_dates.http(951782400)).should_be("Tue, 29 Feb 2000 00:00:00 GMT");
+            expect(net_dates.http(4102444799)).should_be("Thu, 31 Dec 2099 23:59:59 GMT");
+            expect(net_dates.parse_http("Sun, 06 Nov 1994 08:49:37 GMT")).should_be(784111777);
+            expect(net_dates.parse_http("Tue, 29 Feb 2000 00:00:00 GMT")).should_be(951782400);
+            expect(net_dates.parse_http("yesterday")).should_be(0 - 1);
+            expect(net_dates.parse_http("Sun, 06 Nov 1994 08:49:37 PST")).should_be(0 - 1);
+            expect(net_dates.parse_http("Sun, 06 Foo 1994 08:49:37 GMT")).should_be(0 - 1);
+            expect(net_dates.parse_http("Sun, 06 Nov 1994 25:49:37 GMT")).should_be(0 - 1);
+        }
+    }
+
+    tests "message" {
+        test "a plain message" {
+            text : string = bytes_text(simple_mail().build());
+            expect(text).should_be("Date: Sun, 06 Nov 1994 08:49:37 +0000\r\nFrom: me@example.com\r\nTo: you@example.org\r\nSubject: hi\r\n"
+                + "Message-ID: <fixed@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 7bit\r\n\r\n"
+                + "Hello\r\n.dot line\r\nbye\r\n");
+        }
+        test "names, several recipients, cc, bcc and reply-to" {
+            mail := simple_mail();
+            mail.from("me@example.com", "Me, Myself \"I\"");
+            mail.to("second@example.org", "Zoë");
+            mail.cc("cc@example.org");
+            mail.bcc("hidden@example.org");
+            mail.reply_to("Reply <reply@example.com>");
+            text : string = bytes_text(mail.build());
+            expect_true(io_strings.contains(text, "From: \"Me, Myself \\\"I\\\"\" <me@example.com>\r\n"));
+            expect_true(io_strings.contains(text, "To: you@example.org, =?UTF-8?B?Wm/Dqw==?= <second@example.org>\r\n"));
+            expect_true(io_strings.contains(text, "Cc: cc@example.org\r\n"));
+            expect_true(io_strings.contains(text, "Reply-To: Reply <reply@example.com>\r\n"));
+            expect_false(io_strings.contains(text, "hidden@example.org"));
+            expect_false(io_strings.contains(text, "Bcc"));
+            rcpt : list<string> = mail.envelope_recipients();
+            expect(rcpt.size()).should_be(4);
+            expect(rcpt.at(3)).should_be("hidden@example.org");
+            expect(mail.envelope_from()).should_be("me@example.com");
+        }
+        test "recipients are not repeated" {
+            mail := simple_mail();
+            mail.to("YOU@example.org");
+            mail.cc("you@example.org");
+            expect(mail.envelope_recipients().size()).should_be(1);
+        }
+        test "a subject with non-ASCII is an encoded word and the whole message is ASCII" {
+            mail := simple_mail();
+            mail.subject("Bestellung bestätigt - Grüße");
+            mail.text("Grüße aus Köln\n");
+            text : string = bytes_text(mail.build());
+            expect_true(io_strings.contains(text, "Subject: =?UTF-8?B?"));
+            expect_true(io_strings.contains(text, "Content-Transfer-Encoding: quoted-printable"));
+            expect_true(io_strings.contains(text, "Gr=C3=BC=C3=9Fe aus K=C3=B6ln"));
+            expect_true(mail_mime.is_ascii_text(io_strings.replace_text(text, "\r\n", "")));
+        }
+        test "text and html are alternatives" {
+            mail := simple_mail();
+            mail.html("<p>Hello</p>");
+            text : string = bytes_text(mail.build());
+            expect_true(io_strings.contains(text, "Content-Type: multipart/alternative; boundary=\"sharp-"));
+            expect_true(io_strings.contains(text, "Content-Type: text/plain; charset=utf-8"));
+            expect_true(io_strings.contains(text, "Content-Type: text/html; charset=utf-8"));
+            expect_true(io_strings.index_of_text(text, "text/plain", 0) < io_strings.index_of_text(text, "text/html", 0));
+        }
+        test "inline images and attachments nest as related inside mixed" {
+            mail := simple_mail();
+            mail.html("<img src=\"cid:logo\">");
+            mail.inline_image("logo", "image/png; name=x", "PNGDATA".data!!);
+            mail.attach("report.pdf", "application/pdf", new _int8[100]);
+            text : string = bytes_text(mail.build());
+            mixed : _int64 = io_strings.index_of_text(text, "multipart/mixed", 0) as _int64;
+            related : _int64 = io_strings.index_of_text(text, "multipart/related", 0) as _int64;
+            alternative : _int64 = io_strings.index_of_text(text, "multipart/alternative", 0) as _int64;
+            expect_true(mixed > 0 && related > mixed && alternative > related);
+            expect_true(io_strings.contains(text, "Content-ID: <logo>"));
+            expect_true(io_strings.contains(text, "Content-Disposition: inline"));
+            expect_true(io_strings.contains(text, "Content-Type: image/png; name=\"logo\""));
+            expect_true(io_strings.contains(text, "Content-Disposition: attachment; filename=\"report.pdf\""));
+            expect_true(io_strings.contains(text, "UE5HREFUQQ=="));
+        }
+        test "boundaries open and close" {
+            mail := simple_mail();
+            mail.html("<p>x</p>");
+            mail.attach("a.txt", "text/plain", "a".data!!);
+            text : string = bytes_text(mail.build());
+            lines := io_strings.split_lines(text);
+            opened := new list<string>();
+            closed : _int64 = 0;
+            for(i : _int64 = 0; i < lines.size(); i++) {
+                line : string = lines.at(i);
+                if(io_strings.starts_with(line, "--sharp-") && io_strings.ends_with(line, "--")) { closed++; }
+            }
+            expect(closed).should_be(2);
+        }
+        test "a file name with non-ASCII is written as RFC 2231" {
+            mail := simple_mail();
+            mail.attach("Übersicht.txt", "text/plain", "x".data!!);
+            text : string = bytes_text(mail.build());
+            expect_true(io_strings.contains(text, "filename*=UTF-8''%C3%9Cbersicht.txt"));
+            expect_true(io_strings.contains(text, "filename=\"_bersicht.txt\""));
+        }
+        test "every line is short enough and every header folded" {
+            mail := simple_mail();
+            mail.subject(io_strings.repeat("lots of words ", 30));
+            mail.text(io_strings.repeat("long ", 400) + "\n" + io_strings.repeat("y", 900));
+            mail.attach("blob.bin", "application/octet-stream", new _int8[5000]);
+            lines := io_strings.split_lines(bytes_text(mail.build()));
+            for(i : _int64 = 0; i < lines.size(); i++) { expect_true(sizeof(lines.at(i).data) <= 998); }
+            subject_lines : _int64 = 0;
+            for(i : _int64 = 0; i < lines.size(); i++) {
+                if(io_strings.starts_with(lines.at(i), "Subject:") || (subject_lines > 0 && io_strings.starts_with(lines.at(i), " "))) {
+                    subject_lines++;
+                    expect_true(sizeof(lines.at(i).data) <= 78);
+                }
+            }
+            expect_true(subject_lines >= 5);
+        }
+        test "a line over 998 characters in the text is made quoted-printable" {
+            mail := simple_mail();
+            mail.text(io_strings.repeat("z", 2000));
+            text : string = bytes_text(mail.build());
+            expect_true(io_strings.contains(text, "Content-Transfer-Encoding: quoted-printable"));
+            lines := io_strings.split_lines(text);
+            for(i : _int64 = 0; i < lines.size(); i++) { expect_true(sizeof(lines.at(i).data) <= 998); }
+        }
+        test "header injection through every setter" {
+            mail := new mail_message();
+            expect_throws<illegal_argument_exception>() { mail.subject("hi\r\nBcc: victim@example.com"); };
+            expect_throws<illegal_argument_exception>() { mail.to("you@example.org\r\nBcc: victim@example.com"); };
+            expect_throws<illegal_argument_exception>() { mail.from("me@example.com", "Me\r\nBcc: victim@example.com"); };
+            expect_throws<illegal_argument_exception>() { mail.header("X-A", "v\r\nBcc: victim@example.com"); };
+            expect_throws<illegal_argument_exception>() { mail.header("X-A\r\nBcc", "v"); };
+            expect_throws<illegal_argument_exception>() { mail.attach("a\r\nBcc: x.txt", "text/plain", new _int8[1]); };
+            expect_throws<illegal_argument_exception>() { mail.attach("a.txt", "text/plain\r\nBcc: x", new _int8[1]); };
+            expect_throws<illegal_argument_exception>() { mail.message_id("<a@b>\r\nBcc: x"); };
+            expect_throws<illegal_argument_exception>() { mail.inline_image("a\r\nb", "image/png", new _int8[1]); };
+            expect_throws<illegal_argument_exception>() { mail.reply_to("a@example.com, Bcc: b@example.com"); };
+        }
+        test "headers this class writes itself cannot be set as custom ones" {
+            mail := new mail_message();
+            expect_throws<illegal_argument_exception>() { mail.header("Bcc", "x@example.com"); };
+            expect_throws<illegal_argument_exception>() { mail.header("to", "x@example.com"); };
+            expect_throws<illegal_argument_exception>() { mail.header("Content-Type", "text/html"); };
+            mail.header("X-Order", "4711");
+            mail.from("me@example.com").to("you@example.org").text("x");
+            expect_true(io_strings.contains(bytes_text(mail.build()), "X-Order: 4711\r\n"));
+        }
+        test "addresses that are no addresses" {
+            bad_ones := new list<string>();
+            bad_ones.add("plain"); bad_ones.add("a@b"); bad_ones.add("@example.com"); bad_ones.add("a@@example.com"); bad_ones.add("a b@example.com");
+            bad_ones.add("a@exa mple.com"); bad_ones.add("a@example..com"); bad_ones.add(".a@example.com"); bad_ones.add("a.@example.com");
+            bad_ones.add("a..b@example.com"); bad_ones.add("a@-example.com"); bad_ones.add("\"a\"@example.com"); bad_ones.add("a<b>@example.com");
+            bad_ones.add("a@example.com>"); bad_ones.add("a,b@example.com"); bad_ones.add("a@exämple.com"); bad_ones.add("é@example.com");
+            bad_ones.add(io_strings.repeat("a", 65) + "@example.com"); bad_ones.add("a@" + io_strings.repeat("b", 64) + ".com");
+            for(i : _int64 = 0; i < bad_ones.size(); i++) {
+                try {
+                    mail_address.check(bad_ones.at(i));
+                    expect_true(false);
+                } catch(rejected: illegal_argument_exception) {
+                }
+            }
+            mail_address.check("first.last+tag@sub.example.co.uk");
+            mail_address.check("o'brien@example.com");
+        }
+        test "parsing an address with a name" {
+            a : mail_address = mail_address.parse("\"Lee, Ann\" <ann@example.com>");
+            expect(a.name()).should_be("Lee, Ann");
+            expect(a.address()).should_be("ann@example.com");
+            expect(a.to_header()).should_be("\"Lee, Ann\" <ann@example.com>");
+            expect(mail_address.parse("  Ann Lee  <ann@example.com> ").to_header()).should_be("Ann Lee <ann@example.com>");
+            expect_throws<illegal_argument_exception>() { mail_address.parse("Ann <ann@example.com"); };
+        }
+        test "what a message needs" {
+            expect_throws<illegal_state_exception>() { new mail_message().build(); };
+            expect_throws<illegal_state_exception>() { new mail_message().from("a@example.com").text("x").build(); };
+            expect_throws<illegal_state_exception>() { new mail_message().from("a@example.com").to("b@example.com").build(); };
+            expect_throws<illegal_state_exception>() { new mail_message().to("b@example.com").text("x").build(); };
+        }
+        test "the size limit" {
+            mail := simple_mail();
+            mail.most_size = 100;
+            expect_throws<illegal_state_exception>() { mail.build(); };
+        }
+        test "message ids and dates are made when not given" {
+            mail := new mail_message();
+            mail.from("me@example.com").to("you@example.org").text("x");
+            first : string = bytes_text(mail.build());
+            second : string = bytes_text(mail.build());
+            expect_true(io_strings.contains(first, "Message-ID: <"));
+            expect_true(io_strings.contains(first, "@example.com>"));
+            expect_true(io_strings.contains(first, "Date: "));
+            expect_true(first != second);
+        }
+        test "a message goes through the client to the server intact" {
+            server := new fake_smtp();
+            client : smtp_client = client_on(server, smtp_client.STARTTLS);
+            mail := simple_mail();
+            mail.bcc("hidden@example.org");
+            rejected : list<string> = client.send(mail);
+            expect(rejected.size()).should_be(0);
+            expect(server.messages.size()).should_be(1);
+            expect_true(io_strings.contains(server.client_text(), "RCPT TO:<hidden@example.org>\r\n"));
+            expect_true(io_strings.contains(server.messages.at(0), "..dot line\r\n"));
+            expect_false(io_strings.contains(server.messages.at(0), "hidden@example.org"));
+        }
+    }
+}
+
+def one_of(a: string) : list<string> {
+    made := new list<string>();
+    made.add(a);
+    return made;
+}
+
+def two_of(a: string, b: string) : list<string> {
+    made := one_of(a);
+    made.add(b);
+    return made;
+}
+
+def new_with_greeting(line: string) : fake_smtp {
+    made := new fake_smtp();
+    made.read(100);
+    made.say(line);
+    return made;
+}

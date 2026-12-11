@@ -1,0 +1,273 @@
+mod std.net;
+
+import ( std.io, std.data )
+
+/**
+ * THE ENCODINGS OF MAIL (MIME, RFC 2045 / 2047 / 5322): what turns text and bytes into lines a mail system carries
+ *
+ *      mail_mime.encode_words("Grüße")                   // =?UTF-8?B?R3LDvMOfZQ==?=   (RFC 2047, for headers)
+ *      mail_mime.decode_words("=?UTF-8?Q?Gr=C3=BC=C3=9Fe?=")   // "Grüße" (as UTF-8 bytes in a string, like every text here)
+ *      mail_mime.quoted_printable(bytes)                 // RFC 2045 section 6.7, lines of at most 76, CRLF between them
+ *      mail_mime.base64_lines(bytes)                     // lines of 76, CRLF between them
+ *      mail_mime.fold("Subject", value)                  // "Subject: ..." folded at 78 (RFC 5322), never above 998
+ *      mail_mime.check_header(name, value)               // throws on a CR or LF (header injection) or a bad name
+ *
+ * THE LIMITS OF A MAIL LINE: 998 characters without the CRLF at the very most (RFC 5322 2.1.1), 78 as the length a
+ * header is folded to. A header with a word longer than 998 characters is refused (illegal_argument_exception): there
+ * is nowhere to fold it.
+ *
+ * HEADER INJECTION: a name or a value that holds a CR, an LF or a NUL would let a caller (a web form field that ends
+ * in "\r\nBcc: victim@example.com") add headers or a whole body. check_header refuses them everywhere a header is
+ * written; encode_words writes a non-ASCII text as base64 words, which cannot hold line breaks.
+ *
+ * Everything is static. Texts are the bytes of UTF-8 like everywhere in Sharp.
+ */
+class mail_mime {
+    private static const hex_digits : string = "0123456789ABCDEF";
+
+    /** a header's name or value that cannot be written: a CR, LF or NUL in it, or an empty or odd name */
+    static def check_header(name: string, value: string) {
+        if(sizeof(name.data) == 0) { throw new illegal_argument_exception("a header needs a name"); }
+        for(i : _int64 = 0; i < sizeof(name.data); i++) {
+            ch : _int64 = name.data!![i];
+            if(ch <= 32 || ch >= 127 || ch == ':') { throw new illegal_argument_exception("`" + name + "` is not a header name: its characters are printable ASCII without a colon or a space"); }
+        }
+        check_value(value, name);
+    }
+
+    /** `value` has no CR, LF or NUL (`what` says whose it is, for the message) */
+    static def check_value(value: string, what: string) {
+        for(i : _int64 = 0; i < sizeof(value.data); i++) {
+            ch : _int64 = value.data!![i];
+            if(ch == 13 || ch == 10 || ch == 0) {
+                throw new illegal_argument_exception(what + " has a line break or a NUL character in it, which would let its text add headers: refused");
+            }
+        }
+    }
+
+    /** is every byte of the text printable ASCII (or a tab)? */
+    static def is_ascii_text(text: string) : bool {
+        for(i : _int64 = 0; i < sizeof(text.data); i++) {
+            ch : _int64 = text.data!![i];
+            if((ch < 32 && ch != 9) || ch >= 127) { return false; }
+        }
+        return true;
+    }
+
+    // ================================================================ encoded words (RFC 2047)
+
+    /**
+     * `text` as a header value: unchanged when it is plain ASCII, else the words "=?UTF-8?B?...?=" of at most 75
+     * characters each (no character is split between two words), joined by a space.
+     */
+    static def encode_words(text: string) : string {
+        if(is_ascii_text(text)) { return text; }
+        bytes : _int8[] = text.data!!;
+        words := new char_buffer();
+        start : _int64 = 0;
+        while(start < sizeof(bytes)) {
+            end : _int64 = start + 45;                    // 45 bytes are 60 characters of base64: with the 12 of the frame, 72
+            if(end >= sizeof(bytes)) { end = sizeof(bytes); }
+            else { while(end > start + 1 && (bytes[end] & 0xC0) == 0x80) { end--; } }          // do not cut a character
+            if(words.length() > 0) { words.append(" "); }
+            piece := new _int8[end - start];
+            for(i : _int64 = start; i < end; i++) { piece[i - start] = bytes[i]; }
+            words.append("=?UTF-8?B?").append(base64.encode_bytes(piece)).append("?=");
+            start = end;
+        }
+        return words.build();
+    }
+
+    /** encoded words in `text` (B or Q) turned back into their bytes; white space between two words is dropped; anything else stays */
+    static def decode_words(text: string) : string {
+        out := new char_buffer();
+        n : _int64 = sizeof(text.data);
+        i : _int64 = 0;
+        previous_was_word : bool = false;
+        while(i < n) {
+            if(i + 1 < n && text.data!![i] == '=' && text.data!![i + 1] == '?') {
+                // =?charset?B?data?=
+                q1 : _int64 = io_strings.index_of(text, '?', i + 2) as _int64;
+                q2 : _int64 = q1 < 0 ? 0 - 1 : io_strings.index_of(text, '?', q1 + 1) as _int64;
+                end : _int64 = q2 < 0 ? 0 - 1 : io_strings.index_of_text(text, "?=", q2 + 1) as _int64;
+                if(q1 > 0 && q2 > 0 && end > 0 && q2 == q1 + 2) {
+                    kind : _int64 = text.data!![q1 + 1];
+                    data : string = io_strings.slice(text, q2 + 1, end);
+                    if(kind == 'B' || kind == 'b') {
+                        bytes : _int8[]? = null;
+                        try { bytes = base64.decode_bytes(data); } catch(bad: parse_exception) { bytes = null; }
+                        if(bytes != null) {
+                            if(sizeof(bytes) > 0) { out.append(new string(bytes!!, 0, sizeof(bytes!!))); }
+                            i = end + 2;
+                            previous_was_word = true;
+                            continue;
+                        }
+                    } else if(kind == 'Q' || kind == 'q') {
+                        out.append(decode_q(data));
+                        i = end + 2;
+                        previous_was_word = true;
+                        continue;
+                    }
+                }
+            }
+            if(previous_was_word && (text.data!![i] == ' ' || text.data!![i] == 9)) {
+                // white space between two encoded words does not count
+                k : _int64 = i;
+                while(k < n && (text.data!![k] == ' ' || text.data!![k] == 9)) { k++; }
+                if(k + 1 < n && text.data!![k] == '=' && text.data!![k + 1] == '?') { i = k; previous_was_word = false; continue; }
+            }
+            previous_was_word = false;
+            out.append_char(text.data!![i]);
+            i++;
+        }
+        return out.build();
+    }
+
+    /** the Q encoding of a header: '_' is a space, =XX a byte */
+    private static def decode_q(data: string) : string {
+        out := new byte_buffer(sizeof(data.data) + 1);
+        n : _int64 = sizeof(data.data);
+        i : _int64 = 0;
+        while(i < n) {
+            ch : _int64 = data.data!![i];
+            if(ch == '_') { out.put_int8(32); i++; }
+            else if(ch == '=' && i + 2 < n && character.digit_value(data.data!![i + 1], 16) >= 0 && character.digit_value(data.data!![i + 2], 16) >= 0) {
+                out.put_int8(character.digit_value(data.data!![i + 1], 16) * 16 + character.digit_value(data.data!![i + 2], 16));
+                i = i + 3;
+            } else { out.put_int8(ch); i++; }
+        }
+        bytes : _int8[] = out.to_array() ?: new _int8[0];
+        if(sizeof(bytes) == 0) { return ""; }
+        return new string(bytes, 0, sizeof(bytes));
+    }
+
+    // ================================================================ folding (RFC 5322)
+
+    /**
+     * the header "Name: value" as it is written: lines of at most 78 characters where the value has spaces to fold at
+     * (a longer word stays whole on a line of its own), lines after the first begin with a space, no final CRLF.
+     * Throws illegal_argument_exception for a line break in it or for a line that cannot be kept under 998.
+     */
+    static def fold(name: string, value: string) : string {
+        check_header(name, value);
+        out := new char_buffer();
+        out.append(name).append(":");
+        line_length : _int64 = sizeof(name.data) + 1;
+        tokens := io_strings.split(value, ' ');
+        first : bool = true;
+        for(i : _int64 = 0; i < tokens.size(); i++) {
+            token : string = tokens.at(i);
+            if(sizeof(token.data) == 0 && i > 0 && i < tokens.size() - 1) { continue; }          // runs of spaces become one
+            if(sizeof(token.data) + 1 > 998 - 1) { throw new illegal_argument_exception("the header " + name + " has a word of more than 997 characters: there is nowhere to fold it"); }
+            if(sizeof(token.data) == 0) { continue; }
+            if(!first && line_length + 1 + sizeof(token.data) > 78) {
+                out.append("\r\n ").append(token);
+                line_length = 1 + sizeof(token.data);
+            } else {
+                out.append(" ").append(token);
+                line_length = line_length + 1 + sizeof(token.data);
+            }
+            if(line_length > 998) { throw new illegal_argument_exception("the header " + name + " cannot be folded to lines of 998 characters"); }
+            first = false;
+        }
+        return out.build();
+    }
+
+    // ================================================================ bodies
+
+    /**
+     * `bytes` as quoted-printable (RFC 2045 6.7), for text: a CRLF, a lone LF or a lone CR is a line break (written
+     * CRLF); printable ASCII except '=' stays; a space or tab before a line break or at the very end is =20 / =09;
+     * everything else is =XX (capitals); lines are cut with a soft break "=" so none is longer than 76 characters.
+     */
+    static def quoted_printable(bytes: _int8[]) : string {
+        out := new char_buffer(sizeof(bytes) * 2);
+        column : _int64 = 0;
+        n : _int64 = sizeof(bytes);
+        i : _int64 = 0;
+        while(i < n) {
+            ch : _int64 = bytes[i] & 0xFF;
+            if(ch == 13 || ch == 10) {
+                if(ch == 13 && i + 1 < n && (bytes[i + 1] & 0xFF) == 10) { i++; }
+                out.append("\r\n");
+                column = 0;
+                i++;
+                continue;
+            }
+            at_end : bool = i + 1 >= n || (bytes[i + 1] & 0xFF) == 13 || (bytes[i + 1] & 0xFF) == 10;
+            plain : bool = (ch >= 33 && ch <= 126 && ch != '=') || ((ch == 32 || ch == 9) && !at_end);
+            width : _int64 = plain ? 1 : 3;
+            if(column + width > 75 && !(at_end && column + width <= 76)) {
+                out.append("=\r\n");
+                column = 0;
+            }
+            if(plain) { out.append_char(ch); }
+            else { out.append_char('=').append_char(hex_digits.data!![(ch >> 4) & 0xF]).append_char(hex_digits.data!![ch & 0xF]); }
+            column = column + width;
+            i++;
+        }
+        return out.build();
+    }
+
+    /** quoted-printable text back into bytes ("=\r\n" and "=\n" are soft breaks; a "=" that is no escape stays) */
+    static def decode_quoted_printable(text: string) : _int8[] {
+        out := new byte_buffer(sizeof(text.data) + 1);
+        n : _int64 = sizeof(text.data);
+        i : _int64 = 0;
+        while(i < n) {
+            ch : _int64 = text.data!![i];
+            if(ch == '=') {
+                if(i + 1 < n && text.data!![i + 1] == 10) { i = i + 2; continue; }
+                if(i + 2 < n && text.data!![i + 1] == 13 && text.data!![i + 2] == 10) { i = i + 3; continue; }
+                if(i + 2 < n && character.digit_value(text.data!![i + 1], 16) >= 0 && character.digit_value(text.data!![i + 2], 16) >= 0) {
+                    out.put_int8(character.digit_value(text.data!![i + 1], 16) * 16 + character.digit_value(text.data!![i + 2], 16));
+                    i = i + 3;
+                    continue;
+                }
+            }
+            out.put_int8(ch);
+            i++;
+        }
+        return out.to_array() ?: new _int8[0];
+    }
+
+    /** `bytes` in base64 in lines of 76 characters with CRLF between them (and none at the end) */
+    static def base64_lines(bytes: _int8[]) : string {
+        flat : string = base64.encode_bytes(bytes);
+        n : _int64 = sizeof(flat.data);
+        if(n <= 76) { return flat; }
+        out := new char_buffer(n + n / 76 * 2 + 4);
+        for(at : _int64 = 0; at < n; at = at + 76) {
+            if(at > 0) { out.append("\r\n"); }
+            out.append(io_strings.slice(flat, at, at + 76 > n ? n : at + 76));
+        }
+        return out.build();
+    }
+
+    /** a text with its line breaks (LF, CR or CRLF) all made CRLF */
+    static def crlf(text: string) : string {
+        out := new char_buffer(sizeof(text.data) + 16);
+        n : _int64 = sizeof(text.data);
+        i : _int64 = 0;
+        while(i < n) {
+            ch : _int64 = text.data!![i];
+            if(ch == 13) {
+                if(i + 1 < n && text.data!![i + 1] == 10) { i++; }
+                out.append("\r\n");
+            } else if(ch == 10) { out.append("\r\n"); }
+            else { out.append_char(ch); }
+            i++;
+        }
+        return out.build();
+    }
+
+    /** the longest line of a text, in bytes, counting CR and LF as line ends */
+    static def longest_line(bytes: _int8[]) : _int64 {
+        best : _int64 = 0;
+        current : _int64 = 0;
+        for(i : _int64 = 0; i < sizeof(bytes); i++) {
+            if(bytes[i] == 13 || bytes[i] == 10) { current = 0; } else { current++; if(current > best) { best = current; } }
+        }
+        return best;
+    }
+}

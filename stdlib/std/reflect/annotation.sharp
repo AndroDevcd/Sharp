@@ -1,0 +1,372 @@
+mod std.reflect;
+
+import ( std.io )
+
+/**
+ * ANNOTATIONS: a name with a few values, put on a class, a field, a function or a parameter
+ *
+ *      annotation ignore on field
+ *      annotation json(name: string = "", optional: bool = false)
+ *
+ *      class user {
+ *          @json("user_name")      name : string = "";
+ *          @ignore                 session : string = "";
+ *      }
+ *
+ * An annotation does nothing by itself. The program reads it back:
+ *
+ *      foreach(field in reflect.of<user>().fields()) {
+ *          if(field.has<ignore>()) { continue; }
+ *          key := field.name;
+ *          with(field.find<json>()) as how { if(how.name != "") { key = how.name; } }
+ *      }
+ *
+ * and may put one on, or take one off, while it runs:
+ *
+ *      session := reflect.of<user>().field("session")!!;
+ *      session.annotate(new json("sess", true));       // every value is written here: defaults are for `@json`
+ *      session.remove<ignore>()                        // true: there was one
+ *
+ * A value is text, a number, a bool or a value of an enum - or an array of
+ * those: `annotation tags(names: string[])`, written `@tags({"slow", "net"})`
+ * and read as the array (`find<tags>()!!.names`).
+ *
+ * The same five functions are on class_info, field_info, function_info and
+ * parameter_info (`function.parameter(0)`):
+ *
+ *      has<t>()            is there one of the annotation t
+ *      find<t>()           that one, or null   (`get` is a word of the language)
+ *      annotations()       all of them
+ *      annotate(note)      put one on; an illegal_state_exception when one of its
+ *                          kind is there with other values (with the same values
+ *                          nothing changes), when the annotation does not go on
+ *                          this kind of declaration (`on field`), and for an
+ *                          annotation's own class
+ *      remove<t>()         take the one of t off, with what it carries; false when
+ *                          there was none
+ *
+ * ONE ANNOTATION CARRIES OTHERS. What is written in front of an `annotation`
+ * declaration goes wherever that annotation goes:
+ *
+ *      @slow @flaky(2)
+ *      annotation slow_network on test
+ *
+ *      @slow_network test "the download completes" { }
+ *
+ * The test has all three: has<slow_network>(), has<slow>() and
+ * find<flaky>()!!.retries == 2, as if each had been written there - and what
+ * `slow` carries itself, and so on. They are ONE thing with their carrier:
+ * remove<slow_network>() takes `slow` and `flaky` away with it, unless
+ * something else that is still there carries them too or they were also put
+ * on by themselves. A carried one is not taken off alone (remove<slow>()
+ * throws an illegal_state_exception that names the carrier). annotate(new
+ * slow_network()) while the program runs brings them as `@slow_network` does.
+ *
+ * THE SAME ANNOTATION TWICE is one annotation when both say the same thing
+ * (same_as) - written twice, carried by two others, or carried and written.
+ * With other values it is refused: by the compiler where it is written, with
+ * an illegal_state_exception when it is put on while the program runs. An
+ * annotation that carries itself, directly or through others, does not
+ * compile; what an annotation carries is its declaration's and is not changed
+ * while the program runs (annotate on an annotation's class is refused).
+ * `carries()` of an annotation lists what it carries.
+ *
+ * Reading and adding work on private members as on public ones: an annotation
+ * says something ABOUT a member, it is not the member's value (which stays
+ * behind open()).
+ *
+ * This class is what every `annotation` declaration extends; the compiler
+ * writes that class (compiler backend/annotations). It is not made by hand
+ * and nothing else may extend it. An annotation's values are `const`: they
+ * are what was written, for as long as the program runs.
+ *
+ * WHERE THEY ARE KEPT. In the VM: one list for every class, field, function
+ * and parameter (runtime/interrupts/annotations.cpp). The ones written in the
+ * source are put there when the program starts, before `main`
+ * (platform.annotation_init, which the compiler fills in). An annotation on
+ * something the program never uses is left out with it.
+ *
+ *      Java comparison: java.lang.annotation.Annotation and
+ *      AnnotatedElement.getAnnotation / isAnnotationPresent - without
+ *      @Retention and @Target (an `on` in the declaration), and with objects
+ *      of ordinary classes where Java has proxies.
+ */
+/** what every annotation answers: annotation.same_as (declared here without a body, so that each annotation's own class can give its own) */
+interface annotation_values {
+    def same_as(other: annotation) : bool;
+}
+
+class annotation : annotation_values {
+    /** where an annotation may go: what `on class, field` adds up */
+    static const on_class : _int64 = 1;
+    static const on_field : _int64 = 2;
+    static const on_function : _int64 = 4;
+    static const on_test : _int64 = 8;          // a `test "..." { }`: read by the running test (std.testing's current_test())
+    static const on_param : _int64 = 16;        // a parameter of a function or a constructor (parameter_info)
+
+    private _placed_on : _int64;
+
+    /** @param places  the places of the declaration's `on`, added up; 0 for everywhere */
+    protected annotation(places: _int64) {
+        _placed_on = places;
+    }
+
+    /** may this annotation be put on a class (on_class), a field (on_field), a function (on_function), a test (on_test), a parameter (on_param)? */
+    def goes_on(place: _int64) : bool {
+        return _placed_on == 0 || (_placed_on & place) != 0;
+    }
+
+    /**
+     * Does `other` say the same thing: the same annotation, with the same
+     * values (an array item by item)? Two such are one annotation. The
+     * compiler writes this for every `annotation` declaration; here it is
+     * what holds for one without values.
+     */
+    override def same_as(other: annotation) : bool {
+        return reflect_vm.class_of(self)[1] == reflect_vm.class_of(other)[1];
+    }
+
+    /**
+     * What this annotation carries: the ones written in front of its
+     * declaration (`@slow @flaky(2) annotation slow_network`), in that order.
+     * Not what THEY carry in turn - ask each.
+     */
+    def carries() : list<annotation> {
+        return annotation_lists.as_list(reflect_vm.notes(annotation.on_class, reflect_vm.class_of(self)[1], 0));
+    }
+}
+
+/** what the lists are locked with while one is changed */
+class annotation_guard { }
+
+/**
+ * The lists themselves, for class_info, field_info, function_info and
+ * parameter_info (and for the start-up code the compiler writes). A list is
+ * named the way the VM names it: kind 1 and a class, kind 2 with a class and
+ * a field's place in it, kind 4 and a function, kind 16 with a function and a
+ * parameter's place in it.
+ *
+ * WHAT A LIST HOLDS is what was PUT ON: written in the source, or handed to
+ * annotate. What those carry is never copied into it - it is followed each
+ * time the list is read (spread), from the list of the carrier's own class,
+ * where the start-up code put it. So taking an annotation off takes what it
+ * carried with it, and leaves what something else still brings, with nothing
+ * to count.
+ *
+ * The functions that take a `list<annotation>` are for whoever keeps such a
+ * list itself (std.testing: the annotations of a test and of a group).
+ */
+class annotation_lists {
+    private static guard : annotation_guard = new annotation_guard();
+
+    /**
+     * Put an annotation on, unchecked: what the program's start-up code calls
+     * for every annotation written in the source (the compiler checked them).
+     */
+    static def put(kind: _int64, a: _int64, b: _int64, note: object) {
+        had : object[]? = reflect_vm.notes(kind, a, b);
+        count : _int64 = sizeof(had);
+        grown := new object[count + 1];
+        for(i : _int64 = 0; i < count; i++) { grown[i] = had!![i]; }
+        grown[count] = note;
+        reflect_vm.note(kind, a, b, grown);
+    }
+
+    /** the one of the annotation t - put on, or carried by one that is - or null */
+    static def find<t>(kind: _int64, a: _int64, b: _int64) : t? {
+        had : object[]? = reflect_vm.notes(kind, a, b);
+        count : _int64 = sizeof(had);
+        for(i : _int64 = 0; i < count; i++) {
+            note : object = had!![i];
+            if(note is t) { return note as t; }
+        }
+        if(count == 0) { return null; }
+        all := spread(as_list(had));
+        for(i : _int64 = count; i < all.size(); i++) {
+            note : object = all.at(i);
+            if(note is t) { return note as t; }
+        }
+        return null;
+    }
+
+    /** all of them: the ones put on, in that order, then what they carry */
+    static def all(kind: _int64, a: _int64, b: _int64) : list<annotation> {
+        return spread(as_list(reflect_vm.notes(kind, a, b)));
+    }
+
+    /**
+     * Put one on, checked.
+     *
+     * @param owner_id  the class the annotated thing is, or is part of (-1: a function of no class)
+     * @param what      "the field `app#user.name`": for the messages
+     */
+    static def add(kind: _int64, a: _int64, b: _int64, note: annotation, owner_id: _int64, what: string) {
+        note_class : _int64 = reflect_vm.class_of(note)[1];
+        note_name : string = reflect_vm.text(1, note_class, 0);
+        // (the class every annotation extends is the one above the annotation's own: it has no number of its own to ask for)
+        base_class : _int64 = reflect_vm.facts(1, note_class, 0)[0];
+        for(above : _int64 = owner_id; above >= 0; above = reflect_vm.facts(1, above, 0)[0]) {
+            if(above == base_class) {
+                throw new illegal_state_exception(what + " is part of an annotation: what an annotation carries is written in front of "
+                                                  + "its declaration, and is not changed while the program runs");
+            }
+        }
+        if(!note.goes_on(kind)) {
+            throw new illegal_state_exception("the annotation `" + note_name + "` does not go on " + place_name(kind)
+                                              + ": it cannot be put on " + what);
+        }
+
+        lock(guard) {
+            if(fits(as_list(reflect_vm.notes(kind, a, b)), note, what)) { put(kind, a, b, note); }
+        }
+    }
+
+    /** take the one of t off, with what it carries; false when there was none */
+    static def take<t>(kind: _int64, a: _int64, b: _int64) : bool {
+        lock(guard) {
+            placed := as_list(reflect_vm.notes(kind, a, b));
+            if(!take_from<t>(placed)) { return false; }
+            if(placed.size() == 0) {
+                reflect_vm.note(kind, a, b, null);
+                return true;
+            }
+            left := new object[placed.size()];
+            for(i : _int64 = 0; i < placed.size(); i++) { left[i] = placed.at(i); }
+            reflect_vm.note(kind, a, b, left);
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------------------ a list of what was put on
+
+    /** a list of the VM as a list (null: an empty one) */
+    static def as_list(had: object[]?) : list<annotation> {
+        found := new list<annotation>();
+        count : _int64 = sizeof(had);
+        for(i : _int64 = 0; i < count; i++) { found.add(had!![i] as annotation); }
+        return found;
+    }
+
+    /**
+     * Everything `placed` brings: the ones put on, in that order, then what
+     * they carry, then what those carry - each annotation ONCE (the first one
+     * met; the compiler and annotate saw to it that a second says the same).
+     * A circle among the carriers ends where it meets itself.
+     */
+    static def spread(placed: list<annotation>) : list<annotation> {
+        found := new list<annotation>();
+        for(i : _int64 = 0; i < placed.size(); i++) { found.add(placed.at(i)); }
+        for(at : _int64 = 0; at < found.size(); at++) {
+            carried : object[]? = reflect_vm.notes(annotation.on_class, reflect_vm.class_of(found.at(at))[1], 0);
+            count : _int64 = sizeof(carried);
+            for(j : _int64 = 0; j < count; j++) {
+                one : object = carried!![j];
+                if(of_class(found, reflect_vm.class_of(one)[1]) == null) { found.add(one as annotation); }
+            }
+        }
+        return found;
+    }
+
+    /** the one of the annotation t among what `placed` brings, or null */
+    static def find_among<t>(placed: list<annotation>) : t? {
+        for(i : _int64 = 0; i < placed.size(); i++) {
+            note : object = placed.at(i);
+            if(note is t) { return note as t; }
+        }
+        if(placed.size() == 0) { return null; }
+        all := spread(placed);
+        for(i : _int64 = placed.size(); i < all.size(); i++) {
+            note : object = all.at(i);
+            if(note is t) { return note as t; }
+        }
+        return null;
+    }
+
+    /**
+     * May `note` be put beside what is in `placed`?
+     *
+     * @return true: put it on. false: it is there already, put on with the same values - nothing to do
+     * @throws illegal_state_exception  it, or one it carries, is there with other values
+     */
+    static def fits(placed: list<annotation>, note: annotation, what: string) : bool {
+        have := spread(placed);
+        alone := new list<annotation>();
+        alone.add(note);
+        brings := spread(alone);
+        for(i : _int64 = 0; i < brings.size(); i++) {
+            coming := brings.at(i);
+            there := of_class(have, reflect_vm.class_of(coming)[1]);
+            if(there == null || there!!.same_as(coming)) { continue; }
+
+            text := new string_builder();
+            text.append(what + " already has the annotation `" + name_of(coming) + "` with other values");
+            if(i > 0) { text.append(" than the one `" + name_of(note) + "` carries"); }
+            carrier := carrier_of(placed, there!!);
+            if(carrier != null) { text.append(" (it is carried by `" + name_of(carrier!!) + "`)"); }
+            else if(i == 0) { text.append(": remove it first to put another one on"); }
+            throw new illegal_state_exception(text.to_string()!!);
+        }
+        return of_class(placed, reflect_vm.class_of(note)[1]) == null;
+    }
+
+    /**
+     * Take the one of t out of `placed`; false when there is none.
+     * @throws illegal_state_exception  it is there because another one carries it: that one is what is taken off
+     */
+    static def take_from<t>(placed: list<annotation>) : bool {
+        for(i : _int64 = 0; i < placed.size(); i++) {
+            note : object = placed.at(i);
+            if(note is t) {
+                placed.remove_at(i);
+                return true;
+            }
+        }
+        if(placed.size() == 0) { return false; }
+        all := spread(placed);
+        for(i : _int64 = placed.size(); i < all.size(); i++) {
+            note : object = all.at(i);
+            if(note is t) {
+                carrier := carrier_of(placed, all.at(i));
+                throw new illegal_state_exception("the annotation `" + name_of(all.at(i)) + "` is carried by `" + name_of(carrier!!)
+                                                  + "`: it goes when that one is taken off");
+            }
+        }
+        return false;
+    }
+
+    /** the annotation's name with its module: "app#json" */
+    static def name_of(note: annotation) : string {
+        return reflect_vm.text(1, reflect_vm.class_of(note)[1], 0);
+    }
+
+    /** the one whose class has this number, or null */
+    private static def of_class(among: list<annotation>, id: _int64) : annotation? {
+        for(i : _int64 = 0; i < among.size(); i++) {
+            if(reflect_vm.class_of(among.at(i))[1] == id) { return among.at(i); }
+        }
+        return null;
+    }
+
+    /** the one in `placed` that brings `carried`; null when `carried` was put on itself */
+    private static def carrier_of(placed: list<annotation>, carried: annotation) : annotation? {
+        for(i : _int64 = 0; i < placed.size(); i++) {
+            if(placed.at(i) == carried) { return null; }
+        }
+        for(i : _int64 = 0; i < placed.size(); i++) {
+            alone := new list<annotation>();
+            alone.add(placed.at(i));
+            brought := spread(alone);
+            for(j : _int64 = 1; j < brought.size(); j++) {
+                if(brought.at(j) == carried) { return placed.at(i); }
+            }
+        }
+        return null;
+    }
+
+    private static def place_name(kind: _int64) : string {
+        if(kind == annotation.on_class) { return "a class"; }
+        if(kind == annotation.on_field) { return "a field"; }
+        if(kind == annotation.on_param) { return "a parameter"; }
+        return "a function";
+    }
+}

@@ -1,0 +1,210 @@
+mod std.io;
+
+import ( platform, std.io.coroutines.sync )
+
+/**
+ * AN IN-MEMORY, SYNCHRONOUS PIPE (go: io.Pipe). Whatever is written to `writer()` comes out of `reader()`, with
+ * no buffer in between: a write does not return until the readers have taken ALL of its bytes, and a read waits
+ * until a write has something. The two ends are used from different threads or fibers.
+ *
+ *      p := new pipe();
+ *      producer := new thread("producer", 1, { args: object[] -> (int) p.writer().write_text("hello"); p.writer().close(); return 0; });
+ *      producer.start();
+ *      text := streams.read_all_text(p.reader(), 1024);        // "hello" - read_all ends when the writer is closed
+ *
+ * CLOSING. `writer().close()` makes the reader end after the bytes written: -1. `reader().close()` makes the next
+ * (and a waiting) write throw pipe_closed_exception. `close_with(message)` on either end does the same with a
+ * message: what is on the other side then throws pipe_closed_exception with that message instead of
+ * seeing an ordinary end. Closing wakes whoever waits; closing twice is fine, the first reason stays.
+ *
+ * RULES. One writer at a time: writes from two threads follow one another (a write is not interleaved with
+ * another). Reads of several readers at once each get distinct bytes, in order. A write of 0 bytes returns at once.
+ * Data is never buffered: if the program needs a buffer, put one on an end. The waiting uses a semaphore, so it
+ * works from threads and from fibers.
+ *
+ * LIMITS. There is no timeout on a wait; close the pipe from another thread to wake it.
+ */
+class pipe {
+    /** the writer holds this for the whole of a write: writes do not interleave */
+    private write_gate := new semaphore(1);
+    private has_data := new semaphore(0);
+    private was_taken := new semaphore(0);
+
+    // guarded by lock(self)
+    private pending : _int8[]? = null;
+    private at : _int64 = 0;
+    private end : _int64 = 0;
+    private writer_done : bool = false;
+    private reader_done : bool = false;
+    private writer_problem : string? = null;
+    private reader_problem : string? = null;
+
+    private reading : pipe_reader? = null;
+    private writing : pipe_writer? = null;
+
+    /** the end to read from */
+    def reader() : byte_reader {
+        lock(self) {
+            if(reading == null) { reading = new pipe_reader(self); }
+        }
+        return reading!!;
+    }
+
+    /** the end to write to */
+    def writer() : byte_writer {
+        lock(self) {
+            if(writing == null) { writing = new pipe_writer(self); }
+        }
+        return writing!!;
+    }
+
+    /** close both ends: nothing more can be written, what waits is woken; `problem` is what the other side's exception says */
+    def close_with(problem: string) {
+        end_reading(problem);
+        end_writing(problem);
+    }
+
+    /** true when the writer has been closed */
+    def writer_closed() : bool {
+        result : bool = false;
+        lock(self) { result = writer_done; }
+        return result;
+    }
+
+    /** true when the reader has been closed */
+    def reader_closed() : bool {
+        result : bool = false;
+        lock(self) { result = reader_done; }
+        return result;
+    }
+
+    // ================================================================ used by the two ends
+
+    def pipe_write(from: _int8[], offset: _int64, count: _int64) {
+        streams.check_range(from, offset, count);
+        if(count == 0) { return; }
+        write_gate.acquire();
+        try {
+            lock(self) {
+                fail_if_write_closed();
+                pending = from;
+                at = offset;
+                end = offset + count;
+            }
+            has_data.release();
+            while(true) {
+                finished : bool = false;
+                lock(self) {
+                    if(at >= end) {
+                        finished = true;
+                    } else if(reader_done || writer_done) {
+                        pending = null;
+                        at = 0;
+                        end = 0;
+                        fail_if_write_closed();
+                    }
+                }
+                if(finished) { break; }
+                was_taken.acquire();
+            }
+        } finally {
+            write_gate.release();
+        }
+    }
+
+    /** throws the pipe_closed_exception the closed state asks for (call inside lock(self)) */
+    private def fail_if_write_closed() {
+        if(reader_done) {
+            msg : string = "the reader of the pipe is closed";
+            if(reader_problem != null) { msg = reader_problem!!; }
+            throw new pipe_closed_exception(msg);
+        }
+        if(writer_done) {
+            throw new pipe_closed_exception("the writer of the pipe is closed");
+        }
+    }
+
+    def pipe_read(into: _int8[], offset: _int64, count: _int64) : _int64 {
+        streams.check_range(into, offset, count);
+        if(count == 0) { return 0; }
+        while(true) {
+            got : _int64 = 0;
+            problem : string? = null;
+            ended : bool = false;
+            wake_writer : bool = false;
+            lock(self) {
+                if(reader_done) {
+                    throw new pipe_closed_exception("the reader of the pipe is closed");
+                }
+                if(pending != null && at < end) {
+                    got = end - at;
+                    if(got > count) { got = count; }
+                    memcopy(pending!!, into, offset, at, at + got);
+                    at = at + got;
+                    if(at >= end) { pending = null; wake_writer = true; }
+                } else if(writer_done) {
+                    ended = true;
+                    problem = writer_problem;
+                }
+            }
+            if(got > 0) {
+                if(wake_writer) { was_taken.release(); }
+                return got;
+            }
+            if(ended) {
+                has_data.release();     // wakes the next waiting reader the same way
+                if(problem != null) { throw new pipe_closed_exception(problem!!); }
+                return -1;
+            }
+            has_data.acquire();
+        }
+        return -1;
+    }
+
+    def end_writing(problem: string?) {
+        lock(self) {
+            if(writer_done) { return; }
+            writer_done = true;
+            writer_problem = problem;
+        }
+        has_data.release();
+        was_taken.release();
+    }
+
+    def end_reading(problem: string?) {
+        lock(self) {
+            if(reader_done) { return; }
+            reader_done = true;
+            reader_problem = problem;
+        }
+        has_data.release();
+        was_taken.release();
+    }
+}
+
+/** the reading end of a pipe (made by pipe.reader()) */
+class pipe_reader : byte_reader {
+    private owner : pipe;
+
+    pipe_reader(owner: pipe) { self->owner = owner; }
+
+    override def read(into: _int8[], offset: _int64, count: _int64) : _int64 {
+        return owner.pipe_read(into, offset, count);
+    }
+
+    override def close() { owner.end_reading(null); }
+}
+
+/** the writing end of a pipe (made by pipe.writer()) */
+class pipe_writer : byte_writer {
+    private owner : pipe;
+
+    pipe_writer(owner: pipe) { self->owner = owner; }
+
+    override def write(from: _int8[], offset: _int64, count: _int64) {
+        owner.pipe_write(from, offset, count);
+    }
+
+    override def flush() { }
+    override def close() { owner.end_writing(null); }
+}

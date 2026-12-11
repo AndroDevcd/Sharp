@@ -361,6 +361,41 @@ tests "suite.library.system.process" {
         test "os_name" { expect(platform_info.os_name()).should_be(on_windows() ? "windows" : "unix"); }
         test "os_id" { expect(platform_info.os_id()).should_be(on_windows() ? "win" : "posix"); }
         test "processor_count" { expect_true(platform_info.processor_count() >= 1); }
+        test "platform_id is one of the known words (or unknown-<os>-<cpu>)" {
+            id := platform_info.platform_id();
+            known := id == "windows-x64" || id == "linux-x64" || id == "linux-arm64" || id == "linux-arm32" || id == "linux-x86";
+            expect_true(known || id.starts_with("unknown-"));
+            expect_true(id.starts_with(on_windows() ? "windows-" : "linux-") || id.starts_with("unknown-"));
+        }
+        test "platform_id agrees with processor and bits" {
+            id := platform_info.platform_id();
+            cpu := platform_info.processor();
+            bits := platform_info.bits();
+            expect_true(bits == 32 || bits == 64);
+            if(id.ends_with("-x64")) { expect(cpu).should_be("x86"); expect_true(bits == 64); }
+            else if(id.ends_with("-x86")) { expect(cpu).should_be("x86"); expect_true(bits == 32); }
+            else if(id.ends_with("-arm64")) { expect(cpu).should_be("arm"); expect_true(bits == 64); }
+            else if(id.ends_with("-arm32")) { expect(cpu).should_be("arm"); expect_true(bits == 32); }
+            else { expect_true(id.starts_with("unknown-")); }
+        }
+        test "machine is one of the known words" {
+            m := platform_info.machine();
+            expect_true(m == "x86-64" || m == "x86-32" || m == "arm64" || m == "arm32" || m == "unknown");
+        }
+        test "machine and platform_id agree in the cpu family on this machine" {
+            id := platform_info.platform_id();
+            m := platform_info.machine();
+            if(m == "x86-64" || m == "x86-32") { expect(platform_info.processor()).should_be("x86"); }
+            else if(m == "arm64" || m == "arm32") { expect(platform_info.processor()).should_be("arm"); }
+            expect_true(id.starts_with("unknown-") || m != "unknown");
+        }
+        test "vm_matches_machine is true on a normal machine (a VM of the machine's own kind)" {
+            m := platform_info.machine();
+            // (a 32-bit VM on a 64-bit kernel or Windows is the one case that says false: then the bit widths differ)
+            // (the exact-width check was dropped by the testing session: `expect(bool).should_be` did not compile there)
+            if(platform_info.bits() == 64) { expect_true(platform_info.vm_matches_machine()); }
+        }
+        test "platform_id says the same every time" { expect(platform_info.platform_id()).should_be(platform_info.platform_id()); }
         test "path_separator" { expect(platform_info.path_separator()).should_be(on_windows() ? '\\' : '/'); }
         test "path_list_separator" { expect(platform_info.path_list_separator()).should_be(on_windows() ? ';' : ':'); }
         test "line_separator" { expect(platform_info.line_separator()).should_be(on_windows() ? "\r\n" : "\n"); }

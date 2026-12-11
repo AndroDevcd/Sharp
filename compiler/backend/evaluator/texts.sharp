@@ -1,0 +1,209 @@
+mod backend.evaluator;
+
+import (
+    std.io,
+    backend.finalizer.ir,
+    backend.finalizer.layout,
+    backend.optimizer.passes.values
+)
+
+/**
+ * TEXT IN THE MACHINE: the functions of `string` that are the VM's own code, done here
+ *
+ * A string is one object: its characters (std/string.sharp). Almost all of
+ * the class is library code over those characters - `at`, `size`,
+ * `substring`, `starts_with`, the `+` operators - and the machine runs it as
+ * it runs any function. A handful of its functions are `asm` blocks that ask
+ * the VM (runtime/interrupts/text_bytes.cpp, text_numbers.cpp), and an `asm`
+ * instruction is where the machine gives up. Those few are known here BY
+ * NAME, and done on the machine's own texts exactly as the VM does them:
+ *
+ *      string.text_of(text, from, to)      a new string of text[from .. to - 1]      (int 0x76)
+ *      string.joined(first, second)        a new string of the two                   (int 0x77)
+ *      string.operator==(other)            the same characters?                      (int 0x70)
+ *      string.find(text)                   is `text` in it?                          (int 0x72)
+ *      string.hash_code()                  the number a map files it under           (int 0x73)
+ *      string.to_lower(), to_upper()       a new string, a-z / A-Z turned            (int 0x74)
+ *      string.with_whole(number, unsigned) a new string: this text, then the digits  (int 0x6d)
+ *
+ * So `"id-" + 42`, `name.size()`, `key == "width"`, `title.substring(0, 3)`
+ * can all be worked out while compiling. What is NOT here gives up as before:
+ * a decimal put into text (the VM's shortest-digits rule is not repeated
+ * here), anything that prints, a string_builder (it copies with `asm`).
+ *
+ * Where the VM would raise - positions that are not in the text, something
+ * that is no array of characters - the answer is GIVEN_UP, and the program
+ * raises it itself, at run time.
+ *
+ *      C++ comparison: runtime/interrupts/text_bytes.cpp, function by function.
+ */
+
+const TEXT_FUNCTION_NONE   : _int64 = 0;
+const TEXT_FUNCTION_OF     : _int64 = 1;
+const TEXT_FUNCTION_JOINED : _int64 = 2;
+const TEXT_FUNCTION_SAME   : _int64 = 3;
+const TEXT_FUNCTION_FIND   : _int64 = 4;
+const TEXT_FUNCTION_HASH   : _int64 = 5;
+const TEXT_FUNCTION_LOWER  : _int64 = 6;
+const TEXT_FUNCTION_UPPER  : _int64 = 7;
+const TEXT_FUNCTION_WHOLE  : _int64 = 8;
+
+/** which of the VM's text functions the function of this full name is (TEXT_FUNCTION_...) */
+def text_function_named(full_name: string) : _int64 {
+    if(!full_name.starts_with("std#string.")) { return TEXT_FUNCTION_NONE; }
+    if(full_name == "std#string.text_of") { return TEXT_FUNCTION_OF; }
+    if(full_name == "std#string.joined") { return TEXT_FUNCTION_JOINED; }
+    if(full_name == "std#string.operator==") { return TEXT_FUNCTION_SAME; }
+    if(full_name == "std#string.find") { return TEXT_FUNCTION_FIND; }
+    if(full_name == "std#string.hash_code") { return TEXT_FUNCTION_HASH; }
+    if(full_name == "std#string.to_lower") { return TEXT_FUNCTION_LOWER; }
+    if(full_name == "std#string.to_upper") { return TEXT_FUNCTION_UPPER; }
+    if(full_name == "std#string.with_whole") { return TEXT_FUNCTION_WHOLE; }
+    return TEXT_FUNCTION_NONE;
+}
+
+/**
+ * Text function `which` with these arguments (as evaluation_machine.run is handed them):
+ * ENDED_WITH_A_VALUE and the result in the machine's result_..., or GIVEN_UP.
+ */
+def run_text_function(machine: evaluation_machine, which: _int64, wholes: _int64[], holds: _int8[], count: _int64) : _int64 {
+    heap := machine.heap;
+    for(a : _int64 = 0; a < count; a++) { if(holds[a] == HOLDS_NOTHING || holds[a] == HOLDS_DECIMAL) { return GIVEN_UP; } }
+
+    if(which == TEXT_FUNCTION_OF) {
+        // text_of(text, from, to)
+        if(count != 3 || holds[0] != HOLDS_OBJECT || holds[1] != HOLDS_WHOLE || holds[2] != HOLDS_WHOLE) { return GIVEN_UP; }
+        if(heap.characters_of(wholes[0], 0) == 0) { return GIVEN_UP; }
+        first : _int64 = wholes[1];
+        past : _int64 = wholes[2];
+        if(first < 0 || past < first || past > heap.found_count) { return GIVEN_UP; }
+        made : _int64 = 0;
+        if(heap.found == null) { made = heap.new_text(new _int64[1], 0, 0); }
+        else { made = heap.new_text(heap.found!!.wholes, first, past); }
+        return text_result(machine, made);
+    }
+    if(which == TEXT_FUNCTION_JOINED) {
+        // joined(first, second)
+        if(count != 2 || holds[0] != HOLDS_OBJECT || holds[1] != HOLDS_OBJECT) { return GIVEN_UP; }
+        return text_result(machine, joined_text(heap, wholes[0], wholes[1]));
+    }
+    if(which == TEXT_FUNCTION_SAME) {
+        // self == other
+        if(count != 2 || holds[0] != HOLDS_OBJECT || holds[1] != HOLDS_OBJECT) { return GIVEN_UP; }
+        if(heap.characters_of(wholes[0], 1) == 0) { return GIVEN_UP; }
+        left := heap.found;
+        left_count : _int64 = heap.found_count;
+        if(heap.characters_of(wholes[1], 1) == 0) { return GIVEN_UP; }
+        same : _int64 = left_count == heap.found_count;
+        for(i : _int64 = 0; i < left_count && same == 1; i++) {
+            if(left!!.wholes[i] != heap.found!!.wholes[i]) { same = 0; }
+        }
+        return whole_result(machine, same);
+    }
+    if(which == TEXT_FUNCTION_FIND) {
+        // self.find(text): is it there, from the start on
+        if(count != 2 || holds[0] != HOLDS_OBJECT || holds[1] != HOLDS_OBJECT || wholes[1] == 0) { return GIVEN_UP; }
+        if(heap.characters_of(wholes[0], 1) == 0) { return GIVEN_UP; }
+        text := heap.found;
+        length : _int64 = heap.found_count;
+        if(heap.characters_of(wholes[1], 1) == 0) { return GIVEN_UP; }
+        wanted : _int64 = heap.found_count;
+        if(wanted > length) { return whole_result(machine, 0); }
+        if(wanted == 0) { return whole_result(machine, 1); }
+        for(at : _int64 = 0; at + wanted <= length; at++) {
+            fits : _int64 = 1;
+            for(i : _int64 = 0; i < wanted && fits == 1; i++) {
+                if(text!!.wholes[at + i] != heap.found!!.wholes[i]) { fits = 0; }
+            }
+            if(fits == 1) { return whole_result(machine, 1); }
+        }
+        return whole_result(machine, 0);
+    }
+    if(which == TEXT_FUNCTION_HASH) {
+        // the sum of (character - 'a' + 1) * 31 ^ position, cut to 32 bits before each remainder (text_bytes.cpp, op_text_hash)
+        if(count != 1 || holds[0] != HOLDS_OBJECT) { return GIVEN_UP; }
+        if(heap.characters_of(wholes[0], 1) == 0) { return GIVEN_UP; }
+        hash : _int64 = 0;
+        power : _int64 = 1;
+        for(i : _int64 = 0; i < heap.found_count; i++) {
+            character : _int64 = narrowed(heap.found!!.wholes[i], NARROW_I8);
+            sum : _int64 = narrowed(hash + (character - 96) * power, NARROW_I32);
+            hash = sum % 1000000009;
+            power = (power * 31) % 1000000009;
+        }
+        return whole_result(machine, hash);
+    }
+    if(which == TEXT_FUNCTION_LOWER || which == TEXT_FUNCTION_UPPER) {
+        if(count != 1 || holds[0] != HOLDS_OBJECT) { return GIVEN_UP; }
+        if(heap.characters_of(wholes[0], 1) == 0) { return GIVEN_UP; }
+        turned := new _int64[heap.found_count + 1];
+        for(i : _int64 = 0; i < heap.found_count; i++) {
+            character : _int64 = heap.found!!.wholes[i];
+            if(which == TEXT_FUNCTION_UPPER) {
+                if(character >= 97 && character <= 122) { character = character - 32; }      // a .. z
+            } else if(character >= 65 && character <= 90) {                                  // A .. Z
+                character = character + 32;
+            }
+            turned[i] = character;
+        }
+        return text_result(machine, heap.new_text(turned, 0, heap.found_count));
+    }
+    if(which == TEXT_FUNCTION_WHOLE) {
+        // self.with_whole(number, is_unsigned): this text, then the digits
+        if(count != 3 || holds[0] != HOLDS_OBJECT || holds[1] != HOLDS_WHOLE || holds[2] != HOLDS_WHOLE) { return GIVEN_UP; }
+        number : _int64 = wholes[1];
+        if(wholes[2] != 0 && number < 0) { return GIVEN_UP; }          // (a _uint64 above the largest _int64: left to the VM)
+        if(number < 0 && 0 - number < 0) { return GIVEN_UP; }          // (the smallest _int64 has no positive side to take the digits of)
+        if(heap.characters_of(wholes[0], 1) == 0) { return GIVEN_UP; }
+        before : _int64 = heap.found_count;
+        all := new _int64[before + 24];
+        for(i : _int64 = 0; i < before; i++) { all[i] = heap.found!!.wholes[i]; }
+        digits := new _int64[24];
+        used : _int64 = 0;
+        rest : _int64 = number;
+        if(rest < 0) { rest = 0 - rest; }
+        do {
+            digits[used] = 48 + rest % 10;      // '0' ...
+            used++;
+            rest = rest / 10;
+        } while(rest > 0);
+        at : _int64 = before;
+        if(number < 0) {
+            all[at] = 45;                       // '-'
+            at++;
+        }
+        for(i : _int64 = used - 1; i >= 0; i--) {
+            all[at] = digits[i];
+            at++;
+        }
+        return text_result(machine, heap.new_text(all, 0, at));
+    }
+    return GIVEN_UP;
+}
+
+/** a new string of two texts of the heap (null: no characters): its number, or 0 */
+def joined_text(heap: machine_heap, first: _int64, second: _int64) : _int64 {
+    if(heap.characters_of(first, 1) == 0) { return 0; }
+    left := heap.found;
+    left_count : _int64 = heap.found_count;
+    if(heap.characters_of(second, 1) == 0) { return 0; }
+    all := new _int64[left_count + heap.found_count + 1];
+    for(i : _int64 = 0; i < left_count; i++) { all[i] = left!!.wholes[i]; }
+    for(i : _int64 = 0; i < heap.found_count; i++) { all[left_count + i] = heap.found!!.wholes[i]; }
+    return heap.new_text(all, 0, left_count + heap.found_count);
+}
+
+/** the function ends with the string `made` of the heap (0: it could not be made) */
+def text_result(machine: evaluation_machine, made: _int64) : _int64 {
+    if(made == 0) { return GIVEN_UP; }
+    machine.result_whole = made;
+    machine.result_holds = HOLDS_OBJECT;
+    return ENDED_WITH_A_VALUE;
+}
+
+/** the function ends with a whole number */
+def whole_result(machine: evaluation_machine, value: _int64) : _int64 {
+    machine.result_whole = value;
+    machine.result_holds = HOLDS_WHOLE;
+    return ENDED_WITH_A_VALUE;
+}

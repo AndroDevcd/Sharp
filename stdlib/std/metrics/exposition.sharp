@@ -1,0 +1,95 @@
+mod std.metrics;
+
+import ( std.io, std.math )
+
+/**
+ * THE TEXT A SCRAPER READS: a registry written as Prometheus text exposition format 0.0.4, or as OpenMetrics text 1.0.
+ *
+ *      println(exposition.prometheus(registry.shared()));
+ *
+ *      # HELP http_requests_total Requests served.
+ *      # TYPE http_requests_total counter
+ *      http_requests_total{method="GET",code="200"} 1027
+ *      # HELP request_seconds Time to answer.
+ *      # TYPE request_seconds histogram
+ *      request_seconds_bucket{le="0.005"} 3
+ *      request_seconds_bucket{le="+Inf"} 3
+ *      request_seconds_sum 0.01
+ *      request_seconds_count 3
+ *
+ * PROMETHEUS 0.0.4 (content type `text/plain; version=0.0.4; charset=utf-8`)
+ *      HELP lines escape `\` as `\\` and a line feed as `\n` - nothing else (a quote in help is a quote).
+ *      Label values escape `\` as `\\`, `"` as `\"` and a line feed as `\n`.
+ *      Numbers: the shortest text that reads back, and `NaN`, `+Inf`, `-Inf`. Names and labels are as registered, in
+ *      the order the metric gave them; families are sorted by name and the series of a family by their label values.
+ *      A family with no series (a labelled metric nothing was counted for) is not written.
+ *
+ * OPENMETRICS 1.0 (content type `application/openmetrics-text; version=1.0.0; charset=utf-8`)
+ *      The same lines with these differences: a counter is announced by its name WITHOUT `_total` and its samples are
+ *      `<name>_total`; `untyped` is `unknown`; HELP also escapes `"` as `\"`; the text ends with `# EOF` and a line feed.
+ *      There are no timestamps, units, exemplars or `_created` lines.
+ */
+class exposition {
+    /** `Content-Type` of prometheus() */
+    static def prometheus_type() : string { return "text/plain; version=0.0.4; charset=utf-8"; }
+
+    /** `Content-Type` of openmetrics() */
+    static def openmetrics_type() : string { return "application/openmetrics-text; version=1.0.0; charset=utf-8"; }
+
+    /** every family of `source` as Prometheus text format 0.0.4 */
+    static def prometheus(source: registry) : string {
+        out := new char_buffer(4096);
+        foreach(family in source.families()) { write_family(out, family, false); }
+        return out.build();
+    }
+
+    /** every family of `source` as OpenMetrics text */
+    static def openmetrics(source: registry) : string {
+        out := new char_buffer(4096);
+        foreach(family in source.families()) { write_family(out, family, true); }
+        out.append("# EOF\n");
+        return out.build();
+    }
+
+    /** one family only, as Prometheus text */
+    static def prometheus(family: metric_family) : string {
+        out := new char_buffer(1024);
+        write_family(out, family, false);
+        return out.build();
+    }
+
+    private static def strip_total(name: string) : string {
+        if(name.ends_with("_total")) { return name.substring(0, name.size() - 6); }
+        return name;
+    }
+
+    private static def write_family(out: char_buffer, family: metric_family, open: bool) {
+        samples := new list<metric_sample>();
+        family.collect(samples);
+        if(samples.size() == 0) { return; }
+        kind : string = family.kind();
+        shown : string = family.name();
+        if(open) {
+            if(kind == "counter") { shown = strip_total(shown); }
+            if(kind == "untyped") { kind = "unknown"; }
+        }
+        if(sizeof(family.help().data) > 0) {
+            out.append("# HELP ").append(shown).append(" ").append(metric_rules.escape(family.help(), open)).append("\n");
+        }
+        out.append("# TYPE ").append(shown).append(" ").append(kind).append("\n");
+        foreach(one in samples) {
+            out.append(shown);
+            if(open && family.kind() == "counter") { out.append("_total"); }
+            out.append(one.suffix);
+            if(one.label_names.size() > 0) {
+                out.append("{");
+                for(i : _int64 = 0; i < one.label_names.size(); i++) {
+                    if(i > 0) { out.append(","); }
+                    out.append(one.label_names.at(i)).append("=\"").append(metric_rules.escape(one.label_values.at(i), true)).append("\"");
+                }
+                out.append("}");
+            }
+            out.append(" ").append(metric_rules.number(one.value)).append("\n");
+        }
+    }
+}

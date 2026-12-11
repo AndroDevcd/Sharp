@@ -1,0 +1,171 @@
+mod hone;
+
+import ( std.io, platform, hone.packages, hone.versions )
+
+/**
+ * THE COMMAND LINE: which command was typed, with what.
+ *
+ *      hone install <package>[@version]      add a package to the project and download it
+ *      hone install                          download everything the project already lists
+ *      hone uninstall <package>              take it out
+ *      hone update [package]                 the newest version of the same major number (all, with no name)
+ *      hone list [--offline]                 what the project uses, who needs it, and where a newer one exists
+ *      hone link <package> <folder>          use the copy in <folder> instead
+ *      hone unlink <package>                 go back to the published one
+ *      hone check                            in a package's folder: is it ready to publish?
+ *      hone login / hone logout              keep / forget a GitHub token
+ *      hone --version, hone help
+ *
+ * `-p <project>` names the project; without it the current folder is the project.
+ */
+class hone_cli {
+    static def usage() : string {
+        return "hone " + version() + ": packages for Sharp\n"
+            + "\n"
+            + "  hone install <package>[@version]   add a package to the project and download it\n"
+            + "  hone install                       download everything the project already lists\n"
+            + "  hone uninstall <package>           take it out\n"
+            + "  hone update [package]              newest version of the same major number (all, with no name)\n"
+            + "  hone list [--offline]              what the project uses, who needs it, where a newer one exists\n"
+            + "  hone link <package> <folder>       use the copy in <folder> instead (you are writing the package)\n"
+            + "  hone unlink <package>              go back to the published one\n"
+            + "  hone check                         in a package's folder: is it ready to publish?\n"
+            + "  hone login | logout                keep | forget a GitHub token (only needed when GitHub says to)\n"
+            + "  hone sharp list|install|use|update|uninstall|prune   the installed Sharp versions, side by side\n"
+            + "\n"
+            + "  -p <project>                      the project's folder (default: this folder)\n"
+            + "  a package is a GitHub repository: github.com/<owner>/<repo>; a version is a tag v1.2.3";
+    }
+
+    static def version() : string {
+        return build.version;
+    }
+
+    /** run a command line; the exit code: 0 when it worked, 1 when hone refused */
+    static def run(args: string[], context: hone_context) : _int64 {
+        try {
+            go(args, context);
+            return 0;
+        } catch(refused: hone_error) {
+            context.out.say("hone: " + refused.get_message());
+            if(refused.help.size() > 0) { context.out.say("help: " + refused.help); }
+            return 1;
+        } catch(broken: throwable) {
+            context.out.say("hone: something went wrong inside hone: " + broken.get_message());
+            return 1;
+        }
+    }
+
+    private static def go(args: string[], context: hone_context) {
+        project : string = ".";
+        use_it : bool = false;
+        words := new list<string>();
+        for(i : _int64 = 0; i < sizeof(args); i++) {
+            word : string = args[i];
+            if(word == "-p" || word == "--project") {
+                if(i + 1 >= sizeof(args)) { throw new hone_error(word + " needs the project's folder: -p <project>"); }
+                i++;
+                project = args[i];
+            } else if(word == "--offline") {
+                context.offline = true;
+            } else if(word == "--yes" || word == "-y") {
+                context.yes = true;
+            } else if(word == "--use") {
+                use_it = true;
+            } else if(word == "--platform") {
+                if(i + 1 >= sizeof(args)) { throw new hone_error("--platform needs a platform: --platform linux-arm64"); }
+                i++;
+                if(!machine.known_platforms().contains(args[i])) {
+                    throw new hone_error("`" + args[i] + "` is not a platform: " + io_strings.join(machine.known_platforms(), ", "));
+                }
+                context.platform_override = args[i];
+            } else {
+                words.add(word);
+            }
+        }
+        if(words.size() == 0 || words.at(0) == "help" || words.at(0) == "--help" || words.at(0) == "-h") {
+            context.out.say(usage());
+            return;
+        }
+        command : string = words.at(0);
+        if(command == "--version" || command == "-v" || command == "version") {
+            context.out.say("hone " + version());
+            return;
+        }
+        if(command == "sharp") {
+            sharp_command(words, use_it, context);
+            return;
+        }
+        commands := new hone_commands(context, project);
+        count : _int64 = words.size() - 1;
+        if(command == "install") {
+            if(count == 0) { commands.install_all(); }
+            else if(count == 1) { commands.install_package(words.at(1)); }
+            else { throw new hone_error("install takes one package: hone install <package>[@version]"); }
+        } else if(command == "uninstall") {
+            need(command, count, 1, "<package>");
+            commands.uninstall(words.at(1));
+        } else if(command == "update") {
+            if(count > 1) { throw new hone_error("update takes one package, or none for all of them: hone update [package]"); }
+            if(count == 0) { commands.update(null); } else { commands.update(words.at(1)); }
+        } else if(command == "list") {
+            need(command, count, 0, "");
+            commands.list();
+        } else if(command == "link") {
+            need(command, count, 2, "<package> <folder>");
+            commands.link(words.at(1), words.at(2));
+        } else if(command == "unlink") {
+            need(command, count, 1, "<package>");
+            commands.unlink(words.at(1));
+        } else if(command == "check") {
+            need(command, count, 0, "");
+            commands.check();
+        } else if(command == "login") {
+            need(command, count, 0, "");
+            commands.login();
+        } else if(command == "logout") {
+            need(command, count, 0, "");
+            commands.logout();
+        } else {
+            throw new hone_error("there is no command `" + command + "`").with_help("`hone help` lists them");
+        }
+    }
+
+    /** `hone sharp <list|install|use|update|uninstall|prune> ...`: the installed Sharp versions */
+    private static def sharp_command(words: list<string>, use_it: bool, context: hone_context) {
+        manager := new sharp_commands(context);
+        if(words.size() < 2) {
+            throw new hone_error("`sharp` needs a command: list, install, use, update, uninstall or prune")
+                .with_help("hone sharp list shows the versions installed here and the ones available");
+        }
+        sub : string = words.at(1);
+        count : _int64 = words.size() - 2;
+        if(sub == "list") {
+            need("sharp list", count, 0, "");
+            manager.list();
+        } else if(sub == "install") {
+            if(count > 1) { throw new hone_error("`sharp install` takes one version, or none for the newest: hone sharp install [version] [--use]"); }
+            manager.install(count == 0 ? null : words.at(2), use_it);
+        } else if(sub == "use") {
+            need("sharp use", count, 1, "<version>");
+            manager.use(words.at(2));
+        } else if(sub == "update") {
+            need("sharp update", count, 0, "");
+            manager.update();
+        } else if(sub == "uninstall") {
+            need("sharp uninstall", count, 1, "<version>");
+            manager.uninstall(words.at(2));
+        } else if(sub == "prune") {
+            need("sharp prune", count, 0, "");
+            manager.prune();
+        } else {
+            throw new hone_error("there is no command `sharp " + sub + "`").with_help("list, install, use, update, uninstall, prune");
+        }
+    }
+
+    private static def need(command: string, count: _int64, wanted: _int64, shape: string) {
+        if(count != wanted) {
+            throw new hone_error("`" + command + "` takes " + (wanted == 0 ? "nothing more" : shape) + ": hone " + command + (shape == "" ? "" : " " + shape));
+        }
+    }
+}

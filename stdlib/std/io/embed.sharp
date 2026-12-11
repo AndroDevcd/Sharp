@@ -1,0 +1,328 @@
+mod std.io;
+
+import ( platform, std.data, std.compress, std.generate )
+
+/**
+ * FILES BAKED INTO THE PROGRAM (go: //go:embed, rust: include_bytes!, java: resources in the jar). `@embed` and
+ * `@embed_dir` read files while the program is COMPILED and write them into it, so the executable carries its
+ * templates, pages, certificates or data and does not need them on the disk:
+ *
+ *      @embed("logo.png")
+ *      class logo { }
+ *
+ *      logo.bytes()            the file's bytes (_int8[], a new array each time)
+ *      logo.text()             ... as text
+ *      logo.size()             its size in bytes - known without unpacking
+ *
+ *      @embed_dir("web")                         // everything below the folder
+ *      class site { }
+ *
+ *      @embed_dir("web", "*.html")               // the second value is a glob (fs_utils.glob) of the files to take
+ *      class pages { }
+ *
+ *      site.files()            an `fs` (embedded_fs): read it like any other - fs_utils.read_text(site.files(), "index.html"),
+ *                              fs_utils.glob, fs_utils.sub(site.files(), "css"), copy_tree onto the disk ...
+ *
+ * THE PATH is relative to the folder of the source file that has the annotation (or absolute). A file or a folder that
+ * is not there is a compile error at the class.
+ *
+ * HOW IT IS STORED. Each file is stored in the most compact form that works, chosen while compiling:
+ *      t   its text as it is (a file of plain ASCII text that does not compress well - small files mostly)
+ *      z   compressed with deflate (std.compress), then written in base 64 (4 characters for 3 bytes)
+ *      b   the bytes in base 64 (files that do not compress, e.g. png, jpg, zip)
+ * The text of a file is only unpacked when the file is read, one file at a time - reading one file of a large folder
+ * does not unpack the others. Nothing is cached: a second read unpacks again (keep the result when it is read often).
+ * The text is part of the program's data, so the executable grows by about the stored size (a file of text of 1 MB
+ * that compresses 4:1 adds about 330 KB). A change to an embedded file is only seen when the program is compiled again.
+ *
+ * LIMITS. File names with a tab, a line end or a character outside ASCII are refused (compile error). The whole folder
+ * becomes one source text, so very large trees are slow to compile and make a large executable: the compiler warns
+ * above 8 MB of stored data, and refuses a single file above 64 MB. See doc/IO_AND_RESILIENCE.md for the measurements.
+ * Files are read as they are at compile time; symbolic links are followed. Symbolic names and times are not kept
+ * (`modified` is 0).
+ */
+annotation embed(path: string) on class
+
+/** see `embed`: a whole folder (or the files of it that a glob matches) as an `fs` named `files()` */
+annotation embed_dir(path: string, match: string = "") on class
+
+/** what is the same at compile time and at run time: the stored forms */
+class embedded_files {
+    /** a plain text file at least this much smaller when compressed (percent) is stored compressed */
+    private static const worth_compressing : _int64 = 80;
+
+    /** the stored mode of a file's bytes, and the text that holds them: ["z", "...."] */
+    static def encode(bytes: _int8[]) : list<string> {
+        result := new list<string>();
+        if(sizeof(bytes) == 0) {
+            result.add("t");
+            result.add("");
+            return result;
+        }
+        packed : _int8[] = deflate.compress(bytes);
+        packed_text : string = base64.encode_bytes(packed);
+        plain : bool = is_plain_text(bytes);
+        if(plain) {
+            if(packed_text.size() * 100 < sizeof(bytes) * worth_compressing) {
+                result.add("z");
+                result.add(packed_text);
+            } else {
+                result.add("t");
+                result.add(new string(bytes, 0, sizeof(bytes)));
+            }
+            return result;
+        }
+        raw_text : string = base64.encode_bytes(bytes);
+        if(packed_text.size() < raw_text.size()) {
+            result.add("z");
+            result.add(packed_text);
+        } else {
+            result.add("b");
+            result.add(raw_text);
+        }
+        return result;
+    }
+
+    /** true when every byte is printable ASCII, a tab, a line feed or a carriage return */
+    static def is_plain_text(bytes: _int8[]) : bool {
+        for(i : _int64 = 0; i < sizeof(bytes); i++) {
+            b : _int64 = bytes[i];
+            if(b < 0) { return false; }
+            if(b < 32 && b != 9 && b != 10 && b != 13) { return false; }
+            if(b == 127) { return false; }
+        }
+        return true;
+    }
+
+    /** the bytes of a stored file; `size` is what they should come to (a damaged text throws illegal_state_exception) */
+    static def decode(payload: string, mode: string, size: _int64) : _int8[] {
+        result : _int8[] = new _int8[0];
+        if(size == 0) { return result; }
+        if(mode == "t") {
+            result = payload.data!!;
+        } else if(mode == "b") {
+            result = base64.decode_bytes(payload)!!;
+        } else if(mode == "z") {
+            result = deflate.decompress(base64.decode_bytes(payload));
+        } else {
+            throw new illegal_state_exception("embedded file in an unknown form: " + mode);
+        }
+        if(sizeof(result) != size) {
+            throw new illegal_state_exception("embedded file has " + sizeof(result) + " bytes, not " + size);
+        }
+        if(mode == "t") {
+            copy := new _int8[size];
+            memcopy(result, copy, 0, 0, size);
+            return copy;
+        }
+        return result;
+    }
+
+    /** a stored file as a file system's lazily loaded content */
+    static def content(payload: string, mode: string, size: _int64) : fs_content {
+        return new embedded_content(payload, mode, size);
+    }
+}
+
+/** one baked-in file, unpacked when asked */
+class embedded_content : fs_content {
+    private payload : string;
+    private mode : string;
+    private size : _int64;
+
+    embedded_content(payload: string, mode: string, size: _int64) {
+        self->payload = payload;
+        self->mode = mode;
+        self->size = size;
+    }
+
+    override def load() : _int8[] { return embedded_files.decode(payload, mode, size); }
+}
+
+/**
+ * THE FILE SYSTEM OF AN `@embed_dir`: read only, thread safe. Made by the code the compiler writes
+ * (`embedded_fs.of`), not by hand; `fs_utils.copy_tree(files, "", new dir_fs("out"), "")` puts it on the disk.
+ */
+class embedded_fs : fs {
+    private tree : memory_fs;
+
+    private embedded_fs(tree: memory_fs) { self->tree = tree; }
+
+    /**
+     * (the compiler's) `index` has a line "path<tab>size<tab>mode" for each file, and `payloads` the stored text of
+     * each, in the same order.
+     */
+    static def of(index: string, payloads: string[]) : embedded_fs {
+        tree := new memory_fs();
+        line_start : _int64 = 0;
+        number : _int64 = 0;
+        for(i : _int64 = 0; i <= index.size(); i++) {
+            if(i < index.size() && index.at(i).value != 10) { continue; }
+            line : string = index.substring(line_start, i);
+            line_start = i + 1;
+            if(line == "") { continue; }
+            first : _int64 = line.index_of("\t");
+            second : _int64 = line.last_index_of("\t");
+            path : string = line.substring(0, first);
+            size : _int64 = io_strings.parse_int(line.substring(first + 1, second));
+            mode : string = line.substring(second + 1, line.size());
+            tree.add_lazy(path, size, embedded_files.content(payloads[number], mode, size));
+            number++;
+        }
+        tree.freeze();
+        return new embedded_fs(tree);
+    }
+
+    override def stat(path: string) : fs_entry? { return tree.stat(path); }
+    override def list(dir: string) : list<fs_entry> { return tree.list(dir); }
+    override def read_file(path: string) : _int8[] { return tree.read_file(path); }
+    override def open(path: string) : byte_reader { return tree.open(path); }
+}
+
+/** writes the code for `@embed` and `@embed_dir` (see the annotations) */
+class embed_generator base generator<embed> {
+    override def write(target: declared, code: generated_code) {
+        settings := target.find<embed>();
+        if(settings == null) { return; }
+        if(target.kind != "class") {
+            code.error(target, "@embed goes in front of a class, `" + target.name + "` is a " + target.kind);
+            return;
+        }
+        place : string = embed_files.resolve(target, settings!!.path);
+        on_disk := new file(place);
+        if(!on_disk.exists() || on_disk.is_directory()) {
+            code.error(target, "@embed: there is no file `" + settings!!.path + "` (looked for " + place + ")");
+            return;
+        }
+        if(embed_files.too_large(on_disk)) {
+            code.error(target, "@embed: `" + settings!!.path + "` is larger than 64 MB");
+            return;
+        }
+        bytes : _int8[] = on_disk.read_bytes()!!;
+        stored := embedded_files.encode(bytes);
+        code.add(`
+            mutate ${target.name} {
+                /** the bytes of ${embed_files.say(settings!!.path)} (a new array each time) */
+                static def bytes() : _int8[] {
+                    return std.io#embedded_files.decode(${embed_files.literal(stored.at(1))}, ${generated_code.literal(stored.at(0))}, ${sizeof(bytes)});
+                }
+                /** the file as text */
+                static def text() : std#string {
+                    return new std#string(bytes());
+                }
+                /** the file's size in bytes */
+                static def size() : _int64 {
+                    return ${sizeof(bytes)};
+                }
+            }
+        `);
+    }
+}
+
+/** writes the code for `@embed_dir` */
+class embed_dir_generator base generator<embed_dir> {
+    override def write(target: declared, code: generated_code) {
+        settings := target.find<embed_dir>();
+        if(settings == null) { return; }
+        if(target.kind != "class") {
+            code.error(target, "@embed_dir goes in front of a class, `" + target.name + "` is a " + target.kind);
+            return;
+        }
+        place : string = embed_files.resolve(target, settings!!.path);
+        if(!new file(place).is_directory()) {
+            code.error(target, "@embed_dir: there is no folder `" + settings!!.path + "` (looked for " + place + ")");
+            return;
+        }
+        disk := new dir_fs(place);
+        paths : list<string> = fs_utils.all_files(disk, "");
+        if(settings!!.match != "") {
+            paths = fs_utils.glob(disk, settings!!.match);
+            kept := new list<string>();
+            foreach(one in paths) { if(fs_utils.is_file(disk, one)) { kept.add(one); } }
+            paths = kept;
+        }
+        index := new string_builder("");
+        items := new string_builder("");
+        total : _int64 = 0;
+        for(i : _int64 = 0; i < paths.size(); i++) {
+            name : string = paths.at(i);
+            if(!embed_files.good_name(name)) {
+                code.error(target, "@embed_dir: the file name `" + name + "` has a tab, a line end or a character outside ASCII");
+                return;
+            }
+            full := new file(place + "/" + name);
+            if(embed_files.too_large(full)) {
+                code.error(target, "@embed_dir: `" + name + "` is larger than 64 MB");
+                return;
+            }
+            bytes : _int8[] = full.read_bytes()!!;
+            stored := embedded_files.encode(bytes);
+            total = total + stored.at(1).size();
+            if(i > 0) { index.append("\n"); items.append(",\n"); }
+            index.append(name + "\t" + sizeof(bytes) + "\t" + stored.at(0));
+            items.append(embed_files.literal(stored.at(1)));
+        }
+        if(total > 8 * 1024 * 1024) {
+            code.warning(target, "@embed_dir: " + paths.size() + " files, " + (total / 1048576) + " MB of stored data: the program will be large and slow to compile");
+        }
+        code.add(`
+            mutate ${target.name} {
+                private static embedded : std.io#embedded_fs? = null;
+
+                /** the files of ${embed_files.say(settings!!.path)} as a read-only file system */
+                static def files() : std.io#fs {
+                    if(embedded == null) {
+                        embedded = std.io#embedded_fs.of(${embed_files.literal(index.build())}, new std#string[] { ${items.build()} });
+                    }
+                    return embedded!!;
+                }
+            }
+        `);
+    }
+}
+
+/** the helpers the two generators share */
+class embed_files {
+    /** where a path of an annotation is: as it is when absolute, else next to the source file that has the annotation */
+    static def resolve(target: declared, given: string) : string {
+        if(given.starts_with("/") || (given.size() > 1 && given.at(1).value == 58)) { return given; }
+        return path.parent(target.file) + "/" + given;
+    }
+
+    static def too_large(some: file) : bool {
+        return some.size() > 64 * 1024 * 1024;
+    }
+
+    /** names that can go in the index text: ASCII without a tab or a line end */
+    static def good_name(name: string) : bool {
+        for(i : _int64 = 0; i < name.size(); i++) {
+            c : _int64 = name.at(i).value;
+            if(c < 32 || c > 126) { return false; }
+        }
+        return true;
+    }
+
+    /** the text of a doc comment for a path (no comment end in it) */
+    static def say(given: string) : string {
+        if(given.contains("*/")) { return "a file"; }
+        return "`" + given + "`";
+    }
+
+    /** text as a string literal: quotes, backslash, dollar, line ends and other control characters escaped */
+    static def literal(text: string) : string {
+        made := new string_builder("");
+        made.append("\"");
+        for(i : _int64 = 0; i < text.size(); i++) {
+            ch : _int64 = text.at(i).value;
+            if(ch == 34) { made.append("\\\""); }
+            else if(ch == 92) { made.append("\\\\"); }
+            else if(ch == 36) { made.append("$$$$"); }
+            else if(ch == 10) { made.append("\\n"); }
+            else if(ch == 13) { made.append("\\r"); }
+            else if(ch == 9) { made.append("\\t"); }
+            else { made.append(text.substring(i, i + 1)); }
+        }
+        made.append("\"");
+        return made.build();
+    }
+}

@@ -1,0 +1,214 @@
+mod std.keystone;
+
+import ( std, std.io, std.data, std.di )
+
+/**
+ * THE BASE OF A KEYSTONE DATABASE: `class app_data base keystone_database`. The compiler writes the
+ * rest (`app_data.open(path)`, the DAOs it gives out). What every database does is here.
+ *
+ *      data := app_data.open("app.db");
+ *      data.transaction {                      // all of it, or - when it throws - none of it
+ *          data.users().add(ana);
+ *          data.posts().add(first_post);
+ *      };
+ *      data.close();
+ */
+/**
+ * THE BASE OF A DAO THAT NEEDS ITS DATABASE: `class user_dao base keystone_dao`. Only the functions Keystone writes
+ * (`@insert`, `@query` ...) have no body; a function you write yourself can ask for the database - to run
+ * several of the others as one transaction:
+ *
+ *      @dao
+ *      class user_dao base keystone_dao {
+ *          @update def change(person: user) : _int64;
+ *          def rename_both(a: user, b: user) {
+ *              database().transaction { change(a); change(b); };
+ *          }
+ *      }
+ */
+class keystone_dao {
+    private owner : keystone_database? = null;
+
+    /** (written code's) the database this DAO was given out by */
+    def attach_database(database: keystone_database) {
+        owner = database;
+    }
+
+    /** the database this DAO belongs to */
+    def database() : keystone_database {
+        return owner!!;
+    }
+}
+
+/** a watch and the file it listens to */
+class scoped_watch {
+    scope : string;
+    watching : flow_watch;
+
+    scoped_watch(scope: string, watching: flow_watch) {
+        self->scope = scope;
+        self->watching = watching;
+    }
+}
+
+class keystone_database {
+    private used : keystone_engine? = null;
+    private where : string = "";
+    private link : sqlite? = null;
+    private called : string = "";
+    private watches : list<flow_watch> = new list<flow_watch>();
+    /** every watch of every database of this program, by the file it is on: a write through one handle wakes the watches of another handle on the same file */
+    private static everywhere : list<scoped_watch> = new list<scoped_watch>();
+    private static everywhere_guard : object = new _object_();
+    private depth : _int64 = 0;                              // transactions inside transactions: a flow waits until the outermost has committed
+    private pending : list<string> = new list<string>();     // the tables written to inside it
+
+    /** which engine the program's databases go through: the real one, or a test's (test_keystone(), std.testing) */
+    static def engine() : keystone_engine {
+        return get<keystone_engine>();
+    }
+
+    /** (written code's) the open connection, and where it came from */
+    def attach(engine: keystone_engine, path: string, connection: sqlite, name: string) {
+        used = engine;
+        where = path;
+        link = connection;
+        called = name;
+        if(engine is mock_keystone_engine) { (engine as mock_keystone_engine).opened(path, self); }
+    }
+
+    /** (for tests) a database the program closed, open again on the same connection the engine has for its path */
+    def reopen() {
+        lock(self) {
+            if(link == null && used != null) { link = used!!.connect(where); }
+        }
+    }
+
+    /** the file it is in (or `:memory:`) */
+    def path() : string { return where; }
+
+    /** the name of the database class */
+    def name() : string { return called; }
+
+    def is_open() : bool { return link != null; }
+
+    /** the connection, to ask SQLite anything: data.connection().sql("select ...") */
+    def connection() : sqlite {
+        if(link == null) { throw new keystone_exception("the database `" + called + "` at `" + where + "` is closed"); }
+        return link!!;
+    }
+
+    /** everything the block does to the database happens together, or - when it throws - not at all (inside another transaction, it is part of that one) */
+    def transaction(work: ()()) {
+        changed : string[] = new string[0];
+        lock(self) {
+            depth++;
+            try {
+                connection().transaction(work);
+            } catch(problem: throwable) {
+                depth--;
+                if(depth == 0) { pending.clear(); }
+                throw problem;
+            }
+            depth--;
+            if(depth == 0 && pending.size() > 0) {
+                changed = new string[pending.size()];
+                for(i : _int64 = 0; i < pending.size(); i++) { changed[i] = pending.at(i); }
+                pending.clear();
+            }
+        }
+        // (the watches run after the lock is let go: one of them may write too)
+        if(sizeof(changed) > 0) { deliver(changed); }
+    }
+
+    // ------------------------------------------------------------------------------------ without waiting
+
+    /**
+     * Run the block on another thread (`dispatchers.io()`) and give the answer when it is asked for:
+     *
+     *      people := data.background<list<user>>({ -> data.users().everyone() });      // goes on at once
+     *      ...
+     *      show(people.await());                                                       // waits here, if it is not done
+     *
+     * The block takes the database's turn: background blocks, transactions and each other do not interleave. What goes wrong is
+     * thrown by `await()`. (`t` is an object type, as for any `deferred`: a class, a list, a string - not a plain number: give `list<_int64>` or a class)
+     */
+    def background<t>(work: ()(t)) : std.io.coroutines#deferred<t> {
+        return std.io.coroutines#async<t>.start_on(std.io.coroutines#dispatchers.io(), { -> (t)
+            result : t? = null;
+            lock(self) { result = work(); }
+            return result!!;
+        });
+    }
+
+    /** `background` for a block that gives nothing: a job, `join()` waits until it is done */
+    def background_job(work: ()()) : std.io.coroutines#job {
+        return std.io.coroutines#launch_on(std.io.coroutines#dispatchers.io(), { ->
+            lock(self) { work(); }
+        });
+    }
+
+    /** `background`, with everything the block does one transaction: all of it, or - when it throws - none of it */
+    def background_transaction<t>(work: ()(t)) : std.io.coroutines#deferred<t> {
+        return background<t>({ -> (t)
+            result : t? = null;
+            transaction { result = work(); };
+            return result!!;
+        });
+    }
+
+    /** (written code's) these tables were written to: the watches of observable queries that read one run again - when the transaction they are in has committed */
+    def tables_changed(names: string[]) {
+        if(depth > 0) {
+            for(i : _int64 = 0; i < sizeof(names); i++) {
+                known : bool = false;
+                for(k : _int64 = 0; k < pending.size(); k++) { if(pending.at(k) == names[i]) { known = true; } }
+                if(!known) { pending.add(names[i]); }
+            }
+            return;
+        }
+        deliver(names);
+    }
+
+    /** the file this database is on - or, for a database in memory, itself: two of those are two databases */
+    private def scope() : string {
+        if(where == ":memory:") { return ":memory:#" + identity_hash(); }
+        return where;
+    }
+
+    /** (for flow) a watch of an observable query */
+    def add_watch(watching: flow_watch) {
+        lock(self) { watches.add(watching); }
+        lock(everywhere_guard) { everywhere.add(new scoped_watch(scope(), watching)); }
+    }
+
+    private def deliver(changed: string[]) {
+        // (a copy: a watch may stop itself, or start another, while it runs)
+        found := new list<flow_watch>();
+        mine : string = scope();
+        lock(everywhere_guard) {
+            kept := new list<scoped_watch>();
+            for(i : _int64 = 0; i < everywhere.size(); i++) {
+                if(everywhere.at(i).watching.is_active()) { kept.add(everywhere.at(i)); }
+            }
+            everywhere = kept;
+            for(i : _int64 = 0; i < everywhere.size(); i++) {
+                if(everywhere.at(i).scope == mine) { found.add(everywhere.at(i).watching); }
+            }
+        }
+        for(i : _int64 = 0; i < found.size(); i++) {
+            if(found.at(i).wants(changed)) { found.at(i).run(); }
+        }
+    }
+
+    /** close it; closing twice does nothing. What the database held stays in the file. */
+    def close() {
+        lock(self) {
+            if(link == null) { return; }
+            for(i : _int64 = 0; i < watches.size(); i++) { watches.at(i).stop(); }
+            watches = new list<flow_watch>();
+            used!!.release(where, link!!);
+            link = null;
+        }
+    }
+}

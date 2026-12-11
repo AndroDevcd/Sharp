@@ -1,0 +1,115 @@
+mod hone.hosts;
+
+import ( std.io, hone, hone.packages )
+
+/**
+ * WHERE PACKAGES COME FROM. One interface, two hosts:
+ *
+ *      github_host     the real one: github.com, public repositories (github_host.sharp)
+ *      folder_host     a folder on disk, for the tests: <root>/<owner>/<repo>/<tag>/... (below)
+ *
+ * `HONE_HOST_FOLDER` (an environment variable) chooses the folder host; without it GitHub is the host
+ * (hosts_of_environment, in context.sharp).
+ */
+interface package_host {
+    /** every tag of the repository, as written (`v1.2.0`, `nightly` ...); a hone_error when there is no such repository */
+    def tags(address: package_address) : list<string>;
+
+    /**
+     * Put the files of the repository at `tag` into the folder `into` (which is not there yet; it is made):
+     * the files themselves, not a folder that holds them. A hone_error when the tag does not exist.
+     */
+    def fetch(address: package_address, tag: string, into: string);
+
+    /** ask the host whether a token is good (`hone login`): one request; never throws for a bad token or no network */
+    def check_token(token: string) : token_answer;
+}
+
+/** what the host said about a token */
+class token_answer {
+    /** the host accepted it */
+    ok : bool = false;
+    /** who it belongs to ("" when not known) */
+    login : string = "";
+    /** how many requests an hour it allows ("" when not said) */
+    limit : string = "";
+    /** true: the host could not be asked (no network, an odd answer): the token is neither good nor bad */
+    unreachable : bool = false;
+    /** what went wrong, short, never with the token in it */
+    problem : string = "";
+
+    static def good(login: string, limit: string) : token_answer {
+        made := new token_answer();
+        made.ok = true;
+        made.login = login;
+        made.limit = limit;
+        return made;
+    }
+
+    static def bad() : token_answer {
+        return new token_answer();
+    }
+
+    static def not_asked(problem: string) : token_answer {
+        made := new token_answer();
+        made.unreachable = true;
+        made.problem = problem;
+        return made;
+    }
+}
+
+/**
+ * A HOST THAT IS A FOLDER, for the tests (HONE_HOST_FOLDER):
+ *
+ *      <root>/<owner>/<repo>/v1.2.0/settings.json
+ *      <root>/<owner>/<repo>/v1.2.0/src/...
+ *      <root>/<owner>/<repo>/v1.3.0/...
+ *
+ * A folder under the repository's folder is a tag; its content is what the repository holds at that tag.
+ * (The repository's address is written as hone writes it: lower case.)
+ */
+class folder_host : package_host {
+    root : string;
+
+    folder_host(root: string) {
+        self->root = root;
+    }
+
+    private def repository_folder(address: package_address) : file {
+        return new file(root + "/" + address.owner + "/" + address.repo);
+    }
+
+    override def tags(address: package_address) : list<string> {
+        repository := repository_folder(address);
+        if(!repository.is_directory()) {
+            throw new hone_error(address.text() + " was not found (is the repository public?)");
+        }
+        found := new list<string>();
+        foreach(entry in repository.list_files()) {
+            if(entry.is_directory()) { found.add(entry.name()); }
+        }
+        return found;
+    }
+
+    override def fetch(address: package_address, tag: string, into: string) {
+        source := repository_folder(address).child(tag);
+        if(!source.is_directory()) {
+            throw new hone_error(address.text() + " has no tag `" + tag + "`");
+        }
+        file_utils.copy(source.path, into);
+    }
+
+    /**
+     * For tests: the file `<root>/_token_check/<token>` holds the login of a good token; no file means a bad
+     * token; a root that is not there means the host cannot be reached. (`limit` is the text in `<root>/_token_check/_limit`, if any.)
+     */
+    override def check_token(token: string) : token_answer {
+        if(!new file(root).is_directory()) { return token_answer.not_asked("the host folder is not there"); }
+        known := new file(root + "/_token_check/" + token);
+        if(!known.is_file()) { return token_answer.bad(); }
+        limit : string = "";
+        limit_file := new file(root + "/_token_check/_limit");
+        if(limit_file.is_file()) { limit = limit_file.read_text().trim(); }
+        return token_answer.good(known.read_text().trim(), limit);
+    }
+}

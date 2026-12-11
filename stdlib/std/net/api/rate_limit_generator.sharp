@@ -1,0 +1,21 @@
+mod std.net.api;
+
+import ( std.generate )
+
+/**
+ * Checks where `@rate_limit` stands. It does something only in a class or interface with `@server` (api_server.sharp):
+ * anywhere else the routes are not written, the limit would never be asked, and the function would look limited and
+ * not be - so it is an error of the build, not a silent nothing.
+ */
+class rate_limit_generator base generator<rate_limit> {
+    override def write(target: declared, code: generated_code) {
+        if(target.find<server>() != null) { return; }
+        where : string = "";
+        foreach(function in target.functions) {
+            if(function.find<rate_limit>() != null) { where = where + (where == "" ? "" : ", ") + "`" + function.name + "`"; }
+        }
+        if(target.find<rate_limit>() != null) { where = "the " + target.kind + " itself"; }
+        code.error(target, "@rate_limit (on " + where + ") goes in a class or interface with @server: `" + target.name
+            + "` has none, so nothing would ever ask the limit. Put @server in front of `" + target.name + "`");
+    }
+}

@@ -119,7 +119,7 @@ def object_stays_here(code: ir_function, graph: flow_graph, made_at: _int64, slo
             if(slot_written(made) == slot) { overwritten = 1; }
         }
         if(overwritten == 0) {
-            for(k : _int64 = 0; k < 2; k++) {
+            for(k : _int64 = 0; k < graph.successor_count(block); k++) {
                 next : _int64 = graph.successor(block, k);
                 if(next >= 0 && seen[next] == 0) { seen[next] = 1; waiting.add(next); }
             }
@@ -152,7 +152,7 @@ def written_after(code: ir_function, graph: flow_graph, from: _int64, slot: _int
             else if(slot_written(code.instructions.at(i)) == slot) { return 1; }
         }
         if(again == 0) {
-            for(k : _int64 = 0; k < 2; k++) {
+            for(k : _int64 = 0; k < graph.successor_count(block); k++) {
                 next : _int64 = graph.successor(block, k);
                 if(next >= 0 && seen[next] == 0) { seen[next] = 1; waiting.add(next); }
             }

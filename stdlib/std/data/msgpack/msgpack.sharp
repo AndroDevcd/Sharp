@@ -1,0 +1,53 @@
+mod std.data;
+
+import ( std.io )
+
+/**
+ * MessagePack in one place: a json_value to bytes and back.
+ *
+ *     bytes := msgpack.encode(doc);                    // _int8[]
+ *     doc := msgpack.decode(bytes);
+ *     msgpack.save(doc, new file("data.msgpack"));
+ *     doc := msgpack.load(new file("data.msgpack"));
+ *
+ * The value is the json_value the JSON classes use, so a class written with `@json` goes to MessagePack through
+ * its value (`msgpack.encode(user.to_json_value())`, `user.from_json(msgpack.decode(bytes))`).
+ *
+ * What a tree cannot say - binary data, extension types, timestamps, a number of 2^53 or more exactly, a float32 -
+ * is written and read with msgpack_writer and msgpack_reader piece by piece; the mapping that encode() and decode()
+ * use is described there. A reader checks every length against the bytes that are left, so bytes from the
+ * network can be decoded without further care: nesting is limited (512 levels), allocations follow what is
+ * there, texts have to be valid UTF-8.
+ *
+ * Everything is static.
+ */
+class msgpack {
+    /** the MessagePack bytes of `value` */
+    static def encode(value: json_value) : _int8[] {
+        return msgpack_writer.encode(value);
+    }
+
+    /** the one value in `bytes`. Throws msgpack_exception for bytes that are not MessagePack, or when more than one value is there. */
+    static def decode(bytes: _int8[]) : json_value {
+        return msgpack_reader.decode(bytes);
+    }
+
+    /** all the values in `bytes`, in order */
+    static def decode_all(bytes: _int8[]) : list<json_value> {
+        return msgpack_reader.decode_all(bytes);
+    }
+
+    /** the file `target` gets the MessagePack bytes of `value` */
+    static def save(value: json_value, target: file) {
+        target.write_bytes(msgpack_writer.encode(value));
+    }
+
+    /** the one value in the file `source` */
+    static def load(source: file) : json_value {
+        bytes := source.read_bytes();
+        if(bytes == null) {
+            throw new io_exception("msgpack: the file could not be read");
+        }
+        return msgpack_reader.decode(bytes!!);
+    }
+}

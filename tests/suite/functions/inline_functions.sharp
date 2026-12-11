@@ -1,0 +1,101 @@
+mod suite.functions.inline_functions;
+
+import ( std.testing, std.io )
+
+/**
+ * `inline def`: a call of the function becomes a copy of its body (with -O;
+ * a plain build keeps the call). Whichever happens, the program does the
+ * same: these tests are about what an inlined function must still do right -
+ * loops, an early return, a throw, a block that uses variables of the caller,
+ * one inline function inside another, a function that calls itself (which
+ * stays a call), a body with a `try` (which stays a call too).
+ */
+
+inline def twice(n: _int64) : _int64 { return n * 2; }
+
+inline def sum_of(items: _int64[], weight: (_int64)(_int64)) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < sizeof(items); i++) { total += weight(items[i]); }
+    return total;
+}
+
+inline def list<T>.kept(wanted: (T)(bool)) : list<T> {
+    found := new list<T>();
+    for(i : _int64 = 0; i < size(); i++) {
+        if(wanted(at(i))) { found.add(at(i)); }
+    }
+    return found;
+}
+
+inline def first_over(items: _int64[], limit: _int64) : _int64 {
+    for(i : _int64 = 0; i < sizeof(items); i++) {
+        if(items[i] > limit) { return items[i]; }
+    }
+    throw new illegal_state_exception("none over " + limit);
+}
+
+inline def factorial(n: _int64) : _int64 {
+    if(n <= 1) { return 1; }
+    return n * factorial(n - 1);
+}
+
+inline def careful(text: string) : _int64 {
+    try {
+        return io_strings.parse_int(text) as _int64;
+    } catch(wrong: throwable) {
+        return 0 - 1;
+    }
+}
+
+class counter {
+    count : _int64 = 0;
+    inline def add(n: _int64) : counter { count += n; return self; }
+    static inline def of(start: _int64) : counter { made := new counter(); made.count = start; return made; }
+}
+
+tests "suite.functions.inline_functions" {
+    items : _int64[];
+    before_each {
+        items = new _int64[100];
+        for(i : _int64 = 0; i < 100; i++) { items[i] = i; }
+    }
+
+    test "a small one, and one with a loop and a block" {
+        expect(twice(21)).should_be(42);
+        expect(sum_of(items) { twice(it) + 1 }).should_be(10000);
+    }
+    test "the block uses a variable of the caller, and changes an object of it" {
+        limit : _int64 = 90;
+        seen := new counter();
+        expect(sum_of(items) { n -> (_int64) if(n > limit) { seen.count++; return n; } return 0; }).should_be(855);
+        expect(seen.count).should_be(9);
+    }
+    test "many rounds, the same answer (machine code takes the loop over)" {
+        total : _int64 = 0;
+        for(round : _int64 = 0; round < 20000; round++) { total += sum_of(items) { it + 1 }; }
+        expect(total).should_be(20000 * 5050);
+    }
+    test "a function of every list, called twice in one function with two blocks" {
+        numbers := new list<_int64>();
+        for(i : _int64 = 0; i < 10; i++) { numbers.add(i); }
+        limit : _int64 = 6;
+        expect(numbers.kept { it % 2 == 0 }.size()).should_be(5);
+        expect(numbers.kept { it > limit }.size()).should_be(3);
+        expect(numbers.kept { it > limit }.kept { it % 2 == 1 }.at(0)).should_be(7);
+    }
+    test "an early return out of its loop; a throw" {
+        expect(first_over(items, 50)).should_be(51);
+        expect_throws<illegal_state_exception>() { first_over(items, 500); };
+        // (and in a `try` of the caller)
+        found : _int64 = 0;
+        try { found = first_over(items, 1000); } catch(none: illegal_state_exception) { found = 0 - 2; }
+        expect(found).should_be(0 - 2);
+    }
+    test "one that calls itself, and one with a try: they stay calls and work" {
+        expect(factorial(10)).should_be(3628800);
+        expect(careful("12") + careful("twelve")).should_be(11);
+    }
+    test "a function of a class, and a static one" {
+        expect(counter.of(5).add(2).add(3).count).should_be(10);
+    }
+}

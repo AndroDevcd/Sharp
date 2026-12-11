@@ -262,7 +262,15 @@ tests "suite.library.text.patterns" {
     test "nothing to repeat" { expect_throws<parse_exception>() { new regex("*a"); }; }
     test "count range backwards" { expect_throws<parse_exception>() { new regex("a{3,2}"); }; }
     test "unknown escape" { expect_throws<parse_exception>() { new regex("\\q"); }; }
-    test "back-reference" { expect_throws<parse_exception>() { new regex("(a)\\1"); }; }
+    test "back-reference" {
+        // (the VM's library reads it; this class's own code, alone, does not)
+        expect_true(new regex("(a)\\1").contains("baab"));
+        native_library.use = false;
+        refused : bool = false;
+        try { new regex("(a)\\1"); } catch(problem: parse_exception) { refused = true; }
+        native_library.use = true;
+        expect_true(refused);
+    }
     test "nested stars do not blow up" { expect_false(new regex("(a*)*b").contains(character.repeat('a', 2000))); }
     test "alternation in a star does not blow up" { expect_false(new regex("(a|aa)+" + '$').matches(character.repeat('a', 2000) + "b")); }
     test "a long match" { expect_true(new regex("a+").matches(character.repeat('a', 2000))); }

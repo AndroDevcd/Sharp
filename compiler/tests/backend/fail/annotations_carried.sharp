@@ -1,0 +1,65 @@
+// expect: E0981 E0981 E0982 E0982 E0990 E0990 E0990 E0990 E0982 E0982 E0982 E0981
+mod app;
+
+/*
+ * What an annotation carries (`@slow @flaky(2) annotation slow_network`): what is refused. The same
+ * annotation twice is one when the values are the same; with other values it is E0982 - written
+ * twice, or reached through a carrier.
+ */
+annotation level(n: _int64 = 1)
+annotation mark
+annotation column(name: string) on field
+annotation for_classes on class
+
+@level @mark
+annotation both
+
+@level(2)
+annotation second_level
+
+@column("c")                                                // E0981: `column` is `on field`, the carrier goes everywhere
+annotation carries_a_field_one
+
+@for_classes                                                // E0981: on class, and the carrier is on class and field
+annotation on_two on class, field
+
+@level(1) @level(3)                                         // E0982: twice in front of one declaration, other values
+annotation twice_itself
+
+@both @second_level                                         // E0982: `second_level` brings `level(2)`, `both` brought `level(1)`
+annotation carries_a_clash
+
+@own_name                                                   // E0990: carries itself
+annotation own_name
+
+@circle_c                                                   // E0990 (each of the three): a -> c -> b -> a
+annotation circle_a
+@circle_a
+annotation circle_b
+@circle_b
+annotation circle_c
+
+@column("ok")
+annotation fine_field on field                              // fine: both on field
+
+class user {
+    @level(1) @level                                        // fine: the same values, one annotation
+    a : _int64 = 0;
+
+    @both @level @mark                                      // fine: carried and written, the same values
+    b : _int64 = 0;
+
+    @level(4) @level(5)                                     // E0982: written twice with other values
+    c : _int64 = 0;
+
+    @level(7) @both                                         // E0982: `both` carries `level(1)`
+    d : _int64 = 0;
+
+    @both @second_level                                     // E0982: carried by two, with other values
+    def e() { }
+
+    @fine_field                                             // E0981: `fine_field` is on field, this is a function
+    def f() { }
+}
+
+def main() { }

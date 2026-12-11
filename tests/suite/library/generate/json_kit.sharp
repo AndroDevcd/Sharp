@@ -1,0 +1,133 @@
+mod suite.library.generate.json_kit;
+
+import ( std.io, std.generate )
+
+/**
+ * A small JSON library written the way an outside library would be: an
+ * annotation, and a GENERATOR that writes `to_json()` and `from_json(text)`
+ * for every class that has it - run by the compiler while the suite is
+ * built, never by the suite (generated.sharp uses what it writes).
+ *
+ * This module imports nothing of the suite: it is built on its own, as the
+ * program the compiler runs.
+ */
+
+/** a class with this gets to_json() and from_json(text); on a field: the name the field has in the text */
+annotation json(name: string = "")
+
+/** a field with this is left out of the text */
+annotation skip on field
+
+/** one annotation that carries `json`: a class with it is written for too */
+@json
+annotation stored(table: string = "")
+
+/** a function with this is listed: by its class's `listed()`, or - outside every class - by its module's `listed_functions()` */
+annotation listed(shown_as: string = "") on function, param
+
+/**
+ * A second generator, for an annotation that stands on FUNCTIONS and
+ * PARAMETERS: it is handed the class such a function is in, and for a
+ * function outside every class, the module.
+ */
+class listed_generator base generator<listed> {
+    override def write(target: declared, code: generated_code) {
+        names := new string_builder();
+        foreach(function in target.functions) {
+            shown : string = "";
+            if(function.has<listed>()) {
+                shown = function.name;
+                if(function.find<listed>()!!.shown_as != "") { shown = function.find<listed>()!!.shown_as; }
+                if(function.is_static) { shown = shown + "!"; }
+            }
+            foreach(parameter in function.parameters) {
+                if(parameter.has<listed>()) { shown = function.name + "(" + parameter.name + ": " + parameter.type.source + ")"; }
+            }
+            if(shown == "") { continue; }
+            if(names.size() > 0) { names.append(" "); }
+            names.append(shown);
+        }
+        if(target.kind == "module") {
+            code.add(`def listed_functions() : std#string { return "${target.kind} ${target.name}: ${names.to_string()!!}"; }`);
+        } else {
+            code.add(`
+                mutate ${target.name} {
+                    static def listed() : std#string { return "${target.kind} ${target.name}: ${names.to_string()!!}"; }
+                }
+            `);
+        }
+    }
+}
+
+class json_generator base generator<json> {
+    override def write(target: declared, code: generated_code) {
+        // THE LIBRARY'S OWN RULE: the class itself says it is written as JSON. A generator is handed
+        // every class the annotation is found in - also one where only a field has it - so that it
+        // can say so, instead of the field's annotation silently doing nothing.
+        if(!target.has<json>()) {
+            code.error(target, "a field of `" + target.name + "` has @json, but the class has not: put @json in front of the class");
+            return;
+        }
+        if(target.is_stable) {
+            code.error(target, "a `stable` class cannot be given to_json(): nothing can be added to it");
+            return;
+        }
+        writes := new list<string>();
+        reads := new list<string>();
+        foreach(field in target.fields) {
+            if(field.is_static || field.has<skip>()) { continue; }
+            key : string = field.name;
+            named := field.find<json>();
+            if(named != null && named!!.name != "") { key = named!!.name; }
+            comma : string = "";
+            if(writes.size() > 0) { comma = ","; }
+
+            if(field.type.is_text) {
+                writes.add(`out.append("$comma\"$key\":\"" + ${field.name} + "\"");`);
+                reads.add(`made.${field.name} = root.find("$key")!!.as_string();`);
+            } else if(field.type.is_bool) {
+                writes.add(`out.append("$comma\"$key\":" + ${field.name});`);
+                reads.add(`made.${field.name} = root.find("$key")!!.as_bool();`);
+            } else if(field.type.is_number) {
+                writes.add(`out.append("$comma\"$key\":" + ${field.name});`);
+                reads.add(`made.${field.name} = root.find("$key")!!.as_number();`);
+            } else {
+                code.error(target, "the field `" + field.name + "` is a `" + field.type.source + "`: to_json() writes text, numbers and bool");
+                return;
+            }
+        }
+        code.add(`
+            mutate ${target.name} {
+                def to_json() : std#string {
+                    out := new std#string_builder();
+                    out.append("{");
+                    ${generated_code.lines(writes)}
+                    out.append("}");
+                    return out.to_string()!!;
+                }
+
+                static def from_json(text: std#string) : ${target.full_name} {
+                    root := std.data#json.parse(text);
+                    made := new ${target.full_name}();
+                    ${generated_code.lines(reads)}
+                    return made;
+                }
+            }
+        `);
+    }
+
+    /** after the last class: one function that names them all */
+    override def finish(all: list<declared>, code: generated_code) {
+        names := new string_builder();
+        foreach(target in all) {
+            if(names.size() > 0) { names.append(", "); }
+            names.append(target.name);
+        }
+        code.add(`
+            mod suite.library.generate.json_kit;
+
+            /** written by json_generator: every class that was given to_json(), in the order they were met */
+            def classes_with_json() : std#string { return "${names.to_string()!!}"; }
+        `);
+    }
+}

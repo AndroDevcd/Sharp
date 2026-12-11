@@ -16,7 +16,7 @@ import (
 /**
  * ASSIGNMENTS AND INCREMENTS (doc/codegen.md 6.4)
  *
- *      x = v, x += v           bound_assign     the value FIRST (6.0), then the parts of the target
+ *      x = v, x += v           bound_assign     the parts of the target first (6.0), then the value
  *      x++, --x                bound_increment  the parts of the target once, in order
  *
  * The target is a STORAGE PLACE: a local, a field (instance, static, global,
@@ -36,19 +36,30 @@ import (
  */
 
 /**
- * `target = value` and `target op= value` (6.4): the value FIRST (6.0), then
- * the parts of the target; for `op=` the target's old value, the operation
- * (on integers or decimals, as analysis decided), the result converted back
- * to the target's type (`store`: `small += 1` with `small : _int8` cuts it).
+ * `target = value` and `target op= value` (6.4), LEFT TO RIGHT as written
+ * (6.0): the parts of the target - the object of a field; the array, then the
+ * index of an element -, for `op=` the target's old value, and only then the
+ * value. Then the operation (on integers or decimals, as analysis decided)
+ * and the result converted back to the target's type (`store`: `small += 1`
+ * with `small : _int8` cuts it). So `a[i] = i = 2` stores at the old `i`,
+ * and `x += (x = 5)` adds 5 to the x of before.
+ *
+ * What was worked out first waits while the value runs: a part, or the old
+ * value, that is a local's own slot is copied when the value writes that
+ * local (`held_over`).
+ *
  * The value of the whole expression is the value stored. On a PROPERTY
  * (`box.width += 2`) the old value comes from its getter and the new one goes
  * through its setter (`getter` / `setter`; a plain `=` to a property is a call
  * of the setter in the typed tree already).
  */
 def assign_value(g: generator, e: bound_assign) : _int64 {
-    value : _int64 = held_over(g, value_of(g, e.value), e.target);
     place := place_of(g, e.target, e, e.getter, e.setter);
+    if(place.holder >= 0) { place.holder = held_over(g, place.holder, e.value); }
+    if(place.array >= 0) { place.array = held_over(g, place.array, e.value); }
+    if(place.index >= 0) { place.index = held_over(g, place.index, e.value); }
     if(e.operation == 0) {
+        value : _int64 = value_of(g, e.value);
         write_place(g, place, value, e);
         release_place(g, place);
         if(place.kind == STORE_LOCAL) {
@@ -57,8 +68,8 @@ def assign_value(g: generator, e: bound_assign) : _int64 {
         }
         return value;
     }
-    old : _int64 = as_operand(g, read_place(g, place, e), e.operands);
-    value = as_operand(g, value, e.operands);
+    old : _int64 = as_operand(g, held_over(g, read_place(g, place, e), e.value), e.operands);
+    value : _int64 = as_operand(g, value_of(g, e.value), e.operands);
     arithmetic : _int64 = arithmetic_of(e.operation);
     if(arithmetic == 0) { g.stop("`" + compound_text(e.operation) + "`", e.unit, e.node); }
     result : _int64 = 0 - 1;

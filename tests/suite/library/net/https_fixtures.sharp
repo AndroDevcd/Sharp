@@ -1,0 +1,227 @@
+mod suite.library.net.https_fixtures;
+
+/**
+ * Certificates and keys for the https tests, made once with openssl (tests/suite/library/net/fixtures/ has the same as files): a throwaway
+ * certificate authority "Sharp Test CA" (its key was thrown away) and three certificates it signed, valid for 100 years -
+ *
+ *      server_rsa   RSA 2048, for localhost and 127.0.0.1        (the key as PKCS#8; server_rsa_pkcs1 is the same key as PKCS#1)
+ *      server_ec    ECDSA P-256, for localhost and 127.0.0.1     (the key as PKCS#8; server_ec_sec1 is the same key as SEC1)
+ *      other        RSA 2048, for other.test
+ *
+ * Nothing here protects anything: the keys are public.
+ */
+class https_fixtures {
+    static def ca_pem() : string {
+        return `
+            -----BEGIN CERTIFICATE-----
+            MIIDIzCCAgugAwIBAgIUVNjdPpfrva5/pzxQ1B+urLI082IwDQYJKoZIhvcNAQEL
+            BQAwGDEWMBQGA1UEAwwNU2hhcnAgVGVzdCBDQTAgFw0yNjEyMTAxNTEwMDZaGA8y
+            MTI2MTExNjE1MTAwNlowGDEWMBQGA1UEAwwNU2hhcnAgVGVzdCBDQTCCASIwDQYJ
+            KoZIhvcNAQEBBQADggEPADCCAQoCggEBAORnRhvUDq6KDKAZUFQL8ZO0o1XbfMRL
+            sl6cyVQKetWkL5WNpqll4+p5iwEQyEYJso1XPR+56ilyAx08BiKQ8BTNoLkK4K0I
+            X+26N9JxVcjmDmWYOAOmBju2oBZk2RtV9nJief66aUEgywSi/ZK3RT4OZySK52xL
+            QphiTq0W0j1AoxAhRMkGn9qJhjQymP0eMamPV4vs1M1APx7PaRq00eYh+kaBeIHj
+            me/qS+GMPXGzuOu/SREoupwqs9xzJ0mgok2m2kTXtkioRE8Rredb8NqFDDQuJ4e9
+            p7ZUCvVApCPJK1BlBpcran3AouGJQ3jBT++bjIiPLhHsHGtqe4fqhA8CAwEAAaNj
+            MGEwHQYDVR0OBBYEFE3kwrjNQRBMxMI8s3Jgm6PCdLoVMB8GA1UdIwQYMBaAFE3k
+            wrjNQRBMxMI8s3Jgm6PCdLoVMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQD
+            AgEGMA0GCSqGSIb3DQEBCwUAA4IBAQC0aVIU8LWahVPovV1p7qwQQObatlW34hcV
+            w+ml1TBFJsyzcrxOs1q1LBxZ8bt0FMJ6K50Whkh6HhZyuW5XktN9yoXHf0j1/JdA
+            faBXLqHJhPNR4DNYDlFfoBOfp6RnDamWQCg4r+hTU3FKDd8gWMNTmOHbQTd+Dm19
+            O5tL9CsKaA4PQkck5tlu/hQwF0hb3w0P+SYF+/9TpXDEiSCCwEwgRAZcpDUcLSzg
+            ZWU+zmX4tHRv0cslv2WGegB30g9mQGhMlnGFxjqrwnvy/CZPCtTpvrjToBJCS+Ct
+            HpN7iJ26J41dasrxAY+4UxOqObMBlrIoBoLPISXRrl87TwkjHazn
+            -----END CERTIFICATE-----
+`;
+    }
+
+    static def server_rsa_pem() : string {
+        return `
+            -----BEGIN CERTIFICATE-----
+            MIIDSTCCAjGgAwIBAgIUAl5ymXS51jdGh63v/AXz1YP4IBMwDQYJKoZIhvcNAQEL
+            BQAwGDEWMBQGA1UEAwwNU2hhcnAgVGVzdCBDQTAgFw0yNjEyMTAxNTEwMDZaGA8y
+            MTI2MTExNjE1MTAwNlowFDESMBAGA1UEAwwJbG9jYWxob3N0MIIBIjANBgkqhkiG
+            9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuTeo0h5eEiVuafK6huZGCJN6UdFmhYx5Fgll
+            GGS5qoLirXmtDhbNl6p7R3v4vggirAQQgjsI5OzMCIR36iWuy/uacJb4S18iLtru
+            1mAhwXZs7dFdLPQ7yh5eI6DRUGoaG9uuvIA/MyjnTozumnOXFt4/m+rZMJQFIMBP
+            TT0VaXAonwITBFTAep4+EUtPZajW4TlHn41iNySfpvJtmJtIgSkEblSQ+VXtedH2
+            8o3oy5BwZqiHH2GBoXedtkxn1TyWG3l+lJ/SHkiyH6DanQXucwArGLOmdYjqMaoC
+            QEr7+926z7rl3XKnwNL9yo1tg9U1l+2bM0/yGeWYZi5JVAddwQIDAQABo4GMMIGJ
+            MBoGA1UdEQQTMBGCCWxvY2FsaG9zdIcEfwAAATAJBgNVHRMEAjAAMAsGA1UdDwQE
+            AwIFoDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUbP0JJWClHDe1Mlvb
+            LTr352PF86AwHwYDVR0jBBgwFoAUTeTCuM1BEEzEwjyzcmCbo8J0uhUwDQYJKoZI
+            hvcNAQELBQADggEBAF5xeEAJxWohLOebGtbwZlxprK+hl/O8LnRBqMfYVL+xlfuD
+            ZDOC72tIQW5PZ8v6AIFaw5w2++dfAkUgRxANWLHPpBub0S5cYR4bDcDmr76Higsu
+            HyVZ2szQ5QPChpSLeSQ5LWwAvL2yYyzYUyU4KA8oQA1oXUT5ZbHB7l336zm8VqPI
+            xOv+TvHQ6w84Sn9KiY+2krXKsG+NPyHK/qHkDHuccN+BB8AvxoMiOCcjE+NlyVrB
+            82Yj8r+cwVIC426wnlNk1eoQnZMG7WG4FKlh1dBGsoq2yv0MlX4nBiTY+LlTYA8X
+            tfQ/LTMgsd+oieMrZ5ZOY/kVsCd0aVRd/6P0bHw=
+            -----END CERTIFICATE-----
+`;
+    }
+
+    static def server_rsa_key() : string {
+        return `
+            -----BEGIN PRIVATE KEY-----
+            MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC5N6jSHl4SJW5p
+            8rqG5kYIk3pR0WaFjHkWCWUYZLmqguKtea0OFs2XqntHe/i+CCKsBBCCOwjk7MwI
+            hHfqJa7L+5pwlvhLXyIu2u7WYCHBdmzt0V0s9DvKHl4joNFQahob2668gD8zKOdO
+            jO6ac5cW3j+b6tkwlAUgwE9NPRVpcCifAhMEVMB6nj4RS09lqNbhOUefjWI3JJ+m
+            8m2Ym0iBKQRuVJD5Ve150fbyjejLkHBmqIcfYYGhd522TGfVPJYbeX6Un9IeSLIf
+            oNqdBe5zACsYs6Z1iOoxqgJASvv73brPuuXdcqfA0v3KjW2D1TWX7ZszT/IZ5Zhm
+            LklUB13BAgMBAAECggEAAXQOmtF6rv1Es8egD5FsgMI5fj1cptUemR3rQWj+7PfY
+            dACFq1vh8pv3miy+m60gKoXgpEj2zacPBc0WTMvNZpPblyEUIzFEqSX2JE/+S9CU
+            U7xmFQV4l6Ir3m8zXURr3oaXhSqjdFEQmZTxBVy9VYRabuyFlkQ/Ew33QVWmnpxr
+            hXqUuWtvLoG1j9DfS1dlkNg79qS6lNglYH/eLWQkFd/p8XaQ2IrWslef6M+2G+9m
+            3CEVYV3uYq2DOVv3BysvDq4VIzdeJNaTS8l3vDZn304XVOIU34nZxuiKTmfhN8iS
+            yhlRb/orDlLxYe70ELiPnFgEFByVxmU/aIo9lZ4x7QKBgQDjqmyKXJVSrF4xHlic
+            jD8gAOM2dFGiNh4U+jKfWQxfCwBFFbwFcjYDqNYd+2FPeIrLbgKQkUBGCVuUM2QR
+            UyARcPrNmFANZqdqnTR3m6Iget7VeQ//08/9fTrxkb0iI9k6zuG6/JPyFvMtcZ32
+            mPua8xNY7HnFxiONksIP3Vl/BQKBgQDQRM4u7J2m1aWx1jty5gMWNi8Vlesd7f7X
+            BD4Jm56azKeIBpOpd5nCJnKTLd+aH15bZ3CRZkYxtUhEUSgdMXwcMXTzS3YLjZSE
+            rzg614DiZio6IdxGHu9nCaaWvqPxKOQ6+HTXGVGwESvAep6SFfjs9HCDLX2+UgEc
+            +i2QB2dIjQKBgQC0KEeuEeekPXxoGCB8+Up2s90ZWWDEIVkatobarCfrChSTlshr
+            8t4ldTTDEwsFTVlf89UZu6eGBJ+wnh5Ay2vkAWimyzIF+Mbgyjgbsk/QrgqqGRv9
+            EQtVCAVd5jspyf571/yu8HLOrzSOMIuU+aiZDGOyCaevRsUZohnpXfsVVQKBgQCl
+            1nP7h2wNgcf7sKQL3L2OfTzGyma6oV0wJ2+ixOjpSJcKSHpiEhs8LtNDAN8w4VOI
+            IvjOvoqcYEaYJ6tye4nhBTyj0m2/y0/8y21R5XH6VPHA8l9s8osdF+Ev3cO7bx01
+            G8wlz0JtmW6mSL1lg9uACzBgM+QRnUjHoyqOqmaCrQKBgDOl8i5+v6LM4SDTt+Dv
+            rX4PNXYnwQaK04VUod3GE+IzDUwc5IVtlud8VwhsUSt6M8YQX9spY0f63Ey5wdgP
+            plAzvYhqyAhsHLzx7P1wMK487mWluIBRvLeGED/vUPL4QARJpJRCS9coja2THFL/
+            QnwqnRHVomSdHgxx3x8vJDvb
+            -----END PRIVATE KEY-----
+`;
+    }
+
+    static def server_rsa_pkcs1_key() : string {
+        return `
+            -----BEGIN RSA PRIVATE KEY-----
+            MIIEpAIBAAKCAQEAuTeo0h5eEiVuafK6huZGCJN6UdFmhYx5FgllGGS5qoLirXmt
+            DhbNl6p7R3v4vggirAQQgjsI5OzMCIR36iWuy/uacJb4S18iLtru1mAhwXZs7dFd
+            LPQ7yh5eI6DRUGoaG9uuvIA/MyjnTozumnOXFt4/m+rZMJQFIMBPTT0VaXAonwIT
+            BFTAep4+EUtPZajW4TlHn41iNySfpvJtmJtIgSkEblSQ+VXtedH28o3oy5BwZqiH
+            H2GBoXedtkxn1TyWG3l+lJ/SHkiyH6DanQXucwArGLOmdYjqMaoCQEr7+926z7rl
+            3XKnwNL9yo1tg9U1l+2bM0/yGeWYZi5JVAddwQIDAQABAoIBAAF0DprReq79RLPH
+            oA+RbIDCOX49XKbVHpkd60Fo/uz32HQAhatb4fKb95osvputICqF4KRI9s2nDwXN
+            FkzLzWaT25chFCMxRKkl9iRP/kvQlFO8ZhUFeJeiK95vM11Ea96Gl4Uqo3RREJmU
+            8QVcvVWEWm7shZZEPxMN90FVpp6ca4V6lLlrby6BtY/Q30tXZZDYO/akupTYJWB/
+            3i1kJBXf6fF2kNiK1rJXn+jPthvvZtwhFWFd7mKtgzlb9wcrLw6uFSM3XiTWk0vJ
+            d7w2Z99OF1TiFN+J2cboik5n4TfIksoZUW/6Kw5S8WHu9BC4j5xYBBQclcZlP2iK
+            PZWeMe0CgYEA46psilyVUqxeMR5YnIw/IADjNnRRojYeFPoyn1kMXwsARRW8BXI2
+            A6jWHfthT3iKy24CkJFARglblDNkEVMgEXD6zZhQDWanap00d5uiIHre1XkP/9PP
+            /X068ZG9IiPZOs7huvyT8hbzLXGd9pj7mvMTWOx5xcYjjZLCD91ZfwUCgYEA0ETO
+            LuydptWlsdY7cuYDFjYvFZXrHe3+1wQ+CZuemsyniAaTqXeZwiZyky3fmh9eW2dw
+            kWZGMbVIRFEoHTF8HDF080t2C42UhK84OteA4mYqOiHcRh7vZwmmlr6j8SjkOvh0
+            1xlRsBErwHqekhX47PRwgy19vlIBHPotkAdnSI0CgYEAtChHrhHnpD18aBggfPlK
+            drPdGVlgxCFZGraG2qwn6woUk5bIa/LeJXU0wxMLBU1ZX/PVGbunhgSfsJ4eQMtr
+            5AFopssyBfjG4Mo4G7JP0K4Kqhkb/RELVQgFXeY7Kcn+e9f8rvByzq80jjCLlPmo
+            mQxjsgmnr0bFGaIZ6V37FVUCgYEApdZz+4dsDYHH+7CkC9y9jn08xspmuqFdMCdv
+            osTo6UiXCkh6YhIbPC7TQwDfMOFTiCL4zr6KnGBGmCercnuJ4QU8o9Jtv8tP/Mtt
+            UeVx+lTxwPJfbPKLHRfhL93Du28dNRvMJc9CbZlupki9ZYPbgAswYDPkEZ1Ix6Mq
+            jqpmgq0CgYAzpfIufr+izOEg07fg761+DzV2J8EGitOFVKHdxhPiMw1MHOSFbZbn
+            fFcIbFErejPGEF/bKWNH+txMucHYD6ZQM72IasgIbBy88ez9cDCuPO5lpbiAUby3
+            hhA/71Dy+EAESaSUQkvXKI2tkxxS/0J8Kp0R1aJknR4Mcd8fLyQ72w==
+            -----END RSA PRIVATE KEY-----
+`;
+    }
+
+    static def server_ec_pem() : string {
+        return `
+            -----BEGIN CERTIFICATE-----
+            MIICfjCCAWagAwIBAgIUAl5ymXS51jdGh63v/AXz1YP4IBQwDQYJKoZIhvcNAQEL
+            BQAwGDEWMBQGA1UEAwwNU2hhcnAgVGVzdCBDQTAgFw0yNjEyMTAxNTEwMDZaGA8y
+            MTI2MTExNjE1MTAwNlowFDESMBAGA1UEAwwJbG9jYWxob3N0MFkwEwYHKoZIzj0C
+            AQYIKoZIzj0DAQcDQgAEjGt/2Lajoq3lgk+p7pWRLIRvHFGoPln5akhnewXpdZEy
+            tvVKxFq06E1vBQGG61tCSd+n/T2vQWPlXQ2EEng7i6OBjDCBiTAaBgNVHREEEzAR
+            gglsb2NhbGhvc3SHBH8AAAEwCQYDVR0TBAIwADALBgNVHQ8EBAMCBaAwEwYDVR0l
+            BAwwCgYIKwYBBQUHAwEwHQYDVR0OBBYEFDojI4wHZzEH5KbqEfTcClB0OMTUMB8G
+            A1UdIwQYMBaAFE3kwrjNQRBMxMI8s3Jgm6PCdLoVMA0GCSqGSIb3DQEBCwUAA4IB
+            AQCCP/xCpw5154hXyr3+METUwsQPpiU33tLAzN7x8cWo4KJ2ASNJMkUs2eUZeq4Z
+            OgA5lvhwrDHWxv5JysESnLZK/QP3CmPbtswckEQl/5zcdf61BXHliq6mlMI8rxlV
+            xON+dFeFVqaObWljjODSsJrEkZBviR+IrVqEg7tJ/CAHIK1HMvOCydTpD3cwjeif
+            zTAV1vvX2D91P1eIFMFwmVmR9ltMxbc5uw+SMZj0ZRt3d75MP6QvQucaZQLTQl0a
+            ZzsO0EA/UIUFth0waLJ7mpCjQxDG1hE9/PTBNs0csVH/DcMof2tx6BoFY124PWYA
+            uDffANDbF670w1Cbnt3AM7rn
+            -----END CERTIFICATE-----
+`;
+    }
+
+    static def server_ec_key() : string {
+        return `
+            -----BEGIN PRIVATE KEY-----
+            MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgYX5wllcK1NRfYWlR
+            4szmH4ol7F5Jx8ey0/dhPuH0Xg6hRANCAASMa3/YtqOireWCT6nulZEshG8cUag+
+            WflqSGd7Bel1kTK29UrEWrToTW8FAYbrW0JJ36f9Pa9BY+VdDYQSeDuL
+            -----END PRIVATE KEY-----
+`;
+    }
+
+    static def server_ec_sec1_key() : string {
+        return `
+            -----BEGIN EC PRIVATE KEY-----
+            MHcCAQEEIGF+cJZXCtTUX2FpUeLM5h+KJexeScfHstP3YT7h9F4OoAoGCCqGSM49
+            AwEHoUQDQgAEjGt/2Lajoq3lgk+p7pWRLIRvHFGoPln5akhnewXpdZEytvVKxFq0
+            6E1vBQGG61tCSd+n/T2vQWPlXQ2EEng7iw==
+            -----END EC PRIVATE KEY-----
+`;
+    }
+
+    static def other_pem() : string {
+        return `
+            -----BEGIN CERTIFICATE-----
+            MIIDRTCCAi2gAwIBAgIUAl5ymXS51jdGh63v/AXz1YP4IBUwDQYJKoZIhvcNAQEL
+            BQAwGDEWMBQGA1UEAwwNU2hhcnAgVGVzdCBDQTAgFw0yNjEyMTAxNTEwMDZaGA8y
+            MTI2MTExNjE1MTAwNlowFTETMBEGA1UEAwwKb3RoZXIudGVzdDCCASIwDQYJKoZI
+            hvcNAQEBBQADggEPADCCAQoCggEBAMB/mAqHG6tAyGgUbwWhplEZwVgoMKIjRJ+h
+            zI6xpRdc794M5Y4yHB7QYJEz/w44dAqWHqM+gsbQdvKIsk7ZGJQkUHWGTssL5Q9p
+            TFS+zWlw1fYzc7XFirPN4iFgPXD6kAbo/uzmqkIMo7n3cEc49S01Iqo1PMVvpKn4
+            2kYYYfoW+LkWeuJmh7Jy5H+QEObSzo1CYqDyQ7XMzJ1z+w95KBFFtCFSWAIiPOTE
+            xg6UdVhidL8mJRDX2B2jyQTXCZA++vtqSOweucjwm3G4sc5M+BITDUnPvWMtMyLJ
+            pDXIFUEMusEZQbZpJpdIpz1TVwJLB4kJFnKPj+XfmrJCA3j/xbMCAwEAAaOBhzCB
+            hDAVBgNVHREEDjAMggpvdGhlci50ZXN0MAkGA1UdEwQCMAAwCwYDVR0PBAQDAgWg
+            MBMGA1UdJQQMMAoGCCsGAQUFBwMBMB0GA1UdDgQWBBSFKviAFe0jU9gf83tyYRIv
+            kwmU1zAfBgNVHSMEGDAWgBRN5MK4zUEQTMTCPLNyYJujwnS6FTANBgkqhkiG9w0B
+            AQsFAAOCAQEATJh74fyfyiqtUn43ynW57TOnUNas8gZFwA3WcCKrUlp1gukpYSw5
+            g6uo45URBvHdMO9B942DvkFkRPeaPc5fPKzzXIaJbiZKcPuOh/IneBKABjEdSgfE
+            qljd4JxaSVEJvMq/emVzSDhCllsr5u8EI3oTx+HbUcU2aHvShNhdNiME/e+DIzoz
+            j+LjaXYXVX13J4TH+EfctlGzADpldstfNqqz/UuRE1hXw3QNrXS2ti6Ct1173qAK
+            WxqJnkPooes12qx/sci5GO6XdMNzQ2az2wMSBqToPRwdf5mBeJaLWrR5D3WiNsYY
+            OsBZCdcKWW7tEkgNbubSovF1mNFIJ+jsuA==
+            -----END CERTIFICATE-----
+`;
+    }
+
+    static def other_key() : string {
+        return `
+            -----BEGIN PRIVATE KEY-----
+            MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDAf5gKhxurQMho
+            FG8FoaZRGcFYKDCiI0SfocyOsaUXXO/eDOWOMhwe0GCRM/8OOHQKlh6jPoLG0Hby
+            iLJO2RiUJFB1hk7LC+UPaUxUvs1pcNX2M3O1xYqzzeIhYD1w+pAG6P7s5qpCDKO5
+            93BHOPUtNSKqNTzFb6Sp+NpGGGH6Fvi5FnriZoeycuR/kBDm0s6NQmKg8kO1zMyd
+            c/sPeSgRRbQhUlgCIjzkxMYOlHVYYnS/JiUQ19gdo8kE1wmQPvr7akjsHrnI8Jtx
+            uLHOTPgSEw1Jz71jLTMiyaQ1yBVBDLrBGUG2aSaXSKc9U1cCSweJCRZyj4/l35qy
+            QgN4/8WzAgMBAAECggEAXToOLN8VJ+G2jS2EPUJ19WYXTLYeI5AYDoWCN4NSVJfG
+            dZBiZnTfSI8bjYcUmdL+ZBgjG2VNWbMhQEGytVwPusNBkkFrDIwkscuJ06saeVvT
+            y6pMejaC/6SQxSBCcWJv+WDDAYGO6HENpCVxY5TyrKPEt5ET7vysT0M9lt/9J2w6
+            hDRI9T7aaPe8xWgZZAeaxPzmaCLse0iNIarj5MzjcUD8g91XzwSnXu05OLgC/YUM
+            xReQvowldhX0T9P7t8kUISkAb0SMlnBx390IG7S046dBJQYU2n4mL0sK1PsDuLXe
+            ZVALehzRoDFUOua0VkiVB8eygm185EOBXp1DWM4n5QKBgQD/V5mTbNChTk7dJc7l
+            L3+Way+lxDxivlZSUXFR8riLDQFud8JpYc5b1Gv/mY8SfDfxayTii5fCDicLI7nn
+            8pl/g78cLNZPSLuVvAjW2+/9GJVU8klFObRkBogbQ5dovBvAZm+d79RxMT1kR+IX
+            2Ja6slGLE8QRFKDeCY2htIgM1QKBgQDA/oxN4HcSXuF4DhA9dJshWdRpRPTZt83n
+            98vyWuNRY0r25fqs+yKbYDt6w/EPHCifkJuKhZDW6JZXy0cVn8DRR7WM7ZJjKUFI
+            mpMxtQV1iZU7rUPz7+AA8MOd7LX0CSMCJOS23rDX/fw5SDqUbdsRugR8BCxXWZ20
+            ebV/0tYsZwKBgQDUbhGjmATeHiL4UysUeva/sn7afy7py4ZPR9hqH++uJ2zIdbP1
+            LlybA1eyNxPTgiqcm9H887uWw2VyHA/fS3KupnHJQ/grz8vYH66O6j13qAsct9GD
+            WSWdjd2QKSR/CvhfkhlMISnx3dBAbJlJ03Ra8F1swk39E9ddwj7liCcj3QKBgCbG
+            /onnQAWA6uykZr7yXvkkg3ljUY8tT0H8mA3qFSKVQMq7CtMW4q01eL4CAL14evEU
+            rSv4ClIkCZE6Vt4Razyhm+jlEzS5ZVShOlISfTZQnpuPBMhOukN2HNfuZ+DQtSgJ
+            Iatcs0uyzKr1yE9qg0nchmokrIQgjX9ltQIp6r6hAoGANeE3Yg+DYbIer8wSrn7C
+            Ow9vo/pDtocTLnL5H71Izv3HZGybzOY7FMwK9KPP7Z4o8VBVosIzf9EedQwRqTSM
+            1xdO+/TdBuLM8oLdGf3ik2okMkcWg8kaQix5XumVumwf7sTQtDW0DGY1OpthA3YR
+            BW6XZvmJ7iqiNsAn4nswfA0=
+            -----END PRIVATE KEY-----
+`;
+    }
+
+}

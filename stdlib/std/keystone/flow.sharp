@@ -1,0 +1,96 @@
+mod std.keystone;
+
+import ( std, std.io )
+
+/**
+ * AN OBSERVABLE QUERY: a DAO function that gives `flow<t>` instead of `t` -
+ *
+ *      @query("select * from user order by name") def everyone() : flow<list<user>>;
+ *
+ *      watching := data.users().everyone().watch { people -> show(people); };
+ *      ...
+ *      watching.stop();
+ *
+ * `watch` runs the block at once with the query's answer, and again with the new answer after every write that touches
+ * a table the query reads - through this database or any other handle on the same file in this program, by anything that
+ * writes (a DAO function, `data.transaction { }`).
+ * Inside a transaction the block waits until the transaction has been committed, and runs once for all it did; a
+ * transaction that is rolled back runs nothing. The block runs on the thread that wrote, before the write returns, so
+ * a test can look at what it was given on the next line. A write by another program is not seen.
+ *
+ *      first()         the answer now, without watching
+ *
+ * Which tables a query reads is found while the program is compiled (SQLite's plan), so a `flow` of a query that reads
+ * no table is an error there.
+ *
+ *      (Room: Flow<List<User>>; Kotlin: collect { }; Java: LiveData.)
+ */
+class flow<t> {
+    private owner : keystone_database;
+    private reads : string[];
+    private load : ()(t);
+
+    flow(owner: keystone_database, reads: string[], load: ()(t)) {
+        self->owner = owner;
+        self->reads = reads;
+        self->load = load;
+    }
+
+    /** the answer now, without watching */
+    def first() : t {
+        return load();
+    }
+
+    /** the answer now, asked on another thread: `await()` gives it when it is there */
+    def background() : std.io.coroutines#deferred<t> {
+        return std.io.coroutines#async<t>.start_on(std.io.coroutines#dispatchers.io(), { -> (t) return load(); });
+    }
+
+    /** the tables the query reads */
+    def tables() : string[] {
+        return reads;
+    }
+
+    /** run the block with the answer now, and with the new answer whenever a table the query reads is written to; `stop()` ends it */
+    def watch(work: (t)()) : flow_watch {
+        watching := new flow_watch(reads, { -> work(load()); });
+        owner.add_watch(watching);
+        work(load());
+        return watching;
+    }
+}
+
+/** one `watch`: what it waits for, and a way to end it */
+class flow_watch {
+    private reads : string[];
+    private again : ()();
+    private going : bool = true;
+
+    flow_watch(reads: string[], again: ()()) {
+        self->reads = reads;
+        self->again = again;
+    }
+
+    def is_active() : bool { return going; }
+
+    /** the watch ends: its block is not run again */
+    def stop() {
+        going = false;
+    }
+
+    /** (for the database) does a write to one of these tables concern it? */
+    def wants(changed: string[]) : bool {
+        if(!going) { return false; }
+        for(i : _int64 = 0; i < sizeof(reads); i++) {
+            for(k : _int64 = 0; k < sizeof(changed); k++) {
+                if(reads[i] == changed[k]) { return true; }
+            }
+        }
+        return false;
+    }
+
+    /** (for the database) run the block again */
+    def run() {
+        if(going) { again(); }
+    }
+}

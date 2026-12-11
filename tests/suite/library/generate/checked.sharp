@@ -1,0 +1,42 @@
+mod suite.library.generate.checked;
+
+import ( std.testing, std.io, suite.library.generate.checked_kit )
+
+/**
+ * A generator is handed every function written in an annotation: its text, its full name, whether
+ * it is a lambda, its parameters with their names and types, its result, and where it is written -
+ * and the code it writes calls each one (checked_kit.sharp).
+ */
+
+def positive(n: _int64) : bool { return n > 0; }
+
+@checked
+class number_checks {
+    static def even(value: _int64) : bool { return value % 2 == 0; }
+
+    @check_with(positive)
+    def by_a_module_function() { }
+
+    @check_with(even)
+    def by_a_static_of_the_class() { }
+
+    @checks_with({ number_checks.even, { n -> n > 100 } })
+    def by_a_name_and_a_lambda() { }
+}
+
+tests "suite.library.generate.checked" {
+    test "every detail of a named function, a static one and a lambda" {
+        told : string = number_checks.describe_checks().replace_char('\\', '/');          // (a path has a backslash on Windows)
+        expect(told).should_be(
+            "by_a_module_function: text=positive full=suite.library.generate.checked#positive lambda=false file=e/checked.sharp line=11 param n:_int64 gives bool|"
+            + "by_a_static_of_the_class: text=even full=suite.library.generate.checked#number_checks.even lambda=false file=e/checked.sharp line=15 param value:_int64 gives bool|"
+            + "by_a_name_and_a_lambda: text=number_checks.even full=suite.library.generate.checked#number_checks.even lambda=false file=e/checked.sharp line=15 param value:_int64 gives bool|"
+            + "by_a_name_and_a_lambda: text={ n -> n > 100 } full= lambda=true file=e/checked.sharp line=23 param n:_int64 gives bool|");
+    }
+
+    test "the code the generator wrote calls each function" {
+        expect(number_checks.run_checks(102)).should_be(4);             // positive, even, even, above 100
+        expect(number_checks.run_checks(7)).should_be(1);               // positive only
+        expect(number_checks.run_checks(0 - 2)).should_be(2);           // even, even
+    }
+}

@@ -451,3 +451,14 @@ void op_reflect_box(Int interrupt) {
         copy_object(&push_stack_object, (sharp_object*)nullptr);
     }
 }
+
+//
+// identity(object): pops the object. ebx: where it is in memory - the number that is this object's
+// alone while it lives (objects never move: memory/object pages), and 0 for null. One made after
+// another object is gone may get the old one's number. (Java: System.identityHashCode.)
+//
+void op_identity(Int interrupt) {
+    auto task = thread_self->task;
+    sharp_object *of = pop_stack_object.o;
+    registers[EBX].i = (Int)(uintptr_t) of;
+}

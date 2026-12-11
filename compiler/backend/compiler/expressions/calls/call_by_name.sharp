@@ -191,10 +191,58 @@ def call_in_modules(context: analysis_context, modules: list<sharp_module>, name
             if(declared.kind == D_FUNCTION && declared.owner == null) { functions.add(declared as sharp_function); }
         }
         if(functions.size() == 0) { continue; }
+        if(i > 0 && same_call_in_a_later_module(context, modules, i, functions, name, arguments, type_arguments, callee_node) == 1) {
+            return failed_call(context, node, null, arguments);
+        }
         made := call_in_scope(context, functions, arguments, type_arguments, null, null, 0, node, callee_node, name, search);
         if(made != null) { return made; }
     }
     return null;
+}
+
+/**
+ * E0520: two IMPORTED modules each have a function of this name that takes
+ * these arguments, and neither fits better than the other. Which one is
+ * called would hang on the order of the imports, so nothing is chosen: the
+ * call says its module, `module#name(...)`. The file's own module (the first
+ * of the list) is not asked: what a module declares itself wins over what it
+ * imports. Returns 1 when it reported.
+ *
+ * @param at  the place in `modules` of the module whose `functions` these are
+ */
+def same_call_in_a_later_module(context: analysis_context, modules: list<sharp_module>, at: _int64, functions: list<sharp_function>,
+                                name: string, arguments: list<call_argument>, type_arguments: list<resolved_type>?,
+                                callee_node: _int64) : _int64 {
+    here : overload_result? = null;
+    for(i : _int64 = at + 1; i < modules.size(); i++) {
+        other := modules.at(i);
+        if(other == modules.at(at)) { continue; }
+        same_name := other.declared.find(name);
+        if(same_name == null) { continue; }
+        others := new list<sharp_function>();
+        for(j : _int64 = 0; j < same_name!!.size(); j++) {
+            declared := same_name!!.at(j);
+            if(declared.kind == D_FUNCTION && declared.owner == null) { others.add(declared as sharp_function); }
+        }
+        if(others.size() == 0) { continue; }
+        if(here == null) { here = resolve_overload(context, functions, arguments, type_arguments, null); }
+        if(here!!.best == null) { return 0; }       // nothing of this module fits (or it is tied: reported by the call itself)
+        there := resolve_overload(context, others, arguments, type_arguments, null);
+        if(there.best == null) { continue; }
+        mine : call_candidate = here!!.best!!;
+        theirs : call_candidate = there.best!!;
+        if(is_better(mine, theirs, 0) || is_better(theirs, mine, 0)) { continue; }      // one fits better: the search goes on as ever
+        if(has_error_argument(arguments) == 1) { return 1; }
+        d := problem_at(context, "E0520", "`" + name + "` is in two imported modules: `" + modules.at(at).name + "` and `"
+                        + other.name + "`", callee_node);
+        d.with_label("cannot tell which `" + name + "` is meant");
+        d.with_note(modules.at(at).name + ":  " + signature_of(mine.function));
+        d.with_note(other.name + ":  " + signature_of(theirs.function));
+        d.with_help("say which module: `" + modules.at(at).name + "#" + name + "(...)` or `" + other.name + "#" + name + "(...)`");
+        report(context, d);
+        return 1;
+    }
+    return 0;
 }
 
 /** does the field hold a function value? (its type is worked out now if it is written `name := ...`) */

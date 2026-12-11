@@ -1,0 +1,81 @@
+mod std.net;
+
+import ( std.io, std.time )
+
+/**
+ * THE DATES OF MAIL AND HTTP, as text (RFC 5322 and RFC 9110): seconds since 1970 in UTC, written and read
+ *
+ *      net_dates.http(784111777)           // "Sun, 06 Nov 1994 08:49:37 GMT"   (Last-Modified, Expires, Date)
+ *      net_dates.mail(784111777)           // "Sun, 06 Nov 1994 08:49:37 +0000"  (the Date of a mail)
+ *      net_dates.parse_http("Sun, 06 Nov 1994 08:49:37 GMT")     // 784111777
+ *      net_dates.parse_http("yesterday")   // -1: not a date (a header with one is to be ignored)
+ *
+ * Only the preferred HTTP form is read (the day name, day, month name, year, time of day and "GMT"); the two old
+ * forms (RFC 850 and asctime) are not. Days of the week and months are English, as the standards say.
+ */
+class net_dates {
+    private static const days : string = "SunMonTueWedThuFriSat";
+    private static const months : string = "JanFebMarAprMayJunJulAugSepOctNovDec";
+
+    /** the seconds since 1970 right now */
+    static def now_seconds() : _int64 {
+        return instant.now().epoch_second() as _int64;
+    }
+
+    private static def two(value: _int64) : string {
+        if(value < 10) { return "0" + value; }
+        return "" + value;
+    }
+
+    private static def written(epoch_seconds: _int64, zone: string) : string {
+        total : _int64 = epoch_seconds < 0 ? 0 : epoch_seconds;
+        day_number : _int64 = total / 86400;
+        left : _int64 = total % 86400;
+        // days since 1970 -> year, month, day (the civil calendar, after H. Hinnant)
+        z : _int64 = day_number + 719468;
+        era : _int64 = z / 146097;
+        doe : _int64 = z - era * 146097;
+        yoe : _int64 = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        year : _int64 = yoe + era * 400;
+        doy : _int64 = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        mp : _int64 = (5 * doy + 2) / 153;
+        day : _int64 = doy - (153 * mp + 2) / 5 + 1;
+        month : _int64 = mp < 10 ? mp + 3 : mp - 9;
+        if(month <= 2) { year++; }
+        weekday : _int64 = (4 + day_number) % 7;
+        return io_strings.slice(days, weekday * 3, weekday * 3 + 3) + ", " + two(day) + " " + io_strings.slice(months, (month - 1) * 3, (month - 1) * 3 + 3)
+            + " " + year + " " + two(left / 3600) + ":" + two((left % 3600) / 60) + ":" + two(left % 60) + " " + zone;
+    }
+
+    /** an HTTP date: "Sun, 06 Nov 1994 08:49:37 GMT" */
+    static def http(epoch_seconds: _int64) : string { return written(epoch_seconds, "GMT"); }
+
+    /** a date for a mail's Date header: "Sun, 06 Nov 1994 08:49:37 +0000" */
+    static def mail(epoch_seconds: _int64) : string { return written(epoch_seconds, "+0000"); }
+
+    /** the seconds since 1970 of an HTTP date in the preferred form; -1 when `text` is not one */
+    static def parse_http(text: string) : _int64 {
+        parts := io_strings.split(io_strings.trim(text), ' ');
+        if(parts.size() != 6 || parts.at(5) != "GMT" || sizeof(parts.at(0).data) != 4 || parts.at(0).data!![3] != ',') { return 0 - 1; }
+        if(io_strings.index_of_text(days, io_strings.slice(parts.at(0), 0, 3), 0) < 0) { return 0 - 1; }
+        if(!io_strings.is_int(parts.at(1)) || !io_strings.is_int(parts.at(3)) || sizeof(parts.at(1).data) != 2 || sizeof(parts.at(3).data) != 4) { return 0 - 1; }
+        day : _int64 = io_strings.parse_int(parts.at(1)) as _int64;
+        year : _int64 = io_strings.parse_int(parts.at(3)) as _int64;
+        month : _int64 = 0;
+        for(m : _int64 = 0; m < 12; m++) { if(io_strings.slice(months, m * 3, m * 3 + 3) == parts.at(2)) { month = m + 1; } }
+        clock := io_strings.split(parts.at(4), ':');
+        if(month == 0 || clock.size() != 3 || day < 1 || day > 31 || year < 1970) { return 0 - 1; }
+        for(i : _int64 = 0; i < 3; i++) { if(sizeof(clock.at(i).data) != 2 || !io_strings.is_int(clock.at(i))) { return 0 - 1; } }
+        hour : _int64 = io_strings.parse_int(clock.at(0)) as _int64;
+        minute : _int64 = io_strings.parse_int(clock.at(1)) as _int64;
+        second : _int64 = io_strings.parse_int(clock.at(2)) as _int64;
+        if(hour > 23 || minute > 59 || second > 60) { return 0 - 1; }
+        // the civil calendar to days since 1970
+        y : _int64 = month <= 2 ? year - 1 : year;
+        era : _int64 = y / 400;
+        yoe : _int64 = y - era * 400;
+        doy : _int64 = (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1;
+        doe : _int64 = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        return (era * 146097 + doe - 719468) * 86400 + hour * 3600 + minute * 60 + second;
+    }
+}

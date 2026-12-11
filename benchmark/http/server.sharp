@@ -1,0 +1,36 @@
+mod app;
+
+import ( std.io, std.net, std.data )
+
+/**
+ * The server of benchmark/http: three routes, started as
+ *
+ *      sharp server <port> <workers>
+ *
+ *      /hello          plain text
+ *      /json           a document that is always the same
+ *      /items/{id}     a document made for each request
+ */
+def main(args: string[]) {
+    port : _int64 = 8080;
+    workers : _int64 = 0;
+    if(sizeof(args) > 0) { port = io_strings.parse_int(args[0]) as _int64; }
+    if(sizeof(args) > 1) { workers = io_strings.parse_int(args[1]) as _int64; }      // (0: as many as the machine has processors)
+
+    server := new http_server();
+    if(workers > 0) { server.workers = workers; }
+    server.show_errors = false;
+    server.most_connections = 100000;       // (Node has no limit: none here that a test could meet)
+    server.GET("/hello") { it.text("hello"); };
+    server.GET("/json") { it.bytes("{\"name\":\"sharp\",\"kind\":\"language\",\"fast\":true}".data!!, "application/json"); };
+    server.GET("/items/{id}") {
+        id : _int64 = it.number("id");
+        made := json_value.new_object();
+        made.put_number("id", id);
+        made.put_string("name", "item " + id);
+        made.put_number("square", id * id);
+        it.bytes(made.to_string()!!.data!!, "application/json");
+    };
+    println("listening on " + port + " with " + server.workers + " workers");
+    server.serve(port);
+}

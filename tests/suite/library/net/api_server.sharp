@@ -1,0 +1,299 @@
+mod suite.library.net.api_server;
+
+import ( std.testing, std.io, std.json, std.net, std.net.api, std.data )
+
+/**
+ * std.net.api: `@server` in front of a class makes its functions with @GET,
+ * @POST ... the routes of a web server; in front of an interface it writes
+ * `<interface>_server`, which asks an object of the interface. The servers
+ * run inside this program on this machine's own address (any free port) and
+ * are asked by the HTTP client of the same library.
+ */
+
+enum order { newest, oldest }
+
+@json
+class person {
+    login : string = "";
+    @key("full_name") name : string = "";
+}
+
+@json
+class new_ticket {
+    title : string = "";
+}
+
+@json
+class ticket {
+    number : _int64 = 0;
+    title : string = "";
+}
+
+class seen {
+    static closed : _int64 = 0;
+    static before : _int64 = 0;
+}
+
+@server
+class ticket_server {
+    made : _int64 = 0;
+
+    @GET("/people/{login}")
+    def find(login: string) : person? {
+        if(login == "nobody") { return null; }
+        found := new person();
+        found.login = login;
+        found.name = "The " + login;
+        return found;
+    }
+
+    @GET("/people/{login}/tickets")
+    def tickets(login: string, @query("per_page") many: _int64, sort: order, page: _int64?, like: string?, open: bool) : list<ticket> {
+        all := new list<ticket>();
+        for(i : _int64 = 0; i < many; i++) {
+            one := new ticket();
+            one.number = i + 1;
+            one.title = login + "|" + sort.to_string() + "|" + (page == null) + "|" + (like ?: "-") + "|" + open;
+            all.add(one);
+        }
+        return all;
+    }
+
+    @POST("/tickets") @status(201)
+    def open(wanted: new_ticket, @header("X-Who") who: string, @header("X-Why") why: string?) : ticket {
+        if(wanted.title == "") { throw new http_error(422, "a ticket needs a title"); }
+        made++;
+        answer := new ticket();
+        answer.number = made;
+        answer.title = wanted.title + " by " + who + " " + (why ?: "-");
+        return answer;
+    }
+
+    @PUT("/tickets/many")
+    def open_many(@body wanted: list<new_ticket>) : list<string> {
+        titles := new list<string>();
+        foreach(one in wanted) { titles.add(one.title); }
+        return titles;
+    }
+
+    @PATCH("/tickets/{number}")
+    def rename(@path("number") which: _int64, @body title: string) : string {
+        return "" + which + " is now " + title;
+    }
+
+    @DELETE("/tickets/{number}")
+    def close(number: _int64) { seen.closed = number; }
+
+    @GET("/sorted/{how}")
+    def sorted(how: order) : string { return "by " + how.to_string(); }
+
+    @GET("/raw")
+    def raw(asked: http_exchange) { asked.status(202).text("raw " + asked.path()); }
+
+    @GET("/facts")
+    def facts() : json_value { return json.parse("{\"routes\":9}"); }
+
+    @GET("/numbers")
+    def numbers() : list<_int64> {
+        all := new list<_int64>();
+        all.add(1);
+        all.add(2);
+        return all;
+    }
+
+    /** (not a route: no @GET ...) */
+    def helper() : string { return "not a route"; }
+}
+
+/** one interface, both sides: the client `desk_api` and the server `desk_server` */
+@api @server
+interface desk {
+    @GET("/people/{login}")
+    def find(login: string) : person?;
+
+    @POST("/tickets")
+    def open(wanted: new_ticket, @header("X-Who") who: string) : ticket;
+
+    @DELETE("/tickets/{number}")
+    def close(number: _int64);
+}
+
+class my_desk : desk {
+    override def find(login: string) : person? {
+        if(login == "nobody") { return null; }
+        found := new person();
+        found.login = login;
+        return found;
+    }
+    override def open(wanted: new_ticket, who: string) : ticket {
+        made := new ticket();
+        made.number = 7;
+        made.title = wanted.title + "/" + who;
+        return made;
+    }
+    override def close(number: _int64) { seen.closed = number; }
+}
+
+/** (a server class under another name) */
+@server(name: "front_desk")
+interface named_desk {
+    @GET("/ping")
+    def ping() : string;
+}
+
+class my_named_desk : named_desk {
+    override def ping() : string { return "pong"; }
+}
+
+def a_ticket(title: string) : new_ticket {
+    made := new new_ticket();
+    made.title = title;
+    return made;
+}
+
+tests "suite.library.net.api_server" {
+    served : ticket_server?;
+    root : string = "";
+    before_each {
+        seen.closed = 0;
+        seen.before = 0;
+        served = new ticket_server();
+        served!!.host().server().show_errors = false;
+        root = "http://127.0.0.1:" + served!!.host().start(0, true);
+    }
+    after_each {
+        served!!.stop();
+        http.use(new http_client());                // (no kept connection to the server that stopped)
+    }
+
+    // ---------------------------------------------------------------- a class
+    test "GET: the part of the route is the parameter; the class goes out as JSON, with its keys" {
+        found := http.GET(root + "/people/ann");
+        expect(found.status).should_be(200);
+        expect(found.text()).should_be("{\"login\":\"ann\",\"full_name\":\"The ann\"}");
+        expect(found.header("Content-Type")!!).should_be("application/json");
+    }
+    test "a result that is null: 404" {
+        missing := http.GET(root + "/people/nobody");
+        expect(missing.status).should_be(404);
+        expect(missing.json().string_or("error", "")).should_be("not found");
+    }
+    test "query values: named, by the parameter's name, an enum, a bool; one that may be null and is not there is null" {
+        some := http.GET(root + "/people/ann/tickets?per_page=2&sort=oldest&open=true");
+        expect(some.text()).should_be("[{\"number\":1,\"title\":\"ann|oldest|true|-|true\"},{\"number\":2,\"title\":\"ann|oldest|true|-|true\"}]");
+        all := http.GET(root + "/people/ann/tickets?per_page=1&sort=newest&open=false&page=3&like=bug");
+        expect(all.text()).should_be("[{\"number\":1,\"title\":\"ann|newest|false|bug|false\"}]");
+    }
+    test "a query value that is missing, no number, no value of the enum, neither true nor false: 400, and it says which" {
+        missing := http.GET(root + "/people/ann/tickets?sort=newest&open=true");
+        expect(missing.status).should_be(400);
+        expect(missing.json().string_or("error", "")).should_be("the request has no `per_page` (?per_page=...)");
+        expect(http.GET(root + "/people/ann/tickets?per_page=x&sort=newest&open=true").json().string_or("error", ""))
+            .should_be("`per_page` is `x`, which is not a number");
+        expect(http.GET(root + "/people/ann/tickets?per_page=1&sort=sideways&open=true").json().string_or("error", ""))
+            .should_be("`sort` is `sideways`, which is none of newest, oldest");
+        expect(http.GET(root + "/people/ann/tickets?per_page=1&sort=newest&open=maybe").json().string_or("error", ""))
+            .should_be("`open` is `maybe`, which is neither true nor false");
+        expect(http.GET(root + "/people/ann/tickets?per_page=1&sort=newest&open=true&page=x").status).should_be(400);
+    }
+    test "POST: a class with @json is the body; a header; @status says the status" {
+        made := http.POST(root + "/tickets") { it.header("X-Who", "ann"); it.body("{\"title\":\"broken\"}", "application/json"); };
+        expect(made.status).should_be(201);
+        expect(made.text()).should_be("{\"number\":1,\"title\":\"broken by ann -\"}");
+        again := http.POST(root + "/tickets") { it.header("X-Who", "bob"); it.header("X-Why", "twice"); it.body("{\"title\":\"still\"}", "application/json"); };
+        expect(again.text()).should_be("{\"number\":2,\"title\":\"still by bob twice\"}");
+    }
+    test "a header that is missing: 400" {
+        made := http.POST(root + "/tickets") { it.body("{\"title\":\"broken\"}", "application/json"); };
+        expect(made.status).should_be(400);
+        expect(made.json().string_or("error", "")).should_be("the request has no header `X-Who`");
+    }
+    test "a body that is not JSON, or does not fit the class: 400, and the function is not called" {
+        expect(http.POST(root + "/tickets") { it.header("X-Who", "ann"); it.body("not json"); }.status).should_be(400);
+        expect(http.POST(root + "/tickets") { it.header("X-Who", "ann"); it.body("{\"title\":5}", "application/json"); }.status).should_be(400);
+        expect(served!!.made).should_be(0);
+    }
+    test "http_error thrown by the function: its status and message" {
+        refused := http.POST(root + "/tickets") { it.header("X-Who", "ann"); it.body("{\"title\":\"\"}", "application/json"); };
+        expect(refused.status).should_be(422);
+        expect(refused.json().string_or("error", "")).should_be("a ticket needs a title");
+    }
+    test "a list as the body and a list of text back" {
+        many := http.PUT(root + "/tickets/many") { it.body("[{\"title\":\"one\"},{\"title\":\"two\"}]", "application/json"); };
+        expect(many.text()).should_be("[\"one\",\"two\"]");
+        expect(http.PUT(root + "/tickets/many") { it.body("{\"title\":\"one\"}", "application/json"); }.status).should_be(400);
+    }
+    test "the body as text, a number in the route under another name, text back" {
+        renamed := http.PATCH(root + "/tickets/12") { it.body("fixed"); };
+        expect(renamed.text()).should_be("12 is now fixed");
+        expect(renamed.header("Content-Type")!!).should_be("text/plain; charset=utf-8");
+        expect(http.PATCH(root + "/tickets/twelve") { it.body("fixed"); }.status).should_be(400);
+    }
+    test "nothing back: 204, and the function ran" {
+        expect(http.DELETE(root + "/tickets/9").status).should_be(204);
+        expect(seen.closed).should_be(9);
+    }
+    test "an enum in the route" {
+        expect(http.GET(root + "/sorted/oldest").text()).should_be("by oldest");
+        expect(http.GET(root + "/sorted/sideways").status).should_be(400);
+    }
+    test "a parameter that is the http_exchange: the function answers itself" {
+        raw := http.GET(root + "/raw");
+        expect(raw.status).should_be(202);
+        expect(raw.text()).should_be("raw /raw");
+    }
+    test "a json value back, and a list of numbers" {
+        expect(http.GET(root + "/facts").json().number_or("routes", 0)).should_be(9);
+        expect(http.GET(root + "/numbers").text()).should_be("[1,2]");
+    }
+    test "a function without @GET ... is no route; another method than the route's: 405" {
+        expect(http.GET(root + "/helper").status).should_be(404);
+        expect(http.POST(root + "/raw") { it.body("x"); }.status).should_be(405);
+    }
+    test "before and after run around every route" {
+        other := new ticket_server();
+        other.host().server().show_errors = false;
+        other.before {
+            seen.before++;
+            if(it.header("Authorization") == null) { it.status(401).text("who are you?"); }
+        };
+        other.after { it.header("X-Served", "yes"); };
+        at : string = "http://127.0.0.1:" + other.start(0);
+        refused := http.GET(at + "/people/ann");
+        expect(refused.status).should_be(401);
+        allowed := http.GET(at + "/people/ann") { it.header("Authorization", "token"); };
+        expect(allowed.status).should_be(200);
+        expect(allowed.header("X-Served")!!).should_be("yes");
+        expect(seen.before).should_be(2);
+        other.stop();
+    }
+    test "routes(into) adds them to an http_server of one's own" {
+        own := new http_server();
+        own.GET("/mine") { it.text("mine"); };
+        new ticket_server().routes(own);
+        at : string = "http://127.0.0.1:" + own.start(0, true);
+        expect(http.GET(at + "/mine").text()).should_be("mine");
+        expect(http.GET(at + "/sorted/newest").text()).should_be("by newest");
+        own.stop();
+    }
+
+    // ---------------------------------------------------------------- an interface: the client and the server from one
+    test "one interface, both sides: the written client asks the written server" {
+        desk_served := new desk_server(new my_desk());
+        client := new desk_api();
+        client.base_url("http://127.0.0.1:" + desk_served.start(0, true));
+        expect(client.find("ann")!!.login).should_be("ann");
+        expect(client.find("nobody") == null);
+        expect(client.open(a_ticket("broken"), "bob").title).should_be("broken/bob");
+        client.close(4);
+        expect(seen.closed).should_be(4);
+        desk_served.stop();
+    }
+    test "@server(name: ...) names the class written for an interface" {
+        front := new front_desk(new my_named_desk());
+        at : string = "http://127.0.0.1:" + front.start(0, true);
+        expect(http.GET(at + "/ping").text()).should_be("pong");
+        expect_true(front.is_running());
+        front.stop();
+    }
+}

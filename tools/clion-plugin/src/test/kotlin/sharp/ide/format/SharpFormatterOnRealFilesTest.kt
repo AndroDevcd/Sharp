@@ -25,10 +25,15 @@ import java.io.File
 class SharpFormatterOnRealFilesTest {
     private val folders = listOf("stdlib", "examples", "tests/suite", "compiler")
 
-    /** The tokens that must stay: no white space; a comment without the white space around its lines. */
+    /**
+     * The tokens that must stay: no white space; a comment without the white space around its lines; the text
+     * of a text block without the white space in front of its lines (the formatter moves a block as a whole).
+     */
     private fun tokensOf(text: String): List<String> =
         lex(text.replace("\r\n", "\n")).filter { it.type != SharpTokenKinds.WHITE_SPACE }.map { token ->
-            if (SharpTokenKinds.COMMENTS.contains(token.type)) token.text.lines().joinToString("\n") { it.trim() } else token.text
+            if (SharpTokenKinds.COMMENTS.contains(token.type)) token.text.lines().joinToString("\n") { it.trim() }
+            else if (token.type == SharpTokenKinds.STRING_TEXT && token.text.contains('\n')) token.text.lines().joinToString("\n") { it.trimStart() }
+            else token.text
         }
 
     @Test

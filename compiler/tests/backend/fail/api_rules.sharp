@@ -1,0 +1,115 @@
+// expect: E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718
+mod app;
+
+/*
+ * std.net.api: what @api cannot write a client for, and @server no server, is said by its generator,
+ * at the interface or the class.
+ */
+import ( std.io, std.json, std.net, std.net.api )
+
+class plain { n : _int64 = 0; }
+
+@json
+class fine { n : _int64 = 0; }
+
+@api(base_url: "https://x.test")
+interface body_without_json {                           // E0718: the body is a class without @json
+    @POST("/things")
+    def add(@body thing: plain) : fine;
+}
+
+@api(base_url: "https://x.test")
+interface result_without_json {                         // E0718: what comes back is a class without @json
+    @GET("/things")
+    def one() : plain;
+}
+
+@api(base_url: "https://x.test")
+interface no_verb {                                     // E0718: no @GET, @POST ...
+    def one() : fine;
+}
+
+@api(base_url: "https://x.test")
+interface route_not_filled {                            // E0718: nothing fills {id}
+    @GET("/things/{id}")
+    def one(name: string) : fine;
+}
+
+@api(base_url: "https://x.test")
+interface path_not_in_route {                           // E0718: @path("id"), and the route has no {id}
+    @GET("/things")
+    def one(@path("id") id: _int64) : fine;
+}
+
+@api(base_url: "https://x.test")
+interface class_as_query {                              // E0718: a class is no query value (GET has no body)
+    @GET("/things")
+    def find(like: fine) : fine;
+}
+
+@api(base_url: "https://x.test")
+class not_an_interface { }                              // E0718: @api goes on an interface
+
+@api(base_url: "https://x.test")
+interface async_name_taken {                            // E0718: @async writes one_async, and there is one
+    @async @GET("/things")
+    def one() : fine;
+
+    @GET("/others")
+    def one_async() : fine;
+}
+
+@server
+class no_routes {                                       // E0718: no function with @GET, @POST ...
+    def helper() : fine { return new fine(); }
+}
+
+@server
+class server_body_without_json {                        // E0718: the body is a class without @json
+    @POST("/things")
+    def add(@body thing: plain) : fine { return new fine(); }
+}
+
+@server
+class server_result_without_json {                      // E0718: what it gives back is a class without @json
+    @GET("/things")
+    def one() : plain { return new plain(); }
+}
+
+@server
+class server_route_not_taken {                          // E0718: no parameter takes {id}
+    @GET("/things/{id}")
+    def one() : fine { return new fine(); }
+}
+
+@server
+class server_whole_address {                            // E0718: a server answers routes of its own
+    @GET("https://x.test/things")
+    def one() : fine { return new fine(); }
+}
+
+@server
+class server_name_taken {                               // E0718: @server writes serve, and there is one
+    @GET("/things")
+    def serve() : fine { return new fine(); }
+}
+
+@server
+class good_server {
+    @GET("/things/{id}")
+    def one(id: _int64, @query("q") words: string?, asked: http_exchange) : fine? { return null; }
+
+    @POST("/things") @status(201)
+    def add(thing: fine) : fine { return thing; }
+}
+
+@api(base_url: "https://x.test")
+interface good {
+    @GET("/things/{id}")
+    def one(id: _int64, @query("q") words: string?) : fine?;
+
+    @POST("/things")
+    def add(thing: fine) : fine;
+}
+
+def main() { }

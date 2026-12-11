@@ -48,7 +48,10 @@ def check_platform_functions(session: analysis_session, analysed: analysed_progr
     for(i : _int64 = 0; i < platform.functions.size(); i++) {
         function := platform.functions.at(i);
         if(function.name == "srt_init") { analysed.startup_function = function; }
-        if(function.name == "static_init" || function.name == "tls_init") { check_stays_empty(session, function); }
+        if(function.name == "static_init" || function.name == "tls_init" || function.name == "annotation_init") {
+            check_stays_empty(session, function);
+        }
+        if(function.name == "annotation_init") { analysed.annotation_init = function; }
     }
 }
 
@@ -65,6 +68,7 @@ def check_stays_empty(session: analysis_session, function: sharp_function) {
 
     what := "the static field values, enum values and `static init` blocks of the whole program";
     if(function.name == "tls_init") { what = "the `localized` (one per fiber) values of the whole program"; }
+    if(function.name == "annotation_init") { what = "the annotations written in front of the program's classes, fields and functions"; }
     d := error_at_names("E0961", "`platform." + function.name + "` must stay empty: the compiler writes its body", function.unit, function.node);
     d.with_label("has code written in it");
     d.with_note("its body is made when the program is built, from " + what + "; anything written here would be lost");

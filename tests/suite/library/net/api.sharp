@@ -1,0 +1,456 @@
+mod suite.library.net.api;
+
+import ( std.testing, std.io, std.json, std.net, std.net.api, std.data )
+
+/**
+ * std.net.api: `@api` in front of an interface writes the client class
+ * (`<interface>_api`) while this program is compiled. Its functions are the
+ * requests; a test network plays the server.
+ */
+
+enum order { newest, oldest }
+
+@json
+class user_info {
+    login : string = "";
+    name : string = "";
+    public_repos : _int64 = 0;
+}
+
+@json
+class repo {
+    name : string = "";
+    stars : _int64 = 0;
+}
+
+@json
+class new_issue {
+    title : string = "";
+    @key("body") text : string = "";
+}
+
+@json
+class issue {
+    number : _int64 = 0;
+    title : string = "";
+}
+
+@api(base_url: "https://api.github.com")
+@headers({ "Accept: application/vnd.github+json", "X-App: suite" })
+interface github {
+    @GET("/users/{name}")
+    def user(name: string) : user_info;
+
+    @GET("/users/{name}")
+    def find(@path("name") login: string) : user_info?;
+
+    @GET("/users/{name}/repos")
+    def repos(name: string, @query("per_page") count: _int64, sort: order, page: int?, mine: bool) : list<repo>;
+
+    @POST("/repos/{owner}/{repo}/issues")
+    def open_issue(owner: string, repo: string, @body issue: new_issue) : issue;
+
+    @PUT("/repos/{owner}/{repo}/issues/{number}")
+    def change(owner: string, repo: string, number: _int64, issue: new_issue, @header("X-Reason") reason: string?) : issue;
+
+    @POST("/issues/many")
+    def open_many(issues: list<new_issue>) : list<issue>;
+
+    @DELETE("/repos/{owner}/{repo}")
+    def remove(owner: string, repo: string);
+
+    @GET("/zen")
+    @headers({ "Accept: text/plain" })
+    def zen() : string;
+
+    @GET("/rate_limit")
+    def limits() : json_value;
+
+    @GET("/users/{name}")
+    def raw_user(name: string) : http_response;
+
+    @GET("/topics")
+    def topics() : list<string>;
+
+    @GET("https://status.example.com/now")
+    def status() : string;
+}
+
+/** (no address in the annotation, and a name of its own) */
+@api(name: "shop_client")
+interface shop {
+    @GET("/ping")
+    def ping() : string;
+}
+
+/** what a search gives: a class with a type parameter */
+@json
+class found<t> {
+    items : list<t> = new list<t>();
+    total : _int64 = 0;
+}
+
+@api(base_url: "https://search.example.com")
+interface search {
+    @GET("/users")
+    def users(q: string) : found<user_info>;
+
+    @POST("/users")
+    def keep(all: found<user_info>) : found<string>?;
+}
+
+/** some of it is also sent without waiting */
+@api(base_url: "https://later.example.com")
+interface later {
+    @async @GET("/users/{name}")
+    def user(name: string) : user_info;
+
+    @async @GET("/users/{name}")
+    def find(name: string) : user_info?;
+
+    @async @DELETE("/users/{name}")
+    def remove(name: string);
+
+    @GET("/zen")
+    def zen() : string;
+}
+
+/** all of it */
+@api(base_url: "https://later.example.com") @async
+interface all_later {
+    @GET("/zen")
+    def zen() : string;
+
+    @GET("/users/{name}")
+    def user(name: string) : user_info;
+}
+
+def a_user(login: string) : user_info {
+    made := new user_info();
+    made.login = login;
+    made.name = "The " + login;
+    made.public_repos = 8;
+    return made;
+}
+
+def an_issue(title: string, text: string) : new_issue {
+    made := new new_issue();
+    made.title = title;
+    made.text = text;
+    return made;
+}
+
+/** the message of the exception the block throws; "" when it throws none */
+def problem_of(body: ()()) : string {
+    try { body(); } catch(thrown: throwable) { return thrown.get_message() ?: ""; }
+    return "";
+}
+
+tests "suite.library.net.api" {
+    net : mock_network_hal;
+    hub : mock_http_server;
+    client : github_api;
+
+    before_each {
+        net = test_network();
+        hub = net.server("https://api.github.com");
+        hub.GET("/users/{name}") {
+            if(it.request.path("name") == "nobody") { it.respond.status(404).text("no such user"); }
+            else { it.respond.text(a_user(it.request.path("name")).to_json()); }
+        };
+        client = new github_api();
+    }
+
+    test "the written class is the interface" {
+        as_interface : github = client;
+        expect(as_interface.user("octocat").login).should_be("octocat");
+    }
+
+    test "GET: the parameter named like a part of the route fills it; the answer is read into the class" {
+        found := client.user("octocat");
+        expect(found.name).should_be("The octocat");
+        expect(found.public_repos).should_be(8);
+        expect(net.last().method()).should_be("GET");
+        expect(net.last().path()).should_be("/users/octocat");
+    }
+
+    test "the headers of the interface go with every request" {
+        client.user("octocat");
+        expect(net.last().header("Accept")).should_be("application/vnd.github+json");
+        expect(net.last().header("X-App")).should_be("suite");
+    }
+
+    test "a result that may be null: null for 404" {
+        expect(client.find("nobody") == null);
+        expect(client.find("octocat")!!.login).should_be("octocat");
+    }
+
+    test "a result that may not be null: 404 throws, with the status" {
+        status : _int64 = 0;
+        try { client.user("nobody"); } catch(said: http_status_exception) { status = said.status; }
+        expect(status).should_be(404);
+    }
+
+    test "query values: named, by the parameter's name, an enum, a bool; one that is null is left out" {
+        hub.GET("/users/{name}/repos") { it.respond.text("[{\"name\":\"a\",\"stars\":3},{\"name\":\"b\",\"stars\":4}]"); };
+        found := client.repos("octocat", 50, order.newest, null, true);
+        expect(found.size()).should_be(2);
+        expect(found.at(1).name).should_be("b");
+        expect(found.at(1).stars).should_be(4);
+        expect(net.last().query("per_page")).should_be("50");
+        expect(net.last().query("sort")).should_be("newest");
+        expect(net.last().query("mine")).should_be("true");
+        expect(net.last().query("page") == null);
+        client.repos("octocat", 50, order.oldest, new int(3), false);
+        expect(net.last().query("page")).should_be("3");
+    }
+
+    test "POST: the body is the class as JSON, with its keys" {
+        hub.POST("/repos/{owner}/{repo}/issues") { it.respond.text("{\"number\":12,\"title\":\"" + it.request.body_json().find("title")!!.as_string() + "\"}"); };
+        opened := client.open_issue("sharp", "lang", an_issue("it broke", "badly"));
+        expect(opened.number).should_be(12);
+        expect(opened.title).should_be("it broke");
+        expect(net.last().body_text()).should_be("{\"title\":\"it broke\",\"body\":\"badly\"}");
+        expect(net.last().header("Content-Type")!!).should_contain("application/json");
+        expect(net.last().path()).should_be("/repos/sharp/lang/issues");
+    }
+
+    test "PUT: a class with @json is the body without @body; a number in the route; a header that may be null" {
+        hub.PUT("/repos/{owner}/{repo}/issues/{number}") { it.respond.text("{\"number\":" + it.request.path("number") + ",\"title\":\"x\"}"); };
+        expect(client.change("sharp", "lang", 7, an_issue("t", "b"), "typo").number).should_be(7);
+        expect(net.last().header("X-Reason")).should_be("typo");
+        expect(net.last().body_text()).should_contain("\"title\":\"t\"");
+        client.change("sharp", "lang", 8, an_issue("t", "b"), null);
+        expect(net.last().header("X-Reason") == null);
+    }
+
+    test "a list as the body and a list back" {
+        hub.POST("/issues/many") { it.respond.text("[{\"number\":1,\"title\":\"a\"},{\"number\":2,\"title\":\"b\"}]"); };
+        several := new list<new_issue>();
+        several.add(an_issue("a", "1"));
+        several.add(an_issue("b", "2"));
+        opened := client.open_many(several);
+        expect(opened.size()).should_be(2);
+        expect(opened.at(1).number).should_be(2);
+        expect(net.last().body_text()).should_be("[{\"title\":\"a\",\"body\":\"1\"},{\"title\":\"b\",\"body\":\"2\"}]");
+    }
+
+    test "nothing back: only that it worked" {
+        hub.DELETE("/repos/{owner}/{repo}") { it.respond.status(204).text(""); };
+        client.remove("sharp", "old");
+        expect(net.last().method()).should_be("DELETE");
+        hub.DELETE("/repos/{owner}/{repo}") { it.respond.status(403).text("no"); };
+        expect_throws<http_status_exception>() { client.remove("sharp", "old"); };
+    }
+
+    test "text back, with the function's own header over the interface's" {
+        hub.GET("/zen") { it.respond.text("Keep it simple."); };
+        expect(client.zen()).should_be("Keep it simple.");
+        expect(net.last().header("Accept")).should_be("text/plain");
+    }
+
+    test "a json value back, a list of text back, and the answer itself whatever its status" {
+        hub.GET("/rate_limit") { it.respond.text("{\"left\": 59}"); };
+        hub.GET("/topics") { it.respond.text("[\"a\", \"b\", \"c\"]"); };
+        expect(client.limits().find("left")!!.as_number()).should_be(59);
+        expect(client.topics().size()).should_be(3);
+        expect(client.topics().at(2)).should_be("c");
+        expect(client.raw_user("nobody").status).should_be(404);
+        expect(client.raw_user("octocat").ok());
+    }
+
+    test "a route that is a whole address goes there" {
+        other := net.server("https://status.example.com");
+        other.GET("/now") { it.respond.text("fine"); };
+        expect(client.status()).should_be("fine");
+    }
+
+    test "JSON that does not fit the class throws json_exception" {
+        hub.GET("/users/{name}") { it.respond.text("{\"login\": 5}"); };
+        expect_throws<json_exception>() { client.user("octocat"); };
+    }
+
+    // ---------------------------------------------------------------- the client's settings
+    test "two clients, two servers: base_url points one of them somewhere else" {
+        staging := net.server("https://staging.github.test");
+        staging.GET("/users/{name}") { it.respond.text("{\"login\":\"from staging\"}"); };
+        second := new github_api();
+        second.base_url("https://staging.github.test");
+        expect(second.user("x").login).should_be("from staging");
+        expect(client.user("x").login).should_be("x");
+    }
+
+    test "base_url is set once for a client" {
+        second := new github_api();
+        second.base_url("https://staging.github.test");
+        expect(problem_of({ -> second.base_url("https://other.test"); })).should_contain("already called");
+    }
+
+    test "a client without an address says so at its first request; its class has the name the annotation gives" {
+        fresh := new shop_client();
+        expect(problem_of({ -> fresh.ping(); })).should_contain("has no address");
+        store := net.server("https://shop.test");
+        store.GET("/ping") { it.respond.text("pong"); };
+        fresh.base_url("https://shop.test");
+        expect(fresh.ping()).should_be("pong");
+    }
+
+    test "the client's own headers" {
+        client.header("X-Trace", "abc");
+        client.bearer("secret");
+        client.user("octocat");
+        expect(net.last().header("X-Trace")).should_be("abc");
+        expect(net.last().header("Authorization")).should_be("Bearer secret");
+    }
+
+    // ---------------------------------------------------------------- interceptors
+    test "an interceptor changes the request before it goes out and sees the answer" {
+        seen : _int64 = 0;
+        client.add_interceptor { call ->
+            call.request.header("Authorization", "token 123");
+            answer := call.proceed();
+            seen = answer.status;
+            return answer;
+        };
+        client.user("octocat");
+        expect(net.last().header("Authorization")).should_be("token 123");
+        expect(seen).should_be(200);
+    }
+
+    test "interceptors run in the order they were added, and back in the other" {
+        trail := new list<string>();
+        client.add_interceptor { call ->
+            trail.add("first in");
+            answer := call.proceed();
+            trail.add("first out");
+            return answer;
+        };
+        client.add_interceptor { call ->
+            trail.add("second in");
+            answer := call.proceed();
+            trail.add("second out");
+            return answer;
+        };
+        client.user("octocat");
+        expect(trail.size()).should_be(4);
+        expect(trail.at(0) + ", " + trail.at(1) + ", " + trail.at(2) + ", " + trail.at(3)).should_be("first in, second in, second out, first out");
+    }
+
+    test "an interceptor that answers itself: nothing is sent" {
+        client.add_interceptor { call ->
+            kept := new http_response();
+            kept.status = 200;
+            return kept.set_text("{\"login\":\"from the cache\"}");
+        };
+        before : _int64 = net.requests().size();
+        expect(client.user("octocat").login).should_be("from the cache");
+        expect(net.requests().size()).should_be(before);
+    }
+
+    test "an interceptor that tries again: a 401, a new token, the same request once more" {
+        calls : _int64 = 0;
+        hub.GET("/users/{name}") {
+            calls++;
+            if(it.request.header("Authorization") == "token new") { it.respond.text("{\"login\":\"in\"}"); }
+            else { it.respond.status(401).text("who are you"); }
+        };
+        client.add_interceptor { call ->
+            call.request.header("Authorization", "token old");
+            answer := call.proceed();
+            if(answer.status == 401) {
+                call.request.header("Authorization", "token new");
+                answer = call.proceed();
+            }
+            return answer;
+        };
+        expect(client.user("octocat").login).should_be("in");
+        expect(calls).should_be(2);
+    }
+
+    test "an interceptor sees a status that then throws for the caller" {
+        seen : _int64 = 0;
+        client.add_interceptor { call ->
+            answer := call.proceed();
+            seen = answer.status;
+            return answer;
+        };
+        expect_throws<http_status_exception>() { client.user("nobody"); };
+        expect(seen).should_be(404);
+    }
+
+    // ---------------------------------------------------------------- @async
+    test "@async: the function waits as before, and `_async` gives a deferred to wait for later" {
+        far := net.server("https://later.example.com");
+        far.GET("/users/{name}") { it.respond.text(a_user(it.request.path("name")).to_json()); };
+        api := new later_api();
+        expect(api.user("ann").login).should_be("ann");
+        first := api.user_async("bob");
+        second := api.user_async("cy");
+        expect(second.await().login).should_be("cy");
+        expect(first.await().login).should_be("bob");
+    }
+
+    test "@async: a result that may be null is null for 404, out of await()" {
+        far := net.server("https://later.example.com");
+        far.GET("/users/{name}") {
+            if(it.request.path("name") == "nobody") { it.respond.status(404).text("no such user"); }
+            else { it.respond.text(a_user(it.request.path("name")).to_json()); }
+        };
+        api := new later_api();
+        expect(api.find_async("nobody").await() == null);
+        expect(api.find_async("ann").await()!!.login).should_be("ann");
+    }
+
+    test "@async: a function that gives nothing gives a job to join" {
+        far := net.server("https://later.example.com");
+        far.DELETE("/users/{name}") { it.respond.status(204).text(""); };
+        api := new later_api();
+        api.remove_async("ann").join();
+        expect(net.last().method()).should_be("DELETE");
+        expect(net.last().path()).should_be("/users/ann");
+    }
+
+    test "@async: what went wrong is thrown by await()" {
+        far := net.server("https://later.example.com");
+        far.GET("/users/{name}") { it.respond.status(500).text("broken"); };
+        api := new later_api();
+        asked := api.user_async("ann");
+        status : _int64 = 0;
+        try { asked.await(); } catch(said: http_status_exception) { status = said.status; }
+        expect(status).should_be(500);
+    }
+
+    test "@async: the client's interceptors see the request" {
+        far := net.server("https://later.example.com");
+        far.GET("/users/{name}") { it.respond.text(a_user("ann").to_json()); };
+        api := new later_api();
+        api.add_interceptor { call ->
+            call.request.header("Authorization", "token 123");
+            return call.proceed();
+        };
+        api.user_async("ann").await();
+        expect(net.last().header("Authorization")).should_be("token 123");
+    }
+
+    test "@async in front of the interface: every function has its `_async`" {
+        far := net.server("https://later.example.com");
+        far.GET("/zen") { it.respond.text("keep it simple"); };
+        far.GET("/users/{name}") { it.respond.text(a_user(it.request.path("name")).to_json()); };
+        api := new all_later_api();
+        expect(api.zen_async().await()).should_be("keep it simple");
+        expect(api.user_async("ann").await().login).should_be("ann");
+        expect(api.zen()).should_be("keep it simple");
+    }
+
+    test "a class with a type parameter comes back, and goes out as the body" {
+        far := net.server("https://search.example.com");
+        far.GET("/users") { it.respond.text("{\"items\":[" + a_user("ann").to_json() + "],\"total\":1}"); };
+        far.POST("/users") { it.respond.text("{\"items\":[\"kept\"],\"total\":1}"); };
+        api := new search_api();
+        got := api.users("a");
+        expect(got.items.at(0).login).should_be("ann");
+        expect(got.total).should_be(1);
+        expect(api.keep(got)!!.items.at(0)).should_be("kept");
+        expect(net.last().body_text()).should_be("{\"items\":[" + a_user("ann").to_json() + "],\"total\":1}");
+    }
+}

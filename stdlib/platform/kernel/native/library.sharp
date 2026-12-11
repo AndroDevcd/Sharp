@@ -1,0 +1,18 @@
+mod std;
+
+mutate native_library {
+    /** does this VM have the native library? */
+    static def is_there() : bool {
+        if(!asked) {
+            answer : _int64 = 0;
+            asm {
+                loadl ebx, [answer]
+                int 0x7a
+                smovr2 [answer], ebx
+            }
+            found = answer == 1;
+            asked = true;
+        }
+        return found;
+    }
+}

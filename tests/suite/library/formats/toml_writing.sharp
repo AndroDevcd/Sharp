@@ -1,0 +1,285 @@
+mod suite.library.formats.toml_writing;
+
+import ( std.testing, std.io, std.data, std.json, std.math, std.time )
+
+/**
+ * std.data toml (toml_writer): the shape of the text, the quoting, what TOML cannot hold, documents that keep
+ * their dates and floats, and round trips (what is written is read back as an equal table), also through
+ * classes with @json.
+ */
+
+/** the TOML text of the JSON `json` */
+def w(json: string) : string {
+    return toml.write(json_parser.parse(json));
+}
+
+def survives(value: json_value) : bool {
+    return toml.parse(toml.write(value)).equals_value(value);
+}
+
+tests "suite.library.formats.toml_writing" {
+    tests "shape" {
+        test "simple values" {
+            expect(w(`{"title":"x","n":3,"f":1.5,"ok":true,"no":false}`)).should_be("title = \"x\"\nn = 3\nf = 1.5\nok = true\nno = false\n");
+        }
+        test "tables" {
+            expect(w(`{"a":1,"owner":{"name":"Tom","address":{"city":"X"}},"z":2}`)).should_be("a = 1\nz = 2\n\n[owner]\nname = \"Tom\"\n\n[owner.address]\ncity = \"X\"\n");
+        }
+        test "a table with only subtables has no header of its own" {
+            expect(w(`{"a":{"b":{"c":1}}}`)).should_be("[a.b]\nc = 1\n");
+        }
+        test "an empty table keeps its header" {
+            expect(w(`{"a":{},"b":{"c":{}}}`)).should_be("[a]\n\n[b.c]\n");
+        }
+        test "arrays of tables" {
+            expect(w(`{"products":[{"name":"Hammer","sku":1},{"name":"Nail"}]}`)).should_be("[[products]]\nname = \"Hammer\"\nsku = 1\n\n[[products]]\nname = \"Nail\"\n");
+        }
+        test "subtables of arrays of tables" {
+            expect(w(`{"fruits":[{"name":"apple","physical":{"color":"red"},"varieties":[{"name":"a"},{"name":"b"}]}]}`))
+                .should_be("[[fruits]]\nname = \"apple\"\n\n[fruits.physical]\ncolor = \"red\"\n\n[[fruits.varieties]]\nname = \"a\"\n\n[[fruits.varieties]]\nname = \"b\"\n");
+        }
+        test "arrays" {
+            expect(w(`{"a":[1,2,3],"b":[],"c":[[1,2],["x"]],"d":["a","b"]}`)).should_be("a = [1, 2, 3]\nb = []\nc = [[1, 2], [\"x\"]]\nd = [\"a\", \"b\"]\n");
+        }
+        test "an array with tables and other things is written inline" {
+            expect(w(`{"a":[{"x":1},2],"b":[[{"y":1}]]}`)).should_be("a = [{ x = 1 }, 2]\nb = [[{ y = 1 }]]\n");
+        }
+        test "an empty inline table" {
+            expect(w(`{"a":[{},1]}`)).should_be("a = [{}, 1]\n");
+        }
+        test "keys are bare or quoted" {
+            expect(w(`{"bare_key":1,"bare-key":2,"1234":3,"a b":4,"":5,"a.b":6,"café":7}`)).should_be("bare_key = 1\nbare-key = 2\n1234 = 3\n\"a b\" = 4\n\"\" = 5\n\"a.b\" = 6\n\"café\" = 7\n");
+        }
+        test "quoted keys in headers" {
+            expect(w(`{"a b":{"c.d":{"e":1}}}`)).should_be("[\"a b\".\"c.d\"]\ne = 1\n");
+        }
+        test "an empty table at the root" {
+            expect(w(`{}`)).should_be("");
+        }
+    }
+
+    tests "values" {
+        test "numbers" {
+            expect(w(`{"a":0,"b":-7,"c":1.5,"d":0.001,"e":100000000000000,"f":1e21,"g":-0.5,"h":1.5e-9}`))
+                .should_be("a = 0\nb = -7\nc = 1.5\nd = 0.001\ne = 100000000000000\nf = 1e+21\ng = -0.5\nh = 1.5e-9\n");
+        }
+        test "not a number and infinity" {
+            table := json_value.new_object();
+            table.put_number("a", NaN).put_number("b", POSITIVE_INFINITY).put_number("c", NEGATIVE_INFINITY);
+            expect(toml.write(table)).should_be("a = nan\nb = inf\nc = -inf\n");
+            back := toml.parse(toml.write(table));
+            expect_true(is_nan(back.member("a").as_number()));
+            expect(back.member("b").as_number()).should_be(POSITIVE_INFINITY);
+            expect(back.member("c").as_number()).should_be(NEGATIVE_INFINITY);
+        }
+        test "strings are escaped" {
+            expect(w(`{"a":"say \"hi\"","b":"back\\slash","c":"line1\nline2","d":"tab\there","e":"\r\b\f","f":"\u0001\u007f"}`))
+                .should_be("a = \"say \\\"hi\\\"\"\nb = \"back\\\\slash\"\nc = \"line1\\nline2\"\nd = \"tab\\there\"\ne = \"\\r\\b\\f\"\nf = \"\\u0001\\u007f\"\n");
+        }
+        test "text outside ASCII is written as it is" {
+            expect(w(`{"a":"café ☺"}`)).should_be("a = \"café ☺\"\n");
+        }
+        test "a date is a quoted string without a document" {
+            expect(w(`{"when":"1979-05-27T07:32:00Z"}`)).should_be("when = \"1979-05-27T07:32:00Z\"\n");
+        }
+    }
+
+    tests "nulls" {
+        test "a null is refused" {
+            expect_throws<toml_exception>() { w(`{"a":null}`); };
+            expect_throws<toml_exception>() { w(`{"a":{"b":null}}`); };
+            expect_throws<toml_exception>() { w(`{"a":[1,null]}`); };
+            expect_throws<toml_exception>() { w(`{"a":[{"b":null}]}`); };
+        }
+        test "the message names the member" {
+            try {
+                w(`{"name":null}`);
+                expect_true(false);
+            } catch(e: toml_exception) {
+                expect_true(io_strings.contains(e.get_message()!!, "\"name\""));
+            }
+        }
+        test "skip_nulls leaves null members out" {
+            writer := new toml_writer().set_skip_nulls(true);
+            expect(writer.write(json_parser.parse(`{"a":null,"b":1,"c":{"d":null,"e":2},"f":[{"g":null,"h":3}]}`))).should_be("b = 1\n\n[c]\ne = 2\n\n[[f]]\nh = 3\n");
+        }
+        test "skip_nulls does not allow a null in an array" {
+            writer := new toml_writer().set_skip_nulls(true);
+            expect_throws<toml_exception>() { writer.write(json_parser.parse(`{"a":[1,null]}`)); };
+        }
+        test "the root has to be a table" {
+            expect_throws<toml_exception>() { toml.write(json_parser.parse(`[1,2]`)); };
+            expect_throws<toml_exception>() { toml.write(json_parser.parse(`"x"`)); };
+            expect_throws<toml_exception>() { toml.write(json_value.of_null()); };
+        }
+    }
+
+    tests "documents" {
+        test "dates keep their type" {
+            text := "a = 1979-05-27T07:32:00Z\nb = 1979-05-27\nc = 07:32:00\nd = 1979-05-27T07:32:00\ne = \"1979-05-27\"\n";
+            doc := toml.parse_document(text);
+            expect(toml.write_document(doc)).should_be(text);
+        }
+        test "floats keep their point" {
+            doc := toml.parse_document("a = 2.0\nb = 2\nc = 1e3\nd = 0.5\n");
+            expect(toml.write_document(doc)).should_be("a = 2.0\nb = 2\nc = 1000.0\nd = 0.5\n");
+        }
+        test "a document of dates in tables and arrays" {
+            text := "[a]\nwhen = 1979-05-27T07:32:00Z\ndays = [1979-05-27, 1980-01-01]\n\n[[b]]\nat = 07:32:00\n";
+            doc := toml.parse_document(text);
+            expect(toml.write_document(doc)).should_be(text);
+            expect_true(toml.parse_document(toml.write_document(doc)).root().equals_value(doc.root()));
+        }
+        test "the same table written without its document loses the types" {
+            doc := toml.parse_document("a = 1979-05-27\nb = 2.0\n");
+            expect(toml.write(doc.root())).should_be("a = \"1979-05-27\"\nb = 2\n");
+        }
+        test "a document built by hand" {
+            root := json_value.new_object();
+            day := json_value.of_string("2026-12-10");
+            root.put("day", day);
+            doc := toml_document.of(root);
+            doc.mark_date(day, toml_document.local_date);
+            expect(toml.write_document(doc)).should_be("day = 2026-12-10\n");
+            expect_throws<illegal_argument_exception>() { doc.mark_date(day, 9); };
+        }
+    }
+
+    tests "round_trip" {
+        test "strings of every kind" {
+            texts := new list<string>();
+            texts.add("");
+            texts.add(" ");
+            texts.add("a\"b");
+            texts.add("a'b");
+            texts.add("a\\b");
+            texts.add("\\");
+            texts.add("\"\"\"");
+            texts.add("'''");
+            texts.add("line1\nline2");
+            texts.add("\n");
+            texts.add("\r\n");
+            texts.add("tab\t");
+            texts.add("nul" + new string(new _int8[] { 0 }, 0, 1));
+            texts.add("ctrl" + new string(new _int8[] { 1, 31, 127 }, 0, 3));
+            texts.add("caf" + new string(new _int8[] { 0 - 61, 0 - 87 }, 0, 2));
+            texts.add(new string(new _int8[] { 0 - 16, 0 - 97, 0 - 104, 0 - 128 }, 0, 4));
+            texts.add("[a]");
+            texts.add("a = 1");
+            texts.add("# not a comment");
+            texts.add(io_strings.repeat("long ", 2000));
+            for(i : _int64 = 0; i < texts.size(); i++) {
+                table := json_value.new_object();
+                table.put_string("k", texts.at(i));
+                table.put("list", json_value.new_array().add_string(texts.at(i)));
+                table.put_string(texts.at(i), "key");
+                if(!survives(table)) {
+                    expect(toml.write(table)).should_be("(a text that reads back as the same)");
+                }
+            }
+        }
+        test "numbers" {
+            arr := json_value.new_array();
+            numbers : decimal[] = new decimal[] { 0, 1, 0 - 1, 0.5, 0 - 0.5, 123456789, 0.1, 1234567890123456, 1e20, 1e-7, 3.14159265358979, 9007199254740991 };
+            for(i : _int64 = 0; i < sizeof(numbers); i++) {
+                arr.add_number(numbers[i]);
+            }
+            table := json_value.new_object();
+            table.put("n", arr);
+            expect_true(survives(table));
+        }
+        test "nested tables and arrays of tables" {
+            doc := json_parser.parse(`{"a":{"b":{"c":[{"d":1,"e":{"f":[1,2,{"g":3}]}},{"d":2}]},"h":"x"},"i":[[1,2],[3]],"j":[{"k":[{"l":1}]}]}`);
+            expect_true(survives(doc));
+        }
+        test "what was read is written and read again" {
+            text := "title = \"TOML Example\"\n\n[owner]\nname = \"Tom\"\ndob = 1979-05-27T07:32:00-08:00\n\n[database]\nports = [8000, 8001]\ntemp = { cpu = 79.5 }\n\n[[products]]\nname = \"Hammer\"\n\n[[products]]\nname = \"Nail\"\n";
+            first := toml.parse_document(text);
+            again := toml.parse_document(toml.write_document(first));
+            expect_true(again.root().equals_value(first.root()));
+            expect(again.date_kind(again.root().member("owner").member("dob"))).should_be(toml_document.offset_date_time);
+        }
+        test "a deep value" {
+            value := json_value.of_number(1);
+            for(i : _int64 = 0; i < 50; i++) {
+                value = json_value.new_object().put("k", value);
+            }
+            expect_true(survives(value));
+        }
+        test "a value nested too deep is refused" {
+            value := json_value.of_number(1);
+            for(i : _int64 = 0; i < 400; i++) {
+                value = json_value.new_array().add(value);
+            }
+            expect_throws<toml_exception>() { toml.write(json_value.new_object().put("a", value)); };
+        }
+        test "a file" {
+            path := new file("/tmp/sharp_suite_toml_file.toml");
+            doc := json_parser.parse(`{"a":[1,2],"b":{"c":"x"}}`);
+            toml.save(doc, path);
+            expect_true(toml.load(path).equals_value(doc));
+            path.delete_recursively();
+        }
+        test "invalid writer settings are refused" {
+            expect_throws<illegal_argument_exception>() { new toml_writer().set_max_depth(0); };
+            expect_throws<illegal_argument_exception>() { new toml_reader().set_max_depth(0); };
+        }
+    }
+
+    tests "classes" {
+        test "a class with @json through TOML" {
+            original := new toml_server();
+            original.host = "example.org";
+            original.port = 8080;
+            original.tags.add("a b");
+            original.limits = new toml_limits();
+            original.limits!!.max = 12;
+            text := toml.write(original.to_json_value());
+            back := toml_server.from_json(toml.parse(text));
+            expect(back.host).should_be("example.org");
+            expect(back.port).should_be(8080);
+            expect(back.tags.at(0)).should_be("a b");
+            expect(back.limits!!.max).should_be(12);
+        }
+        test "a class read from hand written TOML" {
+            back := toml_server.from_json(toml.parse("# the server\nserver_name = \"example.org\"\nport = 9090\ntags = [\"x\", \"y\"]\n\n[limits]\nmax = 5\n"));
+            expect(back.host).should_be("example.org");
+            expect(back.port).should_be(9090);
+            expect(back.tags.at(1)).should_be("y");
+            expect(back.limits!!.max).should_be(5);
+        }
+        test "a class with a date" {
+            back := toml_event.from_json(toml.parse("name = \"launch\"\nday = 2026-12-10\n"));
+            expect(back.name).should_be("launch");
+            expect(back.day.year()).should_be(2026);
+            expect(back.day.day()).should_be(10);
+        }
+        test "a class with null fields is written when they are skipped" {
+            original := new toml_server();
+            original.host = "h";
+            writer := new toml_writer().set_skip_nulls(true);
+            text := writer.write(original.to_json_value());
+            expect_false(io_strings.contains(text, "limits"));
+            expect(toml_server.from_json(toml.parse(text)).host).should_be("h");
+        }
+    }
+}
+
+@json
+class toml_limits {
+    max : _int64 = 0;
+}
+
+@json
+class toml_server {
+    @key("server_name") host : string = "";
+    port : _int64 = 0;
+    tags : list<string> = new list<string>();
+    limits : toml_limits? = null;
+}
+
+@json
+class toml_event {
+    name : string = "";
+    day : date = date.of(2000, 1, 1);
+}

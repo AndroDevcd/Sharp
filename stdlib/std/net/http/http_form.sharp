@@ -1,0 +1,307 @@
+mod std.net;
+
+import ( std.io, std.data )
+
+/**
+ * A FORM, as a server reads it: the fields of a web form and the files sent with it
+ *
+ *      server.POST("/profile") {
+ *          name : string? = it.form("name");               // a field: null when the form has none
+ *          photo : upload? = it.upload("photo");           // a file: null when none was sent
+ *          if(photo != null) { photo!!.save(new file("photos/" + photo!!.name)); }
+ *          it.text("saved " + (name ?: "nobody"));
+ *      };
+ *
+ * A browser sends a form in one of two ways, and both are read:
+ *
+ *      application/x-www-form-urlencoded       name=Ada+King&age=36            fields only
+ *      multipart/form-data; boundary=...       one part a field or a file      what <input type="file"> needs
+ *
+ * AN UPLOAD is a file that came with a form: the name it had on the sender's
+ * machine, what the sender says it is ("image/png"), and its bytes. It is
+ * also what a client hands over to send one (`request.part("photo", sent)`,
+ * and a `@form` parameter of std.net.api):
+ *
+ *      sent := new upload(new file("me.png"), "image/png");
+ *      sent := new upload("notes.txt", "text/plain", "remember the milk".data);
+ *
+ * THE NAME IS THE SENDER'S WORD. `name` is whatever the other side wrote -
+ * it may hold folders (`../../etc/passwd`). `safe_name()` is its last part
+ * alone, with nothing but letters, digits, `.`, `-` and `_`: use that for a
+ * file on this machine.
+ *
+ * A form whose parts cannot be told apart (no boundary, a part without its
+ * heading) is http_error 400 where it is first asked for a field.
+ */
+class upload {
+    /** the name the file had where it came from (the sender's word: see safe_name) */
+    name : string = "";
+    /** what the sender says it is: "image/png", "application/pdf"; "" when it did not say */
+    type : string = "";
+    data : _int8[] = new _int8[0];
+
+    upload(name: string, type: string, data: _int8[]?) {
+        self->name = name;
+        self->type = type;
+        if(data != null) { self->data = data!!; }
+    }
+
+    /** the file `source`, to be sent. Throws io_exception when there is no such file. */
+    upload(source: file, type: string) {
+        if(!source.exists() || source.is_directory()) {
+            throw new io_exception("there is no file " + source.path + " to send");
+        }
+        name = source.name();
+        self->type = type;
+        read : _int8[]? = source.read_bytes();
+        if(read != null) { data = read!!; }
+    }
+
+    /** how many bytes it is */
+    def size() : _int64 { return sizeof(data); }
+
+    /** its bytes as text */
+    def text() : string {
+        if(sizeof(data) == 0) { return ""; }
+        return new string(data, 0, sizeof(data));
+    }
+
+    /** write it to `to` (a file that is there is replaced) */
+    def save(to: file) {
+        to.write_bytes(data);
+    }
+
+    /**
+     * The name without any folder, and with every character that is not a
+     * letter, a digit, `.`, `-` or `_` turned into `_`; "upload" when
+     * nothing is left, and for a name of dots alone.
+     */
+    def safe_name() : string {
+        start : _int64 = 0;
+        for(i : _int64 = 0; i < name.size(); i++) {
+            ch : _int64 = name.data[i];
+            if(ch == '/' || ch == '\\' || ch == ':') { start = i + 1; }
+        }
+        out := new string_builder("");
+        only_dots : bool = true;
+        for(i : _int64 = start; i < name.size(); i++) {
+            ch : _int64 = name.data[i];
+            is_letter : bool = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9');
+            if(is_letter || ch == '-' || ch == '_') { out.append_char(ch); only_dots = false; }
+            else if(ch == '.') { out.append_char(ch); }
+            else { out.append_char('_'); only_dots = false; }
+        }
+        if(out.size() == 0 || only_dots) { return "upload"; }
+        return out.build();
+    }
+}
+
+/** the parts of a request's body that is a form: read once, asked by name (http_exchange.form, .upload) */
+class http_form {
+    private field_names : list<string> = new list<string>();
+    private field_values : list<string> = new list<string>();
+    private file_names : list<string> = new list<string>();
+    private file_parts : list<upload> = new list<upload>();
+
+    /** the value of the first field called `name`; null when the form has none (a file is no field) */
+    def value(name: string) : string? {
+        for(i : _int64 = 0; i < field_names.size(); i++) {
+            if(field_names.at(i) == name) { return field_values.at(i); }
+        }
+        return null;
+    }
+
+    /** the first file sent under `name`; null when there is none */
+    def sent_file(name: string) : upload? {
+        for(i : _int64 = 0; i < file_names.size(); i++) {
+            if(file_names.at(i) == name) { return file_parts.at(i); }
+        }
+        return null;
+    }
+
+    /** how many fields and files the form has */
+    def size() : _int64 { return field_names.size() + file_names.size(); }
+
+    private def add_field(name: string, text: string) {
+        field_names.add(name);
+        field_values.add(text);
+    }
+
+    private def add_file(name: string, sent: upload) {
+        file_names.add(name);
+        file_parts.add(sent);
+    }
+
+    /**
+     * The form in a body of the type `type` (the request's Content-Type). A
+     * body that is no form at all is a form without fields.
+     * Throws http_error 400 for a form that cannot be read.
+     */
+    static def read(type: string, body: _int8[]) : http_form {
+        form := new http_form();
+        lower : string = type.to_lower();
+        if(lower.starts_with("application/x-www-form-urlencoded")) {
+            if(sizeof(body) == 0) { return form; }
+            keys := new list<string>();
+            values := new list<string>();
+            try {
+                url_codec.parse_query(new string(body, 0, sizeof(body)), keys, values);
+            } catch(bad: parse_exception) {
+                throw new http_error(400, "the form cannot be read: " + bad.get_message());
+            }
+            for(i : _int64 = 0; i < keys.size(); i++) { form.add_field(keys.at(i), values.at(i)); }
+            return form;
+        }
+        if(!lower.starts_with("multipart/form-data")) { return form; }
+
+        edge : string = setting_of(type, "boundary");
+        if(edge == "") { throw new http_error(400, "the form is in parts and its Content-Type names no boundary"); }
+        line : _int8[] = ("--" + edge).data!!;
+
+        // every part stands between two lines `--edge`; the last one is `--edge--`
+        at : _int64 = find(body, line, 0);
+        if(at < 0) { throw new http_error(400, "the form is in parts and none of them is there"); }
+        while(true) {
+            start : _int64 = at + sizeof(line);
+            if(start + 1 < sizeof(body) && body[start] == '-' && body[start + 1] == '-') { break; }      // --edge--: the end
+            // (the rest of the edge's line)
+            while(start < sizeof(body) && body[start] != '\n') { start++; }
+            start++;
+            next : _int64 = find(body, line, start);
+            if(next < 0) { throw new http_error(400, "the form is in parts and its last part does not end"); }
+
+            // the part: heading lines, an empty line, then the content up to the line end before the next edge
+            head_end : _int64 = end_of_heading(body, start, next);
+            if(head_end < 0) { throw new http_error(400, "a part of the form has no heading"); }
+            heading : string = "";
+            if(head_end > start) { heading = new string(body, start, head_end); }
+            content_start : _int64 = head_end;
+            while(content_start < next && body[content_start] != '\n') { content_start++; }      // the empty line
+            content_start++;
+            content_end : _int64 = next;
+            if(content_end > content_start && body[content_end - 1] == '\n') { content_end--; }
+            if(content_end > content_start && body[content_end - 1] == '\r') { content_end--; }
+            if(content_end < content_start) { content_end = content_start; }
+
+            disposition : string = heading_line(heading, "content-disposition");
+            name : string = setting_of(disposition, "name");
+            if(name == "") { throw new http_error(400, "a part of the form does not say its name"); }
+            content := new _int8[content_end - content_start];
+            for(i : _int64 = content_start; i < content_end; i++) { content[i - content_start] = body[i]; }
+
+            if(has_setting(disposition, "filename")) {
+                file_name : string = setting_of(disposition, "filename");
+                // (a file input left empty sends a part with no name and no bytes: no file)
+                if(file_name != "" || sizeof(content) > 0) {
+                    form.add_file(name, new upload(file_name, first_word(heading_line(heading, "content-type")), content));
+                }
+            } else if(sizeof(content) == 0) {
+                form.add_field(name, "");
+            } else {
+                form.add_field(name, new string(content, 0, sizeof(content)));
+            }
+            at = next;
+        }
+        return form;
+    }
+
+    /** where `wanted` first is in `text` at or after `from`; -1 when it is not there */
+    private static def find(text: _int8[], wanted: _int8[], from: _int64) : _int64 {
+        last : _int64 = sizeof(text) - sizeof(wanted);
+        for(at : _int64 = from; at <= last; at++) {
+            fits : bool = true;
+            for(i : _int64 = 0; i < sizeof(wanted) && fits; i++) {
+                if(text[at + i] != wanted[i]) { fits = false; }
+            }
+            if(fits) { return at; }
+        }
+        return 0 - 1;
+    }
+
+    /**
+     * Where the heading of the part in text[start .. end - 1] ends: the start
+     * of the empty line behind its last line (`start` itself for a part with
+     * no heading lines); -1 when no empty line is there.
+     */
+    private static def end_of_heading(text: _int8[], start: _int64, end: _int64) : _int64 {
+        line_start : _int64 = start;
+        for(i : _int64 = start; i < end; i++) {
+            if(text[i] != '\n') { continue; }
+            length : _int64 = i - line_start;
+            if(length > 0 && text[i - 1] == '\r') { length--; }
+            if(length == 0) { return line_start; }
+            line_start = i + 1;
+        }
+        return 0 - 1;
+    }
+
+    /** the value of the heading line `name: value` (name in small letters); "" when there is none */
+    private static def heading_line(heading: string, name: string) : string {
+        foreach(line in io_strings.split_lines(heading)) {
+            colon : _int64 = 0 - 1;
+            for(i : _int64 = 0; i < line.size() && colon < 0; i++) {
+                if(line.data[i] == ':') { colon = i; }
+            }
+            if(colon <= 0) { continue; }
+            if(io_strings.trim(line.substring(0, colon)).to_lower() == name) {
+                return io_strings.trim(line.substring(colon + 1, line.size()));
+            }
+        }
+        return "";
+    }
+
+    /** "image/png" of "image/png; charset=x" */
+    private static def first_word(value: string) : string {
+        for(i : _int64 = 0; i < value.size(); i++) {
+            if(value.data[i] == ';') { return io_strings.trim(value.substring(0, i)); }
+        }
+        return value;
+    }
+
+    /** is there a `key=` among the settings of `form-data; name="a"; filename="b"`? */
+    private static def has_setting(value: string, key: string) : bool {
+        return setting_start(value, key) >= 0;
+    }
+
+    /** the setting `key` of `form-data; name="a"; filename="b"` (with or without quotes); "" when there is none */
+    private static def setting_of(value: string, key: string) : string {
+        at : _int64 = setting_start(value, key);
+        if(at < 0 || at >= value.size()) { return ""; }
+        if(value.data[at] == '"') {
+            out := new string_builder("");
+            for(i : _int64 = at + 1; i < value.size(); i++) {
+                ch : _int64 = value.data[i];
+                if(ch == '\\' && i + 1 < value.size()) {
+                    i++;
+                    out.append_char(value.data[i]);
+                    continue;
+                }
+                if(ch == '"') { break; }
+                out.append_char(ch);
+            }
+            return out.build();
+        }
+        end : _int64 = at;
+        while(end < value.size() && value.data[end] != ';') { end++; }
+        return io_strings.trim(value.substring(at, end));
+    }
+
+    /** where the value of the setting `key` begins (behind its `=`); -1 when there is no such setting */
+    private static def setting_start(value: string, key: string) : _int64 {
+        lower : string = value.to_lower();
+        wanted : string = key + "=";
+        for(at : _int64 = 0; at + wanted.size() <= lower.size(); at++) {
+            // a setting begins the value, or stands behind `;` or a space
+            if(at > 0) {
+                before : _int64 = lower.data[at - 1];
+                if(before != ';' && before != ' ' && before != '\t') { continue; }
+            }
+            fits : bool = true;
+            for(i : _int64 = 0; i < wanted.size() && fits; i++) {
+                if(lower.data[at + i] != wanted.data[i]) { fits = false; }
+            }
+            if(fits) { return at + wanted.size(); }
+        }
+        return 0 - 1;
+    }
+}

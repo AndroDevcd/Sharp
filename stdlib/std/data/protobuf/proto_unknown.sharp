@@ -1,0 +1,74 @@
+mod std.proto;
+
+import ( std.io )
+
+/**
+ * The fields of a message that its class does not know: the ones a newer version of the .proto added. A class
+ * written with @proto_message keeps them while it reads and writes them out again, so a program that only passes a
+ * message through does not lose what it does not understand (what protobuf calls the unknown field set).
+ *
+ *     person := person.from_proto(bytes);
+ *     person.proto_unknown();                 // the fields that were not in the class, or null
+ *
+ * Every entry is a field number, a wire type and the raw bytes of its value: for a varint the 64 bits as a number,
+ * for fixed32 / fixed64 the 4 / 8 bytes, for a length-delimited field the payload, for a group everything between
+ * its start and end tags.
+ */
+class proto_unknown {
+    private numbers : list<_int64> = new list<_int64>();
+    private wires : list<_int64> = new list<_int64>();
+    private varints : list<_int64> = new list<_int64>();
+    private payloads : list<string> = new list<string>();
+
+    /** an empty set */
+    proto_unknown() {
+    }
+
+    /** how many fields are in the set */
+    def size() : _int64 {
+        return numbers.size();
+    }
+
+    /** the field number of entry `index` */
+    def number_at(index: _int64) : _int64 {
+        return numbers.at(index);
+    }
+
+    /** the wire type of entry `index`: 0 varint, 1 fixed64, 2 length-delimited, 3 group, 5 fixed32 */
+    def wire_at(index: _int64) : _int64 {
+        return wires.at(index);
+    }
+
+    /** the 64 bits of a varint entry */
+    def varint_at(index: _int64) : _int64 {
+        return varints.at(index);
+    }
+
+    /** the bytes of an entry that is not a varint */
+    def bytes_at(index: _int64) : _int8[] {
+        return payloads.at(index).data!!;
+    }
+
+    /** add a varint field */
+    def add_varint(number: _int64, value: _int64) {
+        numbers.add(number);
+        wires.add(0);
+        varints.add(value);
+        payloads.add("");
+    }
+
+    /** add a field of another wire type with the raw bytes of its value */
+    def add_bytes(number: _int64, wire_type: _int64, bytes: _int8[]) {
+        numbers.add(number);
+        wires.add(wire_type);
+        varints.add(0);
+        payloads.add(new string(bytes, 0, sizeof(bytes)));
+    }
+
+    /** write every entry into `out`, as it was read */
+    def write_to(out: proto_writer) {
+        for(i : _int64 = 0; i < numbers.size(); i++) {
+            out.write_raw_field(numbers.at(i), wires.at(i), varints.at(i), bytes_at(i));
+        }
+    }
+}

@@ -373,9 +373,18 @@ interface open_socket {
 class socket_hal : open_socket {
     private handle : _int64 = 0 - 1;
     private chunk := new _int8[8192];
+    private timeout : _int64 = 0 - 1;       // what set_timeout() told the system last; -1: nothing yet
 
     socket_hal(handle: _int64) {
         self->handle = handle;
+        // WHAT IS WRITTEN IS SENT AT ONCE (TCP_NODELAY). Left to itself the system holds a small write
+        // back until the other side has confirmed the one before it - and the other side waits with
+        // that, up to 40 thousandths of a second, for something of its own to send along. Two small
+        // writes in a row then take 40 ms: several answers one after the other, a head and its body.
+        yes := new _int32[1];
+        yes[0] = 1;
+        if(socket_system.is_windows()) { windows_sockets.setsockopt(handle, 6, 1, yes, 4); }
+        else { posix_sockets.setsockopt(handle, 6, 1, yes, 4); }
     }
 
     /** a connection to `port` of `host`. Throws socket_exception when the host is unknown or nothing accepts it. */
@@ -398,6 +407,9 @@ class socket_hal : open_socket {
     }
 
     override def set_timeout(milliseconds: _int64) {
+        // (a server sets it before every request, to the same time: the system is told once)
+        if(milliseconds == timeout) { return; }
+        timeout = milliseconds;
         if(socket_system.is_windows()) {
             value := new _int32[1];
             value[0] = milliseconds;
@@ -451,9 +463,12 @@ class socket_hal : open_socket {
 }
 
 class tcp_server {
+    /** how many connections the system keeps while nobody has accepted them yet (it refuses the ones beyond) */
+    private static const LISTEN_QUEUE : _int64 = 4096;
     private handle : _int64 = 0 - 1;
     private open : bool = false;
     private listening_on : _int64 = 0;
+    private sharing : bool = false;
 
     /**
      * Listen on `port` of this machine (0: any port that is free - port()
@@ -469,6 +484,16 @@ class tcp_server {
         listen_on(port, local_only ? 1 : 0);
     }
 
+    /** (for http_cluster, Linux) a port several processes listen on at once, the system sharing the connections out */
+    static def shared(port: _int64, local_only: bool) : tcp_server {
+        return new tcp_server(port, local_only ? 1 : 0, true);
+    }
+
+    private tcp_server(port: _int64, local_only: _int64, shares: bool) {
+        sharing = shares;
+        listen_on(port, local_only);
+    }
+
     private def listen_on(port: _int64, local_only: _int64) {
         if(port < 0 || port > 65535) { throw new illegal_argument_exception("tcp_server: a port is 0 to 65535, not " + port); }
         host_address : _int64 = 0;
@@ -478,14 +503,15 @@ class tcp_server {
         result : _int64 = 0;
         if(socket_system.is_windows()) {
             result = windows_sockets.bind(handle, address, 16);
-            if(result == 0) { result = windows_sockets.listen(handle, 64); }
+            if(result == 0) { result = windows_sockets.listen(handle, LISTEN_QUEUE); }
         } else {
             // (a port just used by a program that ended can be taken again at once)
             yes := new _int32[1];
             yes[0] = 1;
             posix_sockets.setsockopt(handle, 1, 2, yes, 4);
+            if(sharing) { posix_sockets.setsockopt(handle, 1, 15, yes, 4); }       // SO_REUSEPORT
             result = posix_sockets.bind(handle, address, 16);
-            if(result == 0) { result = posix_sockets.listen(handle, 64); }
+            if(result == 0) { result = posix_sockets.listen(handle, LISTEN_QUEUE); }
         }
         if(result != 0) {
             why : string = socket_system.last_error();
@@ -505,6 +531,11 @@ class tcp_server {
     /** the port this server listens on */
     def port() : _int64 {
         return listening_on;
+    }
+
+    /** the listening socket as the system knows it (for socket_readiness: "is someone connecting?") */
+    def system_handle() : _int64 {
+        return handle;
     }
 
     def is_open() : bool {

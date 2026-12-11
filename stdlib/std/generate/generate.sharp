@@ -1,0 +1,824 @@
+mod std.generate;
+
+import ( std.io, std.reflect )
+
+/**
+ * GENERATORS: code that writes code, while a program is COMPILED
+ *
+ *      annotation json(name: string = "")
+ *
+ *      class json_generator base generator<json> {
+ *          override def write(target: declared, code: generated_code) {
+ *              lines := new list<string>();
+ *              foreach(field in target.fields) { lines.add(`out.append(${field.name});`); }
+ *              code.add(`
+ *                  mutate ${target.name} {
+ *                      def to_text() : string {
+ *                          out := new string_builder();
+ *                          ${generated_code.lines(lines)}
+ *                          return out.to_string()!!;
+ *                      }
+ *                  }
+ *              `);
+ *          }
+ *      }
+ *
+ *      @json class point { x : _int64 = 0; y : _int64 = 0; }      point has to_text() now
+ *
+ * A class that extends `generator<t>` is a generator for the annotation t.
+ * The compiler finds it by that. When a program that has such a class is
+ * compiled, and some class of the program has the annotation t - written in
+ * front of it, under an alias, or carried by another annotation - the
+ * compiler
+ *
+ *   1. builds the generator, with the module it is in and what that module
+ *      imports, as a small program of its own, and runs it;
+ *   2. calls `write` once for every such class, handing it what the class
+ *      declares (`declared`), and `finish` once at the end with all of them.
+ *      A class counts when the annotation is on the class itself OR on a
+ *      field, a function or a parameter of it. A function that has it and
+ *      stands outside every class brings its MODULE: `kind` is "module", and
+ *      `functions` / `fields` are what the module declares outside its
+ *      classes (code for it is plain functions - there is nothing to `mutate`);
+ *   3. takes the text handed to `code.add` and compiles it with the program,
+ *      as if it stood in a file of it. A project build also puts it in
+ *      `build/generated/`, to be read.
+ *
+ * A GENERATOR NEVER RUNS IN THE PROGRAM. It runs while the compiler does, and
+ * is gone before the program starts: it sees what the program DECLARES -
+ * names, types, annotations - and no value the program ever holds. It is not
+ * part of the executable, and `new json_generator()` in a program is an
+ * error (E0719).
+ *
+ * WHAT IT WRITES IS CODE LIKE ANY OTHER, checked by the rules a typed file is
+ * checked by: a `mutate` of a `stable` class is refused, a name that is taken
+ * is taken. A generator that cannot write for a class says so with
+ * `code.error(target, "...")`, which is reported at that class.
+ *
+ * The text is one file's worth of Sharp. When it does not begin with `mod`,
+ * it is put in the module of the class it was written for, where that class's
+ * own name means the class; every other name is best written with its module
+ * (`target.full_name`, a type's `source`).
+ *
+ * THE RULES OF A GENERATOR CLASS: it extends `generator<t>` directly, it is
+ * made without arguments (`new json_generator()`), and its module - with
+ * whatever that imports - must not need the code that generators write.
+ *
+ *      (Java: an annotation processor. Kotlin: KSP. C#: a source generator.
+ *      There the generator is a separate artifact handed to the compiler;
+ *      here it is a class the compiler picks out and leaves out.)
+ */
+
+/** what a generator may answer besides `write` (declared without a body, so that a generator class can give its own) */
+interface generator_steps {
+    def finish(all: list<declared>, code: generated_code);
+}
+
+/** extend this to write code for every class that has the annotation t */
+class generator<t> : generator_steps {
+    /**
+     * Called once for each class that has the annotation: `code.add` what is
+     * to be compiled for it. EVERY generator gives this one - it is declared
+     * without a body, and a generator class that leaves it out does not compile.
+     */
+    def write(target: declared, code: generated_code);
+
+    /** called once after the last `write`, with every class there was: for code about all of them together. May be left out. */
+    override def finish(all: list<declared>, code: generated_code) { }
+}
+
+/** a type as it is declared */
+class declared_type {
+    /** the type as source that means the same in every file: "std#list<shop#order>?" ("" when it is not written: `x := 5;`) */
+    source : string;
+    /** false for a field written without a type (`x := compute();`): what it is, is not known when generators run */
+    is_known : bool;
+    is_nullable : bool;
+    is_array : bool;
+    /** a plain number (`_int64`, `decimal` ...), not `bool` */
+    is_number : bool;
+    is_bool : bool;
+    /** `string` */
+    is_text : bool;
+    /** the class it names, with its module ("shop#order"); "" for a number, a function value, a type parameter */
+    class_name : string;
+    /** an enum: `class_name` is the enum, and `enum_values` its values by name, in the order they are declared */
+    is_enum : bool;
+    enum_values : list<string> = new list<string>();
+    /** the annotations in front of the class it names, each with its module ("std.json#json") - see has_annotation */
+    annotations : list<string> = new list<string>();
+    /** `list<order>`: the types between `<` and `>`, in order (empty for a type without) */
+    arguments : list<declared_type> = new list<declared_type>();
+
+    /** @param marks  1 known, 2 nullable, 4 array, 8 number, 16 bool, 32 text, 64 an enum - added up */
+    declared_type(source: string, marks: _int64, class_name: string) {
+        self->source = source;
+        self->class_name = class_name;
+        is_known = (marks & 1) != 0;
+        is_nullable = (marks & 2) != 0;
+        is_array = (marks & 4) != 0;
+        is_number = (marks & 8) != 0;
+        is_bool = (marks & 16) != 0;
+        is_text = (marks & 32) != 0;
+        is_enum = (marks & 64) != 0;
+    }
+
+    /**
+     * Does the class this type names have the annotation in front of it?
+     * By the annotation's name with its module: `type.has_annotation("std.json#json")`.
+     * (What the annotation's values are is only known for the class a generator writes for.)
+     */
+    def has_annotation(full_name: string) : bool {
+        foreach(one in annotations) {
+            if(one == full_name) { return true; }
+        }
+        return false;
+    }
+
+    /** (the compiler's) the annotations of the class, with commas between them */
+    def with_annotations(names: string) : declared_type {
+        from : _int64 = 0;
+        for(i : _int64 = 0; i <= names.size(); i++) {
+            if(i < names.size() && names.at(i).value != ',') { continue; }
+            if(i > from) { annotations.add(names.substring(from, i)); }
+            from = i + 1;
+        }
+        return self;
+    }
+
+    /** (the compiler's) one more type argument */
+    def with_argument(type: declared_type) : declared_type {
+        arguments.add(type);
+        return self;
+    }
+
+    /** (the compiler's) the names of the enum's values, with commas between them */
+    def with_enum_values(names: string) : declared_type {
+        from : _int64 = 0;
+        for(i : _int64 = 0; i <= names.size(); i++) {
+            if(i < names.size() && names.at(i).value != ',') { continue; }
+            if(i > from) { enum_values.add(names.substring(from, i)); }
+            from = i + 1;
+        }
+        return self;
+    }
+}
+
+/**
+ * A FUNCTION WRITTEN IN AN ANNOTATION. An annotation may hold a function
+ * (`annotation guard(check: (request)(bool))`, `@guard(signed_in)`,
+ * `@guard({ r -> r.is_local() })`). That function is code of the program
+ * being compiled: a generator cannot call it - `find<guard>()!!.check` is a
+ * stand-in that throws, and an array of functions is empty. What a generator
+ * gets instead is this description of it:
+ *
+ *      check := function.function_of<guard>("check")!!;
+ *      check.text              "signed_in" - as it is written; a lambda whole: "{ r -> r.is_local() }"
+ *      check.full_name         "shop#shop_server.signed_in" ("" for a lambda)
+ *      check.is_lambda         false
+ *      check.reference()       what names it from ANY place: the full name, or the lambda's text
+ *      check.parameters        each with its `name` and `type` (a declared_type): `asked`, std.net#http_exchange
+ *      check.result            its result type; null for a function that gives nothing
+ *      check.file, check.line  where it is written (for a lambda: where the annotation is)
+ *
+ *      code.add(`... sharp_check : (std.net#http_exchange)(bool) = ${check.reference()}; ...`);
+ *
+ * `functions_of<guards>("checks")` gives every function of an array, in
+ * order. Put where a value of the function's type is expected, the text is
+ * that function again.
+ */
+class written_function {
+    /** the value as it is written: a name ("signed_in", "rules.even") or a whole lambda */
+    text : string;
+    /** the function's name with its module and class ("shop#rules.even"); "" for a lambda, and for a name the compiler will report */
+    full_name : string;
+    is_lambda : bool;
+    /** its parameters: for a named function as it declares them, for a lambda as it is written (the types the annotation declares) */
+    parameters : list<written_parameter> = new list<written_parameter>();
+    /** what it gives; null when it gives nothing */
+    result : declared_type?;
+    /** where it is written: the function's declaration - or, for a lambda, the annotation - file and line */
+    file : string;
+    line : _int64;
+
+    written_function(text: string, full_name: string, is_lambda: bool, file: string, line: _int64) {
+        self->text = text;
+        self->full_name = full_name;
+        self->is_lambda = is_lambda;
+        self->file = file;
+        self->line = line;
+    }
+
+    /** the source that names this function from any place in the program: its full name - or, for a lambda, the lambda */
+    def reference() : string {
+        if(is_lambda || full_name == "") { return text; }
+        return full_name;
+    }
+
+    /** (the compiler's) one more parameter */
+    def with_parameter(name: string, type: declared_type) : written_function {
+        parameters.add(new written_parameter(name, type));
+        return self;
+    }
+
+    /** (the compiler's) its result */
+    def with_result(type: declared_type) : written_function {
+        result = type;
+        return self;
+    }
+}
+
+/** a parameter of a written_function */
+class written_parameter {
+    name : string;
+    type : declared_type;
+
+    written_parameter(name: string, type: declared_type) {
+        self->name = name;
+        self->type = type;
+    }
+}
+
+/**
+ * THE CLASSES WRITTEN IN AN ANNOTATION. An annotation may hold a class
+ * (`annotation database(entities: class_info[])`, `@database(entities: { user, post })`):
+ * at run time its value is the class_info of that class; a generator is handed the class
+ * itself, DESCRIBED as every class it is written for is - its fields with their types and
+ * annotations, its functions, its place in the source:
+ *
+ *      entities : list<declared> = target.classes_of<database>("entities");
+ *      foreach(entity in entities) {
+ *          foreach(field in entity.fields) { ... field.name, field.type.source, field.find<column>() ... }
+ *      }
+ *      owner : declared? = field.class_of<foreign_key>("entity");
+ *
+ * The compiler has checked each name, so the classes are there; a name that names no class is
+ * reported by the compile proper, and a generator would only see it missing from the list.
+ */
+class written_values {
+    private annotations : list<string> = new list<string>();
+    private names : list<string> = new list<string>();
+    private made : list<written_function> = new list<written_function>();
+    private class_annotations : list<string> = new list<string>();
+    private class_names : list<string> = new list<string>();
+    private class_numbers : list<_int64> = new list<_int64>();
+
+    /** the class numbered `number` (declared.known) is written for the value `value` of the annotation with this full name */
+    def add_class(annotation: string, value: string, number: _int64) {
+        class_annotations.add(annotation);
+        class_names.add(value);
+        class_numbers.add(number);
+    }
+
+    /** the numbers of the classes written for the value, in order */
+    def numbers_of(annotation: string, value: string) : list<_int64> {
+        found := new list<_int64>();
+        for(i : _int64 = 0; i < class_numbers.size(); i++) {
+            if(class_annotations.at(i) == annotation && class_names.at(i) == value) { found.add(class_numbers.at(i)); }
+        }
+        return found;
+    }
+
+    def add(annotation: string, value: string, function: written_function) {
+        annotations.add(annotation);
+        names.add(value);
+        made.add(function);
+    }
+
+    /** every function written for the value `value` of the annotation with this full name, in order */
+    def all_of(annotation: string, value: string) : list<written_function> {
+        found := new list<written_function>();
+        for(i : _int64 = 0; i < made.size(); i++) {
+            if(annotations.at(i) == annotation && names.at(i) == value) { found.add(made.at(i)); }
+        }
+        return found;
+    }
+}
+
+/** a parameter of a function or a constructor */
+class declared_parameter {
+    name : string;
+    type : declared_type;
+    private mirror : parameter_info?;
+    private functions_written : written_values = new written_values();
+
+    declared_parameter(name: string, type: declared_type, mirror: parameter_info?) {
+        self->name = name;
+        self->type = type;
+        self->mirror = mirror;
+    }
+
+    /** is the annotation x written in front of it? */
+    def has<x>() : bool { return mirror != null && mirror!!.has<x>(); }
+
+    /** its annotation x with the values written, or null */
+    def find<x>() : x? {
+        if(mirror == null) { return null; }
+        return mirror!!.find<x>();
+    }
+
+    /** (the compiler's) a function written as the value `value` of an annotation in front of this */
+    def wrote(annotation: string, value: string, function: written_function) : declared_parameter {
+        functions_written.add(annotation, value, function);
+        return self;
+    }
+
+    /** the function written for the value `value` of the annotation x (written_function); null when none is */
+    def function_of<x>(value: string) : written_function? {
+        all := functions_of<x>(value);
+        if(all.size() == 0) { return null; }
+        return all.at(0);
+    }
+
+    /** the functions written for the value `value` of the annotation x - an array of them - in order */
+    def functions_of<x>(value: string) : list<written_function> {
+        return functions_written.all_of(reflect.of<x>().full_name, value);
+    }
+
+    /** the function written for the value `value` of the annotation x as source that names it (written_function.reference); "" when none is */
+    def written<x>(value: string) : string {
+        found := function_of<x>(value);
+        if(found == null) { return ""; }
+        return found!!.reference();
+    }
+
+    /** ... for an array of them: each as source that names it, in order */
+    def written_all<x>(value: string) : list<string> {
+        texts := new list<string>();
+        foreach(one in functions_of<x>(value)) { texts.add(one.reference()); }
+        return texts;
+    }
+
+    /** (the compiler's) the class numbered `number` is written as the value `value` of an annotation in front of this */
+    def wrote_class(annotation: string, value: string, number: _int64) : declared_parameter {
+        functions_written.add_class(annotation, value, number);
+        return self;
+    }
+
+    /** the class written for the value `value` of the annotation x, described (a `declared`); null when there is none */
+    def class_of<x>(value: string) : declared? {
+        all := classes_of<x>(value);
+        if(all.size() == 0) { return null; }
+        return all.at(0);
+    }
+
+    /** the classes written for the value `value` of the annotation x - an array of them - described, in order */
+    def classes_of<x>(value: string) : list<declared> {
+        found := new list<declared>();
+        foreach(number in functions_written.numbers_of(reflect.of<x>().full_name, value)) { found.add(declared.known_at(number)); }
+        return found;
+    }
+}
+
+/** a function or a constructor of a class */
+class declared_function {
+    name : string;
+    parameters : list<declared_parameter> = new list<declared_parameter>();
+    /** what it gives; null for a function that gives nothing, and for a constructor */
+    result : declared_type?;
+    is_static : bool;
+    is_private : bool;
+    is_protected : bool;
+    is_constructor : bool;
+    /** (the compiler's: where its annotations are read) */
+    mirror : function_info?;
+    private functions_written : written_values = new written_values();
+
+    /** @param marks  1 static, 2 private, 4 protected, 8 a constructor - added up */
+    declared_function(name: string, result: declared_type?, marks: _int64, mirror: function_info?) {
+        self->name = name;
+        self->result = result;
+        self->mirror = mirror;
+        is_static = (marks & 1) != 0;
+        is_private = (marks & 2) != 0;
+        is_protected = (marks & 4) != 0;
+        is_constructor = (marks & 8) != 0;
+    }
+
+    def has<x>() : bool { return mirror != null && mirror!!.has<x>(); }
+
+    def find<x>() : x? {
+        if(mirror == null) { return null; }
+        return mirror!!.find<x>();
+    }
+
+    /** (the compiler's) a function written as the value `value` of an annotation in front of this */
+    def wrote(annotation: string, value: string, function: written_function) : declared_function {
+        functions_written.add(annotation, value, function);
+        return self;
+    }
+
+    /** the function written for the value `value` of the annotation x (written_function); null when none is */
+    def function_of<x>(value: string) : written_function? {
+        all := functions_of<x>(value);
+        if(all.size() == 0) { return null; }
+        return all.at(0);
+    }
+
+    /** the functions written for the value `value` of the annotation x - an array of them - in order */
+    def functions_of<x>(value: string) : list<written_function> {
+        return functions_written.all_of(reflect.of<x>().full_name, value);
+    }
+
+    /** the function written for the value `value` of the annotation x as source that names it (written_function.reference); "" when none is */
+    def written<x>(value: string) : string {
+        found := function_of<x>(value);
+        if(found == null) { return ""; }
+        return found!!.reference();
+    }
+
+    /** ... for an array of them: each as source that names it, in order */
+    def written_all<x>(value: string) : list<string> {
+        texts := new list<string>();
+        foreach(one in functions_of<x>(value)) { texts.add(one.reference()); }
+        return texts;
+    }
+
+    /** (the compiler's) the class numbered `number` is written as the value `value` of an annotation in front of this */
+    def wrote_class(annotation: string, value: string, number: _int64) : declared_function {
+        functions_written.add_class(annotation, value, number);
+        return self;
+    }
+
+    /** the class written for the value `value` of the annotation x, described (a `declared`); null when there is none */
+    def class_of<x>(value: string) : declared? {
+        all := classes_of<x>(value);
+        if(all.size() == 0) { return null; }
+        return all.at(0);
+    }
+
+    /** the classes written for the value `value` of the annotation x - an array of them - described, in order */
+    def classes_of<x>(value: string) : list<declared> {
+        found := new list<declared>();
+        foreach(number in functions_written.numbers_of(reflect.of<x>().full_name, value)) { found.add(declared.known_at(number)); }
+        return found;
+    }
+}
+
+/** a field of a class */
+class declared_field {
+    name : string;
+    type : declared_type;
+    is_static : bool;
+    is_private : bool;
+    is_protected : bool;
+    is_const : bool;
+    private mirror : field_info?;
+    private functions_written : written_values = new written_values();
+
+    /** @param marks  1 static, 2 private, 4 protected, 8 const - added up */
+    declared_field(name: string, type: declared_type, marks: _int64, mirror: field_info?) {
+        self->name = name;
+        self->type = type;
+        self->mirror = mirror;
+        is_static = (marks & 1) != 0;
+        is_private = (marks & 2) != 0;
+        is_protected = (marks & 4) != 0;
+        is_const = (marks & 8) != 0;
+    }
+
+    /** is the annotation x written in front of it? */
+    def has<x>() : bool { return mirror != null && mirror!!.has<x>(); }
+
+    /** its annotation x with the values written (defaults filled in), or null */
+    def find<x>() : x? {
+        if(mirror == null) { return null; }
+        return mirror!!.find<x>();
+    }
+
+    /** (the compiler's) a function written as the value `value` of an annotation in front of this */
+    def wrote(annotation: string, value: string, function: written_function) : declared_field {
+        functions_written.add(annotation, value, function);
+        return self;
+    }
+
+    /** the function written for the value `value` of the annotation x (written_function); null when none is */
+    def function_of<x>(value: string) : written_function? {
+        all := functions_of<x>(value);
+        if(all.size() == 0) { return null; }
+        return all.at(0);
+    }
+
+    /** the functions written for the value `value` of the annotation x - an array of them - in order */
+    def functions_of<x>(value: string) : list<written_function> {
+        return functions_written.all_of(reflect.of<x>().full_name, value);
+    }
+
+    /** the function written for the value `value` of the annotation x as source that names it (written_function.reference); "" when none is */
+    def written<x>(value: string) : string {
+        found := function_of<x>(value);
+        if(found == null) { return ""; }
+        return found!!.reference();
+    }
+
+    /** ... for an array of them: each as source that names it, in order */
+    def written_all<x>(value: string) : list<string> {
+        texts := new list<string>();
+        foreach(one in functions_of<x>(value)) { texts.add(one.reference()); }
+        return texts;
+    }
+
+    /** (the compiler's) the class numbered `number` is written as the value `value` of an annotation in front of this */
+    def wrote_class(annotation: string, value: string, number: _int64) : declared_field {
+        functions_written.add_class(annotation, value, number);
+        return self;
+    }
+
+    /** the class written for the value `value` of the annotation x, described (a `declared`); null when there is none */
+    def class_of<x>(value: string) : declared? {
+        all := classes_of<x>(value);
+        if(all.size() == 0) { return null; }
+        return all.at(0);
+    }
+
+    /** the classes written for the value `value` of the annotation x - an array of them - described, in order */
+    def classes_of<x>(value: string) : list<declared> {
+        found := new list<declared>();
+        foreach(number in functions_written.numbers_of(reflect.of<x>().full_name, value)) { found.add(declared.known_at(number)); }
+        return found;
+    }
+}
+
+/**
+ * A class, an interface or an enum of the program being compiled, as it is
+ * DECLARED: what a generator is handed for each one that has its annotation.
+ *
+ * The annotations are read with the words std.reflect has - `has<x>()`,
+ * `find<x>()` - on the class and on each field, function and parameter. They
+ * answer for the annotations a generator can know: the ones declared in the
+ * generator's own module and in what that module imports (its own annotation
+ * always is).
+ */
+class declared {
+    /** its name as written: "point" */
+    name : string;
+    /** with its module: "shop#point" */
+    full_name : string;
+    /** the module it is in: "shop" ("" for a file without one) */
+    module : string;
+    /** the file it is written in, and the line of its name there */
+    file : string;
+    line : _int64;
+    /** "class", "interface" or "enum" - or "module": what a module declares outside every class (`name` is the module's) */
+    kind : string;
+    /** a `stable` class: nothing can be added to it with `mutate` */
+    is_stable : bool = false;
+    /** the class above it as source ("shop#shape"); "" when none is written */
+    base_class : string = "";
+    /** the interfaces it names, as source */
+    interfaces : list<string> = new list<string>();
+    /** the names of its type parameters (`class box<t>`: "t") */
+    type_parameters : list<string> = new list<string>();
+    /** its own fields, functions and constructors, in the order they are written (not those of the classes above it) */
+    fields : list<declared_field> = new list<declared_field>();
+    functions : list<declared_function> = new list<declared_function>();
+    constructors : list<declared_function> = new list<declared_function>();
+
+    /** (the compiler's: which of the classes handed over this one is, and where its annotations are read) */
+    index : _int64;
+    mirror : class_info?;
+
+    // the classes named in annotations, described (class_of / classes_of): the compiler hands them over before the generators run
+    private static known : list<declared> = new list<declared>();
+    static def set_known(all: list<declared>) { known = all; }
+    static def known_at(number: _int64) : declared { return known.at(number); }
+    private functions_written : written_values = new written_values();
+
+    declared(name: string, full_name: string, module: string, file: string, line: _int64, kind: string, index: _int64) {
+        self->name = name;
+        self->full_name = full_name;
+        self->module = module;
+        self->file = file;
+        self->line = line;
+        self->kind = kind;
+        self->index = index;
+    }
+
+    /** is the annotation x on it - written there, under an alias, or carried by one that is? */
+    def has<x>() : bool { return mirror != null && mirror!!.has<x>(); }
+
+    /** its annotation x with the values written (defaults filled in), or null */
+    def find<x>() : x? {
+        if(mirror == null) { return null; }
+        return mirror!!.find<x>();
+    }
+
+    /** (the compiler's) a function written as the value `value` of an annotation in front of this */
+    def wrote(annotation: string, value: string, function: written_function) : declared {
+        functions_written.add(annotation, value, function);
+        return self;
+    }
+
+    /** the function written for the value `value` of the annotation x (written_function); null when none is */
+    def function_of<x>(value: string) : written_function? {
+        all := functions_of<x>(value);
+        if(all.size() == 0) { return null; }
+        return all.at(0);
+    }
+
+    /** the functions written for the value `value` of the annotation x - an array of them - in order */
+    def functions_of<x>(value: string) : list<written_function> {
+        return functions_written.all_of(reflect.of<x>().full_name, value);
+    }
+
+    /** the function written for the value `value` of the annotation x as source that names it (written_function.reference); "" when none is */
+    def written<x>(value: string) : string {
+        found := function_of<x>(value);
+        if(found == null) { return ""; }
+        return found!!.reference();
+    }
+
+    /** ... for an array of them: each as source that names it, in order */
+    def written_all<x>(value: string) : list<string> {
+        texts := new list<string>();
+        foreach(one in functions_of<x>(value)) { texts.add(one.reference()); }
+        return texts;
+    }
+
+    /** (the compiler's) the class numbered `number` is written as the value `value` of an annotation in front of this */
+    def wrote_class(annotation: string, value: string, number: _int64) : declared {
+        functions_written.add_class(annotation, value, number);
+        return self;
+    }
+
+    /** the class written for the value `value` of the annotation x, described (a `declared`); null when there is none */
+    def class_of<x>(value: string) : declared? {
+        all := classes_of<x>(value);
+        if(all.size() == 0) { return null; }
+        return all.at(0);
+    }
+
+    /** the classes written for the value `value` of the annotation x - an array of them - described, in order */
+    def classes_of<x>(value: string) : list<declared> {
+        found := new list<declared>();
+        foreach(number in functions_written.numbers_of(reflect.of<x>().full_name, value)) { found.add(declared.known_at(number)); }
+        return found;
+    }
+
+    /** its field with this name, or null */
+    def field(name: string) : declared_field? {
+        for(i : _int64 = 0; i < fields.size(); i++) {
+            if(fields.at(i).name == name) { return fields.at(i); }
+        }
+        return null;
+    }
+
+    /** is a field or a function of it called this? */
+    def has_member(name: string) : bool {
+        return field(name) != null || has_function(name);
+    }
+
+    /**
+     * Is a function of it called this? (Its own functions, not its fields: what a generator asks
+     * before it writes a function of that name - a field of the same name does not stand in the way.)
+     */
+    def has_function(name: string) : bool {
+        for(i : _int64 = 0; i < functions.size(); i++) {
+            if(functions.at(i).name == name) { return true; }
+        }
+        return false;
+    }
+}
+
+/** what a generator hands back: the code to compile, and what it has to say about a class */
+class generated_code {
+    private records : string_builder = new string_builder();
+    private generator_now : _int64 = 0;
+    private target_now : _int64 = 0 - 1;
+
+    /**
+     * Code for the compiler: one file's worth of Sharp - a `mutate` block, new
+     * classes, functions. Without a `mod` line of its own it is put in the
+     * module of the class being written for.
+     */
+    def add(text: string) {
+        record("code", target_now, text);
+    }
+
+    /**
+     * Code for ONE class, from `finish` - where a generator that had to see
+     * every class first writes for each of them. As `add` in `write`: without
+     * a `mod` line the text goes into that class's module.
+     */
+    def add_for(target: declared, text: string) {
+        record("code", target.index, text);
+    }
+
+    /**
+     * This class cannot be written for: an error at the class, and the build
+     * stops. The error also shows the line of the generator that said it.
+     */
+    def error(target: declared, message: string) {
+        record("error", target.index, said_at() + message);
+    }
+
+    /** something to say about a class that does not stop the build */
+    def warning(target: declared, message: string) {
+        record("warning", target.index, said_at() + message);
+    }
+
+    /**
+     * Where the generator is that called `error` / `warning`, as the first
+     * line of what is recorded: `@<file>|<line>` and a line end ("" when it
+     * cannot be told). Read from the call stack: the last function on it that
+     * is not this library's.
+     */
+    private def said_at() : string {
+        trace : string? = new exception("").stack_trace;
+        if(trace == null) { return ""; }
+        text : string = trace!!;
+        found_file : string = "";
+        found_line : string = "";
+        from : _int64 = 0;
+        for(i : _int64 = 0; i <= text.size(); i++) {
+            if(i < text.size() && text.at(i).value != '\n') { continue; }
+            line : string = text.substring(from, i);
+            from = i + 1;
+            // `Source "<file>", line <n>, in <module>#<function>`
+            open : _int64 = place_of(line, "Source \"");
+            close : _int64 = place_of(line, "\", line ");
+            where : _int64 = place_of(line, ", in ");
+            if(open < 0 || close < 0 || where < close) { continue; }
+            function : string = line.substring(where + 5, line.size());
+            if(function.starts_with("std.generate#") || function.starts_with("std#") || function.starts_with("platform")) { continue; }
+            if(function.starts_with("sharp_generators_run#")) { continue; }
+            found_file = line.substring(open + 8, close);
+            found_line = line.substring(close + 8, where);
+        }
+        if(found_file == "") { return ""; }
+        return "@" + found_file + "|" + found_line + "\n";
+    }
+
+    /** where `part` begins in `text`; -1 when it is not in it */
+    private def place_of(text: string, part: string) : _int64 {
+        for(i : _int64 = 0; i + part.size() <= text.size(); i++) {
+            same : bool = true;
+            for(k : _int64 = 0; k < part.size() && same; k++) {
+                if(text.at(i + k).value != part.at(k).value) { same = false; }
+            }
+            if(same) { return i; }
+        }
+        return 0 - 1;
+    }
+
+    /** `wanted`, with an underscore added for as long as a field or a function of the class is called that */
+    def unique_name(target: declared, wanted: string) : string {
+        name : string = wanted;
+        while(target.has_member(name)) { name = name + "_"; }
+        return name;
+    }
+
+    /**
+     * Text as a string literal of Sharp source, quotes included: `"` and the
+     * backslash escaped, `$` doubled. For a value the generator knows (a name
+     * from an annotation) that the written code is to hold as text:
+     *
+     *      code.add(`def label() : string { return ${generated_code.literal(note.text)}; }`);
+     */
+    static def literal(text: string) : string {
+        made := new string_builder("");
+        made.append("\"");
+        for(i : _int64 = 0; i < text.size(); i++) {
+            ch : _int64 = text.at(i).value;
+            if(ch == 34 || ch == 92) { made.append("\\"); }
+            if(ch == 36) { made.append("$$"); }
+            made.append(text.substring(i, i + 1));
+        }
+        made.append("\"");
+        return made.build();
+    }
+
+    /**
+     * Lines as one text, a line's end between them and none after the last:
+     * what a `${ }` alone on its line in a text block takes - each line is
+     * put at the place it stands, and no lines leave no line behind.
+     */
+    static def lines(all: list<string>) : string {
+        text := new string_builder();
+        for(i : _int64 = 0; i < all.size(); i++) {
+            if(i > 0) { text.append("\n"); }
+            text.append(all.at(i));
+        }
+        return text.to_string()!!;
+    }
+
+    // ------------------------------------------------------------------ for the program the compiler writes around a generator
+
+    /** which generator is writing, and for which class (-1: for all of them, in `finish`) */
+    def writing_for(generator: _int64, target: _int64) {
+        generator_now = generator;
+        target_now = target;
+    }
+
+    /** everything that was handed over, to the file the compiler reads */
+    def save(path: string) {
+        new file(path).write_text(records.to_string()!!);
+    }
+
+    /** one record: `#<kind> <generator> <class> <length>`, a line end, the text, a line end */
+    private def record(kind: string, target: _int64, text: string) {
+        records.append("#" + kind + " " + generator_now + " " + target + " " + text.size() + "\n");
+        records.append(text);
+        records.append("\n");
+    }
+}

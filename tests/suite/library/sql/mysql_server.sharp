@@ -1,0 +1,883 @@
+mod suite.library.sql.mysql_server;
+
+import ( std.testing, std.io, std.net, std.sql, std.crypto, std.data, std.time, suite.library.sql.fake_mysql )
+
+/**
+ * THE MYSQL DRIVER against the fake server (fake_mysql.sharp): the whole conversation over real sockets. See mysql.sharp for
+ * the known-answer tests of the scrambles, packets and values. None of this is a real MySQL or MariaDB.
+ */
+
+def my_started() : fake_mysql {
+    server := new fake_mysql();
+    server.start();
+    return server;
+}
+
+def my_connected(server: fake_mysql) : mysql_connection {
+    return mysql_connection.connect(server.settings());
+}
+
+def no_args() : db_value[] { return new db_value[0]; }
+
+def one_text(first: string) : db_value[] {
+    made := new db_value[1];
+    made[0] = db_value.of_text(first);
+    return made;
+}
+
+def one_whole(first: _int64) : db_value[] {
+    made := new db_value[1];
+    made[0] = db_value.of_whole(first);
+    return made;
+}
+
+def hex_of(text: string) : _int8[] {
+    return hex.decode_bytes(text)!!;
+}
+
+def all_rows(connection: mysql_connection, text: string, args: db_value[]) : list<db_row> {
+    return new db_rows(connection.query(text, args), null).list();
+}
+
+def rows_as_text(connection: mysql_connection, text: string, args: db_value[]) : string {
+    parts := new list<string>();
+    rows := all_rows(connection, text, args);
+    for(r : _int64 = 0; r < rows.size(); r++) {
+        cells_here := new list<string>();
+        row := rows.at(r);
+        for(i : _int64 = 0; i < row.size(); i++) { cells_here.add(row.is_null_at(i) ? "NULL" : row.text_at(i)); }
+        parts.add(io_strings.join(cells_here, ","));
+    }
+    return io_strings.join(parts, ";");
+}
+
+def int_text_rule(text: string) : my_rule {
+    return my_rule.of(text).column("n", 3).column("name", 253);
+}
+
+def four_cells(a: string, b: string, c: string, d: string) : list<string> {
+    made := new list<string>();
+    made.add(a); made.add(b); made.add(c); made.add(d);
+    return made;
+}
+
+def push_row(rule: my_rule, first: string, second: string) {
+    rule.row(two_cells(first, second));
+}
+
+tests "suite.library.sql.mysql_server" {
+    tests "login" {
+        test "mysql_native_password: the answer the documentation says, and what the server was told" {
+            server := my_started();
+            c := my_connected(server);
+            // (the fake server notes the login on its own thread: on a busy machine it may do so a moment after the client returned)
+            for(waited : _int64 = 0; waited < 200 && server.config().logins < 1; waited++) { thread.sleep(10); }
+            expect(server.config().logins).should_be(1);
+            expect(server.config().user_seen).should_be("app");
+            expect(server.config().database_seen).should_be("shop");
+            expect(server.config().plugin_seen).should_be("mysql_native_password");
+            expect(server.logged("login user=app database=shop plugin=mysql_native_password token=b32bb3a583e1340c0a1108d58b1be49781ad8c2f")).should_be(1);
+            expect_true((server.config().flags_seen & mysql_protocol.CLIENT_PROTOCOL_41) != 0);
+            expect_true((server.config().flags_seen & mysql_protocol.CLIENT_PLUGIN_AUTH) != 0);
+            expect_true((server.config().flags_seen & mysql_protocol.CLIENT_CONNECT_WITH_DB) != 0);
+            expect_false((server.config().flags_seen & mysql_protocol.CLIENT_SSL) != 0);
+            expect_false((server.config().flags_seen & mysql_protocol.CLIENT_MULTI_STATEMENTS) != 0);
+            expect(c.server_version()).should_be("8.0.36-fake");
+            expect(c.connection_id()).should_be(99);
+            c.close();
+            expect_false(c.is_open());
+            server.stop();
+        }
+
+        test "without a database the flag is not set and none is sent" {
+            server := my_started();
+            c := mysql_connection.connect(server.settings().on_database(""));
+            expect_false((server.config().flags_seen & mysql_protocol.CLIENT_CONNECT_WITH_DB) != 0);
+            expect(server.config().database_seen).should_be("");
+            c.close();
+            server.stop();
+        }
+
+        test "the option multi_statements=true sets that flag" {
+            server := my_started();
+            c := mysql_connection.connect(server.settings().with_option("multi_statements", "true"));
+            expect_true((server.config().flags_seen & mysql_protocol.CLIENT_MULTI_STATEMENTS) != 0);
+            c.close();
+            server.stop();
+        }
+
+        test "a wrong password: the server's error with its number and state" {
+            server := my_started();
+            try {
+                mysql_connection.connect(server.settings().as_user("app", "wrong"));
+                expect(false, "should not log in");
+            } catch(problem: db_error) {
+                expect(problem.code).should_be(1045);
+                expect(problem.sqlstate).should_be("28000");
+                expect(problem.get_message()).should_contain("Access denied");
+            }
+            server.stop();
+        }
+
+        test "an empty password sends no token" {
+            server := my_started();
+            server.config().password = "";
+            c := mysql_connection.connect(server.settings().as_user("app", ""));
+            expect(server.logged("login user=app database=shop plugin=mysql_native_password token=")).should_be(1);
+            c.close();
+            server.stop();
+        }
+
+        test "caching_sha2_password: the fast path" {
+            server := my_started();
+            server.config().auth = "sha2_fast";
+            c := my_connected(server);
+            expect(server.logged("login user=app database=shop plugin=caching_sha2_password token=746ebe205d56a0707acb3e796e834e0dd7b1d61743b26bd5202c7a623230c7c9")).should_be(1);
+            c.close();
+            server.stop();
+        }
+
+        test "caching_sha2_password with a wrong password" {
+            server := my_started();
+            server.config().auth = "sha2_fast";
+            expect_throws<db_error>() { mysql_connection.connect(server.settings().as_user("app", "wrong")); };
+            server.stop();
+        }
+
+        test "caching_sha2_password's full path needs TLS: over a plain connection the password is not sent" {
+            server := my_started();
+            server.config().auth = "sha2_full";
+            try {
+                my_connected(server);
+                expect(false, "should not log in");
+            } catch(problem: db_error) {
+                expect(problem.get_message()).should_contain("TLS");
+            }
+            expect(server.logged("full auth")).should_be(0);
+            server.stop();
+        }
+
+        test "caching_sha2_password's full path over a wire the caller says is encrypted sends the password and a zero byte" {
+            server := my_started();
+            server.config().auth = "sha2_full";
+            wire := tcp_socket.connect("127.0.0.1", server.port());
+            c := mysql_connection.over(wire, server.settings(), true);
+            expect(server.logged("full auth got 7 bytes")).should_be(1);
+            expect_true(c.is_open());
+            c.close();
+            server.stop();
+        }
+
+        test "an authentication switch to caching_sha2_password" {
+            server := my_started();
+            server.config().auth = "switch_to_sha2";
+            c := my_connected(server);
+            expect(server.logged("switched token=746ebe205d56a0707acb3e796e834e0dd7b1d61743b26bd5202c7a623230c7c9")).should_be(1);
+            c.close();
+            server.stop();
+        }
+
+        test "an authentication switch to mysql_native_password" {
+            server := my_started();
+            server.config().auth = "switch_to_native";
+            c := my_connected(server);
+            expect(server.logged("switched token=b32bb3a583e1340c0a1108d58b1be49781ad8c2f")).should_be(1);
+            c.close();
+            server.stop();
+        }
+
+        test "mysql_clear_password is refused on a plain connection and allowed through an encrypted tunnel" {
+            server := my_started();
+            server.config().auth = "clear";
+            expect_throws<db_error>() { my_connected(server); };
+            wire := tcp_socket.connect("127.0.0.1", server.port());
+            c := mysql_connection.over(wire, server.settings(), true);
+            expect_true(c.is_open());
+            c.close();
+            server.stop();
+        }
+
+        test "a login plugin this client does not have is named" {
+            server := my_started();
+            server.config().auth = "unknown_plugin";
+            try {
+                my_connected(server);
+                expect(false, "should not log in");
+            } catch(problem: db_error) {
+                expect(problem.get_message()).should_contain("dialog");
+            }
+            server.stop();
+        }
+
+        test "the old pre 4.1 password method is refused with words" {
+            server := my_started();
+            server.config().auth = "old_auth";
+            try {
+                my_connected(server);
+                expect(false, "should not log in");
+            } catch(problem: db_error) {
+                expect(problem.get_message()).should_contain("old password");
+            }
+            server.stop();
+        }
+
+        test "too many connections arrives as the greeting" {
+            server := my_started();
+            server.config().greeting_error = true;
+            try {
+                my_connected(server);
+                expect(false, "should not log in");
+            } catch(problem: db_error) {
+                expect(problem.code).should_be(1040);
+            }
+            server.stop();
+        }
+
+        test "another protocol version in the greeting" {
+            server := my_started();
+            server.config().greeting_protocol = 9;
+            expect_throws<db_protocol_error>() { my_connected(server); };
+            server.stop();
+        }
+
+        test "a server that closes during login is a lost connection" {
+            server := my_started();
+            server.config().close_during_login = true;
+            expect_throws<db_connection_lost>() { my_connected(server); };
+            server.stop();
+        }
+
+        test "nothing listening there is a lost connection that says where" {
+            server := my_started();
+            port := server.port();
+            server.stop();
+            try {
+                mysql_connection.connect(new db_settings().for_driver("mysql").at("127.0.0.1", port).as_user("app", "x").with_tls(db_settings.TLS_DISABLE));
+                expect(false, "should not connect");
+            } catch(problem: db_connection_lost) {
+                expect(problem.get_message()).should_contain("127.0.0.1");
+            }
+        }
+
+        test "TLS required and the server does not offer it" {
+            server := my_started();
+            expect_throws<db_error>() { mysql_connection.connect(server.settings().with_tls(db_settings.TLS_REQUIRE)); };
+            expect_throws<db_error>() { mysql_connection.connect(server.settings().with_tls(db_settings.TLS_VERIFY)); };
+            c := mysql_connection.connect(server.settings().with_tls(db_settings.TLS_PREFER));
+            expect_true(c.is_open());
+            expect_false(c.is_tls());
+            c.close();
+            server.stop();
+        }
+
+        test "TLS offered: the SSL request goes out, and a server that is no TLS server fails the handshake cleanly" {
+            server := my_started();
+            server.config().advertise_ssl = true;
+            expect_throws<db_error>() { mysql_connection.connect(server.settings().with_tls(db_settings.TLS_REQUIRE)); };
+            expect(server.logged("SSLRequest")).should_be(1);
+            server.stop();
+        }
+    }
+
+    tests "text_protocol" {
+        test "rows, column names, types and kinds" {
+            server := my_started();
+            server.add(my_rule.of("select id, name, price, born from items").column("id", 3).column("name", 253).column("price", 246).column("born", 10)
+                .row(four_cells("1", "lamp", "19.50", "2024-01-31")).row(four_cells("2", "chair", "40.00", "2024-02-01")));
+            c := my_connected(server);
+            cursor := c.query("select id, name, price, born from items", no_args());
+            columns := cursor.columns();
+            expect(sizeof(columns)).should_be(4);
+            expect(columns[0].type_name).should_be("int");
+            expect(columns[0].kind).should_be(db_value.WHOLE);
+            expect(columns[2].kind).should_be(db_value.EXACT);
+            expect(columns[3].kind).should_be(db_value.DATE);
+            rows := new db_rows(cursor, null).list();
+            expect(rows.size()).should_be(2);
+            expect(rows.at(0).whole("id")).should_be(1);
+            expect(rows.at(0).text("name")).should_be("lamp");
+            expect(rows.at(1).text("price")).should_be("40.00");
+            c.close();
+            server.stop();
+        }
+
+        test "NULL is NULL" {
+            server := my_started();
+            server.add(my_rule.of("select a, b").column("a", 253).column("b", 3).row(two_cells(my_rule.NULL_VALUE, my_rule.NULL_VALUE)));
+            c := my_connected(server);
+            row := all_rows(c, "select a, b", no_args()).at(0);
+            expect_true(row.is_null("a"));
+            expect_true(row.is_null("b"));
+            expect_throws<db_error>() { row.text("a"); };
+            expect(row.whole_or("b", 5)).should_be(5);
+            c.close();
+            server.stop();
+        }
+
+        test "a statement with no rows: affected rows and the id it made" {
+            server := my_started();
+            server.add(my_rule.of("insert into items (name) values ('x')").changes(1, 77));
+            server.add(my_rule.of("delete from items").changes(12, 0));
+            c := my_connected(server);
+            o := c.execute("insert into items (name) values ('x')", no_args());
+            expect(o.rows_affected).should_be(1);
+            expect(o.last_id).should_be(77);
+            expect(c.execute("delete from items", no_args()).rows_affected).should_be(12);
+            c.close();
+            server.stop();
+        }
+
+        test "an empty result still has its columns" {
+            server := my_started();
+            server.add(int_text_rule("select * from nothing"));
+            c := my_connected(server);
+            cursor := c.query("select * from nothing", no_args());
+            expect(sizeof(cursor.columns())).should_be(2);
+            expect(new db_rows(cursor, null).list().size()).should_be(0);
+            c.close();
+            server.stop();
+        }
+
+        test "several results: query reads the first, the connection is free after the others are read away" {
+            server := my_started();
+            first := int_text_rule("select 1; select 2").row(two_cells("1", "a"));
+            first.then(int_text_rule("").row(two_cells("2", "b"))).then(my_rule.of("").changes(3, 0));
+            server.add(first);
+            c := my_connected(server);
+            expect(rows_as_text(c, "select 1; select 2", no_args())).should_be("1,a");
+            expect_true(c.ping());
+            c.close();
+            server.stop();
+        }
+
+        test "an error from the server: number, state, message and the statement; the connection goes on" {
+            server := my_started();
+            server.add(my_rule.of("insert into u values (1)").fails(1062, "23000", "Duplicate entry '1' for key 'PRIMARY'"));
+            server.add(int_text_rule("select 1").row(two_cells("1", "a")));
+            c := my_connected(server);
+            try {
+                c.execute("insert into u values (1)", no_args());
+                expect(false, "should throw");
+            } catch(problem: db_error) {
+                expect(problem.code).should_be(1062);
+                expect(problem.sqlstate).should_be("23000");
+                expect(problem.server_message).should_be("Duplicate entry '1' for key 'PRIMARY'");
+                expect(problem.statement).should_be("insert into u values (1)");
+                expect_true(problem.is_unique_violation());
+            }
+            expect(rows_as_text(c, "select 1", no_args())).should_be("1,a");
+            c.close();
+            server.stop();
+        }
+
+        test "a statement the server does not know is a syntax error with its code" {
+            server := my_started();
+            c := my_connected(server);
+            try {
+                c.execute("selct nonsense", no_args());
+                expect(false, "should throw");
+            } catch(problem: db_error) {
+                expect(problem.code).should_be(1064);
+                expect_true(problem.is_syntax_error());
+            }
+            expect_true(c.ping());
+            c.close();
+            server.stop();
+        }
+
+        test "ping is COM_PING" {
+            server := my_started();
+            c := my_connected(server);
+            expect_true(c.ping());
+            expect(server.logged("PING")).should_be(1);
+            c.close();
+            server.stop();
+        }
+
+        test "ping is false when the server is gone" {
+            server := my_started();
+            c := my_connected(server);
+            server.drop_connections();
+            thread.sleep(50);
+            expect_false(c.ping());
+            expect_false(c.is_open());
+            server.stop();
+        }
+
+        test "a half-read result is finished by close and the next statement works" {
+            server := my_started();
+            rule := int_text_rule("select many");
+            for(i : _int64 = 0; i < 50; i++) { push_row(rule, "" + i, "r" + i); }
+            server.add(rule);
+            server.add(my_rule.of("select 7").column("n", 3).row(cell("7")));
+            c := my_connected(server);
+            rows := new db_rows(c.query("select many", no_args()), null);
+            expect_true(rows.next());
+            expect_true(rows.next());
+            expect(rows.row().whole("n")).should_be(1);
+            rows.close();
+            expect(rows_as_text(c, "select 7", no_args())).should_be("7");
+            c.close();
+            server.stop();
+        }
+
+        test "a second statement while a result is being read is refused" {
+            server := my_started();
+            server.add(int_text_rule("select a").row(two_cells("1", "a")).row(two_cells("2", "b")));
+            c := my_connected(server);
+            cursor := c.query("select a", no_args());
+            try {
+                c.query("select a", no_args());
+                expect(false, "should throw");
+            } catch(problem: db_error) {
+                expect(problem.get_message()).should_contain("still being read");
+            }
+            cursor.close();
+            expect(rows_as_text(c, "select a", no_args())).should_be("1,a;2,b");
+            c.close();
+            server.stop();
+        }
+
+        test "a big result streams" {
+            server := my_started();
+            rule := int_text_rule("select big");
+            for(i : _int64 = 0; i < 2000; i++) { push_row(rule, "" + i, io_strings.repeat("x", 100)); }
+            server.add(rule);
+            c := my_connected(server);
+            rows := new db_rows(c.query("select big", no_args()), null);
+            count : _int64 = 0;
+            total : _int64 = 0;
+            while(rows.next()) { count++; total = total + rows.row().text("name").size(); }
+            expect(count).should_be(2000);
+            expect(total).should_be(200000);
+            c.close();
+            server.stop();
+        }
+
+        test "LOCAL INFILE is never answered with a file" {
+            server := my_started();
+            server.config().local_infile_on = "load data";
+            c := my_connected(server);
+            try {
+                c.execute("load data local infile '/etc/passwd' into table t", no_args());
+                expect(false, "should throw");
+            } catch(problem: db_error) {
+                expect(problem.get_message()).should_contain("LOCAL INFILE");
+            }
+            expect(server.logged("infile answer 0 bytes")).should_be(1);
+            expect_true(c.ping());
+            c.close();
+            server.stop();
+        }
+    }
+
+    tests "prepared_statements" {
+        test "prepare once, execute with the values in the binary protocol, the second time only EXECUTE" {
+            server := my_started();
+            server.add(my_rule.of("select n, name from t where n = ?").column("n", 3).column("name", 253).row(two_cells("5", "five")));
+            c := my_connected(server);
+            expect(rows_as_text(c, "select n, name from t where n = ?", one_whole(5))).should_be("5,five");
+            expect(rows_as_text(c, "select n, name from t where n = ?", one_whole(6))).should_be("5,five");
+            expect(server.logged("PREPARE:")).should_be(1);
+            expect(server.logged("EXECUTE:1:[5]")).should_be(1);
+            expect(server.logged("EXECUTE:1:[6]")).should_be(1);
+            c.close();
+            server.stop();
+        }
+
+        test "binary rows: every type that has a binary form" {
+            server := my_started();
+            server.add(my_rule.of("select * from kinds where k = ?").column("a", 1).column("b", 2).column("c", 3).column("d", 8).column("e", 5)
+                .column("f", 253).column("g", 246).column("h", 10).column("i", 12).column("j", 11).binary_column("k", 252).unsigned_column("l", 8).column("m", 13)
+                .row(many("-5", "-300", "70000", "9007199254740993", "2.5", "héllo", "12.345", "2024-01-31", "2024-01-31 10:30:00.5", "-26:03:04.25", "00ff10", "18446744073709551615", "2024")));
+            c := my_connected(server);
+            row := all_rows(c, "select * from kinds where k = ?", one_whole(1)).at(0);
+            expect(row.whole("a")).should_be(0 - 5);
+            expect(row.whole("b")).should_be(0 - 300);
+            expect(row.whole("c")).should_be(70000);
+            expect_true(row.whole("d") == 9007199254740993);
+            expect(row.number("e")).should_be(2.5);
+            expect(row.text("f")).should_be("héllo");
+            expect(row.text("g")).should_be("12.345");
+            expect(row.text("h")).should_be("2024-01-31");
+            expect(row.date_value("h").to_string()).should_be("2024-01-31");
+            expect(row.text("i")).should_be("2024-01-31T10:30:00.5");
+            expect(row.text("j")).should_be("-26:03:04.25");
+            expect(hex.encode_bytes(row.bytes("k"))).should_be("00ff10");
+            expect(row.text("l")).should_be("18446744073709551615");
+            expect(row.value("l").kind).should_be(db_value.EXACT);
+            expect(row.whole("m")).should_be(2024);
+            c.close();
+            server.stop();
+        }
+
+        test "NULLs in a binary row come from the bitmap" {
+            server := my_started();
+            server.add(my_rule.of("select a, b, c from t where ? = 1").column("a", 3).column("b", 253).column("c", 3)
+                .row(cells(my_rule.NULL_VALUE, "mid", my_rule.NULL_VALUE)));
+            c := my_connected(server);
+            row := all_rows(c, "select a, b, c from t where ? = 1", one_whole(1)).at(0);
+            expect_true(row.is_null("a"));
+            expect(row.text("b")).should_be("mid");
+            expect_true(row.is_null("c"));
+            c.close();
+            server.stop();
+        }
+
+        test "the values go with their types: whole, real, text, bytes, NULL, flag" {
+            server := my_started();
+            server.add(my_rule.of("insert into f values (?, ?, ?, ?, ?, ?)").changes(1, 5));
+            c := my_connected(server);
+            args := new db_value[6];
+            args[0] = db_value.of_whole(0 - 12);
+            args[1] = db_value.of_real(1.25);
+            args[2] = db_value.of_text("it's");
+            args[3] = db_value.of_bytes(hex_of("00ff10"));
+            args[4] = db_value.nothing();
+            args[5] = db_value.of_bool(true);
+            o := c.execute("insert into f values (?, ?, ?, ?, ?, ?)", args);
+            expect(o.rows_affected).should_be(1);
+            expect(o.last_id).should_be(5);
+            expect(server.logged("EXECUTE:1:[-12|1.25|it's|bytes:00ff10|NULL|1]")).should_be(1);
+            c.close();
+            server.stop();
+        }
+
+        test "dates travel as text with a space for the T" {
+            server := my_started();
+            server.add(my_rule.of("select 1 where ? > 0").column("x", 3));
+            c := my_connected(server);
+            args := new db_value[1];
+            args[0] = db_value.of_kind(db_value.TIMESTAMP, "2024-01-31T10:30:00");
+            all_rows(c, "select 1 where ? > 0", args);
+            expect(server.logged("EXECUTE:1:[2024-01-31 10:30:00]")).should_be(1);
+            c.close();
+            server.stop();
+        }
+
+        test "an array has no MySQL form and says so" {
+            server := my_started();
+            server.add(my_rule.of("select 1 where a in (?)").column("x", 3));
+            c := my_connected(server);
+            args := new db_value[1];
+            args[0] = db_value.of_array(new list<db_value>());
+            try {
+                all_rows(c, "select 1 where a in (?)", args);
+                expect(false, "should throw");
+            } catch(problem: db_error) {
+                expect(problem.get_message()).should_contain("array");
+            }
+            c.close();
+            server.stop();
+        }
+
+        test "the wrong number of values is refused before EXECUTE" {
+            server := my_started();
+            server.add(my_rule.of("select n from t where n = ? and m = ?").column("n", 3));
+            c := my_connected(server);
+            try {
+                all_rows(c, "select n from t where n = ? and m = ?", one_whole(1));
+                expect(false, "should throw");
+            } catch(problem: db_error) {
+                expect(problem.get_message()).should_contain("takes 2 value(s)");
+            }
+            expect(server.logged("EXECUTE:")).should_be(0);
+            expect_true(c.ping());
+            c.close();
+            server.stop();
+        }
+
+        test "a statement the server will not prepare: the error, and the connection goes on" {
+            server := my_started();
+            c := my_connected(server);
+            try {
+                all_rows(c, "select nonsense ?", one_whole(1));
+                expect(false, "should throw");
+            } catch(problem: db_error) {
+                expect(problem.code).should_be(1064);
+                expect(problem.statement).should_be("select nonsense ?");
+            }
+            expect_true(c.ping());
+            c.close();
+            server.stop();
+        }
+
+        test "an error at EXECUTE" {
+            server := my_started();
+            server.add(my_rule.of("insert into u values (?)").fails(1062, "23000", "Duplicate entry"));
+            c := my_connected(server);
+            try {
+                c.execute("insert into u values (?)", one_whole(1));
+                expect(false, "should throw");
+            } catch(problem: db_error) {
+                expect(problem.code).should_be(1062);
+                expect_true(problem.is_unique_violation());
+            }
+            expect_true(c.ping());
+            c.close();
+            server.stop();
+        }
+
+        test "the statement cache lets the oldest go: COM_STMT_CLOSE" {
+            server := my_started();
+            server.add(my_rule.of("select 1 where ? = 1").column("x", 3).row(cell("1")));
+            server.add(my_rule.of("select 2 where ? = 1").column("x", 3).row(cell("2")));
+            server.add(my_rule.of("select 3 where ? = 1").column("x", 3).row(cell("3")));
+            c := mysql_connection.connect(server.settings().with_option("statement_cache", "2"));
+            rows_as_text(c, "select 1 where ? = 1", one_whole(1));
+            rows_as_text(c, "select 2 where ? = 1", one_whole(1));
+            expect(server.logged("STMT_CLOSE")).should_be(0);
+            rows_as_text(c, "select 3 where ? = 1", one_whole(1));
+            expect(server.logged("STMT_CLOSE:1")).should_be(1);
+            rows_as_text(c, "select 2 where ? = 1", one_whole(1));
+            expect(server.logged("PREPARE:")).should_be(3);
+            rows_as_text(c, "select 1 where ? = 1", one_whole(1));
+            expect(server.logged("PREPARE:")).should_be(4);
+            c.close();
+            server.stop();
+        }
+
+        test "an explicit prepared statement is run again and again and closed on the server" {
+            server := my_started();
+            server.add(my_rule.of("select n from t where n = ?").column("n", 3).row(cell("5")));
+            c := my_connected(server);
+            p := c.prepare("select n from t where n = ?");
+            expect(p.parameter_count()).should_be(1);
+            expect(new db_rows(p.query(one_whole(5)), null).list().size()).should_be(1);
+            expect(new db_rows(p.query(one_whole(6)), null).list().size()).should_be(1);
+            expect(server.logged("PREPARE:")).should_be(1);
+            p.close();
+            expect_true(c.ping());
+            expect(server.logged("STMT_CLOSE:1")).should_be(1);
+            expect_throws<db_error>() { p.query(one_whole(1)); };
+            expect_true(c.ping());
+            c.close();
+            server.stop();
+        }
+    }
+
+    tests "transactions" {
+        test "an isolation level is set, then the transaction is started" {
+            server := my_started();
+            c := my_connected(server);
+            c.begin(db_isolation.SERIALIZABLE, true);
+            expect_true(c.in_transaction());
+            expect(server.logged("QUERY:SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")).should_be(1);
+            expect(server.logged("QUERY:START TRANSACTION READ ONLY")).should_be(1);
+            c.commit();
+            expect_false(c.in_transaction());
+            expect(server.logged("QUERY:COMMIT")).should_be(1);
+            c.begin(db_isolation.DEFAULT, false);
+            expect(server.logged("QUERY:START TRANSACTION")).should_be(2);
+            expect(server.logged("QUERY:SET TRANSACTION")).should_be(1);
+            c.rollback();
+            expect(server.logged("QUERY:ROLLBACK")).should_be(1);
+            c.close();
+            server.stop();
+        }
+
+        test "each isolation level is spelled as SQL says" {
+            server := my_started();
+            c := my_connected(server);
+            c.begin(db_isolation.READ_COMMITTED, false); c.rollback();
+            c.begin(db_isolation.REPEATABLE_READ, false); c.rollback();
+            c.begin(db_isolation.READ_UNCOMMITTED, false); c.rollback();
+            expect(server.logged("QUERY:SET TRANSACTION ISOLATION LEVEL READ COMMITTED")).should_be(1);
+            expect(server.logged("QUERY:SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")).should_be(1);
+            expect(server.logged("QUERY:SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED")).should_be(1);
+            c.close();
+            server.stop();
+        }
+    }
+
+    tests "adversarial" {
+        test "the server cuts the connection in the middle of a result" {
+            server := my_started();
+            rule := int_text_rule("select cut");
+            for(i : _int64 = 0; i < 5; i++) { push_row(rule, "" + i, "x"); }
+            server.add(rule);
+            server.config().cut_after_rows = 2;
+            c := my_connected(server);
+            rows := new db_rows(c.query("select cut", no_args()), null);
+            expect_true(rows.next());
+            expect_true(rows.next());
+            expect_throws<db_connection_lost>() { rows.next(); };
+            expect_false(c.is_open());
+            expect_throws<db_connection_lost>() { c.query("select cut", no_args()); };
+            server.stop();
+        }
+
+        test "a packet with the wrong sequence number" {
+            server := my_started();
+            server.add(int_text_rule("select odd").row(two_cells("1", "x")));
+            server.config().wrong_sequence = true;
+            c := my_connected(server);
+            try {
+                all_rows(c, "select odd", no_args());
+                expect(false, "should throw");
+            } catch(problem: db_protocol_error) {
+                expect(problem.get_message()).should_contain("sequence");
+            }
+            expect_false(c.is_open());
+            server.stop();
+        }
+
+        test "an empty packet in the middle of a result" {
+            server := my_started();
+            server.add(int_text_rule("select empty").row(two_cells("1", "x")));
+            server.config().empty_packet = true;
+            c := my_connected(server);
+            expect_throws<db_protocol_error>() { all_rows(c, "select empty", no_args()); };
+            server.stop();
+        }
+
+        test "a packet cut off in its body" {
+            server := my_started();
+            server.add(int_text_rule("select cutoff").row(two_cells("1", "x")));
+            server.config().truncate_packet = true;
+            c := my_connected(server);
+            try {
+                all_rows(c, "select cutoff", no_args());
+                expect(false, "should throw");
+            } catch(problem: db_connection_lost) {
+                expect(problem.get_message()).should_contain("10 of 100 bytes");
+            }
+            expect_false(c.is_open());
+            server.stop();
+        }
+
+        test "a value longer than its packet" {
+            server := my_started();
+            server.add(int_text_rule("select liar").row(two_cells("1", "x")));
+            server.config().oversize_row = true;
+            c := my_connected(server);
+            expect_throws<db_protocol_error>() { all_rows(c, "select liar", no_args()); };
+            server.stop();
+        }
+
+        test "a row with fewer values than columns" {
+            server := my_started();
+            server.add(int_text_rule("select short").row(two_cells("1", "x")));
+            server.config().short_row = true;
+            c := my_connected(server);
+            expect_throws<db_protocol_error>() { all_rows(c, "select short", no_args()); };
+            server.stop();
+        }
+
+        test "a row with bytes left over" {
+            server := my_started();
+            server.add(int_text_rule("select long").row(two_cells("1", "x")));
+            server.config().long_row = true;
+            c := my_connected(server);
+            expect_throws<db_protocol_error>() { all_rows(c, "select long", no_args()); };
+            server.stop();
+        }
+
+        test "an error packet in the middle of the rows ends the result with that error" {
+            server := my_started();
+            rule := int_text_rule("select interrupted");
+            for(i : _int64 = 0; i < 5; i++) { push_row(rule, "" + i, "x"); }
+            server.add(rule);
+            server.config().stray_error_in_rows = true;
+            c := my_connected(server);
+            rows := new db_rows(c.query("select interrupted", no_args()), null);
+            expect_true(rows.next());
+            try {
+                rows.next();
+                expect(false, "should throw");
+            } catch(problem: db_error) {
+                expect(problem.code).should_be(1317);
+            }
+            expect_true(c.ping());
+            c.close();
+            server.stop();
+        }
+
+        test "a result that claims more columns than MySQL has" {
+            server := my_started();
+            server.add(int_text_rule("select wide").row(two_cells("1", "x")));
+            server.config().bad_column_count = 5000;
+            c := my_connected(server);
+            expect_throws<db_protocol_error>() { all_rows(c, "select wide", no_args()); };
+            server.stop();
+        }
+
+        test "the limit on a packet is the settings' and a row over it is refused" {
+            server := my_started();
+            server.add(int_text_rule("select wide").row(two_cells("1", io_strings.repeat("x", 5000))));
+            c := mysql_connection.connect(server.settings().with_option("max_message_bytes", "1000"));
+            expect_throws<db_protocol_error>() { all_rows(c, "select wide", no_args()); };
+            expect_false(c.is_open());
+            server.stop();
+        }
+
+        test "a value the type cannot hold is a protocol error that names the column" {
+            server := my_started();
+            server.add(my_rule.of("select oops").column("count", 3).row(cell("not a number")));
+            c := my_connected(server);
+            try {
+                all_rows(c, "select oops", no_args());
+                expect(false, "should throw");
+            } catch(problem: db_protocol_error) {
+                expect(problem.get_message()).should_contain("count");
+            }
+            server.stop();
+        }
+
+        test "a silent server: the timeout fires, KILL QUERY goes out on a second connection, this one is closed" {
+            server := my_started();
+            server.add(int_text_rule("select slow").row(two_cells("1", "x")));
+            server.config().delay_ms = 700;
+            c := my_connected(server);
+            c.set_timeout(150);
+            try {
+                all_rows(c, "select slow", no_args());
+                expect(false, "should throw");
+            } catch(problem: db_timeout) {
+                expect(problem.get_message()).should_contain("did not answer");
+            }
+            expect_false(c.is_open());
+            thread.sleep(200);
+            expect(server.config().cancels.size()).should_be(1);
+            expect(server.config().cancels.at(0)).should_be("99");
+            server.stop();
+        }
+
+        test "cancel from another thread is KILL QUERY with the connection's id" {
+            server := my_started();
+            c := my_connected(server);
+            expect_true(c.cancel());
+            expect(server.config().cancels.size()).should_be(1);
+            expect(server.config().cancels.at(0)).should_be("99");
+            expect_true(c.ping());
+            c.close();
+            server.stop();
+        }
+
+        test "the server restarts between two statements" {
+            server := my_started();
+            server.add(int_text_rule("select 1").row(two_cells("1", "a")));
+            c := my_connected(server);
+            expect(rows_as_text(c, "select 1", no_args())).should_be("1,a");
+            server.drop_connections();
+            thread.sleep(50);
+            expect_throws<db_connection_lost>() { all_rows(c, "select 1", no_args()); };
+            expect_false(c.is_open());
+            server.stop();
+        }
+
+        test "a text with a zero byte in a user name is refused before it is sent" {
+            server := my_started();
+            settings := server.settings();
+            settings.user = "a" + new string(new _int8[] { 0, 'b' }, 0, 2);
+            expect_throws<db_error>() { mysql_connection.connect(settings); };
+            server.stop();
+        }
+    }
+}
+
+def many(a: string, b: string, c: string, d: string, e: string, f: string, g: string, h: string, i: string, j: string, k: string, l: string, m: string) : list<string> {
+    made := new list<string>();
+    made.add(a); made.add(b); made.add(c); made.add(d); made.add(e); made.add(f); made.add(g); made.add(h); made.add(i); made.add(j); made.add(k); made.add(l); made.add(m);
+    return made;
+}

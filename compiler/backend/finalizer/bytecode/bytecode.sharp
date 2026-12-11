@@ -55,15 +55,24 @@ def lower_function(made: function_layout, constants: text_table) : function_code
         context := new selection_context(ir, constants);
 
         first := new code_emitter(new number_list());
+        if(made.profiled != 0) {
+            first.timed = made.address;
+            first.timed_name = made.profile_name;
+            if(made.profiled == 2) { first.timed_out = 1; }
+        }
         labels := new number_list();
         for(i : _int64 = 0; i < ir.label_count; i++) { labels.add(0); }
         select_every_instruction(first, ir, context, labels);
 
         second := new code_emitter(labels);
+        second.timed = first.timed;
+        second.timed_name = first.timed_name;
+        second.timed_out = first.timed_out;
         select_every_instruction(second, ir, context, null);
         // every function ends with `ret` (its low byte is not the code section's end marker 1D: codegen.md 11.2)
         if(second.words.count == 0 || (second.words.at(second.words.count - 1) & 0xff) != OP_RET
            || ends_in_second_word(second.words) || label_at(labels, second.words.count)) {
+            second.timed_mark(0);
             second.class_d(OP_RET, 0);
         }
         code.words = second.words;
@@ -102,6 +111,7 @@ def lower_function(made: function_layout, constants: text_table) : function_code
  */
 def select_every_instruction(out: code_emitter, ir: ir_function, context: selection_context, labels: number_list?) {
     count : _int64 = ir.instructions.size();
+    out.timed_mark(1);                  // (-profile: a timed function says that it begins)
     joined_jump : _int64 = 0 - 1;       // the jump a comparison before it has already done (selection_slots.sharp)
     joined_compare : _int64 = 0 - 1;    // ... and the comparison a constant before it has already done
     for(i : _int64 = 0; i < count; i++) {
@@ -185,13 +195,13 @@ def label_at(labels: number_list, pc: _int64) : _int64 {
     return 0;
 }
 
-/** does the last word belong to a two-word instruction (so its low byte is not an opcode)? */
+/** does the last word belong to an instruction of several words (so its low byte is not an opcode)? */
 def ends_in_second_word(words: number_list) : _int64 {
     pc : _int64 = 0;
     last_start : _int64 = 0;
     while(pc < words.count) {
         last_start = pc;
-        if(is_two_words(words.at(pc) & 0xff)) { pc += 2; } else { pc += 1; }
+        pc += instruction_words(words.at(pc) & 0xff);
     }
     return last_start != words.count - 1;
 }

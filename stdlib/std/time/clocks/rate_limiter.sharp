@@ -39,6 +39,11 @@ class rate_limiter {
     private tokens : decimal = 0;
     /** dripping has been accounted for up to this moment */
     private refilled_at : instant;
+    /**
+     * drip_interval in nanoseconds, when that is short enough (under about 46 days) for plain numbers to
+     * count with exactly; 0 otherwise. refill() then does without duration objects.
+     */
+    private drip_nanos : decimal = 0;
 
     /**
      * At most `permits` per `window`, on the system clock. Starts full.
@@ -71,6 +76,9 @@ class rate_limiter {
         }
         tokens = permits;
         refilled_at = time_source.now();
+        if(drip_interval.seconds() < 4000000) {
+            drip_nanos = drip_interval.seconds() * 1000000000 + drip_interval.nanos();
+        }
     }
 
     /**
@@ -84,6 +92,33 @@ class rate_limiter {
             // a full bucket does not save up time: the next interval starts when a permit is taken
             refilled_at = now;
             return;
+        }
+        if(drip_nanos > 0) {
+            // the usual windows: plain numbers (below 4,000,000 s = 4 * 10^15 ns every product stays exact)
+            seconds : decimal = now.epoch_second() - refilled_at.epoch_second();
+            if(seconds >= 0 && seconds < 4000000) {
+                gone : decimal = seconds * 1000000000 + (now.nano() - refilled_at.nano());
+                if(gone <= 0) {
+                    return;
+                }
+                whole : decimal = time_math.trunc(gone / drip_nanos);
+                if(whole * drip_nanos > gone) {
+                    whole--;
+                } else if((whole + 1) * drip_nanos <= gone) {
+                    whole++;
+                }
+                if(whole <= 0) {
+                    return;
+                }
+                if(tokens + whole >= capacity) {
+                    tokens = capacity;
+                    refilled_at = now;
+                } else {
+                    tokens += whole;
+                    refilled_at = refilled_at.plus_nanos(whole * drip_nanos);
+                }
+                return;
+            }
         }
         elapsed : duration = duration.between(refilled_at, now);
         if(!elapsed.is_positive()) {
@@ -124,7 +159,13 @@ class rate_limiter {
 
     /** takes one permit when one is available; returns true when it did, false when the caller must not proceed */
     def try_acquire(): bool {
-        return try_acquire(1);
+        // (the same as try_acquire(1) without its checks: the commonest call, one permit, needs none)
+        refill();
+        if(tokens < 1) {
+            return false;
+        }
+        tokens -= 1;
+        return true;
     }
 
     /**

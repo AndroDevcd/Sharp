@@ -1,0 +1,22 @@
+stb_image.h        v2.34   https://github.com/nothings/stb  (commit 6b5799bae8a1fe3792691ef4b72ae26434c3e799, master on 2026-12-10)
+                           sha256 dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020
+stb_image_write.h  v1.19   same repository and commit
+                           sha256 of the file as downloaded 5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b
+Taken: 2026-12-10 (raw.githubusercontent.com). LICENSE is the repository's: public domain or MIT, our choice - we use MIT.
+
+Used for: DECODING of PNG, JPEG (baseline and progressive), GIF (all frames) and BMP (stb_image); ENCODING of JPEG (stb_image_write's
+encoder). PNG, GIF and BMP are written by Sharp's own code (area_image.cpp, std.image) - stb's PNG writer is not used.
+
+Changes to upstream (one, in stb_image_write.h):
+  1. the line `subsample = quality <= 90 ? 1 : 0;` of the JPEG writer became `subsample = STBIW_JPG_SUBSAMPLE(quality);`,
+     with a default definition of that macro (the old rule) just before STBIW_MALLOC's. sharp_stb.c defines it to take the chroma
+     choice of the caller (4:4:4 or 4:2:0) from a thread-local number.
+  2. in stb_image.h, stbi__bmp_load: `s->img_y > STBI_MAX_DIMENSIONS` compared an UNSIGNED height, so every BMP stored from the top (negative
+     height) was refused as "bad size" before the code that handles it; it is now `(int)s->img_y > STBI_MAX_DIMENSIONS`.
+  3. in stb_image.h, the zlib stream of a PNG could grow without limit while it was expanded (a 1 MB stream of zeros makes a gigabyte, whatever
+     the header says): stbi__zbuf got a field `zmax`, stbi__zexpand refuses to pass it, and the PNG reader calls a copy of
+     stbi_zlib_decode_malloc_guesssize_headerflag (stbi__zlib_decode_png) that sets it to 2 * (the size the header promises) + 4096.
+Known quirk NOT changed: in a progressive JPEG, stb_image skips the blocks of a scan it has not begun to decode once it has read the
+marker that ends the scan, even if their bits are in its buffer (the last blocks of a scan that ends right at the marker are lost).
+See doc/IMAGES.md.
+Our files: sharp_stb.c (configuration: only PNG/JPEG/GIF/BMP, no files, no HDR), sharp_stb.h.

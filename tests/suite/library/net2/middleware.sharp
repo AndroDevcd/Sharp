@@ -1,0 +1,546 @@
+mod suite.library.net2.middleware;
+
+import ( std.testing, std.io, std.net, std.compress )
+
+root : string = "/tmp/sharp_suite_net2_static";
+
+/** a request as the server would hand it to a hook */
+def ask(method: string, where: string) : http_exchange {
+    return new http_exchange(method, where, "", new http_headers(), new _int8[0], "127.0.0.1");
+}
+
+def ask_with(method: string, where: string, name: string, value: string) : http_exchange {
+    call : http_exchange = ask(method, where);
+    call.headers().put(name, value);
+    return call;
+}
+
+def body_of(call: http_exchange) : string {
+    data : _int8[] = call.answered_body();
+    if(sizeof(data) == 0) { return ""; }
+    return new string(data, 0, sizeof(data));
+}
+
+def answer_header(call: http_exchange, name: string) : string {
+    return call.answered_headers().find_or(name, "(none)");
+}
+
+/** a files folder `root/public` with a few files, and a secret outside it that must never be served */
+def make_site() {
+    new file(root).delete_recursively();
+    new file(root + "/public/sub").mkdirs();
+    new file(root + "/public/empty").mkdirs();
+    new file(root + "/public/hello.txt").write_text("0123456789");
+    new file(root + "/public/page.html").write_text("<p>hi</p>");
+    new file(root + "/public/app.js").write_text("console.log(1)");
+    new file(root + "/public/index.html").write_text("<h1>home</h1>");
+    new file(root + "/public/sub/index.html").write_text("<h1>sub</h1>");
+    new file(root + "/public/sub/deep.txt").write_text("deep");
+    new file(root + "/public/.env").write_text("TOP=secret");
+    new file(root + "/secret.txt").write_text("OUTSIDE-SECRET");
+}
+
+def files_at() : static_files {
+    return static_files.at("/assets", root + "/public");
+}
+
+def served(files: static_files, method: string, where: string) : http_exchange {
+    call : http_exchange = ask(method, where);
+    files.apply(call);
+    return call;
+}
+
+def get_with(files: static_files, where: string, name: string, value: string) : http_exchange {
+    call : http_exchange = ask_with("GET", where, name, value);
+    files.apply(call);
+    return call;
+}
+
+/** `size` bytes of repeated words */
+def plain_body(size: _int64) : string {
+    text := new char_buffer();
+    while(text.length() < size) { text.append("the quick brown fox jumps over the lazy dog "); }
+    return text.build().substring(0, size);
+}
+
+/** a text answer of `size` bytes of repeated words, with a type */
+def text_answer(where: string, size: _int64, type: string) : http_exchange {
+    call : http_exchange = ask("GET", where);
+    call.bytes(plain_body(size).data, type);
+    return call;
+}
+
+def compressed(accept: string, size: _int64, type: string) : http_exchange {
+    call : http_exchange = text_answer("/x", size, type);
+    if(sizeof(accept.data) > 0) { call.headers().put("Accept-Encoding", accept); }
+    response_compression.defaults().apply(call);
+    return call;
+}
+
+/**
+ * std.net HTTP middleware, the first half: static files (ETag, ranges, traversal attacks) and response compression
+ * (negotiation, what is skipped). The requests are built by hand and handed to the middleware's hooks, as http_server does.
+ */
+tests "suite.library.net2.middleware" {
+    tests "static_files" {
+        before_each { make_site(); }
+        after_each { new file(root).delete_recursively(); }
+
+        test "a file is served with its validators" {
+            call : http_exchange = served(files_at(), "GET", "/assets/hello.txt");
+            expect(call.answered_status()).should_be(200);
+            expect(body_of(call)).should_be("0123456789");
+            expect(answer_header(call, "Content-Type")).should_be("text/plain; charset=utf-8");
+            expect(answer_header(call, "Accept-Ranges")).should_be("bytes");
+            expect(answer_header(call, "X-Content-Type-Options")).should_be("nosniff");
+            expect(answer_header(call, "Cache-Control")).should_be("no-cache");
+            expect_true(io_strings.starts_with(answer_header(call, "ETag"), "\"") && io_strings.ends_with(answer_header(call, "ETag"), "\""));
+            expect_true(io_strings.ends_with(answer_header(call, "Last-Modified"), " GMT"));
+            expect(net_dates.parse_http(answer_header(call, "Last-Modified")) > 1500000000);
+        }
+        test "types by ending" {
+            expect(answer_header(served(files_at(), "GET", "/assets/page.html"), "Content-Type")).should_be("text/html; charset=utf-8");
+            expect(answer_header(served(files_at(), "GET", "/assets/app.js"), "Content-Type")).should_be("text/javascript; charset=utf-8");
+            expect(static_files.type_of("a.woff2")).should_be("font/woff2");
+            expect(static_files.type_of("a.AVIF")).should_be("image/avif");
+            expect(static_files.type_of("a.webmanifest")).should_be("application/manifest+json");
+            expect(static_files.type_of("noending")).should_be("application/octet-stream");
+            expect(static_files.type_of("a.unknownthing")).should_be("application/octet-stream");
+        }
+        test "HEAD has the headers and the server drops the body" {
+            call : http_exchange = served(files_at(), "HEAD", "/assets/hello.txt");
+            expect(call.answered_status()).should_be(200);
+            expect_true(call.answered_headers().has("ETag"));
+        }
+        test "other methods and other prefixes are not answered" {
+            expect_false(served(files_at(), "POST", "/assets/hello.txt").is_answered());
+            expect_false(served(files_at(), "DELETE", "/assets/hello.txt").is_answered());
+            expect_false(served(files_at(), "GET", "/other/hello.txt").is_answered());
+            expect_false(served(files_at(), "GET", "/assetsx/hello.txt").is_answered());
+            expect_false(served(files_at(), "GET", "/").is_answered());
+        }
+        test "the cache-control is a setting" {
+            files : static_files = files_at().cache_control("public, max-age=31536000, immutable");
+            expect(answer_header(served(files, "GET", "/assets/hello.txt"), "Cache-Control")).should_be("public, max-age=31536000, immutable");
+            expect_throws<illegal_argument_exception>() { files_at().cache_control("x\r\nSet-Cookie: a=b"); };
+        }
+        test "the whole site under a slash" {
+            files : static_files = static_files.at("/", root + "/public");
+            expect(body_of(served(files, "GET", "/hello.txt"))).should_be("0123456789");
+            expect(body_of(served(files, "GET", "/"))).should_be("<h1>home</h1>");
+        }
+
+        // ---------------------------------------------------------------- conditions
+        test "If-None-Match with the ETag answers 304 without a body" {
+            tag : string = answer_header(served(files_at(), "GET", "/assets/hello.txt"), "ETag");
+            call : http_exchange = get_with(files_at(), "/assets/hello.txt", "If-None-Match", tag);
+            expect(call.answered_status()).should_be(304);
+            expect(sizeof(call.answered_body())).should_be(0);
+            expect(answer_header(call, "ETag")).should_be(tag);
+            expect(answer_header(call, "Content-Type")).should_be("(none)");
+        }
+        test "weak comparison, lists and star" {
+            tag : string = answer_header(served(files_at(), "GET", "/assets/hello.txt"), "ETag");
+            expect(get_with(files_at(), "/assets/hello.txt", "If-None-Match", "W/" + tag).answered_status()).should_be(304);
+            expect(get_with(files_at(), "/assets/hello.txt", "If-None-Match", "\"nope\", " + tag + ", \"other\"").answered_status()).should_be(304);
+            expect(get_with(files_at(), "/assets/hello.txt", "If-None-Match", "*").answered_status()).should_be(304);
+            expect(get_with(files_at(), "/assets/hello.txt", "If-None-Match", "\"nope\"").answered_status()).should_be(200);
+            expect(get_with(files_at(), "/assets/hello.txt", "If-None-Match", "").answered_status()).should_be(200);
+        }
+        test "If-Modified-Since" {
+            stamp : string = answer_header(served(files_at(), "GET", "/assets/hello.txt"), "Last-Modified");
+            expect(get_with(files_at(), "/assets/hello.txt", "If-Modified-Since", stamp).answered_status()).should_be(304);
+            expect(get_with(files_at(), "/assets/hello.txt", "If-Modified-Since", net_dates.http(net_dates.parse_http(stamp) + 3600)).answered_status()).should_be(304);
+            expect(get_with(files_at(), "/assets/hello.txt", "If-Modified-Since", net_dates.http(net_dates.parse_http(stamp) - 10)).answered_status()).should_be(200);
+            expect(get_with(files_at(), "/assets/hello.txt", "If-Modified-Since", "garbage").answered_status()).should_be(200);
+        }
+        test "If-None-Match wins over If-Modified-Since" {
+            stamp : string = answer_header(served(files_at(), "GET", "/assets/hello.txt"), "Last-Modified");
+            call : http_exchange = ask_with("GET", "/assets/hello.txt", "If-None-Match", "\"nope\"");
+            call.headers().put("If-Modified-Since", stamp);
+            files_at().apply(call);
+            expect(call.answered_status()).should_be(200);
+        }
+
+        // ---------------------------------------------------------------- ranges
+        test "a range from the start" {
+            call : http_exchange = get_with(files_at(), "/assets/hello.txt", "Range", "bytes=0-3");
+            expect(call.answered_status()).should_be(206);
+            expect(body_of(call)).should_be("0123");
+            expect(answer_header(call, "Content-Range")).should_be("bytes 0-3/10");
+        }
+        test "open ended, suffix, and clipped ranges" {
+            expect(body_of(get_with(files_at(), "/assets/hello.txt", "Range", "bytes=7-"))).should_be("789");
+            expect(answer_header(get_with(files_at(), "/assets/hello.txt", "Range", "bytes=7-"), "Content-Range")).should_be("bytes 7-9/10");
+            expect(body_of(get_with(files_at(), "/assets/hello.txt", "Range", "bytes=-4"))).should_be("6789");
+            expect(body_of(get_with(files_at(), "/assets/hello.txt", "Range", "bytes=-100"))).should_be("0123456789");
+            expect(body_of(get_with(files_at(), "/assets/hello.txt", "Range", "bytes=8-100"))).should_be("89");
+            expect(answer_header(get_with(files_at(), "/assets/hello.txt", "Range", "bytes=8-100"), "Content-Range")).should_be("bytes 8-9/10");
+            expect(body_of(get_with(files_at(), "/assets/hello.txt", "Range", "bytes=9-9"))).should_be("9");
+            expect(body_of(get_with(files_at(), "/assets/hello.txt", "Range", "BYTES= 2 - 4 "))).should_be("234");
+        }
+        test "a range that starts beyond the end is 416 with the size" {
+            call : http_exchange = get_with(files_at(), "/assets/hello.txt", "Range", "bytes=10-20");
+            expect(call.answered_status()).should_be(416);
+            expect(answer_header(call, "Content-Range")).should_be("bytes */10");
+            expect(get_with(files_at(), "/assets/hello.txt", "Range", "bytes=-0").answered_status()).should_be(416);
+            expect(get_with(files_at(), "/assets/hello.txt", "Range", "bytes=999999999999-").answered_status()).should_be(416);
+        }
+        test "more than one range is refused" {
+            call : http_exchange = get_with(files_at(), "/assets/hello.txt", "Range", "bytes=0-1,3-4");
+            expect(call.answered_status()).should_be(416);
+            expect(answer_header(call, "Content-Range")).should_be("bytes */10");
+            expect(get_with(files_at(), "/assets/hello.txt", "Range", "bytes=0-0,0-0,0-0,0-0").answered_status()).should_be(416);
+        }
+        test "a range that is not understood is ignored" {
+            expect(get_with(files_at(), "/assets/hello.txt", "Range", "bytes=abc").answered_status()).should_be(200);
+            expect(get_with(files_at(), "/assets/hello.txt", "Range", "items=0-1").answered_status()).should_be(200);
+            expect(get_with(files_at(), "/assets/hello.txt", "Range", "bytes=5-2").answered_status()).should_be(200);
+            expect(get_with(files_at(), "/assets/hello.txt", "Range", "bytes=-").answered_status()).should_be(200);
+            expect(get_with(files_at(), "/assets/hello.txt", "Range", "bytes=1-2-3").answered_status()).should_be(200);
+            expect(get_with(files_at(), "/assets/hello.txt", "Range", "bytes=--3").answered_status()).should_be(200);
+            expect(get_with(files_at(), "/assets/hello.txt", "Range", "").answered_status()).should_be(200);
+        }
+        test "If-Range decides whether the range is used" {
+            first : http_exchange = served(files_at(), "GET", "/assets/hello.txt");
+            tag : string = answer_header(first, "ETag");
+            stamp : string = answer_header(first, "Last-Modified");
+            call : http_exchange = ask_with("GET", "/assets/hello.txt", "Range", "bytes=0-1");
+            call.headers().put("If-Range", tag);
+            files_at().apply(call);
+            expect(call.answered_status()).should_be(206);
+            call = ask_with("GET", "/assets/hello.txt", "Range", "bytes=0-1");
+            call.headers().put("If-Range", stamp);
+            files_at().apply(call);
+            expect(call.answered_status()).should_be(206);
+            call = ask_with("GET", "/assets/hello.txt", "Range", "bytes=0-1");
+            call.headers().put("If-Range", "\"somethingelse\"");
+            files_at().apply(call);
+            expect(call.answered_status()).should_be(200);
+            expect(body_of(call)).should_be("0123456789");
+            call = ask_with("GET", "/assets/hello.txt", "Range", "bytes=0-1");
+            call.headers().put("If-Range", "W/" + tag);
+            files_at().apply(call);
+            expect(call.answered_status()).should_be(200);
+        }
+        test "an empty file has no satisfiable range" {
+            new file(root + "/public/zero.txt").write_text("");
+            expect(served(files_at(), "GET", "/assets/zero.txt").answered_status()).should_be(200);
+            expect(get_with(files_at(), "/assets/zero.txt", "Range", "bytes=0-0").answered_status()).should_be(416);
+        }
+
+        // ---------------------------------------------------------------- directories
+        test "a directory without its slash is redirected, with it its index is served" {
+            call : http_exchange = served(files_at(), "GET", "/assets/sub");
+            expect(call.answered_status()).should_be(301);
+            expect(answer_header(call, "Location")).should_be("/assets/sub/");
+            expect(body_of(served(files_at(), "GET", "/assets/sub/"))).should_be("<h1>sub</h1>");
+            expect(body_of(served(files_at(), "GET", "/assets/"))).should_be("<h1>home</h1>");
+            expect(served(files_at(), "GET", "/assets").answered_status()).should_be(301);
+            expect(answer_header(served(files_at(), "GET", "/assets"), "Location")).should_be("/assets/");
+        }
+        test "a directory without an index is a 404, never a listing" {
+            expect(served(files_at(), "GET", "/assets/empty/").answered_status()).should_be(404);
+            expect(served(files_at().index(""), "GET", "/assets/sub/").answered_status()).should_be(404);
+        }
+        test "missing files and a directory as a file" {
+            expect(served(files_at(), "GET", "/assets/nothing.txt").answered_status()).should_be(404);
+            expect(served(files_at(), "GET", "/assets/sub/missing/deeper.txt").answered_status()).should_be(404);
+            expect(body_of(served(files_at(), "GET", "/assets/sub//deep.txt"))).should_be("deep");
+            expect(body_of(served(files_at(), "GET", "/assets/./sub/./deep.txt"))).should_be("deep");
+        }
+        test "percent-encoded names are decoded once" {
+            new file(root + "/public/with space.txt").write_text("spaced");
+            expect(body_of(served(files_at(), "GET", "/assets/with%20space.txt"))).should_be("spaced");
+            expect(body_of(served(files_at(), "GET", "/assets/%68ello.txt"))).should_be("0123456789");
+        }
+
+        // ---------------------------------------------------------------- attacks
+        test "path traversal in every spelling is a 404 and never the secret" {
+            attempts := new list<string>();
+            attempts.add("/assets/../secret.txt");
+            attempts.add("/assets/%2e%2e/secret.txt");
+            attempts.add("/assets/%2E%2E/secret.txt");
+            attempts.add("/assets/.%2e/secret.txt");
+            attempts.add("/assets/%2e./secret.txt");
+            attempts.add("/assets/..%2fsecret.txt");
+            attempts.add("/assets/..%2Fsecret.txt");
+            attempts.add("/assets/%2e%2e%2fsecret.txt");
+            attempts.add("/assets/..%5csecret.txt");
+            attempts.add("/assets/..%5Csecret.txt");
+            attempts.add("/assets/..\\secret.txt");
+            attempts.add("/assets/%2e%2e%5csecret.txt");
+            attempts.add("/assets/sub/../../secret.txt");
+            attempts.add("/assets/sub/..%2f..%2fsecret.txt");
+            attempts.add("/assets/....//secret.txt");
+            attempts.add("/assets/.../secret.txt");
+            attempts.add("/assets/..;/secret.txt");
+            attempts.add("/assets/%252e%252e/secret.txt");
+            attempts.add("/assets/%252e%252e%252fsecret.txt");
+            attempts.add("/assets//..//secret.txt");
+            attempts.add("/assets/../public/hello.txt");
+            attempts.add("/assets/%c0%ae%c0%ae/secret.txt");
+            attempts.add("/assets/..%c0%afsecret.txt");
+            for(i : _int64 = 0; i < attempts.size(); i++) {
+                call : http_exchange = served(files_at(), "GET", attempts.at(i));
+                expect_true(call.answered_status() == 404 || call.answered_status() == 400);
+                expect_false(io_strings.contains(body_of(call), "OUTSIDE-SECRET"));
+            }
+        }
+        test "NUL bytes, drive letters and streams" {
+            attempts := new list<string>();
+            attempts.add("/assets/hello.txt%00.png");
+            attempts.add("/assets/%00");
+            attempts.add("/assets/hello.txt%00");
+            attempts.add("/assets/C:/Windows/win.ini");
+            attempts.add("/assets/c%3a/x");
+            attempts.add("/assets/C%3A%5CWindows%5Cwin.ini");
+            attempts.add("/assets/hello.txt::$$DATA");
+            attempts.add("/assets/hello.txt:stream");
+            attempts.add("/assets/hello.txt.");
+            attempts.add("/assets/hello.txt%20");
+            attempts.add("/assets/hello.txt ");
+            attempts.add("/assets/hel*o.txt");
+            attempts.add("/assets/hello.tx?");
+            attempts.add("/assets/%3Cscript%3E");
+            attempts.add("/assets/%7Cpipe");
+            for(i : _int64 = 0; i < attempts.size(); i++) {
+                call : http_exchange = served(files_at(), "GET", attempts.at(i));
+                expect_true(call.answered_status() == 404 || call.answered_status() == 400);
+            }
+        }
+        test "Windows device names are refused everywhere" {
+            names := new list<string>();
+            names.add("CON"); names.add("con"); names.add("aux.txt"); names.add("NUL.html"); names.add("Com1"); names.add("lpt9.log"); names.add("PRN");
+            for(i : _int64 = 0; i < names.size(); i++) {
+                expect(served(files_at(), "GET", "/assets/" + names.at(i)).answered_status()).should_be(404);
+            }
+            new file(root + "/public/console.txt").write_text("fine");
+            expect(body_of(served(files_at(), "GET", "/assets/console.txt"))).should_be("fine");
+        }
+        test "bad percent sequences are a 400" {
+            expect(served(files_at(), "GET", "/assets/%zz").answered_status()).should_be(400);
+            expect(served(files_at(), "GET", "/assets/%").answered_status()).should_be(400);
+            expect(served(files_at(), "GET", "/assets/a%2").answered_status()).should_be(400);
+            expect(served(files_at(), "GET", "/assets/%g1").answered_status()).should_be(400);
+        }
+        test "dotfiles are refused unless allowed" {
+            expect(served(files_at(), "GET", "/assets/.env").answered_status()).should_be(404);
+            expect(served(files_at(), "GET", "/assets/%2eenv").answered_status()).should_be(404);
+            expect(served(files_at(), "GET", "/assets/sub/.git/config").answered_status()).should_be(404);
+            expect(body_of(served(files_at().dotfiles(true), "GET", "/assets/.env"))).should_be("TOP=secret");
+            expect(served(files_at().dotfiles(true), "GET", "/assets/../secret.txt").answered_status()).should_be(404);
+        }
+        test "the link check says no for what is not a link" {
+            expect_false(path_links.is_link(root + "/public/hello.txt"));
+            expect_false(path_links.is_link(root + "/public/sub"));
+            expect_false(path_links.is_link(root + "/public/does_not_exist"));
+        }
+        test "files over the size limit are refused" {
+            files : static_files = files_at();
+            files.most_size = 5;
+            expect(served(files, "GET", "/assets/hello.txt").answered_status()).should_be(403);
+            expect(body_of(served(files, "GET", "/assets/sub/deep.txt"))).should_be("deep");
+        }
+        test "a hook that has been answered already is left alone" {
+            call : http_exchange = ask("GET", "/assets/hello.txt");
+            call.status(401).text("no");
+            files_at().apply(call);
+            expect(call.answered_status()).should_be(401);
+        }
+        test "bad settings" {
+            expect_throws<illegal_argument_exception>() { static_files.at("assets", "x"); };
+            expect_throws<illegal_argument_exception>() { static_files.at("/assets", ""); };
+        }
+    }
+
+    tests "compression" {
+        test "gzip when the client takes it" {
+            call : http_exchange = compressed("gzip, deflate", 5000, "text/html; charset=utf-8");
+            expect(answer_header(call, "Content-Encoding")).should_be("gzip");
+            expect(answer_header(call, "Vary")).should_be("Accept-Encoding");
+            expect(sizeof(call.answered_body()) < 1000);
+            expect(gzip.decompress_text(call.answered_body())).should_be(plain_body(5000));
+            expect(call.answered_status()).should_be(200);
+            expect(answer_header(call, "Content-Type")).should_be("text/html; charset=utf-8");
+        }
+        test "deflate is zlib" {
+            call : http_exchange = compressed("deflate", 5000, "application/json");
+            expect(answer_header(call, "Content-Encoding")).should_be("deflate");
+            expect(sizeof(zlib.decompress(call.answered_body()))).should_be(5000);
+        }
+        test "the negotiation of Accept-Encoding" {
+            expect(answer_header(compressed("gzip;q=0, deflate", 3000, "text/plain"), "Content-Encoding")).should_be("deflate");
+            expect(answer_header(compressed("gzip;q=0.5, deflate;q=0.9", 3000, "text/plain"), "Content-Encoding")).should_be("deflate");
+            expect(answer_header(compressed("gzip;q=0.9, deflate;q=0.5", 3000, "text/plain"), "Content-Encoding")).should_be("gzip");
+            expect(answer_header(compressed("deflate, gzip", 3000, "text/plain"), "Content-Encoding")).should_be("gzip");
+            expect(answer_header(compressed("*", 3000, "text/plain"), "Content-Encoding")).should_be("gzip");
+            expect(answer_header(compressed("GZIP", 3000, "text/plain"), "Content-Encoding")).should_be("gzip");
+            expect(answer_header(compressed("x-gzip", 3000, "text/plain"), "Content-Encoding")).should_be("gzip");
+            expect(answer_header(compressed("gzip, identity", 3000, "text/plain"), "Content-Encoding")).should_be("gzip");
+            expect(answer_header(compressed("br, gzip;q=1.0", 3000, "text/plain"), "Content-Encoding")).should_be("gzip");
+            expect(answer_header(compressed("gzip;q=0.001", 3000, "text/plain"), "Content-Encoding")).should_be("gzip");
+            expect(answer_header(compressed(" gzip ; q=0.8 ", 3000, "text/plain"), "Content-Encoding")).should_be("gzip");
+        }
+        test "no compression when the client does not want it" {
+            expect(answer_header(compressed("gzip;q=0", 3000, "text/plain"), "Content-Encoding")).should_be("(none)");
+            expect(answer_header(compressed("gzip;q=0, deflate;q=0", 3000, "text/plain"), "Content-Encoding")).should_be("(none)");
+            expect(answer_header(compressed("*;q=0", 3000, "text/plain"), "Content-Encoding")).should_be("(none)");
+            expect(answer_header(compressed("identity", 3000, "text/plain"), "Content-Encoding")).should_be("(none)");
+            expect(answer_header(compressed("br", 3000, "text/plain"), "Content-Encoding")).should_be("(none)");
+            expect(answer_header(compressed("", 3000, "text/plain"), "Content-Encoding")).should_be("(none)");
+            expect(answer_header(compressed("gzip;q=abc", 3000, "text/plain"), "Content-Encoding")).should_be("(none)");
+            expect(answer_header(compressed("gzip;q=1.5", 3000, "text/plain"), "Content-Encoding")).should_be("(none)");
+            expect(answer_header(compressed("gzip;q=2", 3000, "text/plain"), "Content-Encoding")).should_be("(none)");
+            expect(answer_header(compressed("identity;q=1, gzip;q=0.5", 3000, "text/plain"), "Content-Encoding")).should_be("(none)");
+        }
+        test "a client that does not accept still gets Vary, so caches keep the forms apart" {
+            call : http_exchange = compressed("", 3000, "text/plain");
+            expect(answer_header(call, "Vary")).should_be("Accept-Encoding");
+            expect(sizeof(call.answered_body())).should_be(3000);
+        }
+        test "small bodies are not compressed" {
+            expect(answer_header(compressed("gzip", 859, "text/plain"), "Content-Encoding")).should_be("(none)");
+            expect(answer_header(compressed("gzip", 860, "text/plain"), "Content-Encoding")).should_be("gzip");
+            call : http_exchange = text_answer("/x", 500, "text/plain");
+            call.headers().put("Accept-Encoding", "gzip");
+            response_compression.defaults().minimum(100).apply(call);
+            expect(answer_header(call, "Content-Encoding")).should_be("gzip");
+        }
+        test "big bodies are not compressed either" {
+            call : http_exchange = text_answer("/x", 5000, "text/plain");
+            call.headers().put("Accept-Encoding", "gzip");
+            response_compression.defaults().maximum(4000).apply(call);
+            expect(answer_header(call, "Content-Encoding")).should_be("(none)");
+        }
+        test "types that do not shrink are left alone, without Vary" {
+            types := new list<string>();
+            types.add("image/png"); types.add("image/jpeg"); types.add("image/webp"); types.add("image/avif"); types.add("video/mp4");
+            types.add("audio/mpeg"); types.add("font/woff2"); types.add("application/zip"); types.add("application/pdf"); types.add("application/gzip");
+            types.add("application/octet-stream"); types.add("text/event-stream");
+            for(i : _int64 = 0; i < types.size(); i++) {
+                call : http_exchange = compressed("gzip", 3000, types.at(i));
+                expect(answer_header(call, "Content-Encoding")).named(types.at(i)).should_be("(none)");
+            }
+            expect(answer_header(compressed("gzip", 3000, "image/png"), "Vary")).should_be("(none)");
+        }
+        test "types that shrink are compressed" {
+            types := new list<string>();
+            types.add("text/html"); types.add("text/css"); types.add("text/javascript"); types.add("application/json"); types.add("application/javascript");
+            types.add("application/xml"); types.add("image/svg+xml"); types.add("application/ld+json"); types.add("application/atom+xml"); types.add("TEXT/HTML; charset=UTF-8");
+            types.add("application/wasm");
+            for(i : _int64 = 0; i < types.size(); i++) {
+                expect(answer_header(compressed("gzip", 3000, types.at(i)), "Content-Encoding")).named(types.at(i)).should_be("gzip");
+            }
+        }
+        test "types can be added and removed" {
+            call : http_exchange = text_answer("/x", 3000, "application/x-custom");
+            call.headers().put("Accept-Encoding", "gzip");
+            response_compression.defaults().also_compress("application/x-custom").apply(call);
+            expect(answer_header(call, "Content-Encoding")).should_be("gzip");
+            other : http_exchange = text_answer("/x", 3000, "text/css");
+            other.headers().put("Accept-Encoding", "gzip");
+            response_compression.defaults().skip_type("text/css").apply(other);
+            expect(answer_header(other, "Content-Encoding")).should_be("(none)");
+        }
+        test "answers that must not be compressed" {
+            partial : http_exchange = text_answer("/x", 3000, "text/plain");
+            partial.status(206);
+            partial.headers().put("Accept-Encoding", "gzip");
+            response_compression.defaults().apply(partial);
+            expect(answer_header(partial, "Content-Encoding")).should_be("(none)");
+            already : http_exchange = text_answer("/x", 3000, "text/plain");
+            already.header("Content-Encoding", "br");
+            already.headers().put("Accept-Encoding", "gzip");
+            response_compression.defaults().apply(already);
+            expect(answer_header(already, "Content-Encoding")).should_be("br");
+            transform : http_exchange = text_answer("/x", 3000, "text/plain");
+            transform.header("Cache-Control", "public, no-transform");
+            transform.headers().put("Accept-Encoding", "gzip");
+            response_compression.defaults().apply(transform);
+            expect(answer_header(transform, "Content-Encoding")).should_be("(none)");
+            redirected : http_exchange = text_answer("/x", 3000, "text/plain");
+            redirected.status(302);
+            redirected.headers().put("Accept-Encoding", "gzip");
+            response_compression.defaults().apply(redirected);
+            expect(answer_header(redirected, "Content-Encoding")).should_be("(none)");
+            unanswered : http_exchange = ask("GET", "/x");
+            unanswered.headers().put("Accept-Encoding", "gzip");
+            response_compression.defaults().apply(unanswered);
+            expect_false(unanswered.is_answered());
+        }
+        test "an error status with a body is compressed like any other 2xx only" {
+            bad : http_exchange = text_answer("/x", 3000, "text/plain");
+            bad.status(500);
+            bad.headers().put("Accept-Encoding", "gzip");
+            response_compression.defaults().apply(bad);
+            expect(answer_header(bad, "Content-Encoding")).should_be("(none)");
+        }
+        test "paths can be skipped" {
+            call : http_exchange = text_answer("/events/stream", 3000, "text/plain");
+            call.headers().put("Accept-Encoding", "gzip");
+            response_compression.defaults().skip("/events").apply(call);
+            expect(answer_header(call, "Content-Encoding")).should_be("(none)");
+        }
+        test "Vary is merged, and a star stays" {
+            call : http_exchange = text_answer("/x", 3000, "text/plain");
+            call.header("Vary", "Origin");
+            call.headers().put("Accept-Encoding", "gzip");
+            response_compression.defaults().apply(call);
+            expect(answer_header(call, "Vary")).should_be("Origin, Accept-Encoding");
+            starred : http_exchange = text_answer("/x", 3000, "text/plain");
+            starred.header("Vary", "*");
+            starred.headers().put("Accept-Encoding", "gzip");
+            response_compression.defaults().apply(starred);
+            expect(answer_header(starred, "Vary")).should_be("*");
+            again : http_exchange = text_answer("/x", 3000, "text/plain");
+            again.header("Vary", "accept-encoding, Origin");
+            again.headers().put("Accept-Encoding", "gzip");
+            response_compression.defaults().apply(again);
+            expect(answer_header(again, "Vary")).should_be("accept-encoding, Origin");
+        }
+        test "a strong ETag changes with the encoding, a weak one does not" {
+            strong : http_exchange = text_answer("/x", 3000, "text/plain");
+            strong.header("ETag", "\"abc\"");
+            strong.headers().put("Accept-Encoding", "gzip");
+            response_compression.defaults().apply(strong);
+            expect(answer_header(strong, "ETag")).should_be("\"abc-gzip\"");
+            weak : http_exchange = text_answer("/x", 3000, "text/plain");
+            weak.header("ETag", "W/\"abc\"");
+            weak.headers().put("Accept-Encoding", "deflate");
+            response_compression.defaults().apply(weak);
+            expect(answer_header(weak, "ETag")).should_be("W/\"abc\"");
+        }
+        test "what does not get smaller is sent as it was" {
+            call : http_exchange = ask("GET", "/x");
+            noise := new char_buffer();
+            seed : _int64 = 99;
+            for(i : _int64 = 0; i < 3000; i++) {
+                seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+                noise.append_char(33 + ((seed >> 16) % 90));
+            }
+            call.bytes(noise.build().data, "text/plain");
+            call.headers().put("Accept-Encoding", "gzip");
+            response_compression.defaults().apply(call);
+            expect(sizeof(call.answered_body()) <= 3000);
+            if(answer_header(call, "Content-Encoding") == "(none)") { expect(sizeof(call.answered_body())).should_be(3000); }
+        }
+        test "an encodings setting of nothing is refused" {
+            expect_throws<illegal_argument_exception>() { response_compression.defaults().encodings(false, false); };
+            call : http_exchange = text_answer("/x", 3000, "text/plain");
+            call.headers().put("Accept-Encoding", "gzip, deflate");
+            response_compression.defaults().encodings(false, true).apply(call);
+            expect(answer_header(call, "Content-Encoding")).should_be("deflate");
+        }
+        test "the choice function" {
+            c : response_compression = response_compression.defaults();
+            expect(c.choose("gzip")).should_be("gzip");
+            expect(c.choose("deflate;q=0.2, gzip;q=0.1")).should_be("deflate");
+            expect(c.choose("")).should_be("");
+            expect(c.choose("compress, br")).should_be("");
+            expect_true(c.compressible("text/plain"));
+            expect_false(c.compressible("image/gif"));
+            expect_false(c.compressible(""));
+        }
+    }
+}

@@ -1,0 +1,626 @@
+mod suite.library.formats.proto_messages;
+
+import ( std.testing, std.io, std.data, std.proto, std.math )
+
+/**
+ * std.proto @proto_message: classes written by the compiler - every field type, repeated (packed and not), maps, nested
+ * messages, optional fields, proto3 defaults, unknown fields, enums, big and small field numbers - checked against the bytes
+ * the protobuf encoding guide gives, against hostile bytes, and against the schema codec that works without classes.
+ */
+
+def hx(bytes: _int8[]) : string {
+    return hex.encode_bytes(bytes);
+}
+
+def bx(text: string) : _int8[] {
+    return hex.decode_bytes(text)!!;
+}
+
+enum shade { none, red, green, blue }
+
+@proto_message
+class point {
+    @proto_field(1) x : _int32 = 0;
+    @proto_field(2) y : _int32 = 0;
+}
+
+/** the message of the encoding guide: field 1 is an int32 */
+@proto_message
+class test1 {
+    @proto_field(1) a : _int32 = 0;
+}
+
+@proto_message
+class test2 {
+    @proto_field(2) b : string = "";
+}
+
+@proto_message
+class test3 {
+    @proto_field(3) c : test1? = null;
+}
+
+@proto_message
+class numbers {
+    @proto_field(1) a : _int32 = 0;
+    @proto_field(2) b : _int64 = 0;
+    @proto_field(3) c : _uint32 = 0;
+    @proto_field(4) d : _uint64 = 0;
+    @proto_field(5, "sint32") e : _int32 = 0;
+    @proto_field(6, "sint64") f : _int64 = 0;
+    @proto_field(7, "fixed32") g : _uint32 = 0;
+    @proto_field(8, "fixed64") h : _uint64 = 0;
+    @proto_field(9, "sfixed32") i : _int32 = 0;
+    @proto_field(10, "sfixed64") j : _int64 = 0;
+    @proto_field(11, "float") k : decimal = 0;
+    @proto_field(12) l : decimal = 0;
+    @proto_field(13) m : bool = false;
+    @proto_field(14) n : string = "";
+    @proto_field(15) o : _int8[] = new _int8[0];
+}
+
+@proto_message
+class library {
+    @proto_field(1) name : string = "";
+    @proto_field(2) books : list<string> = new list<string>();
+    @proto_field(3) ids : list<_int32> = new list<_int32>();
+    @proto_field(4, "sint64") deltas : list<_int64> = new list<_int64>();
+    @proto_field(5, "fixed32") codes : list<_uint32> = new list<_uint32>();
+    @proto_field(6, "double") weights : list<decimal> = new list<decimal>();
+    @proto_field(7) flags : list<bool> = new list<bool>();
+    @proto_field(8) shades : list<shade> = new list<shade>();
+    @proto_field(9) points : list<point> = new list<point>();
+    @proto_field(10, "float") ratios : list<decimal> = new list<decimal>();
+    @proto_field(11, "fixed64") big : list<_uint64> = new list<_uint64>();
+}
+
+@proto_message
+class person {
+    @proto_field(1) name : string = "";
+    @proto_field(2) id : _int32 = 0;
+    @proto_field(3) email : string? = null;
+    @proto_field(4) age : _int32? = null;
+    @proto_field(5) mood : shade = shade.none;
+    @proto_field(6) favorite : shade? = null;
+    @proto_field(7) home : point? = null;
+    @proto_field(8) origin : point = new point();
+    @proto_field(9) active : bool? = null;
+    @proto_field(10) ratio : decimal? = null;
+}
+
+@proto_message
+class directory {
+    @proto_field(1) labels : hash_map<string, string> = new hash_map<string, string>();
+    @proto_field(2) counts : hash_map<_int32, _int64> = new hash_map<_int32, _int64>();
+    @proto_field(3) places : hash_map<string, point> = new hash_map<string, point>();
+    @proto_field(4) moods : hash_map<string, shade> = new hash_map<string, shade>();
+    @proto_field(5) flags : hash_map<bool, string> = new hash_map<bool, string>();
+}
+
+@proto_message
+class far_numbers {
+    @proto_field(536870911) last : _int32 = 0;
+    @proto_field(16) sixteen : _int32 = 0;
+    @proto_field(2048) wide : string = "";
+}
+
+@proto_message
+class tree_node {
+    @proto_field(1) name : string = "";
+    @proto_field(2) children : list<tree_node> = new list<tree_node>();
+}
+
+/** field numbers in an order other than the one the fields stand in */
+@proto_message
+class scrambled {
+    @proto_field(3) third : _int32 = 0;
+    @proto_field(1) first : _int32 = 0;
+    @proto_field(2) second : _int32 = 0;
+}
+
+/** a class that uses the library's number classes */
+@proto_message
+class boxed {
+    @proto_field(1) count : int = new int(0);
+    @proto_field(2) total : long = new long(0);
+    @proto_field(3) ratio : double = new double(0);
+}
+
+/** a newer version of test1 with more fields: what an older class does not know it keeps */
+@proto_message
+class newer {
+    @proto_field(1) a : _int32 = 0;
+    @proto_field(2) b : string = "";
+    @proto_field(3) c : _int32 = 0;
+}
+
+tests "suite.library.formats.proto_messages" {
+    tests "encoding_guide" {
+        test "a field with a number" {
+            t := new test1();
+            t.a = 150;
+            expect(hx(t.to_proto())).should_be("089601");
+            expect(test1.from_proto(bx("089601")).a).should_be(150);
+        }
+        test "a string" {
+            t := new test2();
+            t.b = "testing";
+            expect(hx(t.to_proto())).should_be("120774657374696e67");
+            expect(test2.from_proto(bx("120774657374696e67")).b).should_be("testing");
+        }
+        test "a message inside a message" {
+            t := new test3();
+            t.c = new test1();
+            t.c!!.a = 150;
+            expect(hx(t.to_proto())).should_be("1a03089601");
+            back := test3.from_proto(bx("1a03089601"));
+            expect(back.c!!.a).should_be(150);
+        }
+        test "the default is not written" {
+            expect(hx(new test1().to_proto())).should_be("");
+            expect(hx(new test2().to_proto())).should_be("");
+            expect(hx(new numbers().to_proto())).should_be("");
+        }
+        test "a message that is there but empty is written" {
+            t := new test3();
+            t.c = new test1();
+            expect(hx(t.to_proto())).should_be("1a00");
+            expect(test3.from_proto(bx("1a00")).c != null);
+            expect(test3.from_proto(bx("")).c == null);
+        }
+        test "the last of two values wins" {
+            expect(test1.from_proto(bx("0801" + "0802")).a).should_be(2);
+        }
+        test "an empty message" {
+            expect(test1.from_proto(new _int8[0]).a).should_be(0);
+        }
+    }
+
+    tests "scalars" {
+        test "every type" {
+            n := new numbers();
+            n.a = 0 - 1;
+            n.b = 0 - 2;
+            n.c = 4294967295;
+            n.d = 5;
+            n.e = 0 - 3;
+            n.f = 0 - 4;
+            n.g = 7;
+            n.h = 8;
+            n.i = 0 - 9;
+            n.j = 0 - 10;
+            n.k = 1.5;
+            n.l = 0.1;
+            n.m = true;
+            n.n = "hi";
+            n.o = bx("00ff");
+            bytes := n.to_proto();
+            expect(hx(bytes)).should_be("08ffffffffffffffffff01" + "10feffffffffffffffff01" + "18ffffffff0f" + "2005" + "2805" + "3007" + "3d07000000" + "410800000000000000" + "4df7ffffff" + "51f6ffffffffffffff"
+                + "5d0000c03f" + "619a9999999999b93f" + "6801" + "72026869" + "7a0200ff");
+            back := numbers.from_proto(bytes);
+            expect(back.a).should_be(0 - 1);
+            expect(back.b).should_be(0 - 2);
+            expect(back.c).should_be(4294967295);
+            expect(back.d).should_be(5);
+            expect(back.e).should_be(0 - 3);
+            expect(back.f).should_be(0 - 4);
+            expect(back.g).should_be(7);
+            expect(back.h).should_be(8);
+            expect(back.i).should_be(0 - 9);
+            expect(back.j).should_be(0 - 10);
+            expect(back.k).should_be(1.5);
+            expect(back.l).should_be(0.1);
+            expect_true(back.m);
+            expect(back.n).should_be("hi");
+            expect(hx(back.o)).should_be("00ff");
+        }
+        test "extreme values" {
+            n := new numbers();
+            n.a = 2147483647;
+            n.b = 9223372036854775807;
+            n.e = 0 - 2147483648;
+            n.f = 0 - 9223372036854775807 - 1;
+            back := numbers.from_proto(n.to_proto());
+            expect(back.a).should_be(2147483647);
+            expect(back.b).should_be(9223372036854775807);
+            expect(back.e).should_be(0 - 2147483648);
+            expect(back.f).should_be(0 - 9223372036854775807 - 1);
+        }
+        test "float keeps only what float has" {
+            n := new numbers();
+            n.k = 0.1;
+            back := numbers.from_proto(n.to_proto());
+            expect(back.k != 0.1);
+            expect(abs(back.k - 0.1) < 0.0000001);
+        }
+        test "the library's number classes" {
+            b := new boxed();
+            b.count = new int(5);
+            b.total = new long(0 - 6);
+            b.ratio = new double(2.5);
+            expect(hx(b.to_proto())).should_be("0805" + "10faffffffffffffffff01" + "19" + "0000000000000440");
+            back := boxed.from_proto(b.to_proto());
+            expect(back.count.value).should_be(5);
+            expect(back.total.value).should_be(0 - 6);
+            expect(back.ratio.value).should_be(2.5);
+        }
+        test "fields are written in the order of their numbers" {
+            s := new scrambled();
+            s.first = 1;
+            s.second = 2;
+            s.third = 3;
+            expect(hx(s.to_proto())).should_be("080110021803");
+            back := scrambled.from_proto(bx("1803" + "0801" + "1002"));
+            expect(back.first).should_be(1);
+            expect(back.second).should_be(2);
+            expect(back.third).should_be(3);
+        }
+        test "big and small field numbers" {
+            f := new far_numbers();
+            f.last = 1;
+            f.sixteen = 2;
+            f.wide = "w";
+            expect(hx(f.to_proto())).should_be("8001" + "02" + "828001" + "0177" + "f8ffffff0f" + "01");
+        }
+    }
+
+    tests "repeated" {
+        test "packed numbers" {
+            l := new library();
+            l.ids.add(3);
+            l.ids.add(270);
+            l.ids.add(86942);
+            expect(hx(l.to_proto())).should_be("1a06038e029ea705");
+            back := library.from_proto(l.to_proto());
+            expect(back.ids.size()).should_be(3);
+            expect(back.ids.at(2)).should_be(86942);
+        }
+        test "strings are not packed" {
+            l := new library();
+            l.books.add("a");
+            l.books.add("bc");
+            expect(hx(l.to_proto())).should_be("120161" + "12026263");
+            back := library.from_proto(l.to_proto());
+            expect(back.books.size()).should_be(2);
+            expect(back.books.at(1)).should_be("bc");
+        }
+        test "each kind of packed list" {
+            l := new library();
+            l.deltas.add(0 - 1);
+            l.deltas.add(2);
+            l.codes.add(1);
+            l.codes.add(2);
+            l.weights.add(1.0);
+            l.flags.add(true);
+            l.flags.add(false);
+            l.shades.add(shade.green);
+            l.shades.add(shade.blue);
+            l.ratios.add(1.0);
+            l.big.add(1);
+            bytes := l.to_proto();
+            expect(hx(bytes)).should_be("22020104" + "2a080100000002000000" + "3208000000000000f03f" + "3a020100" + "42020203" + "52040000803f" + "5a080100000000000000");
+        }
+        test "a list of messages" {
+            l := new library();
+            p := new point();
+            p.x = 1;
+            p.y = 2;
+            l.points.add(p);
+            l.points.add(new point());
+            expect(hx(l.to_proto())).should_be("4a04" + "08011002" + "4a00");
+            back := library.from_proto(l.to_proto());
+            expect(back.points.size()).should_be(2);
+            expect(back.points.at(0).y).should_be(2);
+            expect(back.points.at(1).x).should_be(0);
+        }
+        test "an empty list is not written" {
+            expect(hx(new library().to_proto())).should_be("");
+        }
+        test "both forms of a repeated number are read" {
+            // the same field, packed and then one by one and then packed again
+            back := library.from_proto(bx("1a020102" + "1803" + "1a020405"));
+            expect(back.ids.size()).should_be(5);
+            expect(back.ids.at(0)).should_be(1);
+            expect(back.ids.at(2)).should_be(3);
+            expect(back.ids.at(4)).should_be(5);
+        }
+        test "a list of the type's own message" {
+            root := new tree_node();
+            root.name = "root";
+            child := new tree_node();
+            child.name = "kid";
+            child.children.add(new tree_node());
+            root.children.add(child);
+            back := tree_node.from_proto(root.to_proto());
+            expect(back.name).should_be("root");
+            expect(back.children.at(0).name).should_be("kid");
+            expect(back.children.at(0).children.size()).should_be(1);
+        }
+        test "packed fixed width and floats read back" {
+            l := new library();
+            l.codes.add(4294967295);
+            l.weights.add(0.1);
+            l.weights.add(0 - 2.5);
+            l.ratios.add(0.5);
+            l.big.add(9);
+            back := library.from_proto(l.to_proto());
+            expect(back.codes.at(0)).should_be(4294967295);
+            expect(back.weights.at(0)).should_be(0.1);
+            expect(back.weights.at(1)).should_be(0 - 2.5);
+            expect(back.ratios.at(0)).should_be(0.5);
+            expect(back.big.at(0)).should_be(9);
+        }
+        test "enums in a list" {
+            back := library.from_proto(bx("4202" + "0203"));
+            expect(back.shades.size()).should_be(2);
+            expect(back.shades.at(0).ordinal).should_be(2);
+            expect(back.shades.at(1).ordinal).should_be(3);
+        }
+    }
+
+    tests "presence" {
+        test "optional fields are written when they are there" {
+            p := new person();
+            p.email = "";
+            p.age = 0;
+            p.active = false;
+            p.ratio = 0;
+            expect(hx(p.to_proto())).should_be("1a00" + "2000" + "4200" + "4800" + "510000000000000000");
+        }
+        test "and not written when they are null" {
+            expect(hx(new person().to_proto())).should_be("4200");
+        }
+        test "reading tells a value that was sent from one that was not" {
+            sent := person.from_proto(bx("1a00" + "2000"));
+            expect(sent.email!! == "");
+            expect(sent.age!!).should_be(0);
+            nothing := person.from_proto(bx("4200"));
+            expect_true(nothing.email == null);
+            expect_true(nothing.age == null);
+            expect_true(nothing.favorite == null);
+            expect_true(nothing.home == null);
+        }
+        test "an enum" {
+            p := new person();
+            p.mood = shade.blue;
+            p.favorite = shade.none;
+            bytes := p.to_proto();
+            expect(hx(bytes)).should_be("2803" + "3000" + "4200");
+            back := person.from_proto(bytes);
+            expect(back.mood.ordinal).should_be(3);
+            expect(back.favorite!!.ordinal).should_be(0);
+        }
+        test "a message that may be null and one that may not" {
+            p := new person();
+            p.home = new point();
+            p.home!!.x = 5;
+            p.origin.y = 6;
+            bytes := p.to_proto();
+            expect(hx(bytes)).should_be("3a020805" + "42021006");
+            back := person.from_proto(bytes);
+            expect(back.home!!.x).should_be(5);
+            expect(back.origin.y).should_be(6);
+        }
+        test "a number that is not null can be zero on the wire" {
+            p := new person();
+            p.age = 36;
+            expect(hx(p.to_proto())).should_be("2024" + "4200");
+        }
+    }
+
+    tests "maps" {
+        test "a map of text to text" {
+            d := new directory();
+            d.labels.put("k", "v");
+            expect(hx(d.to_proto())).should_be("0a06" + "0a016b" + "120176");
+            back := directory.from_proto(d.to_proto());
+            expect(back.labels.at("k")!!).should_be("v");
+        }
+        test "a map of numbers" {
+            d := new directory();
+            d.counts.put(7, 0 - 1);
+            expect(hx(d.to_proto())).should_be("120d" + "0807" + "10ffffffffffffffffff01");
+            expect(directory.from_proto(d.to_proto()).counts.at(7)!!).should_be(0 - 1);
+        }
+        test "a map of messages and enums and bools" {
+            d := new directory();
+            p := new point();
+            p.x = 3;
+            d.places.put("home", p);
+            d.moods.put("now", shade.red);
+            d.flags.put(true, "yes");
+            back := directory.from_proto(d.to_proto());
+            expect(back.places.at("home")!!.x).should_be(3);
+            expect(back.moods.at("now")!!.ordinal).should_be(1);
+            expect(back.flags.at(true)!!).should_be("yes");
+        }
+        test "an empty entry reads as defaults" {
+            back := directory.from_proto(bx("0a00"));
+            expect(back.labels.size()).should_be(1);
+            expect(back.labels.at("")!!).should_be("");
+        }
+        test "an entry with the value first" {
+            back := directory.from_proto(bx("0a06" + "120176" + "0a016b"));
+            expect(back.labels.at("k")!!).should_be("v");
+        }
+        test "a key twice keeps the last" {
+            back := directory.from_proto(bx("0a06" + "0a016b" + "120176" + "0a06" + "0a016b" + "120177"));
+            expect(back.labels.size()).should_be(1);
+            expect(back.labels.at("k")!!).should_be("w");
+        }
+    }
+
+    tests "unknown_fields" {
+        test "what a class does not know is kept and written again" {
+            bytes := bx("0805" + "120161" + "1807");
+            old := test1.from_proto(bytes);
+            expect(old.a).should_be(5);
+            expect(old.proto_unknown()!!.size()).should_be(2);
+            expect(hx(old.to_proto())).should_be("0805" + "120161" + "1807");
+        }
+        test "every wire type is kept" {
+            bytes := bx("0805" + "11000000000000f03f" + "1a0161" + "2d0000803f" + "3b" + "0801" + "3c" + "2001");
+            old := test1.from_proto(bytes);
+            expect(old.proto_unknown()!!.size()).should_be(5);
+            expect(hx(old.to_proto())).should_be(hx(bytes));
+        }
+        test "a class that has no unknown fields says so" {
+            expect_true(test1.from_proto(bx("0805")).proto_unknown() == null);
+            expect_true(new test1().proto_unknown() == null);
+        }
+        test "a newer message read by an older class and back" {
+            n := new newer();
+            n.a = 1;
+            n.b = "new";
+            n.c = 3;
+            old := test1.from_proto(n.to_proto());
+            expect(old.a).should_be(1);
+            back := newer.from_proto(old.to_proto());
+            expect(back.a).should_be(1);
+            expect(back.b).should_be("new");
+            expect(back.c).should_be(3);
+        }
+        test "a known field with another wire type is kept, not read" {
+            old := test1.from_proto(bx("0a0161" + "0802"));
+            expect(old.a).should_be(2);
+            expect(old.proto_unknown()!!.size()).should_be(1);
+            expect(hx(old.to_proto())).should_be("0802" + "0a0161");
+        }
+        test "an enum number the enum does not have is kept" {
+            back := person.from_proto(bx("2809" + "4200"));
+            expect(back.mood.ordinal).should_be(0);
+            expect(back.proto_unknown()!!.size()).should_be(1);
+            expect(hx(back.to_proto())).should_be("4200" + "2809");
+        }
+        test "an enum number the enum does not have is dropped from a list" {
+            back := library.from_proto(bx("420201" + "09"));
+            expect(back.shades.size()).should_be(1);
+        }
+    }
+
+    tests "hostile" {
+        test "bytes that stop" {
+            expect_throws<proto_exception>() { test1.from_proto(bx("08")); };
+            expect_throws<proto_exception>() { test1.from_proto(bx("0896")); };
+            expect_throws<proto_exception>() { test2.from_proto(bx("1205616263")); };
+            expect_throws<proto_exception>() { test3.from_proto(bx("1a05089601")); };
+        }
+        test "a field number of 0 and wire types that do not exist" {
+            expect_throws<proto_exception>() { test1.from_proto(bx("0001")); };
+            expect_throws<proto_exception>() { test1.from_proto(bx("0e")); };
+            expect_throws<proto_exception>() { test1.from_proto(bx("0f")); };
+            expect_throws<proto_exception>() { test1.from_proto(bx("0c")); };
+        }
+        test "a string that is not UTF-8" {
+            expect_throws<proto_exception>() { test2.from_proto(bx("1201ff")); };
+            expect_throws<proto_exception>() { library.from_proto(bx("0a02c080")); };
+        }
+        test "a length that is too long never allocates" {
+            started : _int64 = utc_mills().value;
+            expect_throws<proto_exception>() { test2.from_proto(bx("12ffffffff0f")); };
+            expect_throws<proto_exception>() { library.from_proto(bx("1affffff7f")); };
+            expect_throws<proto_exception>() { library.from_proto(bx("4affffff7f")); };
+            expect_throws<proto_exception>() { directory.from_proto(bx("0affffffff07")); };
+            expect_true(utc_mills().value - started < 1000);
+        }
+        test "messages nested too deep" {
+            inner : string = "";
+            for(i : _int64 = 0; i < 300; i++) {
+                length := inner.size() / 2;
+                varint : string = "";
+                if(length < 128) {
+                    varint = hex.encode_bytes(new _int8[] { length });
+                } else {
+                    varint = hex.encode_bytes(new _int8[] { (length & 127) - 128, length >> 7 });
+                }
+                inner = "12" + varint + inner;
+            }
+            expect_throws<proto_exception>() { tree_node.from_proto(bx(inner)); };
+        }
+        test "a packed number list that is cut" {
+            expect_throws<proto_exception>() { library.from_proto(bx("1a0201")); };
+            expect_throws<proto_exception>() { library.from_proto(bx("1a0180")); };
+            expect_throws<proto_exception>() { library.from_proto(bx("2a03010000")); };
+        }
+        test "noise does not crash" {
+            seed : _int64 = 777;
+            for(round : _int64 = 0; round < 300; round++) {
+                bytes := new _int8[40];
+                for(i : _int64 = 0; i < 40; i++) {
+                    seed = (seed * 1103515245 + 12345) % 2147483648;
+                    bytes[i] = (seed / 65536) % 256 - 128;
+                }
+                try { numbers.from_proto(bytes); } catch(e: proto_exception) { }
+                try { library.from_proto(bytes); } catch(e: proto_exception) { }
+                try { person.from_proto(bytes); } catch(e: proto_exception) { }
+                try { directory.from_proto(bytes); } catch(e: proto_exception) { }
+            }
+        }
+        test "a field of the wrong wire type does not break the others" {
+            back := numbers.from_proto(bx("0a0161" + "100a" + "7202" + "6869"));
+            expect(back.b).should_be(10);
+            expect(back.n).should_be("hi");
+        }
+    }
+
+    tests "round_trip" {
+        test "a full person" {
+            p := new person();
+            p.name = "Ada Lovelace";
+            p.id = 1815;
+            p.email = "ada@example.org";
+            p.age = 36;
+            p.mood = shade.green;
+            p.favorite = shade.blue;
+            p.home = new point();
+            p.home!!.x = 1;
+            p.origin.x = 2;
+            p.active = true;
+            p.ratio = 0.5;
+            back := person.from_proto(p.to_proto());
+            expect(back.name).should_be("Ada Lovelace");
+            expect(back.id).should_be(1815);
+            expect(back.email!!).should_be("ada@example.org");
+            expect(back.age!!).should_be(36);
+            expect(back.mood.ordinal).should_be(2);
+            expect(back.favorite!!.ordinal).should_be(3);
+            expect(back.home!!.x).should_be(1);
+            expect(back.origin.x).should_be(2);
+            expect_true(back.active!!);
+            expect(back.ratio!!).should_be(0.5);
+            expect(hx(back.to_proto())).should_be(hx(p.to_proto()));
+        }
+        test "text in every language" {
+            t := new test2();
+            t.b = "caf" + new string(new _int8[] { 0 - 61, 0 - 87 }, 0, 2) + " " + new string(new _int8[] { 0 - 30, 0 - 104, 0 - 70 }, 0, 3) + " " + new string(new _int8[] { 0 - 16, 0 - 97, 0 - 104, 0 - 128 }, 0, 4);
+            back := test2.from_proto(t.to_proto());
+            expect(back.b).should_be(t.b);
+        }
+        test "a long string and a big list" {
+            l := new library();
+            l.name = io_strings.repeat("long ", 20000);
+            for(i : _int64 = 0; i < 20000; i++) {
+                l.ids.add(i * 7 - 50000);
+            }
+            back := library.from_proto(l.to_proto());
+            expect(back.name.size()).should_be(100000);
+            expect(back.ids.size()).should_be(20000);
+            expect(back.ids.at(19999)).should_be(19999 * 7 - 50000);
+        }
+        test "written into a writer that is already writing" {
+            w := new proto_writer();
+            w.write_string(1, "before");
+            point_made := new point();
+            point_made.x = 4;
+            inner := new proto_writer();
+            point_made.write_proto(inner);
+            w.write_message(2, inner);
+            r := new proto_reader(w.to_bytes());
+            r.next_field();
+            r.skip_field();
+            r.next_field();
+            back := point.read_proto(r.message_reader());
+            expect(back.x).should_be(4);
+        }
+    }
+}

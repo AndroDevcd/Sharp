@@ -1,0 +1,154 @@
+mod std.metrics;
+
+import ( std.io, std.math )
+
+/**
+ * WHAT std.metrics SHARES: the exception, the one reading of a metric (a sample), the contract of a family and the
+ * rules of names - the same rules Prometheus has.
+ *
+ *      metric names    letters, digits, '_' and ':' - not beginning with a digit      http_requests_total
+ *      label names     letters, digits and '_' - not beginning with a digit, and not with "__" (those are Prometheus's own)
+ *
+ * (`le` is the label a histogram's buckets are told apart by and `quantile` the one of a summary: a metric of that
+ * kind cannot have a label of that name.)
+ */
+class metrics_exception base illegal_argument_exception {
+    public metrics_exception(message: string?) -> base(message) {}
+}
+
+/**
+ * ONE READING of a metric, as the exposition writes it:
+ *
+ *      http_request_duration_seconds_bucket{route="/users/{id}",le="0.5"} 12
+ *      ^ the family's name + `suffix`        ^ label_names / label_values          ^ value
+ *
+ * `suffix` is "" for a counter and a gauge, "_bucket", "_sum" and "_count" for a histogram, "" (with the label
+ * `quantile`), "_sum" and "_count" for a summary.
+ */
+class metric_sample {
+    suffix : string = "";
+    label_names : list<string> = new list<string>();
+    label_values : list<string> = new list<string>();
+    value : decimal = 0;
+
+    metric_sample(suffix: string, value: decimal) {
+        self->suffix = suffix;
+        self->value = value;
+    }
+
+    /** one more label; returns the sample */
+    def label(name: string, text: string) : metric_sample {
+        label_names.add(name);
+        label_values.add(text);
+        return self;
+    }
+}
+
+/**
+ * A FAMILY: what a registry holds and what an exposition writes - the metric (or all the series of a labelled
+ * one) with its name, its help and its kind. Everything of std.metrics that can be registered is one: counter,
+ * gauge, histogram, summary, their `_vec` forms with labels, and custom families (registry.custom).
+ */
+interface metric_family {
+    /** the name the family was registered under */
+    def name() : string;
+    /** what the metric measures, in a sentence */
+    def help() : string;
+    /** "counter", "gauge", "histogram", "summary" or "untyped" */
+    def kind() : string;
+    /** the names of the labels of the series (empty for a metric without labels) */
+    def labels() : list<string>;
+    /** every series' readings, in a stable order, added to `into` */
+    def collect(into: list<metric_sample>);
+}
+
+/** the rules of names, and the text of numbers */
+class metric_rules {
+    /** is `name` a metric name (letters, digits, '_' and ':', not beginning with a digit)? */
+    static def is_metric_name(name: string) : bool {
+        n : _int64 = sizeof(name.data);
+        if(n == 0) { return false; }
+        for(i : _int64 = 0; i < n; i++) {
+            c : _int64 = name.data!![i] & 0xff;
+            letter : bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == ':';
+            digit : bool = c >= '0' && c <= '9';
+            if(!letter && !(digit && i > 0)) { return false; }
+        }
+        return true;
+    }
+
+    /** is `name` a label name (letters, digits, '_', not beginning with a digit or with "__")? */
+    static def is_label_name(name: string) : bool {
+        n : _int64 = sizeof(name.data);
+        if(n == 0) { return false; }
+        if(n >= 2 && name.data!![0] == '_' && name.data!![1] == '_') { return false; }
+        for(i : _int64 = 0; i < n; i++) {
+            c : _int64 = name.data!![i] & 0xff;
+            letter : bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+            digit : bool = c >= '0' && c <= '9';
+            if(!letter && !(digit && i > 0)) { return false; }
+        }
+        return true;
+    }
+
+    /** the names of an array as a list */
+    static def names_of(items: string[]) : list<string> {
+        made := new list<string>();
+        for(i : _int64 = 0; i < sizeof(items); i++) { made.add(items[i]); }
+        return made;
+    }
+
+    /** throws metrics_exception unless `name` is a metric name */
+    static def check_metric_name(name: string) {
+        if(!is_metric_name(name)) {
+            throw new metrics_exception("`" + name + "` is not a metric name: letters, digits, '_' and ':', not beginning with a digit");
+        }
+    }
+
+    /** throws metrics_exception unless the labels are fine: valid, not twice, none of `reserved` */
+    static def check_label_names(names: list<string>, reserved: string) {
+        for(i : _int64 = 0; i < names.size(); i++) {
+            one : string = names.at(i);
+            if(!is_label_name(one)) {
+                throw new metrics_exception("`" + one + "` is not a label name: letters, digits and '_', not beginning with a digit or with \"__\"");
+            }
+            if(one == reserved) {
+                throw new metrics_exception("the label name `" + one + "` is the one this kind of metric uses itself");
+            }
+            for(j : _int64 = 0; j < i; j++) {
+                if(names.at(j) == one) { throw new metrics_exception("the label `" + one + "` is given twice"); }
+            }
+        }
+    }
+
+    /**
+     * A number as the exposition writes it: "NaN", "+Inf", "-Inf", else the shortest text that reads back as the
+     * number ("3", "0.005", "1e+21").
+     */
+    static def number(value: decimal) : string {
+        if(value != value) { return "NaN"; }
+        if(value > 1.7976931348623157e308) { return "+Inf"; }
+        if(value < 0 - 1.7976931348623157e308) { return "-Inf"; }
+        return "" + value;
+    }
+
+    /** the bytes with `\`, newline (and, when `quotes`, `"`) written as `\\`, `\n` (and `\"`): the escapes of HELP and of label values */
+    static def escape(text: string, quotes: bool) : string {
+        n : _int64 = sizeof(text.data);
+        needs : bool = false;
+        for(i : _int64 = 0; i < n; i++) {
+            c : _int64 = text.data!![i];
+            if(c == '\\' || c == 10 || (quotes && c == '"')) { needs = true; break; }
+        }
+        if(!needs) { return text; }
+        out := new char_buffer(n + 8);
+        for(i : _int64 = 0; i < n; i++) {
+            c : _int64 = text.data!![i];
+            if(c == '\\') { out.append("\\\\"); }
+            else if(c == 10) { out.append("\\n"); }
+            else if(quotes && c == '"') { out.append("\\\""); }
+            else { out.append_char(c); }
+        }
+        return out.build();
+    }
+}

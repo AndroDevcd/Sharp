@@ -156,6 +156,10 @@ void X64Generator::find_entry_points() {
             mark(target);
             // a jump backwards has a safe point that comes back to the jump itself
             if(target <= at) enteredFromElsewhere[(size_t)at] = true;
+        } else if(instruction == Opcode::JTAB_S && at + 2 < count) {
+            // every jump of its table, and the instruction behind them
+            const Int entries = (Int)(uint32_t)code[at + 2];
+            for(Int i = 0; i <= entries; i++) mark(at + 3 + i);
         }
     }
 }

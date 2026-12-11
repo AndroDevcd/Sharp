@@ -1,0 +1,47 @@
+// expect: E0718 E0718 E0718 E0718 E0718 E0718
+mod rate_limit_rules;
+
+import ( std.net, std.net.api )
+
+/*
+ * What `@rate_limit` refuses while the program is compiled: a limit or a time below 1, a bucket name with a
+ * character outside letters, digits and `_ . - :`, two routes that share a bucket and say different limits, and
+ * a @rate_limit anywhere but in a class or interface with @server (where nothing would ever ask it).
+ */
+
+@server
+interface zero_limit {
+    @GET("/a") @rate_limit(0, 1000)
+    def a() : string;
+}
+
+@server
+interface no_time {
+    @GET("/a") @rate_limit(5, 0)
+    def a() : string;
+}
+
+@server
+interface bad_bucket {
+    @GET("/a") @rate_limit(limit: 5, per_ms: 1000, bucket: "a b")
+    def a() : string;
+}
+
+@server
+interface clash {
+    @GET("/a") @rate_limit(5, 1000, "shared")
+    def a() : string;
+
+    @GET("/b") @rate_limit(6, 1000, "shared")
+    def b() : string;
+}
+
+class not_a_server {
+    @rate_limit(5, 1000)
+    def limited() { }
+}
+
+interface also_not {
+    @GET("/a") @rate_limit(5, 1000)
+    def a() : string;
+}

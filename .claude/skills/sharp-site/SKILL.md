@@ -13,10 +13,17 @@ everything comes out of `tools/site/build_site.py`, run on the branch being work
 | the generator | `tools/site/build_site.py` (its top says what it makes) |
 | pages written by hand | `tools/site/pages/*.html` (home, gui, projects, install, debugger, performance) |
 | pages made from documents | `GETTING_STARTED.md` (the guide), `debugger/doc/sdb.md`, `doc/gui_guide.md`; `doc/benchmarks.html` and the logos `doc/logo-light.png`, `doc/logo-dark.png` are copied in |
-| the check of the GUI guide's code | `python3 tools/site/check_gui_guide.py <folder>` writes it out; `bash test.sh try -tests <folder>/guide_tests.sharp` runs its tests, `bash test.sh try <folder>/guide_window.sharp` compiles its window |
+| the check of the GUI guide's code | `python3 tools/site/check_gui_guide.py <folder>` writes it out; `python3 test.py try -tests <folder>/guide_tests.sharp` runs its tests, `python3 test.py try <folder>/guide_window.sharp` compiles its window |
 | the look, the scripts, the screenshots | `tools/site/site.css`, `site.js`, `shots/` |
 | the library's pages | generated from `stdlib/std` - never edited |
 | the built site | `build/site`, a git worktree of `gh-pages` |
+
+`versions.json` (the list of releases `hone sharp` installs from) is made by every build, at the site's root, by `tools/site/versions_json.py`
+from `releases/sharp-<version>.zip` (size, sha256, VM version from the zip's VERSION.txt), the dates in `doc/CHANGELIST.md` and the optional
+hand-kept `tools/site/released_versions.json` (releases whose zip is gone). Only versions at or above the one in `tools/site/managed_since.txt`
+(the first release with hone; without that file the list is empty and the build says so) are listed; -dev and snapshots never. The build prints
+"versions.json: N releases listed". Its download addresses point at the GitHub release `v<version>`, so the zip must be uploaded there BEFORE the
+site is published. `python3 tools/site/versions_json.py` previews it; tests: `python3 -m unittest discover -s tools/site/tests`.
 
 ## Ground rules
 

@@ -15,7 +15,8 @@ import (
     backend.compiler.overloads,
     backend.compiler.expressions,
     backend.compiler.expressions.primary,
-    backend.compiler.expressions.primary.members
+    backend.compiler.expressions.primary.members,
+    backend.postprocessor.members
 )
 
 /**
@@ -48,6 +49,16 @@ def call_member(context: analysis_context, node: _int64, callee_node: _int64, ar
     if(target.kind == BX_FUNCTIONS) {
         named := target as bound_functions;
         return call_named_functions(context, named, arguments, type_arguments, node, name_node);
+    }
+    if(target.kind == BX_ENUM_VALUE && target.type.kind == RT_CLASS && target.type.class_of != null) {
+        // `odd.values()` where `values` is also a VALUE of the enum: a value cannot be called, so with
+        // `( )` behind the name the function is meant (every enum has values() and from_name(name))
+        name := name_at(context, name_node);
+        functions := find_functions(context.prog, target.type.class_of!!, name);
+        if(functions.size() > 0) {
+            named := new bound_functions(context.unit, name_node, name, functions, context.session.types.error_type);
+            return call_named_functions(context, named, arguments, type_arguments, node, name_node);
+        }
     }
     if(target.kind == BX_TYPE_NAME) { return construct(context, target.type, arguments, node, name_node, 1); }
     if(target.kind == BX_ERROR) { return failed_call(context, node, target, arguments); }

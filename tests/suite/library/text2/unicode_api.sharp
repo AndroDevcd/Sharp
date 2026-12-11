@@ -1,0 +1,385 @@
+mod suite.library.text2.unicode_api;
+
+import ( std.testing, std.text, std.io )
+
+/** a text of the code points */
+def of(points: _int64[]) : string {
+    return utf8.from_code_points(points);
+}
+
+/** the code points of a text joined by spaces */
+def listed(text: string) : string {
+    points := utf8.code_points(text);
+    out := "";
+    for(i : _int64 = 0; i < sizeof(points); i++) {
+        if(i > 0) { out = out + " "; }
+        out = out + points[i];
+    }
+    return out;
+}
+
+/** a list of texts as "[a|b|c]" */
+def shown(parts: list<string>) : string {
+    return "[" + io_strings.join(parts, "|") + "]";
+}
+
+tests "suite.library.text2.unicode_api" {
+    tests "properties_of_one_code_point" {
+        test "general categories" {
+            expect(unicode.category_name(65)).should_be("Lu");
+            expect(unicode.category_name(97)).should_be("Ll");
+            expect(unicode.category_name(48)).should_be("Nd");
+            expect(unicode.category_name(32)).should_be("Zs");
+            expect(unicode.category_name(10)).should_be("Cc");
+            expect(unicode.category_name(36)).should_be("Sc");
+            expect(unicode.category_name(0x20AC)).should_be("Sc");
+            expect(unicode.category_name(0x301)).should_be("Mn");
+            expect(unicode.category_name(0x664)).should_be("Nd");
+            expect(unicode.category_name(0x1C5)).should_be("Lt");
+            expect(unicode.category_name(0xD800)).should_be("Cs");
+            expect(unicode.category_name(0xE000)).should_be("Co");
+            expect(unicode.category_name(0x200D)).should_be("Cf");
+            expect(unicode.category_name(0x378)).should_be("Cn");
+            expect(unicode.category_name(0x110000)).should_be("Cn");
+            expect(unicode.category_name(0 - 5)).should_be("Cn");
+        }
+        test "the is_ questions" {
+            expect_true(unicode.is_letter(233));
+            expect_true(unicode.is_letter(0x4E2D));
+            expect_false(unicode.is_letter(48));
+            expect_true(unicode.is_upper(0x416));
+            expect_true(unicode.is_lower(0x436));
+            expect_true(unicode.is_title(0x1C5));
+            expect_true(unicode.is_digit(0x664));
+            expect_false(unicode.is_digit(0xBD));
+            expect_true(unicode.is_number(0xBD));
+            expect_true(unicode.is_number(0x2163));
+            expect_true(unicode.is_alphanumeric(0x664));
+            expect_true(unicode.is_punctuation(33));
+            expect_true(unicode.is_punctuation(0x2014));
+            expect_false(unicode.is_punctuation(43));
+            expect_true(unicode.is_symbol(43));
+            expect_true(unicode.is_symbol(0x1F600));
+            expect_true(unicode.is_mark(0x301));
+            expect_true(unicode.is_space(32));
+            expect_true(unicode.is_space(9));
+            expect_true(unicode.is_space(0xA0));
+            expect_true(unicode.is_space(0x85));
+            expect_true(unicode.is_space(0x2028));
+            expect_true(unicode.is_space(0x3000));
+            expect_false(unicode.is_space(0x200B));
+            expect_false(unicode.is_space(65));
+            expect_true(unicode.is_control(0));
+            expect_true(unicode.is_control(0x9F));
+            expect_true(unicode.is_format(0x200D));
+            expect_true(unicode.is_assigned(65));
+            expect_false(unicode.is_assigned(0x378));
+            expect_false(unicode.is_letter(0 - 1));
+            expect_false(unicode.is_letter(0x110000));
+        }
+        test "scripts" {
+            expect(unicode.script(65)).should_be("Latin");
+            expect(unicode.script(0x416)).should_be("Cyrillic");
+            expect(unicode.script(0x3B1)).should_be("Greek");
+            expect(unicode.script(0x4E2D)).should_be("Han");
+            expect(unicode.script(0x3042)).should_be("Hiragana");
+            expect(unicode.script(0x30A2)).should_be("Katakana");
+            expect(unicode.script(0xAC00)).should_be("Hangul");
+            expect(unicode.script(0x5D0)).should_be("Hebrew");
+            expect(unicode.script(0x627)).should_be("Arabic");
+            expect(unicode.script(0xE01)).should_be("Thai");
+            expect(unicode.script(32)).should_be("Common");
+            expect(unicode.script(48)).should_be("Common");
+            expect(unicode.script(0x301)).should_be("Inherited");
+            expect(unicode.script(0x378)).should_be("Unknown");
+            expect(unicode.script(0x110000)).should_be("Unknown");
+            expect_true(unicode.is_script(65, "Latin"));
+            expect_true(unicode.script_id(65) > 0);
+            expect(unicode.script_name(unicode.script_id(0x416))).should_be("Cyrillic");
+            expect(unicode.script_name(0)).should_be("Unknown");
+        }
+        test "numeric values" {
+            expect(unicode.numeric_value(0xBD)).should_be(0.5);
+            expect(unicode.numeric_numerator(0xBD)).should_be(1);
+            expect(unicode.numeric_denominator(0xBD)).should_be(2);
+            expect(unicode.numeric_value(0x4E09)).should_be(3);
+            expect(unicode.numeric_value(0x2163)).should_be(4);
+            expect(unicode.numeric_value(0x664)).should_be(4);
+            expect(unicode.numeric_value(53)).should_be(5);
+            expect(unicode.numeric_value(0x2460)).should_be(1);
+            expect_true(unicode.has_numeric_value(0xBC));
+            expect_false(unicode.has_numeric_value(65));
+            expect(unicode.numeric_value(65)).should_be(0);
+            expect(unicode.digit_value(0x664)).should_be(4);
+            expect(unicode.digit_value(57)).should_be(9);
+            expect(unicode.digit_value(0xBD)).should_be(0 - 1);
+            expect(unicode.digit_value(65)).should_be(0 - 1);
+        }
+        test "display width and combining class" {
+            expect(unicode.width(65)).should_be(1);
+            expect(unicode.width(0x4E2D)).should_be(2);
+            expect(unicode.width(0xFF21)).should_be(2);
+            expect(unicode.width(0x1F600)).should_be(2);
+            expect(unicode.width(0x301)).should_be(0);
+            expect(unicode.width(0x200D)).should_be(0);
+            expect(unicode.width(0)).should_be(0);
+            expect_true(unicode.is_ambiguous_width(0x3B1));
+            expect_false(unicode.is_ambiguous_width(65));
+            expect(unicode.combining_class(0x301)).should_be(230);
+            expect(unicode.combining_class(0x323)).should_be(220);
+            expect(unicode.combining_class(65)).should_be(0);
+            expect_true(unicode.is_default_ignorable(0xAD));
+            expect_false(unicode.is_default_ignorable(65));
+            expect_true(unicode.is_mirrored(40));
+            expect_false(unicode.is_mirrored(65));
+        }
+        test "simple case mapping" {
+            expect(unicode.to_upper(97)).should_be(65);
+            expect(unicode.to_upper(0xE9)).should_be(0xC9);
+            expect(unicode.to_upper(0xDF)).should_be(0xDF);
+            expect(unicode.to_lower(0xC9)).should_be(0xE9);
+            expect(unicode.to_lower(65)).should_be(97);
+            expect(unicode.to_title(0x1C6)).should_be(0x1C5);
+            expect(unicode.to_upper(0x1C6)).should_be(0x1C4);
+            expect(unicode.to_upper(48)).should_be(48);
+            expect(unicode.to_lower(0x110000)).should_be(0x110000);
+            expect(unicode.to_upper(0 - 7)).should_be(0 - 7);
+        }
+        test "the version of the tables is recorded" {
+            expect(unicode.version()).should_be("18.0.0");
+        }
+    }
+
+    tests "normalization" {
+        test "composed and decomposed" {
+            decomposed := of(new _int64[] { 101, 0x301 });
+            expect(listed(unicode_text.nfc(decomposed))).should_be("233");
+            expect(listed(unicode_text.nfd(of(new _int64[] { 233 })))).should_be("101 769");
+            expect(listed(unicode_text.nfd(of(new _int64[] { 0xAC00 })))).should_be("4352 4449");
+            expect(listed(unicode_text.nfc(of(new _int64[] { 0x1100, 0x1161, 0x11A8 })))).should_be("44033");
+        }
+        test "the K forms replace compatibility characters" {
+            expect(listed(unicode_text.nfkc(of(new _int64[] { 0xFB01 })))).should_be("102 105");
+            expect(listed(unicode_text.nfkc(of(new _int64[] { 0x2460 })))).should_be("49");
+            expect(listed(unicode_text.nfkc(of(new _int64[] { 0xFF21 })))).should_be("65");
+            expect(listed(unicode_text.nfkd(of(new _int64[] { 0xB2 })))).should_be("50");
+            expect(listed(unicode_text.nfc(of(new _int64[] { 0xFB01 })))).should_be("64257");
+        }
+        test "normalize with a number, and a wrong number" {
+            expect(listed(unicode_text.normalize(of(new _int64[] { 101, 0x301 }), unicode_text.NFC))).should_be("233");
+            expect_throws<illegal_argument_exception>() { unicode_text.normalize("a", 4); };
+            expect_throws<illegal_argument_exception>() { unicode_text.normalize("a", 0 - 1); };
+        }
+        test "is_normalized, equivalent, compatibly_equivalent" {
+            expect_true(unicode_text.is_normalized("abc", unicode_text.NFC));
+            expect_true(unicode_text.is_normalized(of(new _int64[] { 233 }), unicode_text.NFC));
+            expect_false(unicode_text.is_normalized(of(new _int64[] { 101, 0x301 }), unicode_text.NFC));
+            expect_true(unicode_text.is_normalized(of(new _int64[] { 101, 0x301 }), unicode_text.NFD));
+            expect_true(unicode_text.equivalent(of(new _int64[] { 233 }), of(new _int64[] { 101, 0x301 })));
+            expect_false(unicode_text.equivalent("e", of(new _int64[] { 233 })));
+            expect_false(unicode_text.equivalent(of(new _int64[] { 0xFB01 }), "fi"));
+            expect_true(unicode_text.compatibly_equivalent(of(new _int64[] { 0xFB01 }), "fi"));
+            expect_true(unicode_text.equivalent("same", "same"));
+        }
+        test "marks in a different order are the same text after normalization (canonical ordering)" {
+            a := of(new _int64[] { 97, 0x323, 0x301 });
+            b := of(new _int64[] { 97, 0x301, 0x323 });
+            expect_true(unicode_text.equivalent(a, b));
+            expect(listed(unicode_text.nfd(b))).should_be("97 803 769");
+        }
+        test "remove_marks takes the accents off" {
+            expect(unicode_text.remove_marks(of(new _int64[] { 99, 114, 232, 109, 101, 32, 98, 114, 251, 108, 233, 101 }))).should_be("creme brulee");
+            expect(unicode_text.remove_marks("plain")).should_be("plain");
+            expect(unicode_text.remove_marks(of(new _int64[] { 101, 0x301, 0x302 }))).should_be("e");
+        }
+        test "empty text and ill-formed text" {
+            expect(unicode_text.nfc("")).should_be("");
+            expect(unicode_text.nfd("")).should_be("");
+            bad := new string(new _int8[] { 97, 0 - 1, 98 }, 0, 3);
+            expect(listed(unicode_text.nfc(bad))).should_be("97 65533 98");
+            expect_false(unicode_text.is_normalized(bad, unicode_text.NFC));
+        }
+    }
+
+    tests "case" {
+        test "upper case with the full mapping" {
+            expect(unicode_text.to_upper("straße")).should_be("STRASSE");
+            expect(unicode_text.to_upper("hello")).should_be("HELLO");
+            expect(unicode_text.to_upper("éàü")).should_be("ÉÀÜ");
+            expect(listed(unicode_text.to_upper(of(new _int64[] { 0x1C6 })))).should_be("452");
+            expect(listed(unicode_text.to_upper(of(new _int64[] { 0x149 })))).should_be("700 78");
+            expect(unicode_text.to_upper("")).should_be("");
+            expect(unicode_text.to_upper("ﬃ")).should_be("FFI");
+        }
+        test "lower case with the final sigma" {
+            expect(unicode_text.to_lower("HELLO")).should_be("hello");
+            expect(listed(unicode_text.to_lower("ΟΔΟΣ"))).should_be("959 948 959 962");
+            expect(listed(unicode_text.to_lower("ΣΑΣ"))).should_be("963 945 962");
+            expect(listed(unicode_text.to_lower("Σ"))).should_be("963");
+            expect(listed(unicode_text.to_lower("ΑΣ Β"))).should_be("945 962 32 946");
+            expect(listed(unicode_text.to_lower("ΑΣ.Β"))).should_be("945 963 46 946");
+            expect(listed(unicode_text.to_lower("ΑΣ."))).should_be("945 962 46");
+            expect(listed(unicode_text.to_lower("ΑΣΒ"))).should_be("945 963 946");
+            expect(listed(unicode_text.to_lower(of(new _int64[] { 0x130 })))).should_be("105 775");
+        }
+        test "title case by words" {
+            expect(unicode_text.to_title("hello wORLD, it's 3rd")).should_be("Hello World, It's 3rd");
+            expect(listed(unicode_text.to_title(of(new _int64[] { 0x1C6 })))).should_be("453");
+            expect(listed(unicode_text.to_title(of(new _int64[] { 0xDF, 97 })))).should_be("83 115 97");
+            expect(unicode_text.to_title("")).should_be("");
+            expect(unicode_text.to_title("éCOLE normale")).should_be("École Normale");
+        }
+        test "case folding and caseless comparison" {
+            expect(unicode_text.case_fold("Straße")).should_be("strasse");
+            expect(unicode_text.case_fold("HELLO")).should_be("hello");
+            expect_true(unicode_text.caseless_equals("Straße", "STRASSE"));
+            expect_true(unicode_text.caseless_equals("É", "é"));
+            expect_true(unicode_text.caseless_equals("ΟΔΟΣ", "οδος"));
+            expect_true(unicode_text.caseless_equals(of(new _int64[] { 0xC9 }), of(new _int64[] { 101, 0x301 })));
+            expect_false(unicode_text.caseless_equals("a", "b"));
+            expect(unicode_text.search_key(of(new _int64[] { 0xFB01 }))).should_be("fi");
+            expect(unicode_text.search_key(of(new _int64[] { 0xFF21 }))).should_be("a");
+            expect(unicode_text.search_key(of(new _int64[] { 115, 0xAD, 111 }))).should_be("so");
+        }
+    }
+
+    tests "graphemes" {
+        test "clusters of marks, flags, emoji sequences, hangul and line ends" {
+            expect(unicode_text.grapheme_count(of(new _int64[] { 101, 0x301, 120 }))).should_be(2);
+            expect(unicode_text.grapheme_count(of(new _int64[] { 0x1F1EF, 0x1F1F5 }))).should_be(1);
+            expect(unicode_text.grapheme_count(of(new _int64[] { 0x1F1EF, 0x1F1F5, 0x1F1FA }))).should_be(2);
+            expect(unicode_text.grapheme_count(of(new _int64[] { 0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467 }))).should_be(1);
+            expect(unicode_text.grapheme_count(of(new _int64[] { 0x1100, 0x1161, 0x11A8 }))).should_be(1);
+            expect(unicode_text.grapheme_count(of(new _int64[] { 13, 10 }))).should_be(1);
+            expect(unicode_text.grapheme_count(of(new _int64[] { 10, 13 }))).should_be(2);
+            expect(unicode_text.grapheme_count("")).should_be(0);
+            expect(unicode_text.grapheme_count("abc")).should_be(3);
+            expect(unicode_text.grapheme_count("a\r\nb")).should_be(3);
+            expect(unicode_text.grapheme_count(of(new _int64[] { 0x915, 0x94D, 0x937 }))).should_be(1);
+        }
+        test "graphemes as texts and their offsets" {
+            t := of(new _int64[] { 97, 0x301, 98, 0x1F1EF, 0x1F1F5 });
+            parts := unicode_text.graphemes(t);
+            expect(parts.size()).should_be(3);
+            expect(listed(parts.at(0))).should_be("97 769");
+            expect(listed(parts.at(1))).should_be("98");
+            expect(listed(parts.at(2))).should_be("127471 127477");
+            offsets := unicode_text.grapheme_offsets(t);
+            expect(sizeof(offsets)).should_be(4);
+            expect(offsets[0]).should_be(0);
+            expect(offsets[1]).should_be(3);
+            expect(offsets[2]).should_be(4);
+            expect(offsets[3]).should_be(12);
+            expect(sizeof(unicode_text.grapheme_offsets(""))).should_be(0);
+        }
+        test "slice, truncate and reverse by clusters" {
+            t := of(new _int64[] { 97, 0x301, 98, 99 });
+            expect(listed(unicode_text.slice_graphemes(t, 0, 2))).should_be("97 769 98");
+            expect(listed(unicode_text.slice_graphemes(t, 1, 3))).should_be("98 99");
+            expect(unicode_text.slice_graphemes(t, 5, 9)).should_be("");
+            expect(listed(unicode_text.slice_graphemes(t, 2, 99))).should_be("99");
+            expect(listed(unicode_text.truncate_graphemes(t, 1))).should_be("97 769");
+            expect(unicode_text.truncate_graphemes(t, 0)).should_be("");
+            expect(listed(unicode_text.truncate_graphemes(t, 50))).should_be("97 769 98 99");
+            expect(listed(unicode_text.reverse_graphemes(t))).should_be("99 98 97 769");
+            expect(unicode_text.reverse_graphemes("")).should_be("");
+            expect_throws<illegal_argument_exception>() { unicode_text.slice_graphemes(t, 2, 1); };
+            expect_throws<illegal_argument_exception>() { unicode_text.slice_graphemes(t, 0 - 1, 1); };
+            expect_throws<illegal_argument_exception>() { unicode_text.truncate_graphemes(t, 0 - 1); };
+        }
+    }
+
+    tests "words_and_sentences" {
+        test "words keep everything, so they join to the text" {
+            t := "Don't stop 3.14! e-mail";
+            parts := unicode_text.words(t);
+            expect(shown(parts)).should_be("[Don't| |stop| |3.14|!| |e|-|mail]");
+            expect(io_strings.join(parts, "")).should_be(t);
+        }
+        test "word tokens drop spaces and punctuation" {
+            expect(shown(unicode_text.word_tokens("Don't stop 3.14! e-mail"))).should_be("[Don't|stop|3.14|e|mail]");
+            expect(unicode_text.word_count("one two  three")).should_be(3);
+            expect(unicode_text.word_count("")).should_be(0);
+            expect(unicode_text.word_count("... !!!")).should_be(0);
+        }
+        test "sentences" {
+            expect(shown(unicode_text.sentences("Hi. Go on."))).should_be("[Hi. |Go on.]");
+            expect(shown(unicode_text.sentences("Is it 3.5 or 4? I said so! Fine."))).should_be("[Is it 3.5 or 4? |I said so! |Fine.]");
+            expect(shown(unicode_text.sentences("The U.S. is big. It is."))).should_be("[The U.S. is big. |It is.]");
+            expect(shown(unicode_text.sentences("one\ntwo"))).should_be("[one\n|two]");
+            expect(shown(unicode_text.sentences(""))).should_be("[]");
+        }
+        test "an empty text and a single word" {
+            expect(unicode_text.words("").size()).should_be(0);
+            expect(shown(unicode_text.words("word"))).should_be("[word]");
+            expect(shown(unicode_text.words("日本語"))).should_be("[日|本|語]");
+        }
+    }
+
+    tests "width_and_layout" {
+        test "display width" {
+            expect(unicode_text.display_width("")).should_be(0);
+            expect(unicode_text.display_width("abc")).should_be(3);
+            expect(unicode_text.display_width("日本語")).should_be(6);
+            expect(unicode_text.display_width(of(new _int64[] { 233 }))).should_be(1);
+            expect(unicode_text.display_width(of(new _int64[] { 101, 0x301 }))).should_be(1);
+            expect(unicode_text.display_width(of(new _int64[] { 0x1F1EF, 0x1F1F5 }))).should_be(2);
+            expect(unicode_text.display_width(of(new _int64[] { 0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467 }))).should_be(2);
+            expect(unicode_text.display_width(of(new _int64[] { 0x2764, 0xFE0F }))).should_be(2);
+            expect(unicode_text.display_width(of(new _int64[] { 0x2764 }))).should_be(1);
+            expect(unicode_text.display_width("a\tb")).should_be(2);
+            expect(unicode_text.display_width("ｱ")).should_be(1);
+            expect(unicode_text.display_width("Ａ")).should_be(2);
+            expect(unicode_text.display_width("a\r\nb")).should_be(2);
+        }
+        test "ambiguous characters are narrow, or wide in an East Asian terminal" {
+            expect(unicode_text.display_width("α")).should_be(1);
+            expect(unicode_text.display_width_east_asian("α")).should_be(2);
+            expect(unicode_text.display_width_east_asian("aα")).should_be(3);
+            expect(unicode_text.display_width_east_asian("abc")).should_be(3);
+        }
+        test "truncate to a width" {
+            expect(unicode_text.truncate_width("日本語", 5)).should_be("日本");
+            expect(unicode_text.truncate_width("日本語", 6)).should_be("日本語");
+            expect(unicode_text.truncate_width("日本語", 1)).should_be("");
+            expect(unicode_text.truncate_width("hello", 3)).should_be("hel");
+            expect(unicode_text.truncate_width("hello", 0)).should_be("");
+            fam := of(new _int64[] { 97, 0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467, 98 });
+            expect(unicode_text.truncate_width(fam, 2)).should_be("a");
+            expect(listed(unicode_text.truncate_width(fam, 3))).should_be("97 128104 8205 128105 8205 128103");
+            expect_throws<illegal_argument_exception>() { unicode_text.truncate_width("a", 0 - 1); };
+        }
+        test "truncate with an ellipsis" {
+            expect(unicode_text.truncate_width("hello world", 8, "…")).should_be("hello w…");
+            expect(unicode_text.truncate_width("hello", 8, "…")).should_be("hello");
+            expect(unicode_text.truncate_width("hello world", 8, "...")).should_be("hello...");
+            expect(unicode_text.truncate_width("日本語日本語", 7, "…")).should_be("日本語…");
+            expect(unicode_text.truncate_width("hello world", 2, "...")).should_be("..");
+        }
+        test "repeat and pad by width" {
+            expect(unicode_text.repeat("ab", 3)).should_be("ababab");
+            expect(unicode_text.repeat("ab", 0)).should_be("");
+            expect_throws<illegal_argument_exception>() { unicode_text.repeat("a", 0 - 1); };
+            expect(unicode_text.pad_left("日本", 6, ".")).should_be("..日本");
+            expect(unicode_text.pad_right("日本", 6, ".")).should_be("日本..");
+            expect(unicode_text.pad_left("ab", 5)).should_be("   ab");
+            expect(unicode_text.pad_right("ab", 5, "-")).should_be("ab---");
+            expect(unicode_text.pad_right("abcdef", 3)).should_be("abcdef");
+            expect(unicode_text.center("ab", 5)).should_be(" ab  ");
+            expect(unicode_text.center("日本", 7, "*")).should_be("*日本**");
+            expect(unicode_text.pad_left("a", 5, "日")).should_be("日日a");
+            expect(unicode_text.pad_left("ab", 5, "日")).should_be("日 ab");
+        }
+        test "wrap by display width" {
+            expect(shown(unicode_text.wrap("the quick brown fox jumps", 10))).should_be("[the quick|brown fox|jumps]");
+            expect(shown(unicode_text.wrap("日本語 日本語", 6))).should_be("[日本語|日本語]");
+            expect(shown(unicode_text.wrap("日本語 日本語", 13))).should_be("[日本語 日本語]");
+            expect(shown(unicode_text.wrap("abcdefghij", 4))).should_be("[abcd|efgh|ij]");
+            expect(shown(unicode_text.wrap("a b\n\nc d", 10))).should_be("[a b||c d]");
+            expect(shown(unicode_text.wrap("  a   b  ", 10))).should_be("[a b]");
+            expect(shown(unicode_text.wrap("", 5))).should_be("[]");
+            expect(unicode_text.fill("aa bb cc", 5)).should_be("aa bb\ncc");
+            expect_throws<illegal_argument_exception>() { unicode_text.wrap("a", 0); };
+        }
+    }
+}

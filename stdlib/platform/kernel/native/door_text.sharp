@@ -1,0 +1,150 @@
+mod platform.kernel;
+
+/**
+ * THE DOOR TO THE TEXT AREA OF THE VM'S NATIVE LIBRARY (the numbers 250 to 299 of `which`, interrupt 0x7a;
+ * runtime/interrupts/native/area_text.cpp is the other side and lists every number with what it takes and gives):
+ * Unicode tables, UTF-8, normalization and case folding. std.text#unicode and its friends are the callers - they ask
+ * `native_library.is_used()` first.
+ *
+ * The functions come in the shapes the area has: bytes in and an object out, code points in and an object out,
+ * numbers only.
+ */
+class text_door {
+    /** `which` 250: is the text area there? 1 when it is */
+    static def present() : _int64 {
+        which : _int64 = 250;
+        answer : _int64 = -1;
+        asm {
+            loadl ebx, [which]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+        return answer;
+    }
+
+    /** `which` 251: -1 when `data` is well-formed UTF-8, else the index of the first byte that is not */
+    static def check_utf8(data: _int8[]) : _int64 {
+        bytes : _int8[] = data;
+        which : _int64 = 251;
+        answer : _int64 = 0;
+        asm {
+            pushl [bytes]
+            loadl ebx, [which]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+        return answer;
+    }
+
+    /**
+     * `which` 252 decodes, 256 normalizes (`number` the form), 257 gives the grapheme cluster boundaries: the bytes in,
+     * `made` is the code points (252), the bytes (256; null for none) or the byte offsets of the boundaries (257), the
+     * answer what the area says (the number of ill-formed places for 252, 1 or -1 for the others)
+     */
+    static def from_bytes(work: _int64, data: _int8[], number: _int64) : native_answer {
+        bytes : _int8[] = data;
+        which : _int64 = work;
+        form : _int64 = number;
+        made : object? = null;
+        answer : _int64 = 0;
+        asm {
+            pushl [bytes]
+            loadl ebx, [which]
+            loadl ecx, [form]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [made]
+            popObj
+        }
+        return new native_answer(answer, made);
+    }
+
+    /**
+     * `which` 253 writes code points as UTF-8 (`made` the bytes), 259 gives one class of each code point (`number` which
+     * class; `made` an _int64[] as long as `points`)
+     */
+    static def from_points(work: _int64, points: _int64[], number: _int64) : native_answer {
+        cps : _int64[] = points;
+        which : _int64 = work;
+        kind : _int64 = number;
+        made : object? = null;
+        answer : _int64 = 0;
+        asm {
+            pushl [cps]
+            loadl ebx, [which]
+            loadl ecx, [kind]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [made]
+            popObj
+        }
+        return new native_answer(answer, made);
+    }
+
+    /** `which` 254 properties (packed, see area_text.cpp), 255 simple case mapping (`second` 0 upper, 1 lower, 2 title), 260 / 261 numeric value */
+    static def of_point(work: _int64, point: _int64, second: _int64) : _int64 {
+        which : _int64 = work;
+        cp : _int64 = point;
+        other : _int64 = second;
+        answer : _int64 = 0;
+        asm {
+            loadl ebx, [which]
+            loadl ecx, [cp]
+            loadl egx, [other]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+        return answer;
+    }
+
+    /** `which` 262: the full case mapping of a code point (`kind` 0 lower, 1 title, 2 upper): its code points, an _int64[] */
+    static def full_case(point: _int64, kind: _int64) : _int64[] {
+        which : _int64 = 262;
+        cp : _int64 = point;
+        how : _int64 = kind;
+        made : object? = null;
+        answer : _int64 = 0;
+        asm {
+            loadl ebx, [which]
+            loadl ecx, [cp]
+            loadl egx, [how]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [made]
+            popObj
+        }
+        return made as _int64[];
+    }
+
+    /** `which` 263: the name of the script with this number (null for a number that is none); the answer is how many scripts there are */
+    static def script_name(number: _int64) : native_answer {
+        which : _int64 = 263;
+        id : _int64 = number;
+        made : object? = null;
+        answer : _int64 = 0;
+        asm {
+            loadl ebx, [which]
+            loadl ecx, [id]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [made]
+            popObj
+        }
+        return new native_answer(answer, made);
+    }
+
+    /** `which` 264: the version of Unicode the tables are of, as text ("18.0.0") */
+    static def unicode_version() : native_answer {
+        which : _int64 = 264;
+        made : object? = null;
+        answer : _int64 = 0;
+        asm {
+            loadl ebx, [which]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [made]
+            popObj
+        }
+        return new native_answer(answer, made);
+    }
+}

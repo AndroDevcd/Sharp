@@ -158,17 +158,12 @@ public class thread {
         if(micros < 0)
             throw new error("cannot sleep for negative time: $micros");
 
-        // (a plain number of its own for the instruction: see the kinds of number an `asm` block reads)
-        amount : _int64 = micros;
-        asm {
-            loadl ebx, [amount]
-            sleep ebx
-        }
+        sleep_for(micros);
     }
 
     public static def exit(code : _int64) {
         current().set_finished(code);
-        asm { hlt }
+        halt();
     }
 
     override def hash_code() : _int64 {

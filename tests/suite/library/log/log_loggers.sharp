@@ -1,0 +1,684 @@
+mod suite.library.log.log_loggers;
+
+import ( std.testing, std.io, std.io.console, std.log, std.system )
+
+/**
+ * std.log: the logger (levels, with, group, lazy attributes, exceptions, source), the handlers that wrap other handlers
+ * (level filter, multi, redaction, sampling), the console handler, the context of a request, the default logger and the
+ * bridge from std.system's logger.
+ */
+
+class fake_time {
+    static now : _int64 = 1790000000000;
+}
+
+/** a handler of our own: keeps the records it is given (and says what it holds) */
+class collecting_handler : log_handler {
+    least : _int64 = 0;
+    seen := new list<log_record>();
+
+    override def enabled(level: _int64) : bool { return level >= least; }
+    override def handle(record: log_record) { lock(seen) { seen.add(record); } }
+    override def flush() {}
+    override def close() {}
+
+    def count() : _int64 { return seen.size(); }
+    def last() : log_record { return seen.at(seen.size() - 1); }
+}
+
+def plain_text(out: string_writer) : text_handler {
+    h := new text_handler(out);
+    h.options().show_time(false);
+    return h;
+}
+
+/** a text handler that writes every level */
+def trace_text(out: string_writer) : text_handler {
+    h := plain_text(out);
+    h.set_level(log_level.trace);
+    return h;
+}
+
+def contents(out: string_writer) : string {
+    return out.to_string()!!;
+}
+
+def counting_lazy(counter: list<_int64>, key: string) : attr {
+    return attr.lazy(key, { ->
+        counter.add(1);
+        return attr.text("ignored_key", "computed");
+    });
+}
+
+tests "suite.library.log.log_loggers" {
+    tests "levels" {
+        test "info is the default level: debug is dropped" {
+            out := new string_writer();
+            l := new slog(plain_text(out));
+            l.debug("hidden");
+            l.trace("hidden");
+            l.info("shown");
+            expect(contents(out)).should_be("level=INFO msg=shown\n");
+        }
+        test "set_level moves the bar both ways" {
+            out := new string_writer();
+            h := plain_text(out);
+            l := new slog(h);
+            h.set_level(log_level.debug);
+            l.debug("a");
+            h.set_level(log_level.warn);
+            l.info("b");
+            l.warn("c");
+            h.set_level(log_level.off);
+            l.error("d");
+            expect(contents(out)).should_be("level=DEBUG msg=a\nlevel=WARN msg=c\n");
+        }
+        test "a level of our own between the usual ones" {
+            out := new string_writer();
+            h := plain_text(out);
+            h.set_level(log_level.info + 2);
+            l := new slog(h);
+            l.info("no");
+            l.log(log_level.info + 1, "no");
+            l.log(log_level.info + 2, "yes");
+            l.warn("yes");
+            expect(contents(out)).should_be("level=INFO+2 msg=yes\nlevel=WARN msg=yes\n");
+        }
+        test "enabled() tells what would be written" {
+            h := plain_text(new string_writer());
+            l := new slog(h);
+            expect_false(l.enabled(log_level.debug));
+            expect_true(l.enabled(log_level.info));
+            expect_true(l.enabled(log_level.error));
+        }
+        test "level_filter puts a level of its own in front of a handler" {
+            out := new string_writer();
+            inner := plain_text(out);
+            inner.set_level(log_level.trace);
+            filter := new level_filter(inner, log_level.warn);
+            l := new slog(filter);
+            l.info("no");
+            l.warn("yes");
+            filter.set_level(log_level.debug);
+            l.debug("yes again");
+            expect(contents(out)).should_be("level=WARN msg=yes\nlevel=DEBUG msg=\"yes again\"\n");
+        }
+        test "a level_filter in front of a handler that is stricter still lets that handler decide" {
+            out := new string_writer();
+            inner := plain_text(out);
+            inner.set_level(log_level.error);
+            l := new slog(new level_filter(inner, log_level.debug));
+            expect_false(l.enabled(log_level.warn));
+            l.warn("no");
+            l.error("yes");
+            expect(contents(out)).should_be("level=ERROR msg=yes\n");
+        }
+    }
+
+    tests "with_and_group" {
+        test "with adds attributes to every line and leaves the old logger alone" {
+            out := new string_writer();
+            l := new slog(plain_text(out));
+            each := l.with(new attr[] { attr.text("service", "billing") });
+            each.info("a");
+            l.info("b");
+            each.info("c", attr.integer("n", 1));
+            expect(contents(out)).should_be("level=INFO msg=a service=billing\nlevel=INFO msg=b\nlevel=INFO msg=c service=billing n=1\n");
+        }
+        test "with can be chained, and the attributes pile up in order" {
+            out := new string_writer();
+            l := new slog(plain_text(out)).with(attr.text("a", "1")).with(attr.text("b", "2"));
+            l.info("m", attr.text("c", "3"));
+            expect(contents(out)).should_be("level=INFO msg=m a=1 b=2 c=3\n");
+        }
+        test "group nests the attributes of the call" {
+            out := new string_writer();
+            new slog(plain_text(out)).group("db").info("query", new attr[] { attr.text("sql", "select 1"), attr.integer("rows", 1) });
+            expect(contents(out)).should_be("level=INFO msg=query db.sql=\"select 1\" db.rows=1\n");
+        }
+        test "with after group goes inside the group, with before group stays outside" {
+            out := new string_writer();
+            l := new slog(plain_text(out)).with(attr.text("app", "x")).group("req").with(attr.text("id", "7"));
+            l.info("m", attr.text("path", "/"));
+            expect(contents(out)).should_be("level=INFO msg=m app=x req.id=7 req.path=/\n");
+        }
+        test "groups inside groups" {
+            out := new string_writer();
+            l := new slog(plain_text(out)).group("a").group("b").with(attr.integer("x", 1));
+            l.info("m", attr.integer("y", 2));
+            expect(contents(out)).should_be("level=INFO msg=m a.b.x=1 a.b.y=2\n");
+        }
+        test "a group that gets no attributes is not written" {
+            out := new string_writer();
+            l := new slog(plain_text(out)).group("a").group("b");
+            l.info("m");
+            expect(contents(out)).should_be("level=INFO msg=m\n");
+        }
+        test "in json a group is an object" {
+            out := new string_writer();
+            h := new json_handler(out);
+            h.options().show_time(false);
+            l := new slog(h).with(attr.text("app", "x")).group("req").with(attr.text("id", "7"));
+            l.info("m", attr.text("path", "/"));
+            expect(contents(out)).should_be("{\"level\":\"INFO\",\"msg\":\"m\",\"app\":\"x\",\"req\":{\"id\":\"7\",\"path\":\"/\"}}\n");
+        }
+        test "a derived logger keeps the clock" {
+            out := new string_writer();
+            l := new slog(new text_handler(out)).set_clock({ -> 0 });
+            l.with(attr.text("a", "b")).group("g").info("m");
+            expect(contents(out)).should_be("time=1970-01-01T00:00:00.000Z level=INFO msg=m a=b\n");
+        }
+    }
+
+    tests "lazy" {
+        test "a lazy attribute is not worked out for a line that is dropped" {
+            out := new string_writer();
+            counter := new list<_int64>();
+            l := new slog(plain_text(out));
+            l.debug("no", counting_lazy(counter, "k"));
+            expect(counter.size()).should_be(0);
+        }
+        test "a lazy attribute is worked out once for a line that is written, and takes the key it was given" {
+            out := new string_writer();
+            counter := new list<_int64>();
+            l := new slog(plain_text(out));
+            l.info("yes", counting_lazy(counter, "k"));
+            expect(counter.size()).should_be(1);
+            expect(contents(out)).should_be("level=INFO msg=yes k=computed\n");
+        }
+        test "lazy attributes inside groups and with() are worked out too" {
+            out := new string_writer();
+            counter := new list<_int64>();
+            l := new slog(plain_text(out)).with(counting_lazy(counter, "w")).group("g");
+            l.info("m", attr.group("inner", new attr[] { counting_lazy(counter, "x") }));
+            expect(contents(out)).should_be("level=INFO msg=m w=computed g.inner.x=computed\n");
+            expect(counter.size()).should_be(2);
+        }
+        test "a lazy attribute that gives a group is written as a group" {
+            out := new string_writer();
+            l := new slog(plain_text(out));
+            l.info("m", attr.lazy("obj", { -> attr.group("ignored", new attr[] { attr.integer("a", 1), attr.integer("b", 2) }) }));
+            expect(contents(out)).should_be("level=INFO msg=m obj.a=1 obj.b=2\n");
+        }
+        test "a handler that is stricter than the logger's level stops the work too" {
+            counter := new list<_int64>();
+            h := plain_text(new string_writer());
+            h.set_level(log_level.error);
+            new slog(h).warn("no", counting_lazy(counter, "k"));
+            expect(counter.size()).should_be(0);
+        }
+    }
+
+    tests "exceptions_and_source" {
+        test "error with an exception writes its message and stack" {
+            out := new string_writer();
+            new slog(plain_text(out)).error("save failed", new io_exception("disk full"));
+            text : string = contents(out);
+            expect_true(text.starts_with("level=ERROR msg=\"save failed\" error=\"disk full\" error_stack=\""));
+        }
+        test "an exception that was thrown and caught keeps the stack of where it began" {
+            out := new string_writer();
+            try {
+                throw new illegal_state_exception("deep");
+            } catch(e: illegal_state_exception) {
+                new slog(plain_text(out)).error("caught", e);
+            }
+            expect_true(contents(out).contains("error=deep"));
+        }
+        test "error with an exception and more attributes" {
+            out := new string_writer();
+            new slog(plain_text(out)).error("m", new io_exception("x"), new attr[] { attr.integer("n", 3) });
+            text : string = contents(out);
+            expect_true(text.contains(" error=x "));
+            expect_true(text.contains(" n=3"));
+        }
+        test "log_problem writes an exception at any level" {
+            out := new string_writer();
+            h := plain_text(out);
+            h.options().stack_traces(false);
+            new slog(h).log_problem(log_level.warn, "m", new io_exception("x"));
+            expect(contents(out)).should_be("level=WARN msg=m error=x\n");
+        }
+        test "with_source adds the file and line of the call, not of the library" {
+            out := new string_writer();
+            l := new slog(plain_text(out)).with_source(true);
+            l.info("here");
+            text : string = contents(out);
+            expect_true(text.contains("source="));
+            expect_true(text.contains("log_loggers.sharp:"));
+            expect_false(text.contains("slog.sharp"));
+        }
+        test "with_source gives the line of the call" {
+            out := new string_writer();
+            l := new slog(plain_text(out)).with_source(true);
+            l.info("line check");
+            text : string = contents(out);
+            // the call above is on line 254 of this file
+            expect_true(text.contains("log_loggers.sharp:" + 254));
+        }
+        test "the package-level helpers also report the caller's line" {
+            out := new string_writer();
+            log.set_default(new slog(plain_text(out)).with_source(true));
+            log.info("via helper");
+            log.set_default(new slog(plain_text(new string_writer())));
+            expect_true(contents(out).contains("log_loggers.sharp:"));
+            expect_false(contents(out).contains("log.sharp"));
+        }
+    }
+
+    tests "multi_handler" {
+        test "every handler gets the records it is enabled for" {
+            a := new string_writer();
+            b := new string_writer();
+            ha := plain_text(a);
+            hb := plain_text(b);
+            hb.set_level(log_level.error);
+            l := new slog(new multi_handler().add(ha).add(hb));
+            l.info("one");
+            l.error("two");
+            expect(contents(a)).should_be("level=INFO msg=one\nlevel=ERROR msg=two\n");
+            expect(contents(b)).should_be("level=ERROR msg=two\n");
+        }
+        test "it is enabled when any handler is" {
+            ha := plain_text(new string_writer());
+            ha.set_level(log_level.error);
+            hb := plain_text(new string_writer());
+            hb.set_level(log_level.debug);
+            m := new multi_handler().add(ha).add(hb);
+            expect_true(m.enabled(log_level.debug));
+            expect_true(m.enabled(log_level.error));
+            expect_false(m.enabled(log_level.trace));
+        }
+        test "a text file and a json file side by side" {
+            a := new string_writer();
+            b := new string_writer();
+            hj := new json_handler(b);
+            hj.options().show_time(false);
+            l := new slog(new multi_handler().add(plain_text(a)).add(hj));
+            l.info("m", attr.integer("n", 1));
+            expect(contents(a)).should_be("level=INFO msg=m n=1\n");
+            expect(contents(b)).should_be("{\"level\":\"INFO\",\"msg\":\"m\",\"n\":1}\n");
+        }
+        test "an empty multi handler is never enabled" {
+            expect_false(new multi_handler().enabled(log_level.error));
+        }
+    }
+
+    tests "redaction" {
+        test "keys that look like secrets are hidden, whatever the case or dashes" {
+            out := new string_writer();
+            l := new slog(new redacting_handler(plain_text(out)));
+            l.info("login", new attr[] {
+                attr.text("user", "ann"), attr.text("password", "hunter2"), attr.text("Authorization", "Bearer abc"),
+                attr.text("x-api-key", "k1"), attr.text("db_PASSWORD", "p"), attr.text("refresh_token", "t"),
+                attr.text("Cookie", "c"), attr.text("client_secret", "s"), attr.text("private-key", "pk")
+            });
+            expect(contents(out)).should_be("level=INFO msg=login user=ann password=[REDACTED] Authorization=[REDACTED] x-api-key=[REDACTED] db_PASSWORD=[REDACTED] refresh_token=[REDACTED] Cookie=[REDACTED] client_secret=[REDACTED] private-key=[REDACTED]\n");
+        }
+        test "the type of the value does not matter" {
+            out := new string_writer();
+            l := new slog(new redacting_handler(plain_text(out)));
+            l.info("m", new attr[] { attr.integer("password", 1234), attr.flag("token", true), attr.number("secret", 1.5), attr.problem("credential", new io_exception("x")) });
+            expect(contents(out)).should_be("level=INFO msg=m password=[REDACTED] token=[REDACTED] secret=[REDACTED] credential=[REDACTED]\n");
+        }
+        test "secrets inside groups are hidden, a group with a secret key is hidden whole" {
+            out := new string_writer();
+            l := new slog(new redacting_handler(plain_text(out)));
+            l.info("m", new attr[] {
+                attr.group("user", new attr[] { attr.text("name", "ann"), attr.text("password", "x") }),
+                attr.group("credentials", new attr[] { attr.text("a", "1"), attr.text("b", "2") })
+            });
+            expect(contents(out)).should_be("level=INFO msg=m user.name=ann user.password=[REDACTED] credentials=[REDACTED]\n");
+        }
+        test "secrets of with() and of groups are hidden as well" {
+            out := new string_writer();
+            l := new slog(new redacting_handler(plain_text(out))).with(attr.text("api_key", "k")).group("g");
+            l.info("m", attr.text("token", "t"));
+            expect(contents(out)).should_be("level=INFO msg=m api_key=[REDACTED] g.token=[REDACTED]\n");
+        }
+        test "own words, exact keys, keep and the replacement" {
+            out := new string_writer();
+            r := new redacting_handler(plain_text(out)).redact("pin").redact_exact("session").keep("tokens_used").replacement("***");
+            l := new slog(r);
+            l.info("m", new attr[] {
+                attr.text("card_pin", "1"), attr.text("session", "s"), attr.text("session_length", "visible"),
+                attr.integer("tokens_used", 5), attr.text("token", "t")
+            });
+            expect(contents(out)).should_be("level=INFO msg=m card_pin=*** session=*** session_length=visible tokens_used=5 token=***\n");
+        }
+        test "a secret in the message or in a value is not found (documented limit)" {
+            out := new string_writer();
+            l := new slog(new redacting_handler(plain_text(out)));
+            l.info("password is hunter2", attr.text("url", "https://u:p@host/"));
+            expect(contents(out)).should_be("level=INFO msg=\"password is hunter2\" url=https://u:p@host/\n");
+        }
+        test "records without a secret pass unchanged and the redactor is enabled as its handler is" {
+            collect := new collecting_handler();
+            collect.least = log_level.warn;
+            r := new redacting_handler(collect);
+            expect_false(r.enabled(log_level.info));
+            attrs := new list<attr>();
+            attrs.add(attr.text("a", "1"));
+            record := new log_record(0, log_level.warn, "m", attrs);
+            r.handle(record);
+            expect_true(collect.last() == record);
+        }
+        test "is_secret answers for single keys" {
+            r := new redacting_handler(plain_text(new string_writer()));
+            expect_true(r.is_secret("PassWord"));
+            expect_true(r.is_secret("my-token-2"));
+            expect_false(r.is_secret("user"));
+            expect_false(r.is_secret("tok"));
+        }
+    }
+
+    tests "sampling" {
+        test "the first records of a kind in a window go on, the rest are dropped" {
+            out := new string_writer();
+            fake_time.now = 1000;
+            l := new slog(new sampling_handler(plain_text(out), 3, 1000)).set_clock({ -> fake_time.now });
+            for(i : _int64 = 0; i < 10; i++) { l.warn("again"); }
+            expect(contents(out)).should_be("level=WARN msg=again\nlevel=WARN msg=again\nlevel=WARN msg=again\n");
+        }
+        test "the next window starts with a record that says how many were dropped" {
+            out := new string_writer();
+            fake_time.now = 1000;
+            s := new sampling_handler(plain_text(out), 2, 1000);
+            l := new slog(s).set_clock({ -> fake_time.now });
+            for(i : _int64 = 0; i < 5; i++) { l.warn("again"); }
+            fake_time.now = 2500;
+            l.warn("again");
+            l.warn("again");
+            l.warn("again");
+            expect(contents(out)).should_be("level=WARN msg=again\nlevel=WARN msg=again\nlevel=WARN msg=again suppressed=3\nlevel=WARN msg=again\n");
+            expect(s.dropped()).should_be(4);
+        }
+        test "different messages are counted apart, and so are different levels" {
+            out := new string_writer();
+            fake_time.now = 0;
+            l := new slog(new sampling_handler(plain_text(out), 1, 1000)).set_clock({ -> fake_time.now });
+            l.warn("a");
+            l.warn("b");
+            l.warn("a");
+            l.info("a");
+            l.info("a");
+            expect(contents(out)).should_be("level=WARN msg=a\nlevel=WARN msg=b\nlevel=INFO msg=a\n");
+        }
+        test "errors are never thinned unless asked" {
+            out := new string_writer();
+            fake_time.now = 0;
+            l := new slog(new sampling_handler(plain_text(out), 1, 1000)).set_clock({ -> fake_time.now });
+            for(i : _int64 = 0; i < 4; i++) { l.error("boom"); }
+            expect(line_total(contents(out))).should_be(4);
+        }
+        test "pass_from moves what is never thinned" {
+            out := new string_writer();
+            fake_time.now = 0;
+            s := new sampling_handler(plain_text(out), 1, 1000).pass_from(log_level.warn);
+            l := new slog(s).set_clock({ -> fake_time.now });
+            for(i : _int64 = 0; i < 4; i++) { l.warn("w"); }
+            for(i : _int64 = 0; i < 4; i++) { l.info("i"); }
+            expect(line_total(contents(out))).should_be(5);
+        }
+        test "the attributes do not make a message a different kind" {
+            out := new string_writer();
+            fake_time.now = 0;
+            l := new slog(new sampling_handler(plain_text(out), 2, 1000)).set_clock({ -> fake_time.now });
+            for(i : _int64 = 0; i < 6; i++) { l.warn("same", attr.integer("n", i)); }
+            expect(contents(out)).should_be("level=WARN msg=same n=0\nlevel=WARN msg=same n=1\n");
+        }
+        test "a clock that goes backwards starts a new window" {
+            out := new string_writer();
+            fake_time.now = 5000;
+            l := new slog(new sampling_handler(plain_text(out), 1, 1000)).set_clock({ -> fake_time.now });
+            l.warn("x");
+            l.warn("x");
+            fake_time.now = 100;
+            l.warn("x");
+            expect(line_total(contents(out))).should_be(2);
+        }
+        test "too many kinds clear the memory instead of growing" {
+            out := new string_writer();
+            fake_time.now = 0;
+            s := new sampling_handler(plain_text(out), 1, 1000).remember(10);
+            l := new slog(s).set_clock({ -> fake_time.now });
+            for(i : _int64 = 0; i < 100; i++) { l.warn("kind " + i); }
+            expect(line_total(contents(out))).should_be(100);
+        }
+        test "the settings are checked" {
+            expect_throws<illegal_argument_exception>() { new sampling_handler(plain_text(new string_writer()), 0, 1000); };
+            expect_throws<illegal_argument_exception>() { new sampling_handler(plain_text(new string_writer()), 1, 0); };
+        }
+    }
+
+    tests "console" {
+        test "a line for people without colours" {
+            out := new string_writer();
+            h := new console_handler(out).colors(false);
+            l := new slog(h).set_clock({ -> 1790000000123 });
+            l.info("request done", new attr[] { attr.text("path", "/u/7"), attr.millis("took", 12) });
+            l.error("boom");
+            expect(contents(out)).should_be("14:13:20.123 INFO  request done path=/u/7 took=12ms\n14:13:20.123 ERROR boom\n");
+        }
+        test "with colours the level has a colour and stripping the codes gives the plain line" {
+            was : bool = ansi.is_enabled();
+            ansi.set_enabled(true);
+            out := new string_writer();
+            h := new console_handler(out).colors(true);
+            l := new slog(h).set_clock({ -> 1790000000123 });
+            l.warn("careful", attr.integer("n", 1));
+            ansi.set_enabled(was);
+            text : string = contents(out);
+            expect_true(text.contains(ansi.colored("WARN ", ansi.yellow)));
+            expect_true(text.contains(ansi.styled("careful", ansi.bold)));
+            expect(ansi.strip(text)).should_be("14:13:20.123 WARN  careful n=1\n");
+        }
+        test "each level has its colour" {
+            was : bool = ansi.is_enabled();
+            ansi.set_enabled(true);
+            out := new string_writer();
+            h := new console_handler(out).colors(true);
+            h.set_level(log_level.debug);
+            l := new slog(h).set_clock({ -> 0 });
+            l.debug("d");
+            l.info("i");
+            l.error("e");
+            ansi.set_enabled(was);
+            text : string = contents(out);
+            expect_true(text.contains(ansi.colored("DEBUG", ansi.blue)));
+            expect_true(text.contains(ansi.colored("INFO ", ansi.green)));
+            expect_true(text.contains(ansi.colored("ERROR", ansi.red)));
+        }
+        test "colors(false) writes no escape character at all" {
+            was : bool = ansi.is_enabled();
+            ansi.set_enabled(true);
+            out := new string_writer();
+            new slog(new console_handler(out).colors(false)).error("plain");
+            escape : string = ansi.reset();
+            ansi.set_enabled(was);
+            expect_true(sizeof(escape.data) > 0);
+            expect_false(contents(out).contains(escape));
+        }
+        test "without a time the line starts with the level" {
+            out := new string_writer();
+            h := new console_handler(out).colors(false);
+            h.options().show_time(false);
+            new slog(h).info("hi");
+            expect(contents(out)).should_be("INFO  hi\n");
+        }
+    }
+
+    tests "context" {
+        test "with_request_id puts the id first in every record logged inside" {
+            out := new string_writer();
+            l := new slog(plain_text(out));
+            log_context.with_request_id("abc") {
+                l.info("inside", attr.integer("n", 1));
+            };
+            l.info("outside");
+            expect(contents(out)).should_be("level=INFO msg=inside request_id=abc n=1\nlevel=INFO msg=outside\n");
+        }
+        test "the id is back to what it was after the block, also when it throws" {
+            log_context.set_request_id("outer");
+            try {
+                log_context.with_request_id("inner") { throw new illegal_state_exception("x"); };
+            } catch(e: illegal_state_exception) {
+            }
+            expect(log_context.request_id()!!).should_be("outer");
+            log_context.set_request_id(null);
+            expect_true(log_context.request_id() == null);
+        }
+        test "blocks nest, the inner attributes are added to the outer ones" {
+            out := new string_writer();
+            l := new slog(plain_text(out));
+            log_context.with_attrs(new attr[] { attr.text("tenant", "acme") }) {
+                log_context.with_attrs(new attr[] { attr.text("job", "7") }) {
+                    l.info("both");
+                };
+                l.info("one");
+            };
+            l.info("none");
+            expect(contents(out)).should_be("level=INFO msg=both tenant=acme job=7\nlevel=INFO msg=one tenant=acme\nlevel=INFO msg=none\n");
+        }
+        test "with_context(false) ignores the context" {
+            out := new string_writer();
+            l := new slog(plain_text(out)).with_context(false);
+            log_context.with_request_id("abc") { l.info("m"); };
+            expect(contents(out)).should_be("level=INFO msg=m\n");
+        }
+        test "the context is per thread: another thread sees none and sets its own" {
+            seen : _int64 = 0;
+            log_context.set_request_id("main");
+            worker := new thread("ctx", 1, context_worker);
+            worker.start(new object[0]);
+            worker.join();
+            expect(log_context.request_id()!!).should_be("main");
+            expect(context_result.seen_other).should_be(1);
+            expect(context_result.own).should_be(1);
+            log_context.set_request_id(null);
+        }
+        test "request ids are unique and well formed" {
+            seen := new hash_map<string, _int64>();
+            for(i : _int64 = 0; i < 2000; i++) {
+                id : string = log_context.new_request_id();
+                expect_false(seen.contains_key(id));
+                seen.put(id, 1);
+                expect(sizeof(id.data)).should_be(8 + 1 + 6);
+                expect_true(access_log.is_safe_id(id));
+            }
+        }
+    }
+
+    tests "default_logger" {
+        test "the helpers write to the default logger" {
+            out := new string_writer();
+            log.set_default(new slog(plain_text(out)));
+            log.info("a");
+            log.warn("b", attr.integer("n", 1));
+            log.error("c", new attr[] { attr.text("k", "v") });
+            log.error("d", new io_exception("x"));
+            log.debug("hidden");
+            log.write(log_level.info + 1, "custom");
+            text : string = contents(out);
+            log.set_default(new slog(plain_text(new string_writer())));
+            expect_true(text.starts_with("level=INFO msg=a\nlevel=WARN msg=b n=1\nlevel=ERROR msg=c k=v\nlevel=ERROR msg=d error=x"));
+            expect_true(text.contains("level=INFO+1 msg=custom\n"));
+            expect_false(text.contains("hidden"));
+        }
+        test "log.with and log.group make loggers of the default" {
+            out := new string_writer();
+            log.set_default(new slog(plain_text(out)));
+            log.with(new attr[] { attr.text("app", "x") }).info("a");
+            log.group("g").info("b", attr.integer("n", 1));
+            text : string = contents(out);
+            log.set_default(new slog(plain_text(new string_writer())));
+            expect(text).should_be("level=INFO msg=a app=x\nlevel=INFO msg=b g.n=1\n");
+        }
+        test "log.enabled follows the default" {
+            h := plain_text(new string_writer());
+            log.set_default(new slog(h));
+            expect_false(log.enabled(log_level.debug));
+            h.set_level(log_level.debug);
+            expect_true(log.enabled(log_level.debug));
+        }
+        test "text() and json() make loggers on a writer" {
+            out := new string_writer();
+            l := log.text(out, log_level.debug);
+            l.debug("x");
+            expect_true(contents(out).contains("level=DEBUG msg=x"));
+            out2 := new string_writer();
+            j := log.json(out2, log_level.warn);
+            j.info("no");
+            j.warn("yes");
+            expect_true(contents(out2).contains("\"msg\":\"yes\""));
+            expect_false(contents(out2).contains("\"no\""));
+        }
+    }
+
+    tests "old_logger" {
+        test "lines of std.system logger arrive as records with the logger name" {
+            out := new string_writer();
+            old := new logger("billing");
+            old.set_level(logger.level_trace);
+            system_logger_bridge.attach(old, new slog(trace_text(out)));
+            old.info("started");
+            old.warn("disk almost full");
+            old.error("failed");
+            old.debug("details");
+            expect(contents(out)).should_be("level=INFO msg=started logger=billing\nlevel=WARN msg=\"disk almost full\" logger=billing\nlevel=ERROR msg=failed logger=billing\nlevel=DEBUG msg=details logger=billing\n");
+        }
+        test "the old level still decides what the old logger passes on" {
+            out := new string_writer();
+            old := new logger("x");
+            system_logger_bridge.attach(old, new slog(trace_text(out)));
+            old.debug("hidden by the old logger");
+            old.info("shown");
+            expect(contents(out)).should_be("level=INFO msg=shown logger=x\n");
+        }
+        test "the level of the new handler decides again" {
+            out := new string_writer();
+            h := plain_text(out);
+            h.set_level(log_level.error);
+            old := new logger("x");
+            system_logger_bridge.attach(old, new slog(h));
+            old.warn("dropped by the new handler");
+            old.error("kept");
+            expect(contents(out)).should_be("level=ERROR msg=kept logger=x\n");
+        }
+        test "a message with a tab in it arrives whole" {
+            out := new string_writer();
+            old := new logger("x");
+            system_logger_bridge.attach(old, new slog(plain_text(out)));
+            old.info("a\tb");
+            expect(contents(out)).should_be("level=INFO msg=\"a\\tb\" logger=x\n");
+        }
+        test "level_of_word maps the old names" {
+            expect(system_logger_bridge.level_of_word("TRACE")).should_be(log_level.trace);
+            expect(system_logger_bridge.level_of_word("DEBUG")).should_be(log_level.debug);
+            expect(system_logger_bridge.level_of_word("INFO ")).should_be(log_level.info);
+            expect(system_logger_bridge.level_of_word("WARN")).should_be(log_level.warn);
+            expect(system_logger_bridge.level_of_word("ERROR")).should_be(log_level.error);
+            expect(system_logger_bridge.level_of_word("what")).should_be(log_level.info);
+        }
+    }
+}
+
+class context_result {
+    static seen_other : _int64 = 0;
+    static own : _int64 = 0;
+}
+
+def context_worker(args: object[]) : int {
+    if(log_context.request_id() == null) { context_result.seen_other = 1; }
+    log_context.set_request_id("worker");
+    if(log_context.request_id()!! == "worker") { context_result.own = 1; }
+    return 0;
+}
+
+def line_total(text: string) : _int64 {
+    n : _int64 = 0;
+    for(i : _int64 = 0; i < sizeof(text.data); i++) {
+        if(text.data[i] == '\n') { n++; }
+    }
+    return n;
+}

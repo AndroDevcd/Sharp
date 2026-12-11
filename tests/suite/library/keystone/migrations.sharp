@@ -1,0 +1,136 @@
+mod suite.library.keystone.migrations;
+
+import ( std.testing, std.io, std.data, std.keystone )
+
+/**
+ * Keystone migrations through the code the compiler writes: a file as an older version made it
+ * (`test_keystone().start_at`), opened by a database of version 2 - with a `@migrate` step, with
+ * `auto_migrate`, and with neither. Without the SQLite library of the system every test is skipped.
+ */
+
+@entity
+class account {
+    @primary_key(auto: true) id : _int64 = 0;
+    name : string = "";
+    email : string? = null;
+    @column(default_value: "'free'") plan : string = "free";
+}
+
+@dao
+class account_dao {
+    @insert def add(entry: account) : _int64;
+    @query("select * from account order by id") def all() : list<account>;
+}
+
+/** version 2 with the step written by hand */
+@keystone(version: 3, entities: { account }, daos: { account_dao }, schema_dir: "../../build/schemas")
+class by_steps base keystone_database {
+    def accounts() : account_dao;
+
+    @migrate(from: 1, to: 2)
+    static def add_email(db: migration) {
+        db.run("alter table account add column email TEXT");
+    }
+
+    @migrate(from: 2, to: 3)
+    static def add_plan(db: migration) {
+        db.run("alter table account add column plan TEXT NOT NULL DEFAULT 'free'");
+        db.sql("update account set plan = ? where name = ?").with("pro").with("ann").run();
+    }
+}
+
+/** the same, left to Keystone */
+@keystone(version: 3, entities: { account }, daos: { account_dao }, auto_migrate: true, schema_dir: "")
+class by_itself base keystone_database {
+    def accounts() : account_dao;
+}
+
+/** no step, no auto_migrate */
+@keystone(version: 3, entities: { account }, daos: { account_dao }, schema_dir: "")
+class by_nothing base keystone_database {
+    def accounts() : account_dao;
+}
+
+/** no step, nothing to fall back on but a new start */
+@keystone(version: 3, entities: { account }, daos: { account_dao }, destructive: true, schema_dir: "")
+class by_starting_again base keystone_database {
+    def accounts() : account_dao;
+}
+
+def sqlite_there() : bool {
+    try {
+        sqlite.version();
+    } catch(none: throwable) {
+        return false;
+    }
+    return true;
+}
+
+/** the file as version 1 of the program made it: id and name only, one row */
+def version_one(store: mock_keystone_engine) {
+    old := store.start_at("accounts.db", 1);
+    old.run("create table account (id integer primary key autoincrement not null, name text not null)");
+    old.run("insert into account (name) values ('ann')");
+}
+
+tests "suite.library.keystone.migrations" {
+    store : mock_keystone_engine;
+    before_each {
+        if(!sqlite_there()) { skip_test("this machine has no SQLite library: nothing to test"); }
+        store = test_keystone();
+        version_one(store);
+    }
+
+    test "the steps run in order, and the data goes through them" {
+        data := by_steps.open("accounts.db");
+        found := data.accounts().all();
+        expect(found.size()).should_be(1);
+        expect(found.at(0).name).should_be("ann");
+        expect(found.at(0).plan).should_be("pro");
+        expect(found.at(0).email == null);
+        expect(data.connection().sql("pragma user_version").number()).should_be(3);
+    }
+
+    test "auto_migrate adds the columns by itself" {
+        data := by_itself.open("accounts.db");
+        found := data.accounts().all();
+        expect(found.at(0).name).should_be("ann");
+        expect(found.at(0).plan).should_be("free");             // the column's default
+        expect(found.at(0).email == null);
+        data.accounts().add(new account());
+        expect(data.accounts().all().size()).should_be(2);
+    }
+
+    test "without a step or auto_migrate it says what to write" {
+        try {
+            by_nothing.open("accounts.db");
+            fail_test("no exception");
+        } catch(wrong: keystone_exception) {
+            expect(wrong.get_message()).should_contain("from version 1 to version 3 was required but not found");
+            expect(wrong.get_message()).should_contain("@migrate(from: 1, to: 3)");
+        }
+    }
+
+    test "destructive starts again from empty tables" {
+        data := by_starting_again.open("accounts.db");
+        expect(data.accounts().all().size()).should_be(0);
+    }
+
+    test "a database that is up to date opens as it is" {
+        by_itself.open("accounts.db").close();
+        again := by_itself.open("accounts.db");
+        expect(again.accounts().all().size()).should_be(1);
+    }
+
+    test "the entities changed and the version did not: told when it is opened" {
+        by_itself.open("accounts.db").close();
+        // the file says it is version 3 of another schema
+        store.connection("accounts.db").run("update keystone_master set identity_hash = 'another' where id = 42");
+        try {
+            by_itself.open("accounts.db");
+            fail_test("no exception");
+        } catch(wrong: keystone_exception) {
+            expect(wrong.get_message()).should_contain("the entities were changed and the version was not");
+        }
+    }
+}

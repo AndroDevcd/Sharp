@@ -1,0 +1,587 @@
+mod suite.library.formats.proto_schema;
+
+import ( std.testing, std.io, std.data, std.proto, std.math )
+
+/**
+ * std.proto proto_schema: the .proto parser (proto2 and proto3: messages, nested messages and enums, maps, oneofs, options,
+ * reserved, comments), what it refuses, the codec that reads and writes messages as json_values without a class (checked
+ * against the bytes of the protobuf tutorial and against the classes that @proto_message writes), and the Sharp
+ * source that to_sharp writes.
+ */
+
+def hx(bytes: _int8[]) : string {
+    return hex.encode_bytes(bytes);
+}
+
+def bx(text: string) : _int8[] {
+    return hex.decode_bytes(text)!!;
+}
+
+def j(text: string) : json_value {
+    return json_parser.parse(text);
+}
+
+/** the compact JSON of what the schema reads from the bytes of a message */
+def read(schema: proto_schema, message: string, bytes_hex: string) : string {
+    return json_writer.to_compact(schema.decode(message, bx(bytes_hex)));
+}
+
+/** the message of the proto_exception that parsing the text throws, or "" */
+def parse_message(text: string) : string {
+    try {
+        proto_schema.parse(text);
+    } catch(e: proto_exception) {
+        return e.get_message()!!;
+    }
+    return "";
+}
+
+def must_fail(text: string) {
+    if(parse_message(text) == "") {
+        expect(text).should_be("(this .proto should have been refused)");
+    }
+}
+
+def tutorial() : string {
+    return `
+        syntax = "proto3";
+        package tutorial;
+
+        message Person {
+          string name = 1;
+          int32 id = 2;  // Unique ID number for this person.
+          string email = 3;
+
+          enum PhoneType {
+            MOBILE = 0;
+            HOME = 1;
+            WORK = 2;
+          }
+
+          message PhoneNumber {
+            string number = 1;
+            PhoneType type = 2;
+          }
+
+          repeated PhoneNumber phones = 4;
+        }
+
+        // Our address book file is just one of these.
+        message AddressBook {
+          repeated Person people = 1;
+        }
+    `;
+}
+
+enum phone_type { mobile, home, work }
+
+@proto_message
+class phone_number {
+    @proto_field(1) number : string = "";
+    @proto_field(2) type : phone_type = phone_type.mobile;
+}
+
+@proto_message
+class person {
+    @proto_field(1) name : string = "";
+    @proto_field(2) id : _int32 = 0;
+    @proto_field(3) email : string = "";
+    @proto_field(4) phones : list<phone_number> = new list<phone_number>();
+}
+
+tests "suite.library.formats.proto_schema" {
+    tests "parsing" {
+        test "the tutorial" {
+            schema := proto_schema.parse(tutorial());
+            expect(schema.messages().size()).should_be(2);
+            expect(schema.messages().at(0).full_name).should_be("tutorial.Person");
+            expect(schema.all().size()).should_be(3);
+            expect(schema.all_enum_defs().size()).should_be(1);
+            person_def := schema.find_message("Person")!!;
+            expect(person_def.fields.size()).should_be(4);
+            expect(person_def.field_by_number(4)!!.name).should_be("phones");
+            expect(person_def.field_by_number(4)!!.label).should_be(proto_field_def.repeated);
+            expect(person_def.field_by_name("email")!!.number).should_be(3);
+            expect_true(person_def.field_by_number(9) == null);
+            expect_true(person_def.field_by_name("nope") == null);
+        }
+        test "messages are found by their full and short names" {
+            schema := proto_schema.parse(tutorial());
+            expect(schema.find_message("tutorial.Person.PhoneNumber")!!.name).should_be("PhoneNumber");
+            expect(schema.find_message("PhoneNumber")!!.full_name).should_be("tutorial.Person.PhoneNumber");
+            expect(schema.find_message(".tutorial.AddressBook")!!.name).should_be("AddressBook");
+            expect_true(schema.find_message("Nothing") == null);
+            expect(schema.find_enum("PhoneType")!!.full_name).should_be("tutorial.Person.PhoneType");
+        }
+        test "enums" {
+            schema := proto_schema.parse(tutorial());
+            kinds := schema.find_enum("PhoneType")!!;
+            expect(kinds.names.size()).should_be(3);
+            expect(kinds.number_of("WORK")!!).should_be(2);
+            expect(kinds.name_of(1)!!).should_be("HOME");
+            expect_true(kinds.number_of("NOPE") == null);
+            expect_true(kinds.name_of(9) == null);
+        }
+        test "every kind of field" {
+            schema := proto_schema.parse(`
+                syntax = "proto2";
+                message M {
+                    required int32 a = 1;
+                    optional string b = 2;
+                    repeated int64 c = 3 [packed = true];
+                    repeated double d = 4 [packed = false, deprecated = true];
+                    map<string, int32> e = 5;
+                    oneof choice { string f = 6; int32 g = 7; }
+                    optional M h = 8;
+                    bytes i = 9 [default = "x", json_name = "ii"];
+                }
+            `);
+            m := schema.find_message("M")!!;
+            expect(m.fields.size()).should_be(9);
+            expect(m.field_by_name("a")!!.label).should_be(proto_field_def.required);
+            expect(m.field_by_name("b")!!.label).should_be(proto_field_def.optional);
+            expect(m.field_by_name("c")!!.packed).should_be(1);
+            expect(m.field_by_name("d")!!.packed).should_be(0);
+            expect_true(m.field_by_name("e")!!.is_map);
+            expect(m.field_by_name("e")!!.key_type).should_be("string");
+            expect(m.field_by_name("e")!!.type_name).should_be("int32");
+            expect(m.field_by_name("f")!!.oneof_name).should_be("choice");
+            expect(m.field_by_name("g")!!.oneof_name).should_be("choice");
+            expect(m.field_by_name("a")!!.oneof_name).should_be("");
+            expect(m.field_by_name("i")!!.type_name).should_be("bytes");
+        }
+        test "comments, options, services and reserved" {
+            schema := proto_schema.parse(`
+                // a comment
+                syntax = "proto3";   /* another
+                   over lines */
+                option java_package = "com.example";
+                option (my.option) = { a: 1 b: "x;y" };
+                package a.b;
+                import "other.proto";
+                import public "more.proto";
+                message M {
+                    reserved 2, 15, 9 to 11, 40 to max;
+                    reserved "foo", 'bar';
+                    option deprecated = true;
+                    int32 a = 1;
+                    // trailing comment
+                    int32 b = 3 [deprecated = true]; // after
+                }
+                service S {
+                    rpc Get (M) returns (M);
+                    rpc Stream (stream M) returns (stream M) { option idempotency_level = IDEMPOTENT; }
+                }
+                enum E { option allow_alias = true; ZERO = 0; ALSO_ZERO = 0; ONE = 1 [deprecated = true]; reserved 5; }
+            `);
+            m := schema.find_message("M")!!;
+            expect(m.full_name).should_be("a.b.M");
+            expect(m.fields.size()).should_be(2);
+            expect(m.reserved_names.size()).should_be(2);
+            expect_true(m.reserved_numbers.size() >= 5);
+            expect(schema.find_enum("E")!!.names.size()).should_be(3);
+        }
+        test "numbers in other bases" {
+            schema := proto_schema.parse("syntax = \"proto3\"; message M { int32 a = 0x10; int32 b = 010; enum E { Z = 0; N = -1; H = 0x7f; } }");
+            expect(schema.find_message("M")!!.field_by_name("a")!!.number).should_be(16);
+            expect(schema.find_message("M")!!.field_by_name("b")!!.number).should_be(8);
+            expect(schema.find_enum("E")!!.number_of("N")!!).should_be(0 - 1);
+            expect(schema.find_enum("E")!!.number_of("H")!!).should_be(127);
+        }
+        test "an empty file and a file of comments" {
+            expect(proto_schema.parse("").all().size()).should_be(0);
+            expect(proto_schema.parse("// nothing\n/* here */").all().size()).should_be(0);
+        }
+        test "types are looked up from the message outwards" {
+            schema := proto_schema.parse(`
+                syntax = "proto3";
+                package p;
+                message Outer {
+                    message Inner { int32 x = 1; }
+                    Inner a = 1;
+                    Other b = 2;
+                    .p.Other c = 3;
+                    p.Outer.Inner d = 4;
+                }
+                message Other { int32 y = 1; }
+            `);
+            expect(schema.resolve_type("Inner", "p.Outer")).should_be("p.Outer.Inner");
+            expect(schema.resolve_type("Other", "p.Outer")).should_be("p.Other");
+            expect(schema.resolve_type(".p.Other", "p.Outer")).should_be("p.Other");
+            expect(schema.resolve_type("Missing", "p.Outer")).should_be("");
+        }
+        test "several files that use each other" {
+            texts := new list<string>();
+            texts.add("syntax = \"proto3\"; package a; message A { b.B inner = 1; }");
+            texts.add("syntax = \"proto3\"; package b; message B { int32 v = 1; }");
+            schema := proto_schema.parse_all(texts);
+            bytes := schema.encode("a.A", j(`{"inner":{"v":5}}`));
+            expect(hx(bytes)).should_be("0a020805");
+        }
+        test "a file" {
+            path := new file("/tmp/sharp_suite_proto_file.proto");
+            path.write_text(tutorial());
+            expect(proto_schema.load(path).all().size()).should_be(3);
+            path.delete_recursively();
+        }
+    }
+
+    tests "refused" {
+        test "a syntax that is not supported" {
+            must_fail("syntax = \"proto4\";");
+            must_fail("syntax = proto3;");
+        }
+        test "statements that are not understood" {
+            must_fail("hello world;");
+            must_fail("message {}");
+            must_fail("message M { int32 a = 1 }");
+            must_fail("message M { int32 a 1; }");
+            must_fail("message M { int32 = 1; }");
+            must_fail("message M { int32 a = ; }");
+            must_fail("message M {");
+            must_fail("message M { int32 a = 1;");
+            must_fail("enum E { A = ; }");
+            must_fail("enum E {");
+            must_fail("/* never closed");
+            must_fail("message M { string a = 1 [default = \"x]; }");
+        }
+        test "extend, extensions and groups" {
+            must_fail("extend M { optional int32 a = 100; }");
+            must_fail("message M { extensions 100 to 199; }");
+            must_fail("message M { optional group G = 1 { optional int32 a = 2; } }");
+        }
+        test "field numbers that are wrong" {
+            must_fail("message M { int32 a = 0; }");
+            must_fail("message M { int32 a = 536870912; }");
+            must_fail("message M { int32 a = 19000; }");
+            must_fail("message M { int32 a = 19999; }");
+            must_fail("message M { int32 a = 1; int32 b = 1; }");
+            must_fail("message M { int32 a = 1; string a = 2; }");
+            must_fail("message M { reserved 3; int32 a = 3; }");
+            must_fail("message M { reserved \"a\"; int32 a = 3; }");
+            must_fail("message M { int32 a = -1; }");
+        }
+        test "a type that does not exist" {
+            must_fail("message M { Missing a = 1; }");
+            must_fail("message M { repeated Missing a = 1; }");
+            must_fail("message M { map<string, Missing> a = 1; }");
+        }
+        test "a map key that is not allowed" {
+            must_fail("message M { map<double, int32> a = 1; }");
+            must_fail("message M { map<bytes, int32> a = 1; }");
+            must_fail("message M { map<M, int32> a = 1; }");
+        }
+        test "a name that is used twice" {
+            must_fail("message M {} message M {}");
+            must_fail("message O { message M {} } message O2 { } message O { }");
+            must_fail("enum E { A = 0; } enum E { B = 0; }");
+            must_fail("enum E { A = 0; A = 1; }");
+        }
+        test "messages nested too deep" {
+            text := "";
+            for(i : _int64 = 0; i < 40; i++) {
+                text = text + "message M" + io_strings.int_to_string(i) + " { ";
+            }
+            text = text + io_strings.repeat("} ", 40);
+            must_fail(text);
+        }
+        test "the message says where" {
+            expect(parse_message("syntax = \"proto3\";\nmessage M {\n  int32 a = 0;\n}")).should_be("protobuf: the field a has the number 0: field numbers are 1 to 536870911 at line 3, column 3");
+        }
+        test "an error is a parse_exception" {
+            expect_throws<parse_exception>() { proto_schema.parse("message"); };
+        }
+        test "enum values out of range" {
+            must_fail("enum E { A = 2147483648; }");
+        }
+        test "binary garbage" {
+            bytes := new _int8[64];
+            for(i : _int64 = 0; i < 64; i++) {
+                bytes[i] = (i * 37 + 11) % 256 - 128;
+            }
+            try {
+                proto_schema.parse(new string(bytes, 0, 64));
+            } catch(e: proto_exception) {
+            }
+        }
+    }
+
+    tests "codec" {
+        test "the tutorial address book" {
+            schema := proto_schema.parse(tutorial());
+            doc := j(`{"people":[{"name":"John Doe","id":1234,"email":"jdoe@example.com","phones":[{"number":"555-4321","type":"HOME"}]}]}`);
+            bytes := schema.encode("AddressBook", doc);
+            expect(hx(bytes)).should_be("0a2d0a084a6f686e20446f6510d2091a106a646f65406578616d706c652e636f6d220c0a083535352d343332311001");
+            expect(json_writer.to_compact(schema.decode("AddressBook", bytes))).should_be(json_writer.to_compact(doc));
+        }
+        test "the same bytes as the classes" {
+            schema := proto_schema.parse(tutorial());
+            made := new person();
+            made.name = "John Doe";
+            made.id = 1234;
+            made.email = "jdoe@example.com";
+            phone := new phone_number();
+            phone.number = "555-4321";
+            phone.type = phone_type.home;
+            made.phones.add(phone);
+            by_class := hx(made.to_proto());
+            by_schema := hx(schema.encode("Person", j(`{"name":"John Doe","id":1234,"email":"jdoe@example.com","phones":[{"number":"555-4321","type":"HOME"}]}`)));
+            expect(by_schema).should_be(by_class);
+            back := person.from_proto(schema.encode("Person", j(`{"name":"x","id":7,"phones":[{"number":"1","type":2}]}`)));
+            expect(back.name).should_be("x");
+            expect(back.id).should_be(7);
+            expect(back.phones.at(0).type.ordinal).should_be(2);
+        }
+        test "a message written by a class is read by the schema" {
+            schema := proto_schema.parse(tutorial());
+            made := new person();
+            made.name = "Ada";
+            made.id = 1;
+            expect(json_writer.to_compact(schema.decode("Person", made.to_proto()))).should_be(`{"name":"Ada","id":1}`);
+        }
+        test "the default of proto3 is not written" {
+            schema := proto_schema.parse(tutorial());
+            expect(hx(schema.encode("Person", j(`{"name":"","id":0,"email":""}`)))).should_be("");
+            expect(hx(schema.encode("Person", j(`{}`)))).should_be("");
+            expect(hx(schema.encode("Person", j(`{"name":null}`)))).should_be("");
+        }
+        test "proto2 writes what is in the object" {
+            schema := proto_schema.parse("syntax = \"proto2\"; message M { optional int32 a = 1; optional string b = 2; }");
+            expect(hx(schema.encode("M", j(`{"a":0,"b":""}`)))).should_be("0800" + "1200");
+        }
+        test "optional in proto3 is written when it is there" {
+            schema := proto_schema.parse("syntax = \"proto3\"; message M { optional int32 a = 1; int32 b = 2; oneof c { int32 d = 3; } }");
+            expect(hx(schema.encode("M", j(`{"a":0,"b":0,"d":0}`)))).should_be("0800" + "1800");
+        }
+        test "every scalar type" {
+            schema := proto_schema.parse(`syntax = "proto3"; message M {
+                int32 a = 1; int64 b = 2; uint32 c = 3; uint64 d = 4; sint32 e = 5; sint64 f = 6; fixed32 g = 7; fixed64 h = 8;
+                sfixed32 i = 9; sfixed64 k = 10; float l = 11; double m = 12; bool n = 13; string o = 14; bytes p = 15; }`);
+            doc := j(`{"a":-1,"b":-2,"c":4294967295,"d":5,"e":-3,"f":-4,"g":7,"h":8,"i":-9,"k":-10,"l":1.5,"m":0.1,"n":true,"o":"hi","p":"AP8="}`);
+            bytes := schema.encode("M", doc);
+            expect(hx(bytes)).should_be("08ffffffffffffffffff01" + "10feffffffffffffffff01" + "18ffffffff0f" + "2005" + "2805" + "3007" + "3d07000000" + "410800000000000000" + "4df7ffffff" + "51f6ffffffffffffff"
+                + "5d0000c03f" + "619a9999999999b93f" + "6801" + "72026869" + "7a0200ff");
+            expect(json_writer.to_compact(schema.decode("M", bytes))).should_be(json_writer.to_compact(doc));
+        }
+        test "float and double special values" {
+            schema := proto_schema.parse("syntax = \"proto3\"; message M { float a = 1; double b = 2; double c = 3; double d = 4; }");
+            bytes := schema.encode("M", j(`{"a":"Infinity","b":"-Infinity","c":"NaN","d":1e300}`));
+            back := schema.decode("M", bytes);
+            expect(back.member("a").as_number()).should_be(POSITIVE_INFINITY);
+            expect(back.member("b").as_number()).should_be(NEGATIVE_INFINITY);
+            expect_true(is_nan(back.member("c").as_number()));
+            expect(back.member("d").as_number()).should_be(1e300);
+        }
+        test "64 bit numbers" {
+            schema := proto_schema.parse("syntax = \"proto3\"; message M { int64 a = 1; uint64 b = 2; sint64 c = 3; fixed64 d = 4; }");
+            bytes := schema.encode("M", j(`{"a":9007199254740992,"b":"5","c":"-5","d":1}`));
+            back := schema.decode("M", bytes);
+            expect(back.member("a").as_number()).should_be(9007199254740992);
+            expect(back.member("c").as_number()).should_be(0 - 5);
+        }
+        test "64 bit numbers as text" {
+            schema := proto_schema.parse("syntax = \"proto3\"; message M { int64 a = 1; uint64 b = 2; sint64 c = 3; int32 d = 4; }").set_int64_as_text(true);
+            bytes := bx("08ffffffffffffffffff01" + "10ffffffffffffffffff01" + "1805" + "2007");
+            expect(json_writer.to_compact(schema.decode("M", bytes))).should_be(`{"a":"-1","b":"18446744073709551615","c":"-3","d":7}`);
+        }
+        test "an enum by name or by number" {
+            schema := proto_schema.parse(tutorial());
+            expect(hx(schema.encode("PhoneNumber", j(`{"type":"WORK"}`)))).should_be("1002");
+            expect(hx(schema.encode("PhoneNumber", j(`{"type":2}`)))).should_be("1002");
+            expect(read(schema, "PhoneNumber", "1002")).should_be(`{"type":"WORK"}`);
+            expect(read(schema, "PhoneNumber", "1009")).should_be(`{"type":9}`);
+        }
+        test "repeated numbers are packed in proto3 and read either way" {
+            schema := proto_schema.parse("syntax = \"proto3\"; message M { repeated int32 a = 1; repeated string b = 2; repeated fixed32 c = 3; repeated bool d = 4; }");
+            expect(hx(schema.encode("M", j(`{"a":[3,270,86942],"b":["x","y"],"c":[1],"d":[true,false]}`)))).should_be("0a06038e029ea705" + "120178" + "120179" + "1a0401000000" + "22020100");
+            expect(read(schema, "M", "0a020102" + "0803" + "0a020405")).should_be(`{"a":[1,2,3,4,5]}`);
+            expect(read(schema, "M", "08ff01")).should_be(`{"a":[255]}`);
+        }
+        test "proto2 repeated numbers are not packed unless asked" {
+            schema := proto_schema.parse("syntax = \"proto2\"; message M { repeated int32 a = 1; repeated int32 b = 2 [packed = true]; }");
+            expect(hx(schema.encode("M", j(`{"a":[1,2],"b":[1,2]}`)))).should_be("0801" + "0802" + "1202" + "0102");
+        }
+        test "maps" {
+            schema := proto_schema.parse("syntax = \"proto3\"; message M { map<string, int32> a = 1; map<int32, string> b = 2; map<bool, M> c = 3; }");
+            bytes := schema.encode("M", j(`{"a":{"x":1},"b":{"7":"seven"},"c":{"true":{"a":{"y":2}}}}`));
+            expect(json_writer.to_compact(schema.decode("M", bytes))).should_be(`{"a":{"x":1},"b":{"7":"seven"},"c":{"true":{"a":{"y":2}}}}`);
+            expect(hx(schema.encode("M", j(`{"a":{"x":1}}`)))).should_be("0a05" + "0a0178" + "1001");
+        }
+        test "a map entry without its value reads as the default" {
+            schema := proto_schema.parse("syntax = \"proto3\"; message M { map<string, int32> a = 1; map<string, string> b = 2; }");
+            expect(read(schema, "M", "0a03" + "0a0178" + "1203" + "0a0179")).should_be(`{"a":{"x":0},"b":{"y":""}}`);
+        }
+        test "nested messages" {
+            schema := proto_schema.parse("syntax = \"proto3\"; message A { B b = 1; message B { C c = 1; } message C { int32 v = 1; } }");
+            expect(hx(schema.encode("A", j(`{"b":{"c":{"v":5}}}`)))).should_be("0a04" + "0a02" + "0805");
+            expect(read(schema, "A", "0a040a020805")).should_be(`{"b":{"c":{"v":5}}}`);
+        }
+        test "a message with the field in a camel case spelling" {
+            schema := proto_schema.parse("syntax = \"proto3\"; message M { string first_name = 1; }");
+            expect(hx(schema.encode("M", j(`{"firstName":"a"}`)))).should_be("0a0161");
+        }
+        test "unknown fields are dropped when reading" {
+            schema := proto_schema.parse(tutorial());
+            expect(read(schema, "Person", "0a0141" + "5000" + "6001" + "7a0161")).should_be(`{"name":"A"}`);
+        }
+        test "a field of another wire type than the schema says is dropped" {
+            schema := proto_schema.parse(tutorial());
+            expect(read(schema, "Person", "0801" + "1007")).should_be(`{"id":7}`);
+        }
+        test "the last value of a field wins" {
+            schema := proto_schema.parse(tutorial());
+            expect(read(schema, "Person", "1001" + "1002")).should_be(`{"id":2}`);
+        }
+        test "an unknown message name" {
+            schema := proto_schema.parse(tutorial());
+            expect_throws<proto_exception>() { schema.encode("Nothing", j(`{}`)); };
+            expect_throws<proto_exception>() { schema.decode("Nothing", new _int8[0]); };
+        }
+        test "a message name that two messages share" {
+            schema := proto_schema.parse("syntax = \"proto3\"; message A { message M { int32 x = 1; } } message B { message M { int32 y = 1; } }");
+            expect_throws<proto_exception>() { schema.encode("M", j(`{}`)); };
+            expect(hx(schema.encode("A.M", j(`{"x":1}`)))).should_be("0801");
+        }
+    }
+
+    tests "encode_errors" {
+        test "an object that does not fit" {
+            schema := proto_schema.parse(tutorial());
+            expect_throws<proto_exception>() { schema.encode("Person", j(`{"nope":1}`)); };
+            expect_throws<proto_exception>() { schema.encode("Person", j(`[1]`)); };
+            expect_throws<proto_exception>() { schema.encode("Person", j(`{"name":1}`)); };
+            expect_throws<proto_exception>() { schema.encode("Person", j(`{"id":"abc"}`)); };
+            expect_throws<proto_exception>() { schema.encode("Person", j(`{"id":1.5}`)); };
+            expect_throws<proto_exception>() { schema.encode("Person", j(`{"id":2147483648}`)); };
+            expect_throws<proto_exception>() { schema.encode("Person", j(`{"id":-2147483649}`)); };
+            expect_throws<proto_exception>() { schema.encode("Person", j(`{"phones":{}}`)); };
+            expect_throws<proto_exception>() { schema.encode("Person", j(`{"phones":[1]}`)); };
+            expect_throws<proto_exception>() { schema.encode("Person", j(`{"phones":[{"type":"NOPE"}]}`)); };
+            expect_throws<proto_exception>() { schema.encode("Person", j(`{"phones":[{"type":99999999999}]}`)); };
+        }
+        test "unsigned and range" {
+            schema := proto_schema.parse("syntax = \"proto3\"; message M { uint32 a = 1; uint64 b = 2; bool c = 3; bytes d = 4; map<int32, int32> e = 5; map<bool, int32> f = 6; }");
+            expect_throws<proto_exception>() { schema.encode("M", j(`{"a":-1}`)); };
+            expect_throws<proto_exception>() { schema.encode("M", j(`{"a":4294967296}`)); };
+            expect_throws<proto_exception>() { schema.encode("M", j(`{"b":-1}`)); };
+            expect_throws<proto_exception>() { schema.encode("M", j(`{"c":1}`)); };
+            expect_throws<proto_exception>() { schema.encode("M", j(`{"d":5}`)); };
+            expect_throws<proto_exception>() { schema.encode("M", j(`{"e":[]}`)); };
+            expect_throws<proto_exception>() { schema.encode("M", j(`{"e":{"x":1}}`)); };
+            expect_throws<proto_exception>() { schema.encode("M", j(`{"e":{"1.5":1}}`)); };
+            expect_throws<proto_exception>() { schema.encode("M", j(`{"f":{"maybe":1}}`)); };
+        }
+        test "a string that is not UTF-8" {
+            schema := proto_schema.parse("syntax = \"proto3\"; message M { string a = 1; }");
+            doc := json_value.new_object();
+            doc.put_string("a", new string(new _int8[] { 0 - 1 }, 0, 1));
+            expect_throws<proto_exception>() { schema.encode("M", doc); };
+        }
+        test "messages nested too deep" {
+            schema := proto_schema.parse("syntax = \"proto3\"; message N { N n = 1; }");
+            value := json_value.new_object();
+            for(i : _int64 = 0; i < 150; i++) {
+                value = json_value.new_object().put("n", value);
+            }
+            expect_throws<proto_exception>() { schema.encode("N", value); };
+        }
+    }
+
+    tests "decode_errors" {
+        test "bytes that are not a message" {
+            schema := proto_schema.parse(tutorial());
+            expect_throws<proto_exception>() { schema.decode("Person", bx("0a")); };
+            expect_throws<proto_exception>() { schema.decode("Person", bx("0a05" + "6162")); };
+            expect_throws<proto_exception>() { schema.decode("Person", bx("00")); };
+            expect_throws<proto_exception>() { schema.decode("Person", bx("0a01ff")); };
+            expect_throws<proto_exception>() { schema.decode("Person", bx("22ffffffff0f")); };
+            expect_throws<proto_exception>() { schema.decode("Person", bx("2203" + "0a01")); };
+        }
+        test "messages nested too deep" {
+            schema := proto_schema.parse("syntax = \"proto3\"; message N { N n = 1; }");
+            inner : string = "";
+            for(i : _int64 = 0; i < 200; i++) {
+                length := inner.size() / 2;
+                varint : string = "";
+                if(length < 128) {
+                    varint = hex.encode_bytes(new _int8[] { length });
+                } else {
+                    varint = hex.encode_bytes(new _int8[] { (length & 127) - 128, length >> 7 });
+                }
+                inner = "0a" + varint + inner;
+            }
+            expect_throws<proto_exception>() { schema.decode("N", bx(inner)); };
+        }
+        test "noise does not crash" {
+            schema := proto_schema.parse(tutorial());
+            seed : _int64 = 31337;
+            for(round : _int64 = 0; round < 300; round++) {
+                bytes := new _int8[40];
+                for(i : _int64 = 0; i < 40; i++) {
+                    seed = (seed * 1103515245 + 12345) % 2147483648;
+                    bytes[i] = (seed / 65536) % 256 - 128;
+                }
+                try { schema.decode("AddressBook", bytes); } catch(e: proto_exception) { }
+            }
+        }
+    }
+
+    tests "sharp_source" {
+        test "the tutorial as classes" {
+            text := proto_schema.parse(tutorial()).to_sharp("tutorial_messages");
+            expect(text).should_be("mod tutorial_messages;\n\nimport ( std.proto )\n\n// written by std.proto#proto_code from a .proto file: the messages as classes, the enums as enums\n\n"
+                + "enum person_phone_type { mobile, home, work }\n\n"
+                + "@proto_message\nclass person {\n    @proto_field(1) name : string = \"\";\n    @proto_field(2) id : _int32 = 0;\n    @proto_field(3) email : string = \"\";\n    @proto_field(4) phones : list<person_phone_number> = new list<person_phone_number>();\n}\n\n"
+                + "@proto_message\nclass person_phone_number {\n    @proto_field(1) number : string = \"\";\n    @proto_field(2) type : person_phone_type = person_phone_type.mobile;\n}\n\n"
+                + "@proto_message\nclass address_book {\n    @proto_field(1) people : list<person> = new list<person>();\n}\n\n");
+        }
+        test "presence, oneofs, maps and encodings" {
+            text := proto_schema.parse(`syntax = "proto3"; message M {
+                optional string a = 1; sint32 b = 2; fixed64 c = 3; float d = 4; map<string, int64> e = 5; oneof x { int32 f = 6; M g = 7; } M h = 8; repeated bytes_holder i = 9; }
+                message bytes_holder { bytes data = 1; }`).to_sharp("m");
+            expect(text).should_be("mod m;\n\nimport ( std.proto )\n\n// written by std.proto#proto_code from a .proto file: the messages as classes, the enums as enums\n\n"
+                + "@proto_message\nclass m {\n    @proto_field(1) a : string? = null;\n    @proto_field(2, \"sint32\") b : _int32 = 0;\n    @proto_field(3, \"fixed64\") c : _uint64 = 0;\n    @proto_field(4, \"float\") d : decimal = 0;\n"
+                + "    @proto_field(5) e : hash_map<string, _int64> = new hash_map<string, _int64>();\n    @proto_field(6) f : _int32? = null;\n    @proto_field(7) g : m? = null;\n    @proto_field(8) h : m? = null;\n    @proto_field(9) i : list<bytes_holder> = new list<bytes_holder>();\n}\n\n"
+                + "@proto_message\nclass bytes_holder {\n    @proto_field(1) data : _int8[] = new _int8[0];\n}\n\n");
+        }
+        test "proto2 fields may be missing" {
+            text := proto_schema.parse("syntax = \"proto2\"; message M { required int32 a = 1; optional string b = 2; repeated int32 c = 3; }").to_sharp("m");
+            expect_true(io_strings.contains(text, "@proto_field(1) a : _int32? = null;"));
+            expect_true(io_strings.contains(text, "@proto_field(2) b : string? = null;"));
+            expect_true(io_strings.contains(text, "@proto_field(3) c : list<_int32> = new list<_int32>();"));
+        }
+        test "an enum with gaps gets place holders" {
+            text := proto_schema.parse("syntax = \"proto3\"; enum Level { LOW = 0; HIGH = 3; } message M { Level l = 1; }").to_sharp("m");
+            expect_true(io_strings.contains(text, "enum level { low, reserved_1, reserved_2, high }"));
+            expect_true(io_strings.contains(text, "@proto_field(1) l : level = level.low;"));
+        }
+        test "an enum written in capitals and camel case" {
+            text := proto_schema.parse("syntax = \"proto3\"; enum HTTPStatus { OK_STATUS = 0; NotFound = 1; } message HttpRequest { HTTPStatus s = 1; }").to_sharp("m");
+            expect_true(io_strings.contains(text, "enum http_status { ok_status, not_found }"));
+            expect_true(io_strings.contains(text, "class http_request"));
+        }
+        test "what cannot be written is said" {
+            expect_throws<proto_exception>() { proto_schema.parse("syntax = \"proto3\"; message M { repeated bytes a = 1; }").to_sharp("m"); };
+            expect_throws<proto_exception>() { proto_schema.parse("syntax = \"proto3\"; message M { map<string, bytes> a = 1; }").to_sharp("m"); };
+            expect_throws<proto_exception>() { proto_schema.parse("syntax = \"proto3\"; enum E { A = 0; B = -1; }").to_sharp("m"); };
+            expect_throws<proto_exception>() { proto_schema.parse("syntax = \"proto3\"; enum E { A = 1; }").to_sharp("m"); };
+            expect_throws<proto_exception>() { proto_schema.parse("syntax = \"proto3\"; enum E { A = 0; B = 5000; }").to_sharp("m"); };
+            expect_throws<proto_exception>() { proto_schema.parse("syntax = \"proto3\"; message M { map<sint32, int32> a = 1; }").to_sharp("m"); };
+        }
+        test "names that are keywords" {
+            text := proto_schema.parse("syntax = \"proto3\"; message M { int32 new = 1; string class = 2; int32 base = 3; }").to_sharp("m");
+            expect_true(io_strings.contains(text, "new_ : _int32"));
+            expect_true(io_strings.contains(text, "class_ : string"));
+            expect_true(io_strings.contains(text, "base_ : _int32"));
+        }
+        test "snake case of names" {
+            expect(proto_code.snake("OrderLine")).should_be("order_line");
+            expect(proto_code.snake("HTTPServer")).should_be("http_server");
+            expect(proto_code.snake("already_snake")).should_be("already_snake");
+            expect(proto_code.snake("a")).should_be("a");
+            expect(proto_code.snake("A")).should_be("a");
+            expect(proto_code.snake("v2Api")).should_be("v2_api");
+            expect(proto_code.snake("")).should_be("");
+        }
+    }
+}

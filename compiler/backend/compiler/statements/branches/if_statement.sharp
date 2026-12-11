@@ -61,6 +61,13 @@ const CHAIN_IF      : _int64 = 1;   // the else part of `last`
 const CHAIN_BLOCK   : _int64 = 2;   // the end of `block`
 
 def analyse_if(context: analysis_context, node: _int64) : bound_statement {
+    made := analyse_if_ladder(context, node);
+    if(made.kind == BS_IF) { note_ladder_as_when(context, made as bound_if); }
+    return made;
+}
+
+/** the ladder that begins at `node`, as the header says */
+def analyse_if_ladder(context: analysis_context, node: _int64) : bound_statement {
     tree : syntax_tree = context.tree;
     counters : analysis_counters = context.session.counters;
     excuse first : bound_statement;         // the statement the whole chain becomes

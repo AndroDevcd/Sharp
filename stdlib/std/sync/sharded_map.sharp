@@ -1,0 +1,277 @@
+mod std.sync;
+
+import (
+    std.io,
+    std.io.fiber,
+    std.collections,
+    std.io.coroutines
+)
+
+/**
+ * sharded_map<k, v> - a hash map that many threads and coroutines may read
+ * and change at the same time, without one big lock: the keys are spread over
+ * 16 (or more) independent shards, each with its own lock, so operations on
+ * different shards never wait for each other.
+ *
+ * USAGE
+ *     sessions := new sharded_map<string, session>();
+ *     sessions.put("abc", s);
+ *     found := sessions.at("abc");                         // null when absent
+ *     sessions.put_if_absent("abc", other);                // false: it was there already, nothing changed
+ *     sessions.remove("abc");
+ *
+ *     // read-modify-write as ONE step:
+ *     hits.compute("home", { old: int? -> (int?) if(old == null) return 1; return old!!.value + 1; });
+ *     s := sessions.get_or_create("abc", { -> (session) return new session(); });   // the maker runs once per key
+ *
+ * WHAT IS ATOMIC: every single call. Not two calls in a row (`if(!m.contains_key(k)) m.put(k, v)` is a race: use
+ * put_if_absent / get_or_create / compute). size() and the iteration functions look at the
+ * shards one after the other, so under concurrent changes they give a picture that no
+ * single moment had (every entry that existed during the whole call is in it).
+ *
+ * compute / get_or_create / update run YOUR block while the shard is locked,
+ * so: keep it short, no waiting (no delay, no channel, no other lock), and do not
+ * touch this map from inside it (that would silently lose the lock: a
+ * block that does so is a bug the map cannot detect). An exception thrown by
+ * the block is thrown on after the lock is released and the map is left as it
+ * was. A compute inside a compute on one fiber is refused (illegal_state_exception).
+ * for_each / entries copy the shard first and call you with NO lock held.
+ *
+ * Keys need hash_code() (numbers, texts and classes that override it).
+ * The values may be changed only through the map (an object you read out of
+ * it is as safe as its own class).
+ *
+ * Java: ConcurrentHashMap (compute, computeIfAbsent, putIfAbsent). Go: sync.Map
+ * (LoadOrStore, ...) - typed here. C++: no standard one (folly::ConcurrentHashMap).
+ *
+ * LOCKING DISCIPLINE: each shard's `lk` (a lock stripe) guards its hash_map.
+ * Only the user blocks of compute() / get_or_create() run under it (see above);
+ * a lock stripe can be shared by two shards, never by nested calls.
+ */
+class sharded_map<k, v> {
+
+    private shards : map_shard<k, v>[];
+    private count : _int64 = 16;
+
+    /** a map with 16 shards */
+    sharded_map() {
+        make_shards(16);
+    }
+
+    /** @param shard_count how many independent shards (more means less contention, a little more memory); at least 1 */
+    sharded_map(shard_count: _int64) {
+        if(shard_count < 1) {
+            throw new illegal_argument_exception("a sharded_map needs at least one shard");
+        }
+        make_shards(shard_count);
+    }
+
+    private def make_shards(n: _int64) {
+        count = n;
+        shards = new map_shard<k, v>[n];
+        for(i : _int64 = 0; i < n; i++) {
+            shards[i] = new map_shard<k, v>();
+        }
+    }
+
+    private def shard_of(key: k) : map_shard<k, v> {
+        h : _int64 = key.hash_code();
+        if(h < 0) {
+            h = 0 - h;
+        }
+        if(h < 0) {
+            h = 0;
+        }
+        // (divided so that the shard does not depend on the low bits the hash_map inside uses for its buckets)
+        return shards[(h / 4099) % count];
+    }
+
+    /** the value of `key`, or null */
+    def at(key: k) : v? {
+        part := shard_of(key);
+        lk := part.lk;
+        found : v? = null;
+        lock(lk) {
+            found = part.items.at(key);
+        }
+        return found;
+    }
+
+    /** true when `key` is in the map */
+    def contains_key(key: k) : bool {
+        part := shard_of(key);
+        lk := part.lk;
+        seen : bool = false;
+        lock(lk) {
+            seen = part.items.contains_key(key);
+        }
+        return seen;
+    }
+
+    /** store `value` for `key` (replacing); true when the key was new */
+    def put(key: k, value: v) : bool {
+        part := shard_of(key);
+        lk := part.lk;
+        fresh : bool = false;
+        lock(lk) {
+            fresh = part.items.put(key, value);
+        }
+        return fresh;
+    }
+
+    /** store `value` only when `key` is not in the map; true when it was stored */
+    def put_if_absent(key: k, value: v) : bool {
+        part := shard_of(key);
+        lk := part.lk;
+        stored : bool = false;
+        lock(lk) {
+            stored = part.items.put_if_absent(key, value);
+        }
+        return stored;
+    }
+
+    /** take `key` out; the value it had, or null */
+    def remove(key: k) : v? {
+        part := shard_of(key);
+        lk := part.lk;
+        old : v? = null;
+        lock(lk) {
+            old = part.items.take(key);
+        }
+        return old;
+    }
+
+    /**
+     * The value of `key`; when there is none, `make()` is run (under the
+     * shard's lock: once per key however many callers race) and its result stored.
+     */
+    def get_or_create(key: k, make: ()(v)) : v {
+        check_scope_nesting(sync_support.MAP_COMPUTE, "sharded_map.get_or_create");
+        part := shard_of(key);
+        lk := part.lk;
+        found : v? = null;
+        error : throwable? = null;
+
+        mark_scope(sync_support.MAP_COMPUTE);
+        lock(lk) {
+            found = part.items.at(key);
+            if(found == null) {
+                try {
+                    made : v = make();
+                    part.items.put(key, made);
+                    found = made;
+                } catch(e: throwable) {
+                    error = e;
+                }
+            }
+        }
+        unmark_scope(sync_support.MAP_COMPUTE);
+
+        if(error != null) {
+            throw error!!;
+        }
+        return found!!;
+    }
+
+    /**
+     * Change the value of `key` in one step: `change` gets the old value (null
+     * when absent) and returns the new one; a null result removes the key.
+     * Gives the new value. See the top of the file for what `change` may do.
+     */
+    def compute(key: k, change: (v?)(v?)) : v? {
+        check_scope_nesting(sync_support.MAP_COMPUTE, "sharded_map.compute");
+        part := shard_of(key);
+        lk := part.lk;
+        result : v? = null;
+        error : throwable? = null;
+
+        mark_scope(sync_support.MAP_COMPUTE);
+        lock(lk) {
+            try {
+                old : v? = part.items.at(key);
+                result = change(old);
+                if(result == null) {
+                    part.items.take(key);
+                } else {
+                    part.items.put(key, result!!);
+                }
+            } catch(e: throwable) {
+                error = e;
+            }
+        }
+        unmark_scope(sync_support.MAP_COMPUTE);
+
+        if(error != null) {
+            throw error!!;
+        }
+        return result;
+    }
+
+    /** number of entries (see the top of the file for what that means while others change the map) */
+    def size() : _int64 {
+        total : _int64 = 0;
+        for(i : _int64 = 0; i < count; i++) {
+            part := shards[i];
+            lk := part.lk;
+            lock(lk) {
+                total = total + part.items.size();
+            }
+        }
+        return total;
+    }
+
+    def is_empty() : bool {
+        return size() == 0;
+    }
+
+    /** remove everything, shard by shard */
+    def clear() {
+        for(i : _int64 = 0; i < count; i++) {
+            part := shards[i];
+            lk := part.lk;
+            lock(lk) {
+                part.items.clear();
+            }
+        }
+    }
+
+    /** a copy of the entries, shard by shard (no lock is held while you use it) */
+    def entries() : list<map_entry<k, v> > {
+        result := new list<map_entry<k, v> >();
+        for(i : _int64 = 0; i < count; i++) {
+            part := shards[i];
+            lk := part.lk;
+            piece : list<map_entry<k, v> >? = null;
+            lock(lk) {
+                piece = part.items.entries();
+            }
+            result.add_all(piece!!);
+        }
+        return result;
+    }
+
+    /** a copy of the keys */
+    def keys() : list<k> {
+        result := new list<k>();
+        all := entries();
+        for(i : _int64 = 0; i < all.size(); i++) {
+            result.add(all.at(i).key);
+        }
+        return result;
+    }
+
+    /** call `action(key, value)` for every entry of a copy taken shard by shard; no lock is held while it runs */
+    def for_each(action: (k, v)()) {
+        all := entries();
+        for(i : _int64 = 0; i < all.size(); i++) {
+            e := all.at(i);
+            action(e.key, e.value);
+        }
+    }
+}
+
+/** one lock and the entries that hash to it */
+class map_shard<k, v> {
+    lk : object = lock_stripes.next();
+    items : hash_map<k, v> = new hash_map<k, v>();
+}

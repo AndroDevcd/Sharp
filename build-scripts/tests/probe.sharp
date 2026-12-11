@@ -1,0 +1,30 @@
+mod main;
+
+import ( std.io, std.system )
+
+// The program install_layout.py runs through the starters: it prints what it was started with, so that the
+// test can tell that arguments, input, output, exit code and environment get through unchanged.
+//
+//     probe a "b c" ""      -> [a] [b c] []  and the variables the starters set
+//     probe fail            -> exit code 7
+//     probe stdin           -> reads one line, prints it back
+//     probe sleep           -> waits 6 seconds (a running Sharp program: Windows then locks its sharp.exe)
+def main(args: string[]) {
+    foreach(arg in args) {
+        println("[" + arg + "]");
+    }
+    println("SHARP_ROOT=" + environment.value_or("SHARP_ROOT", "-"));
+    println("HONE_HOME=" + environment.value_or("HONE_HOME", "-"));
+    foreach(arg in args) {
+        if(arg == "stdin") {
+            line := read_line();
+            println("got: " + line);
+        }
+        if(arg == "sleep") {
+            thread.sleep(6000);
+        }
+        if(arg == "fail") {
+            exit(7);
+        }
+    }
+}

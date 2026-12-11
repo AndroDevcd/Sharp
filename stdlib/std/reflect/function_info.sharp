@@ -8,6 +8,7 @@ import ( std.io )
  *      greet := shape.function("greet")!!;
  *      greet.name                          // "greet"
  *      greet.parameters                    // a type_info for each parameter
+ *      greet.parameter(0)                  // the first one, with its annotations (parameter_info.sharp)
  *      greet.result                        // the type_info of what it gives
  *      greet.is_static
  *
@@ -91,6 +92,33 @@ class function_info {
     /** true when a call is allowed: a public function, or one that was opened */
     def is_open() : bool {
         return !guarded;
+    }
+
+    // ------------------------------------------------------------------ annotations (annotation.sharp)
+
+    /** is there an annotation t on it? */
+    def has<t>() : bool { return annotation_lists.find<t>(annotation.on_function, id, 0) != null; }
+
+    /** its annotation t, or null */
+    def find<t>() : t? { return annotation_lists.find<t>(annotation.on_function, id, 0); }
+
+    /** all its annotations, in the order they were put on */
+    def annotations() : list<annotation> { return annotation_lists.all(annotation.on_function, id, 0); }
+
+    /**
+     * Put an annotation on it.
+     * @throws illegal_state_exception  it has one of that annotation already, the annotation does not
+     *         go here (its `on`), or this is part of an annotation
+     */
+    def annotate(note: annotation) { annotation_lists.add(annotation.on_function, id, 0, note, owner_id, "the function `" + full_name + "`"); }
+
+    /** take its annotation t off; false when it had none */
+    def remove<t>() : bool { return annotation_lists.take<t>(annotation.on_function, id, 0); }
+
+    /** the parameter at a place, from 0 - its type and its annotations; null when the function has not that many */
+    def parameter(place: _int64) : parameter_info? {
+        if(place < 0 || place >= parameters.size()) { return null; }
+        return new parameter_info(self, place);
     }
 
     /** the class the function is written in; null for a function of a module */

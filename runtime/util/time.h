@@ -11,6 +11,7 @@
 class Clock {
 public:
     static int64_t realTimeInNSecs();
+    static int64_t steadyTimeInNSecs();
     static int __os_time(int ty);
 
 

@@ -1,0 +1,464 @@
+mod std.net;
+
+import ( std.io, std.crypto, std.system, std.time, std.math )
+
+/**
+ * A DNS RESOLVER that speaks the protocol itself (RFC 1035): asks a name server over UDP, over TCP when the answer
+ * did not fit, and keeps what it was told for as long as the records say
+ *
+ *      dns := dns_resolver.system();                       // the name servers this machine is set to use
+ *      dns.lookup_a("example.com")                          // list<ip_address>, version 4
+ *      dns.lookup_aaaa("example.com")                       // version 6
+ *      dns.lookup_host("example.com")                       // both
+ *      dns.lookup_mx("gmail.com")                           // list<dns_record>, the preferred first
+ *      dns.lookup_txt("example.com")                        // list<string>
+ *      dns.lookup_srv("_imaps._tcp.example.com")            // list<dns_record>: priority, weight, port, target
+ *      dns.lookup_ns("example.com")   dns.lookup_cname("www.example.com")
+ *      dns.reverse(ip_address.parse("8.8.8.8"))             // ["dns.google"]
+ *      dns.query("example.com", dns_type.TXT)               // the whole answer, a dns_message
+ *
+ *      other := dns_resolver.at("1.1.1.1");                 // name servers of your choosing
+ *      other.timeout_ms = 1000;
+ *
+ * `dns.lookup(host)` of udp.sharp still asks the operating system (gethostbyname: version 4, whatever the system's
+ * files and settings say, including /etc/hosts); lookup_system() is that as ip_address values. This class asks the
+ * servers directly and so can ask for MX, TXT, SRV and the others the system call has no word for - and for AAAA.
+ *
+ * WHAT HAPPENS TO A QUESTION
+ *   - it gets a random id (secure_random) and goes out from a socket of its own (a port the system picks), recursion wanted;
+ *   - an answer counts only when it comes from the server asked, has our id, is a response and repeats our question
+ *     (name without regard to case, type, class); anything else is ignored and the wait goes on - the cheap
+ *     defences against answers a stranger forges;
+ *   - no answer within `timeout_ms`: the next server, and after the last one the first again, `attempts` times round;
+ *     a server that answers SERVFAIL, refuses or does not know the question (rcode 1, 2, 4, 5) is passed over for the next;
+ *   - an answer with the truncated flag is asked again over TCP (`use_tcp`), with the two byte length in front of it;
+ *   - NXDOMAIN (rcode 3) throws dns_name_error; a name that exists without records of the type is an EMPTY list;
+ *   - a CNAME chain in the answer is followed (up to 10 links) and only records of the names on the chain are believed.
+ *
+ * THE CACHE keeps an answer for the smallest TTL of its records (never more than `most_ttl`, never less than
+ * `least_ttl`); "no such name" and "no such records" are kept for `negative_ttl` seconds (30). Failures are not kept.
+ * At most `cache_size` answers are held: when it is full the oldest go. cache_clear() empties it. The TTLs in a
+ * returned record are the ones the server gave, not the time left.
+ *
+ * THE SYSTEM'S SERVERS: Linux and macOS read the `nameserver` lines of /etc/resolv.conf; Windows reads the "DNS" entries of
+ * `ipconfig /all` (any language: the lines whose label has "DNS" in it). Only version 4 servers are used (udp_socket and
+ * tcp_socket speak version 4 only for now). No server found: dns_exception.
+ *
+ * NOT DONE: DNSSEC validation, EDNS (so answers over 512 bytes cost a TCP connection), search lists and "ndots"
+ * (give the whole name), /etc/hosts, internationalised names (give "xn--..."), DNS over TLS/HTTPS, ipv6 name servers.
+ *
+ * Safe to share between threads (the cache is locked, every question has sockets of its own).
+ *
+ *      Go: net.Resolver. Python: dnspython's dns.resolver.Resolver. Java: dnsjava's SimpleResolver / Lookup.
+ */
+class dns_cached {
+    message : dns_message;
+    expires_ms : _int64;
+
+    dns_cached(message: dns_message, expires_ms: _int64) {
+        self->message = message;
+        self->expires_ms = expires_ms;
+    }
+}
+
+class dns_resolver {
+    /** milliseconds to wait for one server's answer (2000) */
+    timeout_ms : _int64 = 2000;
+    /** how many times the whole list of servers is tried (2) */
+    attempts : _int64 = 2;
+    /** ask again over TCP when an answer is truncated (true) */
+    use_tcp : bool = true;
+    /** the port of the servers (53) */
+    port : _int64 = 53;
+    /** seconds an answer is kept at most (86400) and at least (0) */
+    most_ttl : _int64 = 86400;
+    least_ttl : _int64 = 0;
+    /** seconds "no such name" / "no such records" is kept (30) */
+    negative_ttl : _int64 = 30;
+    /** how many answers the cache holds (1000) */
+    cache_size : _int64 = 1000;
+
+    private servers := new list<string>();
+    private cache := new hash_map<string, dns_cached>();
+    private cached_keys := new list<string>();
+    private time_source : ()(_int64)? = null;
+
+    /** a resolver that asks `servers` (version 4 addresses as texts), in this order */
+    static def at(servers: list<string>) : dns_resolver {
+        made := new dns_resolver();
+        for(i : _int64 = 0; i < servers.size(); i++) { made.servers.add(servers.at(i)); }
+        return made;
+    }
+
+    /** ... one server */
+    static def at(server: string) : dns_resolver {
+        made := new dns_resolver();
+        made.servers.add(server);
+        return made;
+    }
+
+    /** the servers this machine uses (see the top of this class); dns_exception when there are none */
+    static def system() : dns_resolver {
+        found : list<string> = system_servers();
+        if(found.size() == 0) { throw new dns_exception("this machine has no (version 4) name server set: give dns_resolver.at(...) one"); }
+        return at(found);
+    }
+
+    /** the version 4 name servers the system is set to use, in its order (empty when it says none) */
+    static def system_servers() : list<string> {
+        found := new list<string>();
+        try {
+            if(platform_info.is_windows()) {
+                read_ipconfig(process.run("ipconfig /all").output_lines(), found);
+            } else {
+                file_text : file = new file("/etc/resolv.conf");
+                if(file_text.exists()) { read_resolv_conf(io_strings.split_lines(file_text.read_text()), found); }
+            }
+        } catch(unreadable: io_exception) {
+            // what cannot be read says nothing
+        }
+        return found;
+    }
+
+    /** the `nameserver` lines of a resolv.conf (comments with # or ; and anything not a version 4 address are skipped) */
+    static def read_resolv_conf(lines: list<string>, into: list<string>) {
+        for(i : _int64 = 0; i < lines.size(); i++) {
+            line : string = io_strings.trim(lines.at(i));
+            if(!io_strings.starts_with(line, "nameserver")) { continue; }
+            rest : string = io_strings.trim(io_strings.slice_from(line, 10));
+            space : _int64 = io_strings.index_of(rest, ' ') as _int64;
+            if(space > 0) { rest = io_strings.slice(rest, 0, space); }
+            add_server(into, rest);
+        }
+    }
+
+    /** the addresses under a label with "DNS" in it in the output of `ipconfig /all` (the label ends at a colon, more addresses follow on lines of their own) */
+    static def read_ipconfig(lines: list<string>, into: list<string>) {
+        inside : bool = false;
+        for(i : _int64 = 0; i < lines.size(); i++) {
+            line : string = lines.at(i);
+            colon : _int64 = io_strings.index_of(line, ':') as _int64;
+            trimmed : string = io_strings.trim(line);
+            if(sizeof(trimmed.data) == 0) { inside = false; continue; }
+            if(colon >= 0 && io_strings.contains(io_strings.to_upper(io_strings.slice(line, 0, colon)), "DNS")) {
+                inside = true;
+                add_server(into, io_strings.trim(io_strings.slice_from(line, colon + 1)));
+            } else if(inside && ip_address.try_parse(trimmed) != null) {
+                add_server(into, trimmed);
+            } else if(inside && io_strings.index_of(trimmed, ':') < 0 && io_strings.index_of(trimmed, '.') >= 0 && ip_address.try_parse(trimmed) == null) {
+                inside = false;
+            } else if(colon >= 0) {
+                inside = false;
+            }
+        }
+    }
+
+    private static def add_server(into: list<string>, text: string) {
+        address : ip_address? = ip_address.try_parse(text);
+        if(address == null || !address!!.is_v4()) { return; }
+        for(i : _int64 = 0; i < into.size(); i++) { if(into.at(i) == text) { return; } }
+        into.add(text);
+    }
+
+    /** the servers asked */
+    def server_list() : list<string> { return servers; }
+
+    /** the clock of the cache in milliseconds (the system clock without saying): for tests */
+    def set_clock(milliseconds: ()(_int64)) : self {
+        time_source = milliseconds;
+        return self;
+    }
+
+    private def now_ms() : _int64 {
+        if(time_source != null) { return time_source!!(); }
+        return floor(system_clock.instance.nanos() / 1000000);
+    }
+
+    /** forget every kept answer */
+    def cache_clear() {
+        lock(cache) {
+            cache.clear();
+            cached_keys.clear();
+        }
+    }
+
+    /** how many answers are kept right now */
+    def cached_count() : _int64 {
+        count : _int64 = 0;
+        lock(cache) { count = cached_keys.size(); }
+        return count;
+    }
+
+    // ================================================================ asking
+
+    /**
+     * The answer to "the `type` records of `name`": the whole message, from the cache when it is there. Throws
+     * dns_name_error for a name that does not exist, dns_timeout when no server answered, dns_exception when they all
+     * refused or sent what is no DNS message.
+     */
+    def query(name: string, type: _int64) : dns_message {
+        key : string = io_strings.to_lower(name) + "/" + type;
+        now : _int64 = now_ms();
+        found : dns_cached? = null;
+        lock(cache) {
+            found = cache.at(key);
+            if(found != null && found!!.expires_ms <= now) {
+                cache.remove(key);
+                for(i : _int64 = 0; i < cached_keys.size(); i++) { if(cached_keys.at(i) == key) { cached_keys.remove_at(i); break; } }
+                found = null;
+            }
+        }
+        if(found != null) { return check(found!!.message, name); }
+        answer : dns_message = ask_servers(name, type);
+        keep(key, answer, now);
+        return check(answer, name);
+    }
+
+    private static def check(answer: dns_message, name: string) : dns_message {
+        if(answer.rcode() == 3) { throw new dns_name_error("no such name: " + name); }
+        return answer;
+    }
+
+    private def keep(key: string, answer: dns_message, now: _int64) {
+        if(answer.rcode() != 0 && answer.rcode() != 3) { return; }
+        ttl : _int64 = negative_ttl;
+        if(answer.rcode() == 0 && answer.answers().size() > 0) {
+            ttl = answer.answers().at(0).ttl;
+            for(i : _int64 = 1; i < answer.answers().size(); i++) { if(answer.answers().at(i).ttl < ttl) { ttl = answer.answers().at(i).ttl; } }
+        }
+        if(ttl > most_ttl) { ttl = most_ttl; }
+        if(ttl < least_ttl) { ttl = least_ttl; }
+        if(ttl <= 0 || cache_size <= 0) { return; }
+        lock(cache) {
+            if(cache.at(key) == null) {
+                while(cached_keys.size() >= cache_size) {
+                    cache.remove(cached_keys.at(0));
+                    cached_keys.remove_at(0);
+                }
+                cached_keys.add(key);
+            }
+            cache.put(key, new dns_cached(answer, now + ttl * 1000));
+        }
+    }
+
+    private def ask_servers(name: string, type: _int64) : dns_message {
+        if(servers.size() == 0) { throw new dns_exception("the resolver has no name server to ask"); }
+        last_problem : string = "";
+        timed_out : bool = true;
+        tries : _int64 = attempts < 1 ? 1 : attempts;
+        for(round : _int64 = 0; round < tries; round++) {
+            for(s : _int64 = 0; s < servers.size(); s++) {
+                server : string = servers.at(s);
+                id : _int64 = secure_random.below(65536);
+                wire : _int8[] = dns_message.query(id, name, type, true).to_bytes();
+                try {
+                    answer : dns_message? = exchange(server, id, name, type, wire);
+                    if(answer == null) { last_problem = server + " did not answer in " + timeout_ms + " ms"; continue; }
+                    timed_out = false;
+                    code : _int64 = answer!!.rcode();
+                    if(code == 1 || code == 2 || code == 4 || code == 5) {
+                        last_problem = server + " answered with rcode " + code;
+                        continue;
+                    }
+                    return answer!!;
+                } catch(bad: dns_format_exception) {
+                    timed_out = false;
+                    last_problem = server + " sent what is not a DNS message: " + bad.get_message();
+                } catch(broken: socket_exception) {
+                    last_problem = server + ": " + broken.get_message();
+                }
+            }
+        }
+        if(timed_out) { throw new dns_timeout("no name server answered (" + last_problem + ")"); }
+        throw new dns_exception("the name servers could not answer " + name + " " + dns_type.name_of(type) + ": " + last_problem);
+    }
+
+    /** one question to one server: over UDP, and TCP when it was truncated; null when nothing fitting came in time */
+    private def exchange(server: string, id: _int64, name: string, type: _int64, wire: _int8[]) : dns_message? {
+        socket : udp_socket = udp_socket.open();
+        answer : dns_message? = null;
+        try {
+            socket.send(server, port, wire);
+            deadline : _int64 = now_nanos() + timeout_ms * 1000000;
+            while(answer == null) {
+                left : _int64 = (deadline - now_nanos()) / 1000000;
+                if(left < 1) { break; }
+                socket.set_timeout(left);
+                got : datagram? = null;
+                try {
+                    got = socket.receive();
+                } catch(quiet: socket_timeout) {
+                    break;
+                }
+                if(got!!.host != server) { continue; }
+                reply : dns_message? = null;
+                try {
+                    reply = dns_message.parse(got!!.data);
+                } catch(junk: dns_format_exception) {
+                    continue;           // a datagram that is no message may be a stranger's: wait on
+                }
+                if(fits(reply!!, id, name, type)) { answer = reply; }
+            }
+        } finally {
+            socket.close();
+        }
+        if(answer == null) { return null; }
+        if(answer!!.is_truncated() && use_tcp) { return over_tcp(server, id, name, type, wire); }
+        return answer;
+    }
+
+    private static def now_nanos() : _int64 { return system_clock.instance.nanos(); }
+
+    /** does the message answer the question that was asked? */
+    private static def fits(reply: dns_message, id: _int64, name: string, type: _int64) : bool {
+        if(!reply.is_response() || reply.id() != id || reply.questions().size() != 1) { return false; }
+        asked : dns_question = reply.questions().at(0);
+        return asked.type == type && asked.klass == dns_type.IN && dns_message.same_name(asked.name, name);
+    }
+
+    private def over_tcp(server: string, id: _int64, name: string, type: _int64, wire: _int8[]) : dns_message? {
+        line : tcp_socket = tcp_socket.connect(server, port);
+        try {
+            line.set_timeout(timeout_ms);
+            framed := new _int8[sizeof(wire) + 2];
+            framed[0] = (sizeof(wire) >> 8) & 0xFF;
+            framed[1] = sizeof(wire) & 0xFF;
+            for(i : _int64 = 0; i < sizeof(wire); i++) { framed[i + 2] = wire[i]; }
+            line.write(framed);
+            head : _int8[] = line.read_exactly(2);
+            size : _int64 = ((head[0] & 0xFF) << 8) | (head[1] & 0xFF);
+            if(size < 12) { throw new dns_format_exception("a TCP answer of " + size + " bytes is no message"); }
+            reply : dns_message = dns_message.parse(line.read_exactly(size));
+            if(!fits(reply, id, name, type)) { throw new dns_format_exception("the TCP answer is not to our question"); }
+            return reply;
+        } catch(quiet: socket_timeout) {
+            return null;
+        } finally {
+            line.close();
+        }
+    }
+
+    // ================================================================ the lookups
+
+    /** the records of `type` at `name` (or at the end of its CNAME chain) in `answer` */
+    private static def chain_records(answer: dns_message, name: string, type: _int64) : list<dns_record> {
+        found := new list<dns_record>();
+        current : string = name;
+        for(hop : _int64 = 0; hop <= 10; hop++) {
+            records := answer.answers();
+            for(i : _int64 = 0; i < records.size(); i++) {
+                if(records.at(i).type == type && dns_message.same_name(records.at(i).name, current)) { found.add(records.at(i)); }
+            }
+            if(found.size() > 0 || type == dns_type.CNAME) { return found; }
+            next : string? = null;
+            for(i : _int64 = 0; i < records.size(); i++) {
+                if(records.at(i).type == dns_type.CNAME && dns_message.same_name(records.at(i).name, current)) { next = records.at(i).target; break; }
+            }
+            if(next == null) { return found; }
+            current = next!!;
+        }
+        return found;
+    }
+
+    private static def addresses_of(records: list<dns_record>) : list<ip_address> {
+        made := new list<ip_address>();
+        for(i : _int64 = 0; i < records.size(); i++) { if(records.at(i).address != null) { made.add(records.at(i).address!!); } }
+        return made;
+    }
+
+    /** the version 4 addresses of `name` (an empty list when it has none; an address as text comes back as it is) */
+    def lookup_a(name: string) : list<ip_address> {
+        literal : ip_address? = ip_address.try_parse(name);
+        if(literal != null) {
+            same := new list<ip_address>();
+            if(literal!!.is_v4()) { same.add(literal!!); }
+            return same;
+        }
+        return addresses_of(chain_records(query(name, dns_type.A), name, dns_type.A));
+    }
+
+    /** the version 6 addresses of `name` */
+    def lookup_aaaa(name: string) : list<ip_address> {
+        literal : ip_address? = ip_address.try_parse(name);
+        if(literal != null) {
+            same := new list<ip_address>();
+            if(literal!!.is_v6()) { same.add(literal!!); }
+            return same;
+        }
+        return addresses_of(chain_records(query(name, dns_type.AAAA), name, dns_type.AAAA));
+    }
+
+    /** both: the version 6 addresses first, then the version 4 ones. When one of the two questions fails and the other has an answer, the answer is returned. */
+    def lookup_host(name: string) : list<ip_address> {
+        made := new list<ip_address>();
+        problem : dns_exception? = null;
+        try { made.add_all(lookup_aaaa(name)); } catch(e: dns_exception) { problem = e; }
+        try { made.add_all(lookup_a(name)); } catch(e: dns_exception) { if(problem == null) { problem = e; } }
+        if(made.size() == 0 && problem != null) { throw problem!!; }
+        return made;
+    }
+
+    /** the version 4 addresses the operating system gives for `host` (gethostbyname: /etc/hosts and the system's own settings count) */
+    static def lookup_system(host: string) : list<ip_address> {
+        made := new list<ip_address>();
+        found : list<string> = dns.lookup(host);
+        for(i : _int64 = 0; i < found.size(); i++) { made.add(ip_address.parse(found.at(i))); }
+        return made;
+    }
+
+    /** the mail exchangers of `domain`, the one to try first (lowest preference) first; same preference: by name */
+    def lookup_mx(domain: string) : list<dns_record> {
+        records : list<dns_record> = chain_records(query(domain, dns_type.MX), domain, dns_type.MX);
+        ordered := new list<dns_record>();
+        for(i : _int64 = 0; i < records.size(); i++) {
+            at : _int64 = ordered.size();
+            while(at > 0 && (ordered.at(at - 1).preference > records.at(i).preference
+                || (ordered.at(at - 1).preference == records.at(i).preference && io_strings.compare(ordered.at(at - 1).target, records.at(i).target) > 0))) { at--; }
+            ordered.insert(at, records.at(i));
+        }
+        return ordered;
+    }
+
+    /** the TXT records of `name`, each as one text (its strings put together) */
+    def lookup_txt(name: string) : list<string> {
+        records : list<dns_record> = chain_records(query(name, dns_type.TXT), name, dns_type.TXT);
+        made := new list<string>();
+        for(i : _int64 = 0; i < records.size(); i++) { made.add(records.at(i).text()); }
+        return made;
+    }
+
+    /** the servers of a service ("_sip._tcp.example.com"): lowest priority first, within one the heaviest first */
+    def lookup_srv(name: string) : list<dns_record> {
+        records : list<dns_record> = chain_records(query(name, dns_type.SRV), name, dns_type.SRV);
+        ordered := new list<dns_record>();
+        for(i : _int64 = 0; i < records.size(); i++) {
+            at : _int64 = ordered.size();
+            while(at > 0 && (ordered.at(at - 1).priority > records.at(i).priority
+                || (ordered.at(at - 1).priority == records.at(i).priority && ordered.at(at - 1).weight < records.at(i).weight))) { at--; }
+            ordered.insert(at, records.at(i));
+        }
+        return ordered;
+    }
+
+    /** the name servers of a zone */
+    def lookup_ns(name: string) : list<string> {
+        return targets_of(chain_records(query(name, dns_type.NS), name, dns_type.NS));
+    }
+
+    /** the canonical name `name` is an alias of (an empty list when it is none) */
+    def lookup_cname(name: string) : list<string> {
+        return targets_of(chain_records(query(name, dns_type.CNAME), name, dns_type.CNAME));
+    }
+
+    /** the names of an address (PTR records of its reverse name) */
+    def reverse(address: ip_address) : list<string> {
+        name : string = address.unmap().reverse_name();
+        return targets_of(chain_records(query(name, dns_type.PTR), name, dns_type.PTR));
+    }
+
+    private static def targets_of(records: list<dns_record>) : list<string> {
+        made := new list<string>();
+        for(i : _int64 = 0; i < records.size(); i++) { made.add(records.at(i).target); }
+        return made;
+    }
+}

@@ -1,0 +1,107 @@
+mod std.proto;
+
+/**
+ * The pieces of a parsed .proto file (proto_schema): messages, their fields, enums. Plain data: the parser makes them, the
+ * dynamic codec and the Sharp code writer read them.
+ */
+
+/** one field of a message in a .proto file */
+class proto_field_def {
+    /** how a field is declared: no label */
+    static const singular : _int64 = 0;
+    /** `optional`: the field has presence */
+    static const optional : _int64 = 1;
+    /** `repeated` */
+    static const repeated : _int64 = 2;
+    /** `required` (proto2) */
+    static const required : _int64 = 3;
+
+    name : string = "";
+    number : _int64 = 0;
+    /** the type as written: `int32`, `string`, `Address`, `pkg.Outer.Inner`; for a map the value type */
+    type_name : string = "";
+    /** singular, optional, repeated or required (a map is `repeated` of its entries; is_map says it is one) */
+    label : _int64 = 0;
+    is_map : bool = false;
+    /** the key type of a map: a scalar type's name */
+    key_type : string = "";
+    /** [packed = true] / [packed = false]: 1, 0; -1 when the field does not say */
+    packed : _int64 = 0 - 1;
+    /** the name of the oneof this field is in, or "" */
+    oneof_name : string = "";
+    /** the full name of the message that declares the field (for resolving type names) */
+    scope : string = "";
+}
+
+/** an enum of a .proto file: names and their numbers, in the order they are declared */
+class proto_enum_def {
+    name : string = "";
+    /** the name with its package and enclosing messages: `pkg.Outer.Color` */
+    full_name : string = "";
+    /** the package of the file ("" when it has none) */
+    package_name : string = "";
+    names : list<string> = new list<string>();
+    numbers : list<_int64> = new list<_int64>();
+
+    /** the number of the value called `value_name`, or null */
+    def number_of(value_name: string) : _int64? {
+        for(i : _int64 = 0; i < names.size(); i++) {
+            if(names.at(i) == value_name) {
+                return numbers.at(i);
+            }
+        }
+        return null;
+    }
+
+    /** the first name that has the number `number`, or null */
+    def name_of(number: _int64) : string? {
+        for(i : _int64 = 0; i < numbers.size(); i++) {
+            if(numbers.at(i) == number) {
+                return names.at(i);
+            }
+        }
+        return null;
+    }
+}
+
+/** a message of a .proto file */
+class proto_message_def {
+    name : string = "";
+    /** the name with its package and enclosing messages: `pkg.Outer.Inner` */
+    full_name : string = "";
+    /** the package of the file ("" when it has none) */
+    package_name : string = "";
+    fields : list<proto_field_def> = new list<proto_field_def>();
+    messages : list<proto_message_def> = new list<proto_message_def>();
+    enums : list<proto_enum_def> = new list<proto_enum_def>();
+    /** the field numbers named in `reserved`, one by one (ranges as their ends) */
+    reserved_numbers : list<_int64> = new list<_int64>();
+    /** the names named in `reserved` */
+    reserved_names : list<string> = new list<string>();
+    /** true for the entry message that stands behind a map field */
+    is_map_entry : bool = false;
+    /** the field numbers to the fields, made when first asked */
+    private by_number : hash_map<_int64, proto_field_def>? = null;
+
+    /** the field with this number, or null */
+    def field_by_number(number: _int64) : proto_field_def? {
+        if(by_number == null) {
+            made := new hash_map<_int64, proto_field_def>();
+            for(i : _int64 = 0; i < fields.size(); i++) {
+                made.put(fields.at(i).number, fields.at(i));
+            }
+            by_number = made;
+        }
+        return by_number!!.at(number);
+    }
+
+    /** the field with this name, or null */
+    def field_by_name(field_name: string) : proto_field_def? {
+        for(i : _int64 = 0; i < fields.size(); i++) {
+            if(fields.at(i).name == field_name) {
+                return fields.at(i);
+            }
+        }
+        return null;
+    }
+}

@@ -1,0 +1,115 @@
+mod backend.written.driver;
+
+import (
+    std.io,
+    frontend.syntax.tree,
+    frontend.diagnostics,
+    backend.preprocessor,
+    backend.postprocessor.imports,
+    backend.postprocessor.inheritance,
+    backend.postprocessor.members,
+    backend.postprocessor.names,
+    backend.types.program,
+    backend.written,
+    backend.annotations,
+    backend.stand_ins,
+    backend.written.generators,
+    backend.written.enums
+)
+
+/**
+ * THE GENERATORS OF THE COMPILER, AND WHEN EACH ONE WRITES
+ * (backend/written/written_code.sharp says what a generator is)
+ *
+ *      1. the generators that need the syntax alone, in the order of the list;
+ *         what each writes is among the files the next one reads
+ *      2. the ones that need what the program declares - when any of them has
+ *         work, the program is declared a first time and they all write from
+ *         that one declaration. The last of them runs the generators the
+ *         PROGRAM brings - classes that extend std.generate#generator<t>
+ *         (generators/library_generators.sharp)
+ *
+ * main.sharp calls this once, after parsing, and starts the compile proper
+ * with `units` grown by everything that was written.
+ */
+
+/**
+ * Every generator, in the order they are asked.
+ * @param runner  what running the program's own generators takes; null: they are not run (a build
+ *                that IS the program around them: `-nogenerators`)
+ */
+def code_generators(runner: generator_runner?) : list<code_generator> {
+    generators := new list<code_generator>();
+    generators.add(new annotation_class_generator());      // `annotation json(...)`: its class
+    generators.add(new enum_functions_generator());         // `enum car { ... }`: car.values(), car.from_name(name)
+    generators.add(new stand_in_generator());               // mock<t>(), subject<t>(): their classes
+    if(runner != null) { generators.add(new library_generators(runner!!)); }    // the program's own: `class x base generator<t>`
+    return generators;
+}
+
+/**
+ * Everything the compiler writes for this build, added to `units`. The
+ * answer says whether the build can go on (`stopped`, `errors`) and whether
+ * the first declaration failed (`declarations_failed`: the compile proper
+ * reports those mistakes, and what needed the declaration is missing).
+ *
+ * @param read_in  the folder each written unit is also put in as a file, to be read
+ *                 (a project's build/generated); "" for none
+ * @param runner   what running the program's own generators takes; null: they are not run
+ */
+def write_generated_code(units: list<source_unit>, collects_tests: _int64, library_folders: list<string>,
+                         read_in: string, runner: generator_runner?) : code_generation {
+    build := new code_generation(units, collects_tests, library_folders);
+    if(read_in != "") { build.put_for_reading_in(read_in); }
+    generators := code_generators(runner);
+
+    // 1. from the syntax alone
+    for(i : _int64 = 0; i < generators.size(); i++) {
+        generator := generators.at(i);
+        if(generator.needs_declarations() == 1 || generator.has_work(build) == 0) { continue; }
+        generator.write(build);
+        if(build.take_written() == 0 || build.stopped() == 1) { return build; }
+    }
+
+    // 2. from what the program declares
+    waiting := new list<code_generator>();
+    for(i : _int64 = 0; i < generators.size(); i++) {
+        generator := generators.at(i);
+        if(generator.needs_declarations() == 1 && generator.has_work(build) == 1) { waiting.add(generator); }
+    }
+    if(waiting.size() == 0) { return build; }
+
+    first_found := new list<diagnostic>();
+    declared_first := pre_process(units, first_found, collects_tests, library_folders);
+    process_imports(declared_first, first_found);
+    resolve_type_names(declared_first, first_found);
+    check_classes(declared_first, first_found);
+    if(errors_that_stop(first_found) == 0) { resolve_members(declared_first, first_found); }
+    if(errors_that_stop(first_found) > 0) {
+        // mistakes in the declarations: the compile proper reports them, and nothing is written
+        // (every warning of this first time is given again there)
+        build.declarations_failed = 1;
+        return build;
+    }
+
+    build.declared = declared_first;
+    for(i : _int64 = 0; i < waiting.size(); i++) { waiting.at(i).write(build); }
+    build.declared = null;
+    build.take_written();
+    return build;
+}
+
+/**
+ * The errors of the first declaration that keep generators from running: all
+ * but "there is no type named ..." (E0301). A program names the classes its
+ * generators write - `client := new github_api();` for an interface with
+ * `@api` - and those do not exist yet this first time. A name that nothing
+ * writes is reported by the compile proper, as ever.
+ */
+def errors_that_stop(found: list<diagnostic>) : _int64 {
+    errors : _int64 = 0;
+    for(i : _int64 = 0; i < found.size(); i++) {
+        if(found.at(i).severity == SEVERITY_ERROR && found.at(i).code != "E0301") { errors++; }
+    }
+    return errors;
+}

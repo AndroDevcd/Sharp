@@ -11,6 +11,8 @@
 //                      call through the runtime instead
 //      slow_barrier    POPOBJ stored a young object into an old one that is not
 //                      remembered yet (opcode/objects.cpp): remember it
+//      slow_after_call a signal is pending when a direct call comes back: path.pc is
+//                      the instruction after the call
 //
 // All of them are entered in REGISTER MODE and call into C++, so each starts
 // [HOMES-OWN] with enter_memory_mode(); the ones that come back end with load_vm_registers().
@@ -114,6 +116,11 @@ void X64Generator::emit_slow_paths() {
                 call_runtime(reinterpret_cast<void*>(jit_rt_call_dynamic));
                 check_after_runtime_call(true);
                 a.jmp(path.back);
+                break;
+
+            case slow_after_call:
+                // [LAZY-STATE] the fiber says what runs and where now (the two lines above): the resume check
+                a.jmp(resumeCheck);
                 break;
 
             case slow_barrier:

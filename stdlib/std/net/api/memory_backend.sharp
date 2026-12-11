@@ -1,0 +1,133 @@
+mod std.net.api;
+
+import ( std.io, std.time )
+
+/** one key of a memory_backend: a text (for update) and a number (for add), and when it is forgotten */
+class memory_cell {
+    text : string? = null;
+    number : _int64 = 0;
+    expires_ms : _int64 = 0;
+}
+
+/**
+ * A SHARED BACKEND IN THIS PROCESS'S MEMORY - both kinds (rate_cas_backend and rate_counter_backend) kept in a map under a lock:
+ * `backend.cas()` and `backend.counters()` are the two views of it, for `limits.use_cas(...)` / `use_counters(...)` and the kit.
+ * (Two views and not one class with both interfaces: a class that implements two interfaces with a function of the same name
+ * cannot be called through the second of them - a fault of the language that was found writing this.)
+ *
+ * It shares nothing: it is the reference every other backend is written after (what `update`, `add`, ttl and the clock must
+ * do, in the smallest code that does it), the stand-in for tests of a limit built on the shared stores without a platform, and
+ * what `rate_backend_kit` is first run against. The clock is the system's, or `use_clock(...)` for tests that move it by hand.
+ */
+class memory_backend {
+    private cells := new hash_map<string, memory_cell>();
+    private clock_source : ()(_int64)? = null;
+
+    /** the clock in milliseconds since 1970 that ttls and clock_ms() use (the system's without saying) */
+    def use_clock(milliseconds: ()(_int64)) : self {
+        clock_source = milliseconds;
+        return self;
+    }
+
+    private def now() : _int64 {
+        if(clock_source != null) { return clock_source!!(); }
+        return system_clock.instance.nanos() / 1000000;
+    }
+
+    /** the cell of `key`, or null when there is none or it has been forgotten (the caller holds the lock) */
+    private def live(key: string) : memory_cell? {
+        cell := cells.at(key);
+        if(cell == null) { return null; }
+        if(cell!!.expires_ms <= now()) {
+            cells.remove(key);
+            return null;
+        }
+        return cell;
+    }
+
+    def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string {
+        kept : string = "";
+        lock(self) {
+            cell := live(key);
+            old : string? = null;
+            if(cell != null) { old = cell!!.text; }
+            kept = change(old);
+            made := new memory_cell();
+            made.text = kept;
+            made.expires_ms = now() + ttl_ms;
+            if(cell != null) { made.number = cell!!.number; }
+            cells.put(key, made);
+        }
+        return kept;
+    }
+
+    def add(key: string, delta: _int64, ttl_ms: _int64) : _int64 {
+        total : _int64 = 0;
+        lock(self) {
+            cell := live(key);
+            made := new memory_cell();
+            if(cell != null) { made.text = cell!!.text; made.number = cell!!.number; }
+            made.number = made.number + delta;
+            made.expires_ms = now() + ttl_ms;
+            cells.put(key, made);
+            total = made.number;
+        }
+        return total;
+    }
+
+    def read(key: string) : _int64 {
+        total : _int64 = 0;
+        lock(self) {
+            cell := live(key);
+            if(cell != null) { total = cell!!.number; }
+        }
+        return total;
+    }
+
+    def clock_ms() : _int64 {
+        return now();
+    }
+
+    /** the compare-and-set view */
+    def cas() : rate_cas_backend {
+        return new memory_cas_view(self);
+    }
+
+    /** the counter view */
+    def counters() : rate_counter_backend {
+        return new memory_counter_view(self);
+    }
+
+    /** how many keys are held (and not forgotten yet) */
+    def size() : _int64 {
+        count : _int64 = 0;
+        lock(self) {
+            instant : _int64 = now();
+            foreach(key in cells.keys()) {
+                if(cells.at(key)!!.expires_ms > instant) { count++; }
+            }
+        }
+        return count;
+    }
+
+    def close() {
+        lock(self) { cells.clear(); }
+    }
+}
+
+class memory_cas_view : rate_cas_backend {
+    private core : memory_backend;
+    memory_cas_view(core: memory_backend) { self->core = core; }
+    override def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string { return core.update(key, ttl_ms, change); }
+    override def clock_ms() : _int64 { return core.clock_ms(); }
+    override def close() { core.close(); }
+}
+
+class memory_counter_view : rate_counter_backend {
+    private core : memory_backend;
+    memory_counter_view(core: memory_backend) { self->core = core; }
+    override def add(key: string, delta: _int64, ttl_ms: _int64) : _int64 { return core.add(key, delta, ttl_ms); }
+    override def read(key: string) : _int64 { return core.read(key); }
+    override def clock_ms() : _int64 { return core.clock_ms(); }
+    override def close() { core.close(); }
+}

@@ -1,0 +1,245 @@
+# THE TEST MAP: which tests a changed file asks for.   `python test.py check` reads this file.
+#
+#     <path prefix>  ->  <what it asks for>        # a comment
+#
+#   suite.<group>   a group of the suite (and the groups inside it): suite.library.net
+#   test:<n>        a numbered test of the Linux half (python test.py numbers): test:5
+#   hone            hone's own suite           plugin   the CLion plugin's gradle tests (Windows)
+#   python-tests    the build scripts' unit tests (build-scripts/tests)      none   nothing reads this file
+#
+# THE MOST SPECIFIC RULE WINS (the longest prefix); rules with the same prefix add up. A path that no rule covers is
+# listed by `check` as `unmapped` and falls back on the part that owns it (`test.py changed`). To add a module:
+# one line here, then `python -m unittest discover build-scripts/tests` (it checks every group named below exists).
+# The suite's groups are in tests/suite/**/entry.sharp (`tests "suite.library.net" { }`); `python test.py check --groups` lists them.
+
+# ---------------------------------------------------------------------------------------------------------------
+# THE STANDARD LIBRARY: each module to the groups that test it
+# ---------------------------------------------------------------------------------------------------------------
+stdlib/std/c/                   -> suite.library.native_library suite.library.kernel
+stdlib/std/cache/               -> suite.library.misc2.caches
+stdlib/std/collections/         -> suite.library.collections suite.arrays
+stdlib/std/compress/            -> suite.library.compress suite.library.compress2
+stdlib/std/crypto/              -> suite.library.crypto suite.library.crypto2
+stdlib/std/data/                -> suite.library.data suite.library.formats
+stdlib/std/data/sql/            -> suite.library.sql
+stdlib/std/data_class/          -> suite.library.data_class
+stdlib/std/di/                  -> suite.library.testing
+stdlib/std/exceptions/          -> suite.exceptions
+stdlib/std/export/              -> suite.library.basics
+stdlib/std/generate/            -> suite.library.generate
+stdlib/std/guikit/              -> suite.library.guikit
+stdlib/std/health/              -> suite.library.observability
+stdlib/std/image/               -> suite.library.image
+stdlib/std/io/                  -> suite.library.io suite.library.misc2
+stdlib/std/io/coroutines/       -> suite.library.coroutines suite.concurrency
+stdlib/std/io/fiber/            -> suite.library.coroutines suite.concurrency
+stdlib/std/io/thread            -> suite.concurrency suite.library.sync
+stdlib/std/ipc/                 -> suite.library.ipc
+stdlib/std/json/                -> suite.library.data
+stdlib/std/keystone/            -> suite.library.keystone
+stdlib/std/log/                 -> suite.library.log
+stdlib/std/math/                -> suite.library.math
+stdlib/std/metrics/             -> suite.library.observability
+stdlib/std/net/                 -> suite.library.net suite.library.net2
+stdlib/std/pki/                 -> suite.library.pki suite.library.crypto2
+stdlib/std/primitives/          -> suite.language suite.library.math suite.library.basics
+stdlib/std/random               -> suite.library.math
+stdlib/std/reflect/             -> suite.library.reflect suite.library.annotations suite.library.annotation_functions
+stdlib/std/resilience/          -> suite.library.misc2
+stdlib/std/schedule/            -> suite.library.misc2
+stdlib/std/sql/                 -> suite.library.sql
+stdlib/std/sync/                -> suite.library.sync
+stdlib/std/system/              -> suite.library.system
+stdlib/std/system_time.sharp    -> suite.library.time suite.library.testing
+stdlib/std/testing/             -> suite.library.testing suite.library.misc2 suite.library.guikit
+stdlib/std/text/                -> suite.library.text suite.library.text2 suite.strings
+stdlib/std/time/                -> suite.library.time
+stdlib/std/trace/               -> suite.library.observability
+stdlib/std/util/                -> suite.library.util
+stdlib/std/vars/                -> suite.library.observability
+stdlib/std/native_library.sharp -> suite.library.native_library
+stdlib/std/annotations.sharp    -> suite.library.annotations suite.library.annotation_functions
+stdlib/std/                     -> suite.library.basics suite.library.collections suite.strings suite.arrays suite.library.util
+# (the top-level files of std - list, hash_map, string, ... - are what everything uses: the basics, collections, strings)
+stdlib/platform/kernel/         -> suite.library.kernel suite.library.system suite.language
+stdlib/platform/                -> suite.library.kernel suite.library.system
+stdlib/                         -> suite.library.basics suite.language
+
+# ---------------------------------------------------------------------------------------------------------------
+# THE VM (runtime/): the groups that run what the area does; every other file of it: the VM's own groups
+# ---------------------------------------------------------------------------------------------------------------
+runtime/                                       -> suite.language suite.jit suite.library.native_library suite.library.system
+runtime/jit/                                   -> suite.jit suite.language suite.arrays suite.functions suite.control suite.classes suite.strings
+runtime/opcode/                                -> suite.language suite.jit suite.control
+runtime/memory/                                -> suite.language suite.arrays suite.strings suite.library.collections suite.library.system
+runtime/multitasking/                          -> suite.concurrency suite.library.coroutines suite.library.sync
+runtime/types/                                 -> suite.language suite.classes suite.library.basics
+runtime/reflect/                               -> suite.library.reflect suite.library.annotations
+runtime/native_library/                        -> suite.library.native_library
+runtime/cffi/                                  -> suite.library.native_library test:15
+runtime/sni/                                   -> suite.library.native_library test:15
+runtime/interrupts/annotations                 -> suite.library.annotations suite.library.annotation_functions
+runtime/interrupts/atomics.cpp                 -> suite.library.sync suite.language
+runtime/interrupts/console_io.cpp              -> suite.library.io
+runtime/interrupts/fibers.cpp                  -> suite.library.coroutines suite.concurrency
+runtime/interrupts/files.cpp                   -> suite.library.io
+runtime/interrupts/memory_gc.cpp               -> suite.library.system suite.arrays suite.library.collections
+runtime/interrupts/native_lib                  -> suite.library.native_library
+runtime/interrupts/numbers.cpp                 -> suite.language suite.library.math
+runtime/interrupts/process.cpp                 -> suite.library.system suite.library.ipc
+runtime/interrupts/reflection.cpp              -> suite.library.reflect suite.library.annotations
+runtime/interrupts/text_                       -> suite.strings suite.library.text
+runtime/interrupts/threads.cpp                 -> suite.concurrency suite.library.sync
+runtime/interrupts/time.cpp                    -> suite.library.time
+runtime/interrupts/native/area_compress        -> suite.library.compress suite.library.compress2
+runtime/interrupts/native/area_crypto          -> suite.library.crypto suite.library.crypto2 suite.library.pki
+runtime/interrupts/native/area_image           -> suite.library.image
+runtime/interrupts/native/area_misc            -> suite.library.misc2 suite.library.basics
+runtime/interrupts/native/area_serial          -> suite.library.basics suite.library.formats
+runtime/interrupts/native/area_text            -> suite.library.text suite.library.text2
+runtime/interrupts/native/area_tls             -> suite.library.net
+runtime/interrupts/native/file_system          -> suite.library.io
+runtime/interrupts/native/json                 -> suite.library.data
+runtime/interrupts/native/math_functions       -> suite.library.math
+runtime/interrupts/native/memory_copy          -> suite.arrays suite.library.collections
+runtime/interrupts/native/pcre2/               -> suite.library.text
+runtime/interrupts/native/random_numbers       -> suite.library.math
+runtime/interrupts/native/regex_pcre2          -> suite.library.text
+runtime/interrupts/native/serialization        -> suite.library.basics
+runtime/interrupts/native/yyjson/              -> suite.library.data
+runtime/third_party/                           -> suite.library.compress suite.library.image suite.library.crypto2
+CMakeLists.txt                                 -> suite.language suite.jit suite.library.native_library suite.library.system
+
+# ---------------------------------------------------------------------------------------------------------------
+# THE COMPILER (compiler/): the numbered tests of the Linux half, and the suite's language groups
+# ---------------------------------------------------------------------------------------------------------------
+compiler/                       -> test:4 test:5 test:6 suite.language
+compiler/frontend/              -> test:4 suite.language
+compiler/backend/               -> test:5 suite.language suite.classes suite.generics suite.functions
+compiler/backend/ide/           -> test:14 test:5
+compiler/backend/reports/       -> test:5 test:6
+compiler/backend/optimizer/     -> test:5 suite.jit suite.language suite.arrays suite.control
+compiler/backend/written/       -> test:5 suite.library.generate
+compiler/backend/annotations/   -> test:5 suite.library.annotations suite.library.annotation_functions
+compiler/backend/compiler/annotations/ -> test:5 suite.library.annotations suite.library.annotation_functions
+compiler/backend/compiler/testing/     -> test:5 suite.library.testing
+compiler/packages.sharp         -> test:12 hone
+compiler/project.sharp          -> test:12
+compiler/main.sharp             -> test:12
+compiler/source_folders.sharp   -> test:12
+compiler/cache/                 -> test:12
+compiler/configuration/         -> test:4 test:5 test:12
+compiler/native_build.sharp     -> test:15
+compiler/watch.sharp            -> test:12
+compiler/tests/parse/           -> test:4
+compiler/tests/run.sh           -> test:4
+compiler/tests/backend/         -> test:5
+compiler/tests/backend.sh       -> test:5
+compiler/tests/helps/           -> test:6
+compiler/tests/helps.sh         -> test:6
+compiler/tests/codegen          -> test:7
+compiler/tests/driver.sh        -> test:12
+compiler/tests/ide              -> test:14
+compiler/tests/sni              -> test:15
+compiler/tests/packages         -> test:12 hone
+compiler/tests/compatibility.sh -> test:21
+compiler/tests/programs.sh      -> test:11
+compiler/tests/selfhost.sh      -> test:13
+compiler/tests/kindcheck        -> test:9
+compiler/tests/gc_stress.sh     -> test:18
+compiler/tests/arm_suite.sh     -> test:23
+compiler/tests/suite_            -> suite.library.testing
+compiler/tests/windows_suite.sh -> none
+compiler/README.md              -> none
+compiler/doc/                   -> none
+
+# ---------------------------------------------------------------------------------------------------------------
+# THE OTHER PARTS
+# ---------------------------------------------------------------------------------------------------------------
+debugger/                       -> test:16
+debugger/doc/                   -> none
+hone/                           -> hone
+tools/clion-plugin/             -> plugin
+tools/site/                     -> python-tests
+build-scripts/                  -> python-tests
+build-scripts/zip-contents/     -> python-tests
+test.py                         -> python-tests
+examples/                       -> test:11
+benchmark/                      -> test:11
+tests/compatibility/            -> test:21
+tests/cffi/                     -> test:15
+tests/vm/                       -> test:19
+tests/stress/                   -> test:22
+tests/hone_fixtures/            -> hone
+tests/test_map.txt              -> python-tests
+tests/test_times.txt            -> none
+doc/                            -> none
+README.md                       -> none
+LICENSE                         -> none
+.gitignore                      -> none
+.gitattributes                  -> none
+
+# ---------------------------------------------------------------------------------------------------------------
+# THE SUITE'S OWN FILES: the group they hold (tests/suite/<folder>/ is the group suite.<folder>)
+# ---------------------------------------------------------------------------------------------------------------
+tests/suite/                    -> suite
+tests/suite/README.md           -> none
+tests/suite/known_bugs/         -> none
+tests/suite/build/              -> none
+tests/suite/arrays/             -> suite.arrays
+tests/suite/classes/            -> suite.classes
+tests/suite/concurrency/        -> suite.concurrency
+tests/suite/control/            -> suite.control
+tests/suite/exceptions/         -> suite.exceptions
+tests/suite/functions/          -> suite.functions
+tests/suite/generics/           -> suite.generics
+tests/suite/jit/                -> suite.jit
+tests/suite/language/           -> suite.language
+tests/suite/strings/            -> suite.strings
+tests/suite/library/annotation_functions.sharp -> suite.library.annotation_functions
+tests/suite/library/annotations.sharp          -> suite.library.annotations
+tests/suite/library/annotations_far.sharp      -> suite.library.annotations
+tests/suite/library/basics/                    -> suite.library.basics
+tests/suite/library/cleanup_fixes.sharp        -> suite.library.cleanup_fixes
+tests/suite/library/collections/               -> suite.library.collections
+tests/suite/library/compress.sharp             -> suite.library.compress
+tests/suite/library/compress2/                 -> suite.library.compress2
+tests/suite/library/coroutines/                -> suite.library.coroutines
+tests/suite/library/crypto.sharp               -> suite.library.crypto
+tests/suite/library/crypto2/                   -> suite.library.crypto2
+tests/suite/library/data/                      -> suite.library.data
+tests/suite/library/data_class.sharp           -> suite.library.data_class
+tests/suite/library/formats/                   -> suite.library.formats
+tests/suite/library/generate/                  -> suite.library.generate
+tests/suite/library/guikit/                    -> suite.library.guikit
+tests/suite/library/image/                     -> suite.library.image
+tests/suite/library/io/                        -> suite.library.io
+tests/suite/library/ipc/                       -> suite.library.ipc
+tests/suite/library/kernel/                    -> suite.library.kernel
+tests/suite/library/keystone/                  -> suite.library.keystone
+tests/suite/library/log/                       -> suite.library.log
+tests/suite/library/math/                      -> suite.library.math
+tests/suite/library/misc2/                     -> suite.library.misc2
+tests/suite/library/native_library.sharp       -> suite.library.native_library
+tests/suite/library/net/                       -> suite.library.net
+tests/suite/library/net2/                      -> suite.library.net2
+tests/suite/library/object_identity.sharp      -> suite.library.object_identity
+tests/suite/library/observability/             -> suite.library.observability
+tests/suite/library/pki/                       -> suite.library.pki
+tests/suite/library/reflect.sharp              -> suite.library.reflect
+tests/suite/library/sql/                       -> suite.library.sql
+tests/suite/library/sync/                      -> suite.library.sync
+tests/suite/library/system/                    -> suite.library.system
+tests/suite/library/testing/                   -> suite.library.testing
+tests/suite/library/text/                      -> suite.library.text
+tests/suite/library/text2/                     -> suite.library.text2
+tests/suite/library/time/                      -> suite.library.time
+tests/suite/library/util/                      -> suite.library.util
+tests/suite/library/entry.sharp                -> suite.library
+tests/suite/isolated/gc_limit                  -> suite.library.system.gc_limit
+tests/suite/isolated/guikit_screens            -> suite.library.guikit
+tests/suite/isolated/print_is_seen             -> suite.library.io.print_is_seen
+tests/suite/isolated/signals                   -> suite.library.system.signals
+tests/suite/isolated/subprocess                -> suite.library.system.subprocess
+tests/suite/isolated/testing_                  -> suite.library.testing
+tests/suite/isolated/uncaught_coroutine        -> suite.library.coroutines.uncaught_coroutine

@@ -1,0 +1,490 @@
+mod std.trace;
+
+import ( std.io, std.data, std.net, std.time )
+
+/**
+ * WHERE FINISHED SPANS GO. An exporter takes a batch of spans and does something with them: prints them, writes them to a file, sends them to a
+ * collector. It is called from ONE thread at a time (the processor sees to that), so it need not be thread safe, and it may throw: the
+ * processor counts a failed batch and goes on - tracing must never break the program it observes.
+ *
+ *      tracer.shared().add_exporter(new console_exporter());                              // one line per span, to the console
+ *      tracer.shared().add_exporter(new json_lines_exporter("/var/log/app/spans.jsonl"));  // one json object per line
+ *      tracer.shared().add_exporter(new otlp_http_exporter("http://collector:4318/v1/traces", "shop"));
+ *      memory := new memory_exporter(); tracer.shared().add_exporter(memory);             // for tests: the spans, as objects
+ *
+ * `add_exporter` puts a batch_processor in front (spans are exported in batches by a thread of its own, the program never waits for the
+ * network); `add_processor(new simple_processor(exporter))` exports each span at once, on the thread that ended it (tests, and the
+ * console while developing).
+ */
+interface span_exporter {
+    /** do something with these spans (they are ended and will not change) */
+    def export(batch: list<span>);
+
+    /** the program is ending: let go of what is held (a file, a connection) */
+    def shutdown();
+}
+
+/** a processor sees each span as it ENDS, and hands it to an exporter now (simple_processor) or later (batch_processor) */
+interface span_processor {
+    def on_end(finished: span);
+    /** everything that was handed over so far has gone to the exporter when this returns */
+    def flush();
+    def shutdown();
+}
+
+/** the spans of a trace as one json object each - the shared form of the json lines exporter and the console */
+class span_json {
+    private static def attributes_of(list_of: list<span_attribute>) : json_value {
+        made := json_value.new_object();
+        for(i : _int64 = 0; i < list_of.size(); i++) {
+            one : span_attribute = list_of.at(i);
+            if(one.kind == "string") { made.put_string(one.key, one.text); }
+            else if(one.kind == "bool") { made.put_bool(one.key, one.flag); }
+            else { made.put_number(one.key, one.number); }
+        }
+        return made;
+    }
+
+    /**
+     * a span as a json object:
+     *
+     *      {"trace_id":"0af7...","span_id":"b7ad...","parent_id":"...","name":"GET /users/{id}","kind":"server","start_unix_nano":"1790000000000000000",
+     *       "end_unix_nano":"...","duration_ms":12.5,"status":"ok","attributes":{"http.route":"/users/{id}"},"events":[{"name":"...","time_unix_nano":"...","attributes":{}}],
+     *       "links":[{"trace_id":"...","span_id":"..."}]}
+     *
+     * (the nanoseconds are strings: a json number loses digits above 2^53, and a timestamp has 19)
+     */
+    static def of(one: span) : json_value {
+        made := json_value.new_object();
+        made.put_string("trace_id", one.trace_id);
+        made.put_string("span_id", one.span_id);
+        if(sizeof(one.parent_id.data) > 0) { made.put_string("parent_id", one.parent_id); }
+        made.put_string("name", one.name);
+        made.put_string("kind", one.kind);
+        made.put_string("start_unix_nano", "" + one.start_nanos);
+        made.put_string("end_unix_nano", "" + one.end_nanos);
+        made.put_number("duration_ms", (one.end_nanos - one.start_nanos) / 1000000.0);
+        made.put_string("status", one.status);
+        if(sizeof(one.status_message.data) > 0) { made.put_string("status_message", one.status_message); }
+        made.put("attributes", attributes_of(one.attributes));
+        if(one.events.size() > 0) {
+            listed := json_value.new_array();
+            for(i : _int64 = 0; i < one.events.size(); i++) {
+                e : span_event = one.events.at(i);
+                entry := json_value.new_object();
+                entry.put_string("name", e.name);
+                entry.put_string("time_unix_nano", "" + e.at_nanos);
+                entry.put("attributes", attributes_of(e.attributes));
+                listed.add(entry);
+            }
+            made.put("events", listed);
+        }
+        if(one.links.size() > 0) {
+            listed := json_value.new_array();
+            for(i : _int64 = 0; i < one.links.size(); i++) {
+                entry := json_value.new_object();
+                entry.put_string("trace_id", one.links.at(i).context.trace_id);
+                entry.put_string("span_id", one.links.at(i).context.span_id);
+                listed.add(entry);
+            }
+            made.put("links", listed);
+        }
+        return made;
+    }
+}
+
+/** THE SPANS KEPT IN MEMORY, as objects: for a test of code that makes spans (and a way to look at what a program traced) */
+class memory_exporter : span_exporter {
+    private kept : list<span> = new list<span>();
+    private guard : object = new _object_();
+
+    override def export(batch: list<span>) {
+        lock(guard) { kept.add_all(batch); }
+    }
+
+    override def shutdown() {}
+
+    /** a copy of the spans exported so far, in the order they ended */
+    def spans() : list<span> {
+        copy := new list<span>();
+        lock(guard) { copy.add_all(kept); }
+        return copy;
+    }
+
+    /** the exported span with this name; null when there is none (the first, when several) */
+    def find(name: string) : span? {
+        found : span? = null;
+        lock(guard) {
+            for(i : _int64 = 0; i < kept.size() && found == null; i++) {
+                if(kept.at(i).name == name) { found = kept.at(i); }
+            }
+        }
+        return found;
+    }
+
+    def size() : _int64 {
+        count : _int64 = 0;
+        lock(guard) { count = kept.size(); }
+        return count;
+    }
+
+    def clear() {
+        lock(guard) { kept.clear(); }
+    }
+}
+
+/**
+ * ONE LINE PER SPAN, to the console:
+ *
+ *      0af7651916cd43dd8448eb211c80319c b7ad6b7169203331 (parent 00f067aa0ba902b7) GET /users/{id} [server] 12.5 ms ok http.status_code=200
+ */
+class console_exporter : span_exporter {
+    override def export(batch: list<span>) {
+        for(i : _int64 = 0; i < batch.size(); i++) { println(line_of(batch.at(i))); }
+    }
+
+    override def shutdown() {}
+
+    /** the line of a span (what export prints) */
+    static def line_of(one: span) : string {
+        out := new char_buffer();
+        out.append(one.trace_id).append(" ").append(one.span_id);
+        if(sizeof(one.parent_id.data) > 0) { out.append(" (parent ").append(one.parent_id).append(")"); }
+        out.append(" ").append(one.name).append(" [").append(one.kind).append("] ");
+        out.append("" + ((one.end_nanos - one.start_nanos) / 1000000.0)).append(" ms ").append(one.status);
+        if(sizeof(one.status_message.data) > 0) { out.append(" (").append(one.status_message).append(")"); }
+        for(i : _int64 = 0; i < one.attributes.size(); i++) {
+            out.append(" ").append(one.attributes.at(i).key).append("=").append(one.attributes.at(i).value_text());
+        }
+        return out.build();
+    }
+}
+
+/**
+ * JSON LINES: each span as one json object on one line (span_json.of), appended to a file - `jq`, a log shipper (Vector, Fluent Bit, Filebeat)
+ * and grep all read it. The file grows without end: rotate it with the tools that rotate logs (the exporter opens the file for each batch,
+ * so a rotated file is replaced by a new one without a restart).
+ */
+class json_lines_exporter : span_exporter {
+    private path : string;
+
+    json_lines_exporter(path: string) {
+        self->path = path;
+    }
+
+    override def export(batch: list<span>) {
+        out := new char_buffer();
+        for(i : _int64 = 0; i < batch.size(); i++) { out.append(span_json.of(batch.at(i)).to_string()!!).append("\n"); }
+        new file(path).append_text(out.build());
+    }
+
+    override def shutdown() {}
+}
+
+/**
+ * OTLP OVER HTTP, with json (the OpenTelemetry protocol: a collector, Jaeger, Tempo, Honeycomb, Grafana Cloud and the others take it at
+ * `/v1/traces`; port 4318 by default):
+ *
+ *      exporter := new otlp_http_exporter("http://localhost:4318/v1/traces", "shop");
+ *      exporter.header("Authorization", "Bearer " + token).timeout(3000);
+ *      tracer.shared().add_exporter(exporter);
+ *
+ * Each batch is one POST. A status other than 2xx, and a collector that cannot be reached, throw an exception: the processor counts the batch as failed
+ * and drops it (nothing is queued for a retry - a collector that is down must not make the program's memory grow). The resource is
+ * `service.name` (the second argument) and what `resource_attribute` adds. Nothing here is encrypted or signed but what https and your
+ * headers do.
+ */
+class otlp_http_exporter : span_exporter {
+    private endpoint : string;
+    private service : string;
+    private extra_headers : http_headers = new http_headers();
+    private resource : list<span_attribute> = new list<span_attribute>();
+    private wait_ms : _int64 = 5000;
+
+    otlp_http_exporter(endpoint: string, service_name: string) {
+        self->endpoint = endpoint;
+        service = service_name;
+    }
+
+    /** a header on every request (an API key) */
+    def header(name: string, value: string) : otlp_http_exporter {
+        extra_headers.put(name, value);
+        return self;
+    }
+
+    /** milliseconds to wait for the collector (5000 without saying) */
+    def timeout(milliseconds: _int64) : otlp_http_exporter {
+        wait_ms = milliseconds;
+        return self;
+    }
+
+    /** a fact about the program that goes with every span: `deployment.environment`, `service.version` ... */
+    def resource_attribute(key: string, value: string) : otlp_http_exporter {
+        resource.add(new span_attribute(key, value));
+        return self;
+    }
+
+    private static def value_of(one: span_attribute) : json_value {
+        made := json_value.new_object();
+        if(one.kind == "string") { made.put_string("stringValue", one.text); }
+        else if(one.kind == "bool") { made.put_bool("boolValue", one.flag); }
+        else if(one.kind == "int") { made.put_string("intValue", "" + one.number); }
+        else { made.put_number("doubleValue", one.number); }
+        return made;
+    }
+
+    private static def attributes_of(list_of: list<span_attribute>) : json_value {
+        listed := json_value.new_array();
+        for(i : _int64 = 0; i < list_of.size(); i++) {
+            entry := json_value.new_object();
+            entry.put_string("key", list_of.at(i).key);
+            entry.put("value", value_of(list_of.at(i)));
+            listed.add(entry);
+        }
+        return listed;
+    }
+
+    private static def kind_number(kind: string) : decimal {
+        if(kind == "internal") { return 1; }
+        if(kind == "server") { return 2; }
+        if(kind == "client") { return 3; }
+        if(kind == "producer") { return 4; }
+        if(kind == "consumer") { return 5; }
+        return 0;
+    }
+
+    private static def status_number(status: string) : decimal {
+        if(status == "ok") { return 1; }
+        if(status == "error") { return 2; }
+        return 0;
+    }
+
+    /** one span in the OTLP json encoding (ids as hex, times as strings of nanoseconds, enums as numbers) */
+    static def span_of(one: span) : json_value {
+        made := json_value.new_object();
+        made.put_string("traceId", one.trace_id);
+        made.put_string("spanId", one.span_id);
+        if(sizeof(one.parent_id.data) > 0) { made.put_string("parentSpanId", one.parent_id); }
+        made.put_string("name", one.name);
+        made.put_number("kind", kind_number(one.kind));
+        made.put_string("startTimeUnixNano", "" + one.start_nanos);
+        made.put_string("endTimeUnixNano", "" + one.end_nanos);
+        made.put("attributes", attributes_of(one.attributes));
+        if(one.dropped_attributes > 0) { made.put_number("droppedAttributesCount", one.dropped_attributes); }
+        events := json_value.new_array();
+        for(i : _int64 = 0; i < one.events.size(); i++) {
+            e : span_event = one.events.at(i);
+            entry := json_value.new_object();
+            entry.put_string("timeUnixNano", "" + e.at_nanos);
+            entry.put_string("name", e.name);
+            entry.put("attributes", attributes_of(e.attributes));
+            events.add(entry);
+        }
+        made.put("events", events);
+        links := json_value.new_array();
+        for(i : _int64 = 0; i < one.links.size(); i++) {
+            entry := json_value.new_object();
+            entry.put_string("traceId", one.links.at(i).context.trace_id);
+            entry.put_string("spanId", one.links.at(i).context.span_id);
+            entry.put("attributes", attributes_of(one.links.at(i).attributes));
+            links.add(entry);
+        }
+        made.put("links", links);
+        state := json_value.new_object();
+        state.put_number("code", status_number(one.status));
+        if(sizeof(one.status_message.data) > 0) { state.put_string("message", one.status_message); }
+        made.put("status", state);
+        return made;
+    }
+
+    /** the whole request body for `batch`: resourceSpans > scopeSpans > spans */
+    def body_for(batch: list<span>) : json_value {
+        resource_attributes := new list<span_attribute>();
+        resource_attributes.add(new span_attribute("service.name", service));
+        resource_attributes.add_all(resource);
+        spans := json_value.new_array();
+        for(i : _int64 = 0; i < batch.size(); i++) { spans.add(span_of(batch.at(i))); }
+        scope := json_value.new_object();
+        scope.put_string("name", "std.trace");
+        scope_spans := json_value.new_object();
+        scope_spans.put("scope", scope);
+        scope_spans.put("spans", spans);
+        scope_list := json_value.new_array();
+        scope_list.add(scope_spans);
+        res := json_value.new_object();
+        res.put("attributes", attributes_of(resource_attributes));
+        resource_spans := json_value.new_object();
+        resource_spans.put("resource", res);
+        resource_spans.put("scopeSpans", scope_list);
+        resource_list := json_value.new_array();
+        resource_list.add(resource_spans);
+        made := json_value.new_object();
+        made.put("resourceSpans", resource_list);
+        return made;
+    }
+
+    override def export(batch: list<span>) {
+        text : string = body_for(batch).to_string()!!;
+        answer := http.POST(endpoint, { it ->
+            it.body(text, "application/json");
+            it.timeout(wait_ms);
+            for(i : _int64 = 0; i < extra_headers.size(); i++) { it.header(extra_headers.name_at(i), extra_headers.value_at(i)); }
+        });
+        if(!answer.ok()) {
+            throw new io_exception("the collector at " + endpoint + " answered " + answer.status);
+        }
+    }
+
+    override def shutdown() {}
+}
+
+/** every span goes to the exporter AT ONCE, on the thread that ended it. Simple and exact; the program waits for the exporter. */
+class simple_processor : span_processor {
+    private target : span_exporter;
+    private guard : object = new _object_();
+    private failures : atomic_int = new atomic_int(0);
+
+    simple_processor(target: span_exporter) { self->target = target; }
+
+    override def on_end(finished: span) {
+        one := new list<span>();
+        one.add(finished);
+        try {
+            lock(guard) { target.export(one); }
+        } catch(problem: throwable) {
+            failures.increment();
+        }
+    }
+
+    override def flush() {}
+    override def shutdown() { target.shutdown(); }
+
+    /** how many spans the exporter threw for */
+    def failed() : _int64 { return failures.read(); }
+}
+
+/**
+ * SPANS IN BATCHES, off the thread that made them. `on_end` only puts the span in a queue (a lock held for one list add) and returns: a slow or
+ * dead collector costs the program NOTHING but memory for the queue, and the queue is BOUNDED: when it holds `queue_size` spans the next one is
+ * DROPPED (and counted in `dropped()`), never waited for. A thread of the processor's own takes up to `batch_size` spans whenever the queue holds
+ * that many or `interval_ms` has passed, and gives them to the exporter - one batch at a time, so the exporter is never called from two threads.
+ *
+ *      new batch_processor(exporter)                                 // queue 2048, batches of 512, every 5 seconds
+ *      new batch_processor(exporter, 10000, 1000, 2000)              // queue_size, batch_size, interval_ms
+ *
+ * `flush()` exports everything queued, on the calling thread, before it returns; `shutdown()` flushes and stops the thread (call it when the program ends:
+ * spans of the last seconds are otherwise lost). A batch the exporter throws for is counted in `failed_batches()` and dropped: nothing is retried.
+ */
+class batch_processor : span_processor {
+    private target : span_exporter;
+    private capacity : _int64;
+    private batch_size : _int64;
+    private interval_ms : _int64;
+    private queue : list<span> = new list<span>();
+    private guard : object = new _object_();
+    private export_guard : object = new _object_();
+    private running : atomic_bool = new atomic_bool(true);
+    private dropped_count : atomic_int = new atomic_int(0);
+    private exported_count : atomic_int = new atomic_int(0);
+    private failed_count : atomic_int = new atomic_int(0);
+    private worker : thread? = null;
+
+    batch_processor(target: span_exporter) {
+        init_with(target, 2048, 512, 5000);
+    }
+
+    batch_processor(target: span_exporter, queue_size: _int64, batch_size: _int64, interval_ms: _int64) {
+        init_with(target, queue_size, batch_size, interval_ms);
+    }
+
+    private def init_with(target: span_exporter, queue_size: _int64, batch_size: _int64, interval_ms: _int64) {
+        if(queue_size < 1 || batch_size < 1 || interval_ms < 1) { throw new illegal_argument_exception("queue_size, batch_size and interval_ms must be at least 1"); }
+        self->target = target;
+        capacity = queue_size;
+        self->batch_size = batch_size > queue_size ? queue_size : batch_size;
+        self->interval_ms = interval_ms;
+        worker = new thread("span exporter", 1, batch_processor.main);
+        worker!!.start(new object[] { self });
+    }
+
+    static def main(args: object[]) : int {
+        (args[0] as batch_processor).loop();
+        return 0;
+    }
+
+    override def on_end(finished: span) {
+        lock(guard) {
+            if(queue.size() >= capacity) { dropped_count.increment(); }
+            else { queue.add(finished); }
+        }
+    }
+
+    /** spans waiting to be exported */
+    def queued() : _int64 {
+        count : _int64 = 0;
+        lock(guard) { count = queue.size(); }
+        return count;
+    }
+
+    /** spans dropped because the queue was full */
+    def dropped() : _int64 { return dropped_count.read(); }
+    /** spans the exporter took without an exception */
+    def exported() : _int64 { return exported_count.read(); }
+    /** batches the exporter threw for (their spans are gone) */
+    def failed_batches() : _int64 { return failed_count.read(); }
+
+    /** the worker: wait until a batch is full or the interval is over, export, again */
+    def loop() {
+        last : _int64 = nano_time().value / 1000000;
+        while(running.read()) {
+            thread.sleep(2);
+            now : _int64 = nano_time().value / 1000000;
+            if(queued() >= batch_size || (now - last >= interval_ms && queued() > 0)) {
+                drain(false);
+                last = now;
+            } else if(now - last >= interval_ms) {
+                last = now;
+            }
+        }
+    }
+
+    /**
+     * take batches off the queue and export them: one batch, or (all) until the queue is empty. A batch is taken INSIDE the export lock, so
+     * that whoever gets the lock after a batch that is being exported finds it exported - flush() waits for the worker's batch that way.
+     */
+    private def drain(all: bool) {
+        while(true) {
+            batch := new list<span>();
+            lock(export_guard) {
+                lock(guard) {
+                    n : _int64 = queue.size() < batch_size ? queue.size() : batch_size;
+                    for(i : _int64 = 0; i < n; i++) { batch.add(queue.at(i)); }
+                    if(n > 0) {
+                        rest := new list<span>();
+                        for(i : _int64 = n; i < queue.size(); i++) { rest.add(queue.at(i)); }
+                        queue = rest;
+                    }
+                }
+                if(batch.size() > 0) {
+                    try {
+                        target.export(batch);
+                        exported_count.add(batch.size());
+                    } catch(problem: throwable) {
+                        failed_count.increment();
+                    }
+                }
+            }
+            if(batch.size() == 0 || !all) { return; }
+        }
+    }
+
+    override def flush() {
+        drain(true);
+    }
+
+    override def shutdown() {
+        running.write(false);
+        drain(true);
+        target.shutdown();
+    }
+}

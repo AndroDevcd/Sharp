@@ -1,0 +1,352 @@
+mod suite.library.observability.trace_context;
+
+import ( std.testing, std.io, std.trace )
+
+/**
+ * W3C Trace Context: every form of an invalid traceparent the specification names (and what is valid), the tracestate rules and new ids.
+ */
+
+def good() : string { return "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"; }
+
+def invalid(header: string) {
+    expect(trace_context.parse(header) == null, "parsed: " + header);
+    expect_false(trace_context.is_valid(header));
+    expect_true(trace_context.problem(header) != null);
+}
+
+def valid(header: string) {
+    expect(trace_context.parse(header) != null, "not parsed: " + header);
+    expect_true(trace_context.problem(header) == null);
+}
+
+def hex_of(text: string) : bool {
+    for(i : _int64 = 0; i < text.size(); i++) {
+        c : _int64 = text.data!![i];
+        if(!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) { return false; }
+    }
+    return true;
+}
+
+tests "suite.library.observability.trace_context" {
+
+    tests "traceparent_valid" {
+        test "the example of the specification" {
+            context := trace_context.parse(good())!!;
+            expect(context.version).should_be("00");
+            expect(context.trace_id).should_be("0af7651916cd43dd8448eb211c80319c");
+            expect(context.span_id).should_be("b7ad6b7169203331");
+            expect(context.flags).should_be(1);
+            expect_true(context.is_sampled());
+            expect_true(context.remote);
+        }
+        test "flags 00 is not sampled" {
+            context := trace_context.parse("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00")!!;
+            expect_false(context.is_sampled());
+            expect(context.flags).should_be(0);
+        }
+        test "other flag bits are kept and written again" {
+            context := trace_context.parse("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-0b")!!;
+            expect(context.flags).should_be(11);
+            expect_true(context.is_sampled());
+            expect(context.to_header()).should_be("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-0b");
+        }
+        test "flags 02 alone is not sampled" {
+            expect_false(trace_context.parse("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-02")!!.is_sampled());
+        }
+        test "the highest flags" {
+            expect(trace_context.parse("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-ff")!!.flags).should_be(255);
+        }
+        test "a header written again is the one that was read" {
+            expect(trace_context.parse(good())!!.to_header()).should_be(good());
+        }
+        test "ids of all f and all 1 are fine" {
+            valid("00-ffffffffffffffffffffffffffffffff-ffffffffffffffff-01");
+            valid("00-00000000000000000000000000000001-0000000000000001-00");
+        }
+        test "a later version with the same four fields" {
+            valid("01-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+            valid("fe-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+        }
+        test "a later version may carry more after a dash" {
+            valid("01-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-what-the-future-adds");
+            valid("cc-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-");
+        }
+        test "a later version is written as 00 when passed on" {
+            expect(trace_context.parse("01-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-x")!!.to_header()).should_be(good());
+            expect(trace_context.parse("01-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-x")!!.version).should_be("01");
+        }
+    }
+
+    tests "traceparent_invalid" {
+        test "nothing" {
+            expect_true(trace_context.parse(null) == null);
+            expect_false(trace_context.is_valid(null));
+            invalid("");
+        }
+        test "too short" {
+            invalid("00");
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-0");
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331");
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b716920333-01");
+        }
+        test "too long for version 00" {
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-");
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-extra");
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-011");
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01 ");
+        }
+        test "white space" {
+            invalid(" 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01 ");
+            invalid("00-0af7651916cd43dd8448eb211c80319c- 7ad6b7169203331-01");
+            invalid("00 0af7651916cd43dd8448eb211c80319c b7ad6b7169203331 01");
+        }
+        test "version ff" {
+            invalid("ff-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+        }
+        test "version not hex, or upper case" {
+            invalid("0g-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+            invalid("g0-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+            invalid("0A-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+            invalid("FE-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+            invalid("--0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+        }
+        test "trace id all zeros" {
+            invalid("00-00000000000000000000000000000000-b7ad6b7169203331-01");
+        }
+        test "parent id all zeros" {
+            invalid("00-0af7651916cd43dd8448eb211c80319c-0000000000000000-01");
+        }
+        test "upper case hex anywhere" {
+            invalid("00-0AF7651916CD43DD8448EB211C80319C-b7ad6b7169203331-01");
+            invalid("00-0af7651916cd43dd8448eb211c80319c-B7AD6B7169203331-01");
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-0A");
+            invalid("00-0af7651916cd43dd8448eb211c80319C-b7ad6b7169203331-01");
+        }
+        test "characters that are not hex" {
+            invalid("00-0af7651916cd43dd8448eb211c80319g-b7ad6b7169203331-01");
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b716920333z-01");
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-0g");
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-g1");
+            invalid("00-0af7651916cd43dd8448eb211c8031--c-b7ad6b7169203331-01");
+        }
+        test "the wrong separators" {
+            invalid("00_0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+            invalid("00-0af7651916cd43dd8448eb211c80319c_b7ad6b7169203331-01");
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331_01");
+            invalid("00.0af7651916cd43dd8448eb211c80319c.b7ad6b7169203331.01");
+            invalid("00:0af7651916cd43dd8448eb211c80319c:b7ad6b7169203331:01");
+        }
+        test "a trace id of 31 or 33 characters" {
+            invalid("00-0af7651916cd43dd8448eb211c80319-b7ad6b7169203331-01");
+            invalid("00-0af7651916cd43dd8448eb211c80319cc-b7ad6b7169203331-01");
+            invalid("00-0af7651916cd43dd8448eb211c80319cc-b7ad6b716920333-01");
+        }
+        test "a parent id of 15 or 17 characters" {
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b716920333-01");
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b71692033311-01");
+        }
+        test "flags of one or three characters" {
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-1");
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-001");
+        }
+        test "empty fields" {
+            invalid("00--b7ad6b7169203331-01");
+            invalid("00-0af7651916cd43dd8448eb211c80319c--01");
+            invalid("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-");
+            invalid("---");
+        }
+        test "a later version without the dash before what follows" {
+            invalid("01-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01extra");
+            invalid("01-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01x-y");
+            invalid("01-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-011");
+        }
+        test "a later version is held to the same rules for its first four fields" {
+            invalid("01-00000000000000000000000000000000-b7ad6b7169203331-01-more");
+            invalid("01-0af7651916cd43dd8448eb211c80319c-0000000000000000-01-more");
+            invalid("01-0AF7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-more");
+        }
+        test "the reason is said" {
+            expect(trace_context.problem("")!!).should_contain("shorter");
+            expect(trace_context.problem("ff-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01")!!).should_contain("ff");
+            expect(trace_context.problem("00-00000000000000000000000000000000-b7ad6b7169203331-01")!!).should_contain("trace id is all zeros");
+            expect(trace_context.problem("00-0af7651916cd43dd8448eb211c80319c-0000000000000000-01")!!).should_contain("parent id is all zeros");
+            expect(trace_context.problem("00-0AF7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01")!!).should_contain("trace id");
+            expect_true(trace_context.problem(good()) == null);
+        }
+    }
+
+    tests "from_headers" {
+        test "traceparent and a valid tracestate" {
+            context := trace_context.from_headers(good(), "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7")!!;
+            expect(context.state.value("rojo")!!).should_be("00f067aa0ba902b7");
+            expect(context.state.size()).should_be(2);
+        }
+        test "an invalid tracestate is dropped, the traceparent stays" {
+            context := trace_context.from_headers(good(), "BAD KEY=1")!!;
+            expect(context.state.size()).should_be(0);
+            expect(context.trace_id).should_be("0af7651916cd43dd8448eb211c80319c");
+        }
+        test "an invalid traceparent: no context, whatever the tracestate says" {
+            expect_true(trace_context.from_headers("junk", "a=1") == null);
+            expect_true(trace_context.from_headers(null, "a=1") == null);
+        }
+        test "no tracestate at all" {
+            expect(trace_context.from_headers(good(), null)!!.state.size()).should_be(0);
+        }
+    }
+
+    tests "tracestate" {
+        test "the example of the specification" {
+            state := trace_state.parse("congo=t61rcWkgMzE,rojo=00f067aa0ba902b7")!!;
+            expect(state.size()).should_be(2);
+            expect(state.value("congo")!!).should_be("t61rcWkgMzE");
+            expect(state.key_at(1)).should_be("rojo");
+            expect(state.to_header()).should_be("congo=t61rcWkgMzE,rojo=00f067aa0ba902b7");
+        }
+        test "white space around the members" {
+            state := trace_state.parse("  a=1 ,\tb=2\t,   c=3  ")!!;
+            expect(state.to_header()).should_be("a=1,b=2,c=3");
+        }
+        test "an empty header is an empty state, and so are empty members" {
+            expect(trace_state.parse("")!!.size()).should_be(0);
+            expect(trace_state.parse(null)!!.size()).should_be(0);
+            expect(trace_state.parse(",,")!!.size()).should_be(0);
+            expect(trace_state.parse("a=1,,b=2")!!.size()).should_be(2);
+        }
+        test "an empty value is fine" {
+            expect(trace_state.parse("a=")!!.value("a")!!).should_be("");
+        }
+        test "value characters: printable ASCII but comma and equals" {
+            expect_true(trace_state.parse("a=he llo world")!!.value("a") != null);
+            expect_true(trace_state.parse("a=!#$%&'()*+-./:;<>?@[]^_`{|}~")!!.value("a") != null);
+            expect_true(trace_state.parse("a=x=y") == null);
+        }
+        test "a value cannot end in a space" {
+            expect_true(trace_state.parse("a=b ,c=d") != null);     // (the space before the comma is white space around the member)
+            expect_false(trace_state.is_valid_value("b "));
+            expect_true(trace_state.is_valid_value("b c"));
+        }
+        test "a value of 256 characters is the longest" {
+            expect_true(trace_state.is_valid_value(io_strings.repeat("v", 256)));
+            expect_false(trace_state.is_valid_value(io_strings.repeat("v", 257)));
+        }
+        test "a control character or a character above ASCII in a value" {
+            expect_false(trace_state.is_valid_value("a" + io_strings.from_char(1) + "b"));
+            expect_false(trace_state.is_valid_value("a" + io_strings.from_char(127) + "b"));
+            expect_false(trace_state.is_valid_value(new string(new _int8[] { 0 - 61, 0 - 87 })));
+        }
+        test "keys: lower case letters, digits and _ - * /, beginning with a letter" {
+            expect_true(trace_state.is_valid_key("abc"));
+            expect_true(trace_state.is_valid_key("a0_-*/x"));
+            expect_false(trace_state.is_valid_key("Abc"));
+            expect_false(trace_state.is_valid_key("1abc"));
+            expect_false(trace_state.is_valid_key("_abc"));
+            expect_false(trace_state.is_valid_key("a b"));
+            expect_false(trace_state.is_valid_key("a.b"));
+            expect_false(trace_state.is_valid_key(""));
+        }
+        test "a key of 256 characters is the longest" {
+            expect_true(trace_state.is_valid_key("a" + io_strings.repeat("b", 255)));
+            expect_false(trace_state.is_valid_key("a" + io_strings.repeat("b", 256)));
+        }
+        test "multi-tenant keys" {
+            expect_true(trace_state.is_valid_key("tenant@vendor"));
+            expect_true(trace_state.is_valid_key("1tenant@vendor"));
+            expect_false(trace_state.is_valid_key("@vendor"));
+            expect_false(trace_state.is_valid_key("tenant@"));
+            expect_false(trace_state.is_valid_key("tenant@1vendor"));
+            expect_false(trace_state.is_valid_key("Tenant@vendor"));
+            expect_false(trace_state.is_valid_key("a@b@c"));
+            expect_true(trace_state.is_valid_key(io_strings.repeat("t", 241) + "@" + io_strings.repeat("v", 14)));
+            expect_false(trace_state.is_valid_key(io_strings.repeat("t", 242) + "@v"));
+            expect_false(trace_state.is_valid_key("t@" + io_strings.repeat("v", 15)));
+        }
+        test "invalid members make the whole header invalid" {
+            expect_true(trace_state.parse("a=1,Bad=2") == null);
+            expect_true(trace_state.parse("a=1,novalue") == null);
+            expect_true(trace_state.parse("=1") == null);
+            expect_true(trace_state.parse("a=1,b=2=3") == null);
+            expect_true(trace_state.parse("a=1,1b=2") == null);
+        }
+        test "a key twice is invalid" {
+            expect_true(trace_state.parse("a=1,b=2,a=3") == null);
+        }
+        test "32 members are fine and 33 are not" {
+            made := new char_buffer();
+            for(i : _int64 = 0; i < 32; i++) {
+                if(i > 0) { made.append(","); }
+                made.append("k" + i + "=v");
+            }
+            expect(trace_state.parse(made.build())!!.size()).should_be(32);
+            made.append(",k32=v");
+            expect_true(trace_state.parse(made.build()) == null);
+        }
+        test "with puts the entry first and replaces one of the same key" {
+            state := trace_state.parse("a=1,b=2,c=3")!!;
+            expect(state.with("z", "9").to_header()).should_be("z=9,a=1,b=2,c=3");
+            expect(state.with("b", "9").to_header()).should_be("b=9,a=1,c=3");
+            expect(state.to_header()).should_be("a=1,b=2,c=3");
+        }
+        test "with at 32 members drops the oldest" {
+            made := new trace_state();
+            for(i : _int64 = 0; i < 32; i++) { made = made.with("k" + i, "v"); }
+            expect(made.size()).should_be(32);
+            more := made.with("fresh", "v");
+            expect(more.size()).should_be(32);
+            expect(more.key_at(0)).should_be("fresh");
+            expect_true(more.value("k0") == null);
+            expect(more.value("k1")!!).should_be("v");
+        }
+        test "with refuses an invalid key or value" {
+            expect_throws<illegal_argument_exception>() { new trace_state().with("Bad", "1"); };
+            expect_throws<illegal_argument_exception>() { new trace_state().with("a", "x,y"); };
+        }
+        test "without takes an entry out" {
+            expect(trace_state.parse("a=1,b=2,c=3")!!.without("b").to_header()).should_be("a=1,c=3");
+        }
+        test "an empty state is an empty header" {
+            expect(new trace_state().to_header()).should_be("");
+        }
+    }
+
+    tests "ids" {
+        test "a trace id is 32 lower case hex digits and a span id 16" {
+            for(i : _int64 = 0; i < 100; i++) {
+                expect(trace_ids.trace_id().size()).should_be(32);
+                expect(trace_ids.span_id().size()).should_be(16);
+                expect_true(hex_of(trace_ids.trace_id()));
+                expect_true(hex_of(trace_ids.span_id()));
+            }
+        }
+        test "ids do not repeat" {
+            seen := new hash_map<string, bool>();
+            for(i : _int64 = 0; i < 2000; i++) { seen.put(trace_ids.trace_id(), true); }
+            expect(seen.size()).should_be(2000);
+            ones := new hash_map<string, bool>();
+            for(i : _int64 = 0; i < 2000; i++) { ones.put(trace_ids.span_id(), true); }
+            expect(ones.size()).should_be(2000);
+        }
+        test "ids are never all zeros, even from a generator that gives zeros" {
+            dice := test_random();
+            dice.always(0);
+            expect(trace_ids.trace_id()).should_be("00000000000000000000000000000001");
+            expect(trace_ids.span_id()).should_be("0000000000000001");
+        }
+        test "a new context is valid, sampled or not" {
+            made := trace_context.create(true);
+            expect_true(trace_context.is_valid(made.to_header()));
+            expect_true(made.is_sampled());
+            expect_false(trace_context.create(false).is_sampled());
+            expect_false(made.remote);
+        }
+        test "a child keeps the trace and the flags and changes the span" {
+            parent := trace_context.parse("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01")!!;
+            made := parent.child();
+            expect(made.trace_id).should_be(parent.trace_id);
+            expect(made.flags).should_be(parent.flags);
+            expect_true(made.span_id != parent.span_id);
+            expect_true(trace_context.is_valid(made.to_header()));
+        }
+    }
+}

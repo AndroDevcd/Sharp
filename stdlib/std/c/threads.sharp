@@ -28,30 +28,5 @@ import ( std.io )
  */
 private serving_started : bool = false;
 
-def c_serve_other_threads() {
-    if(serving_started) { return; }
-    serving_started = true;
-    asm {
-        int 0x5b
-    };
-    server := new thread("c callbacks", true, { args: object[] -> (int)
-        while(c_serve_one_call()) { }
-        return 0;
-    });
-    server.start();
-}
+// (c_serve_other_threads, c_serve_one_call: platform/kernel/c/threads.sharp)
 
-/** the serving thread's step: wait for one call and run it; false when the program is ending */
-private def c_serve_one_call() : bool {
-    more : _int8[];
-    try {
-        asm {
-            int 0x5a
-            popl [more]
-        };
-    } catch(problem: throwable) {
-        println("sharp: an exception in a function C called from a thread of its own: " + problem.get_message());
-        return true;
-    }
-    return sizeof(more) > 0;
-}

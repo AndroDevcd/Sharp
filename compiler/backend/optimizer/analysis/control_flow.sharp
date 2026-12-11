@@ -28,7 +28,11 @@ import (
  * right after another label: the ranges of a `try` are labels, and a block is
  * then always wholly inside or wholly outside each range. A block has at most
  * two successors - the block it falls into and the block its last jump goes
- * to - so they are kept in two arrays (`falls_to`, `jumps_to`, -1 for none);
+ * to - so they are kept in two arrays (`falls_to`, `jumps_to`, -1 for none).
+ * The one exception is a block that ends in a JUMP TABLE: it falls on, and
+ * goes to a block for each of its labels; those are kept apart, in compressed
+ * rows (`table_blocks`), and `jumps_to` is -1 for it. A pass that walks every
+ * edge asks `successor_count(b)` and `successor(b, k)`;
  * the predecessors of all blocks are in one array, block by block (the
  * "compressed rows" a sparse matrix is kept in): the predecessors of block b
  * are `predecessors[first_predecessor[b] .. first_predecessor[b + 1] - 1]`.
@@ -64,6 +68,8 @@ class flow_graph {
     excuse is_handler : _int64[];       // per block: 1 for a block the VM enters for an exception
     excuse block_of_label : _int64[];   // per label: the block it begins (-1 when it is not placed)
     excuse block_of : _int64[];         // per instruction: its block
+    first_table_block : _int64[]?;      // per block (and one more): where the blocks of its jump table begin in
+    table_blocks : _int64[]?;           //     `table_blocks`; both null when the function has no jump table
 
     flow_graph(code: ir_function) {
         self->code = code;
@@ -74,11 +80,35 @@ class flow_graph {
         return blocks;
     }
 
-    /** the k-th successor of block b (k = 0, 1), or -1 */
+    /** how many successors to ask for: `successor(b, k)` for k below this (some may be -1) */
+    def successor_count(b: _int64) : _int64 {
+        if(first_table_block == null) { return 2; }
+        return 2 + first_table_block!![b + 1] - first_table_block!![b];
+    }
+
+    /**
+     * The k-th successor of block b, or -1: 0 the block it falls into, 1 the
+     * block its jump goes to, 2 and on the blocks of its jump table (a block
+     * that is there twice is given once, and not when it is the block fallen into).
+     */
     def successor(b: _int64, k: _int64) : _int64 {
         if(k == 0) { return falls_to[b]; }
-        if(jumps_to[b] == falls_to[b]) { return 0 - 1; }       // (a jump to the next block: one edge)
-        return jumps_to[b];
+        if(k == 1) {
+            if(jumps_to[b] == falls_to[b]) { return 0 - 1; }       // (a jump to the next block: one edge)
+            return jumps_to[b];
+        }
+        first : _int64 = first_table_block!![b];
+        to : _int64 = table_blocks!![first + k - 2];
+        if(to == falls_to[b]) { return 0 - 1; }
+        for(earlier : _int64 = first; earlier < first + k - 2; earlier++) {
+            if(table_blocks!![earlier] == to) { return 0 - 1; }
+        }
+        return to;
+    }
+
+    /** does block b end in a jump table? */
+    def ends_in_table(b: _int64) : _int64 {
+        return code.instructions.at(ends[b] - 1).kind == IR_JUMP_TABLE;
     }
 
     /** can an exception inside block b go to a handler of a `try`? */
@@ -131,9 +161,10 @@ def build_flow_graph(code: ir_function) : flow_graph {
         if(is_jump(last)) { graph.jumps_to[k] = graph.block_of_label[last.number]; }
         if(!ends_the_way(last) && k + 1 < blocks) { graph.falls_to[k] = k + 1; }
     }
+    add_table_edges(graph);
     // the predecessors, counted first and then filled in, block by block
     for(k : _int64 = 0; k < blocks; k++) {
-        for(e : _int64 = 0; e < 2; e++) {
+        for(e : _int64 = 0; e < graph.successor_count(k); e++) {
             to : _int64 = graph.successor(k, e);
             if(to >= 0) { graph.first_predecessor[to + 1] = graph.first_predecessor[to + 1] + 1; }
         }
@@ -142,7 +173,7 @@ def build_flow_graph(code: ir_function) : flow_graph {
     graph.predecessors = new _int64[graph.first_predecessor[blocks] + 1];
     filled := new _int64[blocks + 1];
     for(k : _int64 = 0; k < blocks; k++) {
-        for(e : _int64 = 0; e < 2; e++) {
+        for(e : _int64 = 0; e < graph.successor_count(k); e++) {
             to : _int64 = graph.successor(k, e);
             if(to >= 0) {
                 graph.predecessors[graph.first_predecessor[to] + filled[to]] = k;
@@ -154,12 +185,40 @@ def build_flow_graph(code: ir_function) : flow_graph {
     return graph;
 }
 
+/** the blocks every jump table goes to, as compressed rows (nothing is made for a function without one) */
+def add_table_edges(graph: flow_graph) {
+    code := graph.code;
+    total : _int64 = 0;
+    for(k : _int64 = 0; k < graph.blocks; k++) {
+        last := code.instructions.at(graph.ends[k] - 1);
+        if(last.kind == IR_JUMP_TABLE) { total += last.arguments!!.count; }
+    }
+    if(total == 0) { return; }
+    first := new _int64[graph.blocks + 2];
+    blocks_of := new _int64[total + 1];
+    filled : _int64 = 0;
+    for(k : _int64 = 0; k < graph.blocks; k++) {
+        first[k] = filled;
+        last := code.instructions.at(graph.ends[k] - 1);
+        if(last.kind == IR_JUMP_TABLE) {
+            labels := last.arguments!!;
+            for(i : _int64 = 0; i < labels.count; i++) {
+                blocks_of[filled] = graph.block_of_label[labels.at(i)];
+                filled++;
+            }
+        }
+    }
+    first[graph.blocks] = filled;
+    graph.first_table_block = first;
+    graph.table_blocks = blocks_of;
+}
+
 /** does instruction i begin a basic block (the rule in the header)? */
 def begins_a_block(code: ir_function, i: _int64) : _int64 {
     if(i == 0) { return 1; }
     if(code.instructions.at(i).kind == IR_LABEL) { return 1; }
     before := code.instructions.at(i - 1);
-    return ends_the_way(before) || before.kind == IR_JUMP_IF || before.kind == IR_JUMP_UNLESS;
+    return ends_the_way(before) || before.kind == IR_JUMP_IF || before.kind == IR_JUMP_UNLESS || before.kind == IR_JUMP_TABLE;
 }
 
 /**
@@ -246,7 +305,7 @@ def reachable_blocks(graph: flow_graph) : _int64[] {
     while(waiting > 0) {
         waiting--;
         b : _int64 = work[waiting];
-        for(e : _int64 = 0; e < 2; e++) {
+        for(e : _int64 = 0; e < graph.successor_count(b); e++) {
             next : _int64 = graph.successor(b, e);
             if(next >= 0 && reached[next] == 0) { reached[next] = 1; work[waiting] = next; waiting++; }
         }

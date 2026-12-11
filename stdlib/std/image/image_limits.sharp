@@ -1,0 +1,22 @@
+mod std.image;
+
+/**
+ * THE LIMITS ON WHAT IS DECODED, so that a small file cannot make the program allocate a gigabyte: a PNG header of a few
+ * bytes can say "65535 x 65535 pixels" (a decompression bomb), and decoding that would want 16 GB. The size is read
+ * from the header FIRST; when it is over the limit the decoder throws image_limit_exception and nothing is allocated.
+ *
+ *      image_limits.max_pixels = 20000000;       // 20 megapixels, 80 MB of RGBA
+ *      image_limits.max_frames = 200;            // frames of a GIF
+ *
+ * A picture is kept as RGBA, 4 bytes a pixel, so the default of 50 million pixels is 200 MB. Frames of an animated GIF
+ * are whole canvases: `max_animation_pixels` limits width * height * frames together. The limits are global (every
+ * thread); set them once at the start of the program. An array holds 2 GB at most, which is the hard end of it all.
+ */
+class image_limits {
+    /** most pixels (width * height) of one decoded picture or of one frame; 50,000,000 */
+    static max_pixels : _int64 = 50000000;
+    /** most frames of one GIF; 1000 */
+    static max_frames : _int64 = 1000;
+    /** most pixels of all the frames of one GIF together; 100,000,000 */
+    static max_animation_pixels : _int64 = 100000000;
+}

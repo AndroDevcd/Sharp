@@ -1,0 +1,336 @@
+mod std.data;
+
+import ( std.io )
+
+/**
+ * One element of an XML document read by xml_document: its name, its attributes, its text and the
+ * elements inside it.
+ *
+ *     <library city="Oslo">
+ *       <book id="1"><title>Tom &amp; Jerry</title></book>
+ *       <book id="2"><title>Heidi</title></book>
+ *     </library>
+ *
+ *     root := xml_document.parse(text).root();
+ *     root.attribute("city")                     // "Oslo"
+ *     root.children_named("book").size()         // 2
+ *     root.child("book").attribute("id")         // "1"   (the first one)
+ *     root.find("book/title").text()             // "Tom & Jerry"
+ *     for(book in root.children()) { ... }
+ *
+ * Names are as written, with their prefix: `<svg:rect>` is the name "svg:rect", its prefix() is "svg" and
+ * its local_name() "rect". Namespaces are not resolved: a prefix is only a part of the name.
+ *
+ * TEXT. text() is the text written directly inside the element, character references and entities
+ * (&amp; &#65; ...) resolved, CDATA sections included, as one text. Text that is nothing but white space
+ * between the child elements (the indentation of a pretty printed file) is not kept - unless the
+ * document was read with keep_white_space. The order of text and child elements among each other is
+ * not kept: for `a<b/>c` text() is "ac". Comments and processing instructions are not kept at all.
+ *
+ * The elements make a tree that can be walked from the top down (children) and from the bottom up
+ * (parent). They can be read, not changed; xml_writer writes new documents.
+ */
+class xml_element {
+    private element_name : string;
+    private owner : xml_element?;
+    private attribute_keys := new list<string>();
+    private attribute_values := new list<string>();
+    private child_elements := new list<xml_element>();
+    private pieces := new list<string>();
+
+    /** an element called `name` with nothing in it (xml_document makes these as it reads) */
+    xml_element(name: string, owner: xml_element?) {
+        element_name = name;
+        self->owner = owner;
+    }
+
+    /** (for the reader) the attribute `key`; false when there is one of that name already */
+    def put_attribute(key: string, value: string) : bool {
+        if(has_attribute(key)) {
+            return false;
+        }
+        attribute_keys.add(key);
+        attribute_values.add(value);
+        return true;
+    }
+
+    /** (for the reader) a child element */
+    def add_child(child: xml_element) {
+        child_elements.add(child);
+    }
+
+    /** (for the reader) a piece of text written directly in this element */
+    def add_text(piece: string) {
+        pieces.add(piece);
+    }
+
+    /** (for the reader) the element ends: with child elements, the pieces of text that are nothing but white space are dropped */
+    def end_element(keep_white_space: bool) {
+        if(keep_white_space || child_elements.size() == 0 || pieces.size() == 0) {
+            return;
+        }
+        kept := new list<string>();
+        total : _int64 = pieces.size();
+        for(i : _int64 = 0; i < total; i++) {
+            if(!is_blank(pieces.at(i))) {
+                kept.add(pieces.at(i));
+            }
+        }
+        pieces = kept;
+    }
+
+    private static def is_blank(piece: string) : bool {
+        n : _int64 = sizeof(piece.data);
+        for(i : _int64 = 0; i < n; i++) {
+            ch : _int64 = piece.data[i];
+            if(ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // ---------------------------------------------------------------- the name
+
+    /** the name as written, with its prefix: "svg:rect" */
+    def name() : string {
+        return element_name;
+    }
+
+    /** the part of the name before the colon, or null when there is none */
+    def prefix() : string? {
+        colon : _int64 = colon_at();
+        if(colon < 0) {
+            return null;
+        }
+        return io_strings.slice(element_name, 0, colon);
+    }
+
+    /** the part of the name after the colon; all of it when there is none */
+    def local_name() : string {
+        colon : _int64 = colon_at();
+        if(colon < 0) {
+            return element_name;
+        }
+        return io_strings.slice_from(element_name, colon + 1);
+    }
+
+    private def colon_at() : _int64 {
+        n : _int64 = sizeof(element_name.data);
+        for(i : _int64 = 0; i < n; i++) {
+            if(element_name.data[i] == ':') {
+                return i;
+            }
+        }
+        return 0 - 1;
+    }
+
+    // ---------------------------------------------------------------- the attributes
+
+    /** the value of the attribute `key`, or null when the element has none of that name (the case matters) */
+    def attribute(key: string) : string? {
+        total : _int64 = attribute_keys.size();
+        for(i : _int64 = 0; i < total; i++) {
+            if(io_strings.equals(attribute_keys.at(i), key)) {
+                return attribute_values.at(i);
+            }
+        }
+        return null;
+    }
+
+    /** the value of the attribute `key`, or `fallback` when there is none */
+    def attribute_or(key: string, fallback: string) : string {
+        found := attribute(key);
+        if(io_strings.is_null(found)) {
+            return fallback;
+        }
+        return found!!;
+    }
+
+    /**
+     * The attribute `key` as a number, or `fallback` when there is none.
+     * Throws number_format_exception when the attribute is there but is not a number.
+     */
+    def number_attribute(key: string, fallback: decimal) : decimal {
+        found := attribute(key);
+        if(io_strings.is_null(found)) {
+            return fallback;
+        }
+        return io_strings.parse_number(found!!);
+    }
+
+    /** does the element have the attribute `key`? */
+    def has_attribute(key: string) : bool {
+        return !io_strings.is_null(attribute(key));
+    }
+
+    /** the names of the attributes, in the order they were written */
+    def attribute_names() : list<string> {
+        names := new list<string>();
+        total : _int64 = attribute_keys.size();
+        for(i : _int64 = 0; i < total; i++) {
+            names.add(attribute_keys.at(i));
+        }
+        return names;
+    }
+
+    // ---------------------------------------------------------------- the content
+
+    /** the text written directly inside the element (see the top of this class); "" when there is none */
+    def text() : string {
+        total : _int64 = pieces.size();
+        if(total == 0) {
+            return "";
+        }
+        if(total == 1) {
+            return pieces.at(0);
+        }
+        buf := new char_buffer(64);
+        for(i : _int64 = 0; i < total; i++) {
+            buf.append(pieces.at(i));
+        }
+        return buf.build();
+    }
+
+    /** the text of this element and of everything inside it: its own text first, then that of each child in turn */
+    def all_text() : string {
+        buf := new char_buffer(64);
+        gather_text(buf);
+        return buf.build();
+    }
+
+    private def gather_text(buf: char_buffer) {
+        total : _int64 = pieces.size();
+        for(i : _int64 = 0; i < total; i++) {
+            buf.append(pieces.at(i));
+        }
+        count : _int64 = child_elements.size();
+        for(i : _int64 = 0; i < count; i++) {
+            child_elements.at(i).gather_text(buf);
+        }
+    }
+
+    /** the element this one is inside, or null for the root */
+    def parent() : xml_element? {
+        return owner;
+    }
+
+    /** the elements directly inside this one, in the order they were written (a list of its own: change it as you like) */
+    def children() : list<xml_element> {
+        result := new list<xml_element>();
+        total : _int64 = child_elements.size();
+        for(i : _int64 = 0; i < total; i++) {
+            result.add(child_elements.at(i));
+        }
+        return result;
+    }
+
+    /** how many elements are directly inside this one */
+    def child_count() : _int64 {
+        return child_elements.size();
+    }
+
+    /** the first child element called `child_name`, or null when there is none */
+    def child(child_name: string) : xml_element? {
+        total : _int64 = child_elements.size();
+        for(i : _int64 = 0; i < total; i++) {
+            if(io_strings.equals(child_elements.at(i).element_name, child_name)) {
+                return child_elements.at(i);
+            }
+        }
+        return null;
+    }
+
+    /** every child element called `child_name`, in order */
+    def children_named(child_name: string) : list<xml_element> {
+        result := new list<xml_element>();
+        total : _int64 = child_elements.size();
+        for(i : _int64 = 0; i < total; i++) {
+            if(io_strings.equals(child_elements.at(i).element_name, child_name)) {
+                result.add(child_elements.at(i));
+            }
+        }
+        return result;
+    }
+
+    /** is there a child element called `child_name`? */
+    def has_child(child_name: string) : bool {
+        return child(child_name) != null;
+    }
+
+    /**
+     * The first element at the end of a path of names, "a/b/c": the first child called a, in it the first
+     * child called b, in that the first called c. null when the path leads nowhere.
+     */
+    def find(path: string) : xml_element? {
+        steps := io_strings.split(path, '/');
+        here : xml_element = self;
+        total : _int64 = steps.size();
+        for(i : _int64 = 0; i < total; i++) {
+            next := here.child(steps.at(i));
+            if(next == null) {
+                return null;
+            }
+            here = next!!;
+        }
+        return here;
+    }
+
+    /** every element at the end of a path of names, "a/b/c": all the children called a, all the b in them, all the c in those */
+    def find_all(path: string) : list<xml_element> {
+        steps := io_strings.split(path, '/');
+        level := new list<xml_element>();
+        level.add(self);
+        total : _int64 = steps.size();
+        for(i : _int64 = 0; i < total; i++) {
+            following := new list<xml_element>();
+            count : _int64 = level.size();
+            for(k : _int64 = 0; k < count; k++) {
+                found := level.at(k).children_named(steps.at(i));
+                for(m : _int64 = 0; m < found.size(); m++) {
+                    following.add(found.at(m));
+                }
+            }
+            level = following;
+        }
+        return level;
+    }
+
+    // ---------------------------------------------------------------- writing it again
+
+    /** this element and what is in it as XML text, all on one line (xml_writer writes it) */
+    override def to_string() : string? {
+        writer := new xml_writer();
+        write_to(writer);
+        return writer.to_string();
+    }
+
+    /** this element as XML text with `spaces` spaces of indentation to a level (0: all on one line) */
+    def to_xml(spaces: _int64) : string {
+        writer := new xml_writer();
+        writer.set_indent(spaces);
+        write_to(writer);
+        return writer.to_string()!!;
+    }
+
+    /**
+     * Write this element into `writer`: its attributes, its text, then its children. (The text is written
+     * before the child elements: where it stood among them is not kept.)
+     */
+    def write_to(writer: xml_writer) {
+        writer.start(element_name);
+        total : _int64 = attribute_keys.size();
+        for(i : _int64 = 0; i < total; i++) {
+            writer.attribute(attribute_keys.at(i), attribute_values.at(i));
+        }
+        own : string = text();
+        if(sizeof(own.data) > 0) {
+            writer.text(own);
+        }
+        count : _int64 = child_elements.size();
+        for(i : _int64 = 0; i < count; i++) {
+            child_elements.at(i).write_to(writer);
+        }
+        writer.end();
+    }
+}

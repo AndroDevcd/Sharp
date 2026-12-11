@@ -73,6 +73,25 @@ const T_ERROR      : _int64 = 7;
 // There is always a piece between two interpolations and at both ends, even
 // when it is empty ("$a$b"), so the parser can simply alternate.
 // A string with no interpolation stays one T_STRING token.
+//
+// A TEXT BLOCK is a string between backticks that may run over several lines:
+//
+//      text := `
+//          class ${name} {
+//              cost : _int64 = 5;      // "quotes" and \ backslashes are themselves
+//          }
+//      `;
+//
+// It is the same tokens - T_STRING, or T_STRING_BEGIN ... T_STRING_END around
+// its $name / ${ } - so everything after the tokenizer treats it as a string.
+// What differs is how its TEXT is read (frontend/syntax/parser/literals.sharp,
+// block_value): nothing is an escape but \$ and \` (and $$, one dollar sign,
+// as in every string), and the indentation the block has in the source is
+// taken off, as Kotlin's trimIndent() does - without the call (a block on one
+// line has none: it is taken as it is written). The tokenizer
+// works that indentation out when the block closes, over all its pieces, and
+// notes it for each piece (token_table.block_tokens / block_indents); a token
+// that is not noted there is a piece of an ordinary string.
 const T_STRING_BEGIN  : _int64 = 65;
 const T_STRING_MIDDLE : _int64 = 66;
 const T_STRING_END    : _int64 = 67;
@@ -101,6 +120,52 @@ class token_table {
     line_starts : _int32[]?;        // line_starts[n] = position of the first character of line n + 1
     line_count  : _int64 = 0;
     error_count : _int64 = 0;
+
+    // the pieces of text blocks (`...`), in the order the blocks close: the token of each piece and
+    // the indentation taken off every line of its block. Null in a file without one (most files).
+    block_tokens  : _int32[]?;
+    block_indents : _int32[]?;
+    block_count   : _int64 = 0;
+}
+
+/** the indentation taken off the lines of the text block the token is a piece of; -1 for any other token */
+def block_indent_of(table: token_table, token: _int64) : _int64 {
+    if(table.block_count == 0) { return 0 - 1; }
+    tokens : _int32[] = table.block_tokens!!;
+    for(i : _int64 = 0; i < table.block_count; i++) {
+        if(tokens[i] == token) { return table.block_indents!![i]; }
+    }
+    return 0 - 1;
+}
+
+/**
+ * The least indentation of the lines of one piece of a text block,
+ * source[from..to), or `least` when that is less (-1: none seen yet). A line
+ * of spaces alone does not count; neither does the last line when it holds
+ * only the closing backtick (`last` 1). `first` 1: the piece opens the block,
+ * so its text begins a line; any other piece begins in the middle of one.
+ */
+def block_least_indent(source: _int8[], from: _int64, to: _int64, first: _int64, last: _int64, least: _int64) : _int64 {
+    found : _int64 = least;
+    at : _int64 = from;
+    begins : _int64 = first;
+    while(at <= to) {
+        if(begins == 1) {
+            width : _int64 = 0;
+            while(at + width < to && (source[at + width] == ' ' || source[at + width] == '\t')) { width++; }
+            after : _int64 = at + width;
+            blank : _int64 = 0;
+            if(after >= to) { blank = last; }
+            else if(source[after] == '\n' || (source[after] == '\r' && after + 1 < to && source[after + 1] == '\n')) { blank = 1; }
+            if(blank == 0 && (found < 0 || width < found)) { found = width; }
+            begins = 0;
+        }
+        while(at < to && source[at] != '\n') { at++; }
+        if(at >= to) { break; }
+        at++;               // past the line's end: the next line begins
+        begins = 1;
+    }
+    return found;
 }
 
 class lexer_tables {
@@ -124,7 +189,7 @@ def keyword_list() : string[] {
              "_uint16", "_uint32", "_uint64", "interface", "lock", "enum", "when",
              "local", "native", "localized", "nil", "ext", "stable", "mutate", "init",
              "get", "set", "alias", "as", "in", "override", "obfuscate", "is", "inject",
-             "component", "single", "factory", "bool" };
+             "component", "single", "factory", "bool", "inline" };
 }
 
 /** the hash the scanner computes over an identifier: h = h * 31 + c, kept in 31 bits, never 0 */
@@ -154,6 +219,7 @@ def build_tables() : lexer_tables {
     classes[8] = C_SPACE;
     classes['\n'] = C_NEWLINE;
     classes['"'] = C_STRING;
+    classes['`'] = C_STRING;                // a text block: a string over several lines
     classes['\''] = C_CHAR;
 
     // one-character tokens: kind = T_PUNCT + position in this text
@@ -249,8 +315,22 @@ def scan(source: _int8[]) : token_table {
     string_resume : _int64 = 0;
     interp_depths := new _int64[32];
     interp_top : _int64 = 0;
+    // text blocks (see T_STRING_BEGIN): is the string that goes on after the $name / the ${ } one,
+    // per open ${ and for string_resume; and the pieces noted so far
+    resume_block : _int64 = 0;
+    interp_block := new _int64[32];
+    block_tokens : _int32[]? = null;
+    block_indents : _int32[]? = null;
+    block_count : _int64 = 0;
 
     i : _int64 = 0;
+    // A file may begin with the three bytes EF BB BF, the "byte order mark" some editors (and
+    // PowerShell's `Set-Content -Encoding utf8`) put in front of UTF-8 text. It is no part of
+    // the program: line 1 begins behind it.
+    if(n >= 3 && source[0] == 0 - 17 && source[1] == 0 - 69 && source[2] == 0 - 65) {
+        i = 3;
+        line_starts[0] = 3;
+    }
     while(i < n) {
         c : _int64 = source[i];
         cls : _int64 = C_OTHER;
@@ -262,7 +342,8 @@ def scan(source: _int8[]) : token_table {
         }
 
         if(string_resume == 0 && cls == C_NEWLINE) {
-            if(interp_top > 0) {
+            // (the code inside the ${ } of a text block may run over lines, as the block itself does)
+            if(interp_top > 0 && interp_block[interp_top - 1] == 0) {
                 // The line ends inside "... ${ ...": the string cannot be
                 // finished any more. An error token marks the place, and the
                 // next line is ordinary code again - one mistake must not
@@ -357,17 +438,23 @@ def scan(source: _int8[]) : token_table {
             // an interpolation. It ends at the closing quote, or stops at the
             // next $name / ${ and hands over to ordinary tokenizing.
             first_piece : _int64 = 1;
+            block : _int64 = 0;                 // 1: a text block, between backticks
             if(string_resume == 1) {
                 first_piece = 0;
                 string_resume = 0;
+                block = resume_block;
             } else {
+                if(c == '`') { block = 1; }
                 i++;                            // the opening quote
             }
+            closing : _int64 = '"';
+            if(block == 1) { closing = '`'; }
 
             scanning : _int64 = 1;
             while(scanning == 1) {
-                if(i >= n || source[i] == '\n') {
+                if(i >= n || (block == 0 && source[i] == '\n')) {
                     // a string ends on the line it starts on: this one does not
+                    // (a text block ends at its closing backtick: this one has none)
                     kind = T_ERROR;
                     errors++;
                     scanning = 0;
@@ -376,11 +463,25 @@ def scan(source: _int8[]) : token_table {
                     next_char : _int64 = 0;
                     if(i + 1 < n) { next_char = source[i + 1]; }
 
-                    if(c == '"') {
+                    if(c == closing) {
                         i++;
                         kind = T_STRING_END;
                         if(first_piece == 1) { kind = T_STRING; }
                         scanning = 0;
+                    } else if(c == '\n') {
+                        // a text block goes on over the line's end
+                        i++;
+                        if(line_count == line_capacity) {
+                            bigger := new _int32[line_capacity * 2];
+                            memcopy(line_starts, bigger, 0, 0, line_count);
+                            line_starts = bigger;
+                            line_capacity = line_capacity * 2;
+                        }
+                        line_starts[line_count] = i;
+                        line_count++;
+                    } else if(c == '\\' && block == 1) {
+                        // in a text block a backslash is itself - but for \$ and \`
+                        if(next_char == '$' || next_char == '`') { i += 2; } else { i++; }
                     } else if(c == '\\') {
                         i += 2;                 // a backslash takes the next character with it
                     } else if(c == '$' && next_char == '$') {
@@ -400,6 +501,7 @@ def scan(source: _int8[]) : token_table {
                             kind = P_INTERP_OPEN;
                             if(interp_top < 32) {
                                 interp_depths[interp_top] = 0;
+                                interp_block[interp_top] = block;
                                 interp_top++;
                             } else {
                                 errors++;       // 32 strings inside each other: give up on this one
@@ -413,12 +515,60 @@ def scan(source: _int8[]) : token_table {
                             }
                             kind = T_IDENTIFIER;
                             string_resume = 1;
+                            resume_block = block;
                         }
                         scanning = 0;
                     } else {
                         i++;
                     }
                 }
+            }
+
+            if(block == 1 && (kind == T_STRING || kind == T_STRING_END)) {
+                // The block closes: the indentation its lines share, over all its pieces - this
+                // last one, and back through the tokens to the piece that opened it (what is
+                // inside its ${ } is skipped: the code there, and the strings in that code).
+                noted : _int64 = block_count;
+                if(block_tokens == null || block_count + count + 2 >= sizeof(block_tokens)) {
+                    room : _int64 = (block_count + count + 2) * 2 + 16;
+                    more_tokens := new _int32[room];
+                    more_indents := new _int32[room];
+                    if(block_tokens != null) {
+                        memcopy(block_tokens!!, more_tokens, 0, 0, block_count);
+                        memcopy(block_indents!!, more_indents, 0, 0, block_count);
+                    }
+                    block_tokens = more_tokens;
+                    block_indents = more_indents;
+                }
+                text_start : _int64 = start;
+                if(first_piece == 1) { text_start = start + 1; }
+                least : _int64 = block_least_indent(source, text_start, i - 1, first_piece, 1, 0 - 1);
+                // (a block on ONE line is taken as it is written, the spaces at its start too: there is
+                //  no indentation to take off where there are no lines)
+                over_lines : _int64 = 0;
+                for(q : _int64 = text_start; q < i - 1 && over_lines == 0; q++) { if(source[q] == '\n') { over_lines = 1; } }
+                block_tokens!![block_count] = count;        // (the token this piece is about to become)
+                block_count++;
+                if(first_piece == 0) {
+                    inside : _int64 = 0;
+                    for(back : _int64 = count - 1; back >= 0; back--) {
+                        piece : _int64 = kinds[back];
+                        if(piece == P_INTERP_CLOSE) { inside++; }
+                        else if(piece == P_INTERP_OPEN) { inside--; }
+                        else if(inside == 0 && (piece == T_STRING_MIDDLE || piece == T_STRING_BEGIN)) {
+                            piece_start : _int64 = starts[back];
+                            opens : _int64 = 0;
+                            if(piece == T_STRING_BEGIN) { piece_start++; opens = 1; }
+                            least = block_least_indent(source, piece_start, ends[back], opens, 0, least);
+                            for(q : _int64 = piece_start; q < ends[back] && over_lines == 0; q++) { if(source[q] == '\n') { over_lines = 1; } }
+                            block_tokens!![block_count] = back;
+                            block_count++;
+                            if(opens == 1) { break; }
+                        }
+                    }
+                }
+                if(least < 0 || over_lines == 0) { least = 0; }
+                for(k : _int64 = noted; k < block_count; k++) { block_indents!![k] = least; }
             }
         } else if(cls == C_CHAR) {
             // 'c' or '\n': up to the closing quote, on the same line
@@ -478,6 +628,7 @@ def scan(source: _int8[]) : token_table {
                         interp_top--;
                         kind = P_INTERP_CLOSE;
                         string_resume = 1;      // string text follows
+                        resume_block = interp_block[interp_top];
                     } else {
                         interp_depths[interp_top - 1] = interp_depths[interp_top - 1] - 1;
                     }
@@ -550,6 +701,9 @@ def scan(source: _int8[]) : token_table {
     result.line_starts = line_starts;
     result.line_count = line_count;
     result.error_count = errors;
+    result.block_tokens = block_tokens;
+    result.block_indents = block_indents;
+    result.block_count = block_count;
     return result;
 }
 

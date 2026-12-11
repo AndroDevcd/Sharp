@@ -1,0 +1,349 @@
+mod std.io;
+
+import ( platform )
+
+/**
+ * BYTES THAT COME AND GO: the small interfaces the rest of std.io's stream helpers are built on (Go's io.Reader
+ * and io.Writer, Java's InputStream and OutputStream).
+ *
+ *      def count_bytes(source: byte_reader) : _int64 { return streams.copy(source, streams.discard()); }
+ *
+ * A `byte_reader` hands out bytes in pieces: `read(into, offset, count)` puts at most `count` bytes into `into`
+ * from index `offset` on and returns how many it put, at least 1 - or -1 at the end of the data. It never
+ * returns 0 for a non-empty request (a reader that has nothing yet waits). A `byte_writer` takes all of what it is
+ * given or throws. The text_reader / text_writer interfaces of std.io are for text a character at a time; these
+ * are for bytes, a block at a time.
+ *
+ * Everything that wraps another reader or writer (limit, tee, multi, counting ...) lives in byte_streams_more.sharp
+ * and pipe.sharp; the helpers that work on any reader and writer are the static functions of `streams`.
+ *
+ * Not thread safe unless a class says so (the pipe does).
+ */
+interface byte_reader {
+    /** put at most `count` bytes into `into` from `offset` on; returns how many (at least 1), or -1 at the end of the data */
+    def read(into: _int8[], offset: _int64, count: _int64) : _int64;
+
+    /** finish with the reader (and with what it reads from, where it owns it); closing twice is fine */
+    def close();
+}
+
+/** somewhere bytes can be put: a file, a buffer in memory, the other end of a pipe */
+interface byte_writer {
+    /** take `count` bytes of `from`, starting at `offset`; all of them, or an exception */
+    def write(from: _int8[], offset: _int64, count: _int64);
+
+    /** hand on what was collected */
+    def flush();
+
+    /** flush, then finish with the writer; closing twice is fine */
+    def close();
+}
+
+/** a reader that can be asked for a part of its data wherever it is, without a position (Go's io.ReaderAt) */
+interface byte_reader_at {
+    /** read at most `count` bytes from `position` of the data into `into`; the bytes read, or -1 when `position` is at or past the end */
+    def read_at(into: _int8[], offset: _int64, count: _int64, position: _int64) : _int64;
+
+    /** the whole size of the data in bytes */
+    def total_size() : _int64;
+}
+
+/** thrown when more data than a limit allows came (see limit_reader, streams.read_all) */
+class limit_exceeded_exception base io_exception {
+    public limit_exceeded_exception(message : string?) -> base(message) {}
+}
+
+/** thrown by a pipe's writer when its reader was closed, and by the reader when its writer was closed with an error */
+class pipe_closed_exception base io_exception {
+    public pipe_closed_exception(message : string?) -> base(message) {}
+}
+
+/**
+ * THE BYTES OF AN ARRAY, as a reader (java: ByteArrayInputStream, go: bytes.Reader). Also a byte_reader_at,
+ * so a section_reader can be made over it.
+ *
+ *      r := bytes_reader.of_text("hello");
+ *      buf := new _int8[3];
+ *      r.read(buf, 0, 3);            // 3: "hel"
+ *
+ * The array is not copied: it must not be changed while the reader is in use.
+ */
+class bytes_reader : byte_reader, byte_reader_at {
+    private data : _int8[];
+    private from_at : _int64 = 0;
+    private to_at : _int64 = 0;
+    private at : _int64 = 0;
+
+    /** a reader of the whole of `bytes` */
+    bytes_reader(bytes: _int8[]) {
+        data = bytes;
+        to_at = sizeof(bytes);
+    }
+
+    /** a reader of bytes[from .. to - 1] */
+    bytes_reader(bytes: _int8[], from: _int64, to: _int64) {
+        if(from < 0 || to > sizeof(bytes) || from > to) {
+            throw new out_of_bounds_exception("bytes_reader: " + from + ".." + to + " is outside an array of " + sizeof(bytes));
+        }
+        data = bytes;
+        from_at = from;
+        at = from;
+        to_at = to;
+    }
+
+    /** a reader of the characters of `text` as bytes */
+    static def of_text(text: string) : bytes_reader {
+        return new bytes_reader(text.data!!);
+    }
+
+    override def read(into: _int8[], offset: _int64, count: _int64) : _int64 {
+        streams.check_range(into, offset, count);
+        if(count == 0) { return 0; }
+        left : _int64 = to_at - at;
+        if(left <= 0) { return -1; }
+        if(count > left) { count = left; }
+        memcopy(data, into, offset, at, at + count);
+        at = at + count;
+        return count;
+    }
+
+    override def read_at(into: _int8[], offset: _int64, count: _int64, position: _int64) : _int64 {
+        streams.check_range(into, offset, count);
+        if(position < 0) { throw new illegal_argument_exception("bytes_reader.read_at: negative position"); }
+        if(count == 0) { return 0; }
+        start : _int64 = from_at + position;
+        if(start >= to_at) { return -1; }
+        if(count > to_at - start) { count = to_at - start; }
+        memcopy(data, into, offset, start, start + count);
+        return count;
+    }
+
+    override def total_size() : _int64 { return to_at - from_at; }
+
+    /** how many bytes are left to read */
+    def remaining() : _int64 { return to_at - at; }
+
+    /** back to the first byte */
+    def rewind() { at = from_at; }
+
+    override def close() { }
+}
+
+/**
+ * A WRITER THAT COLLECTS INTO MEMORY (java: ByteArrayOutputStream, go: bytes.Buffer used as a writer). The
+ * bytes come back with `to_bytes()` or `to_text()`.
+ */
+class bytes_sink : byte_writer {
+    private data : _int8[];
+    private count : _int64 = 0;
+    private limit : _int64 = -1;
+
+    /** an empty sink without a limit */
+    bytes_sink() {
+        data = new _int8[64];
+    }
+
+    /** a sink that throws limit_exceeded_exception when more than `most` bytes would be written to it (guards against memory exhaustion) */
+    bytes_sink(most: _int64) {
+        data = new _int8[64];
+        limit = most;
+    }
+
+    override def write(from: _int8[], offset: _int64, n: _int64) {
+        streams.check_range(from, offset, n);
+        if(limit >= 0 && count + n > limit) {
+            throw new limit_exceeded_exception("more than " + limit + " bytes written");
+        }
+        if(count + n > sizeof(data)) {
+            size : _int64 = sizeof(data) * 2;
+            if(size < count + n) { size = count + n; }
+            bigger := new _int8[size];
+            memcopy(data, bigger, 0, 0, count);
+            data = bigger;
+        }
+        memcopy(from, data, count, offset, offset + n);
+        count = count + n;
+    }
+
+    /** put one byte */
+    def write_byte(value: _int64) {
+        one := new _int8[1];
+        one[0] = value;
+        write(one, 0, 1);
+    }
+
+    override def flush() { }
+    override def close() { }
+
+    /** how many bytes are in the sink */
+    def size() : _int64 { return count; }
+
+    /** a copy of the collected bytes */
+    def to_bytes() : _int8[] {
+        result := new _int8[count];
+        memcopy(data, result, 0, 0, count);
+        return result;
+    }
+
+    /** the collected bytes as text */
+    def to_text() : string { return new string(to_bytes()); }
+
+    /** throw away what was collected */
+    def reset() { count = 0; }
+}
+
+/** a writer that takes everything and keeps nothing (go: io.Discard, /dev/null); `streams.discard()` */
+class discard_writer : byte_writer {
+    override def write(from: _int8[], offset: _int64, count: _int64) { streams.check_range(from, offset, count); }
+    override def flush() { }
+    override def close() { }
+}
+
+/** a file_stream (std.io) as a byte_reader; closing it closes the stream */
+class stream_reader : byte_reader {
+    private source : file_stream;
+
+    stream_reader(stream: file_stream) { source = stream; }
+
+    override def read(into: _int8[], offset: _int64, count: _int64) : _int64 {
+        streams.check_range(into, offset, count);
+        if(count == 0) { return 0; }
+        part := source.read(count);
+        if(sizeof(part) == 0) { return -1; }
+        memcopy(part, into, offset, 0, sizeof(part));
+        return sizeof(part);
+    }
+
+    override def close() { source.close(); }
+}
+
+/** a file_stream (std.io) as a byte_writer; closing it closes the stream */
+class stream_writer : byte_writer {
+    private target : file_stream;
+
+    stream_writer(stream: file_stream) { target = stream; }
+
+    override def write(from: _int8[], offset: _int64, count: _int64) {
+        streams.check_range(from, offset, count);
+        if(count == 0) { return; }
+        if(offset == 0) {
+            target.write(from, count);
+        } else {
+            part := new _int8[count];
+            memcopy(from, part, 0, offset, offset + count);
+            target.write(part, count);
+        }
+    }
+
+    override def flush() { target.flush(); }
+    override def close() { target.close(); }
+}
+
+/**
+ * THE HELPERS THAT WORK ON ANY READER AND WRITER (go: io.Copy, io.CopyN, io.ReadAll, io.ReadFull ...).
+ *
+ *      sent := streams.copy(source, target);                       // until the end of source: the number of bytes
+ *      head := streams.read_all(source, 1024 * 1024);              // at most 1 MB, else limit_exceeded_exception
+ *      streams.copy_n(source, target, 16);                         // exactly 16 bytes, or io_exception if the data ends before
+ */
+class streams {
+    /** the bytes copied at a time when the caller gives no buffer */
+    static def buffer_size() : _int64 { return 32768; }
+
+    /** throws out_of_bounds_exception unless `count` bytes fit into `bytes` from `offset` on */
+    static def check_range(bytes: _int8[], offset: _int64, count: _int64) {
+        if(offset < 0 || count < 0 || offset + count > sizeof(bytes)) {
+            throw new out_of_bounds_exception("range " + offset + " + " + count + " is outside an array of " + sizeof(bytes) + " bytes");
+        }
+    }
+
+    /** a writer that keeps nothing */
+    static def discard() : byte_writer { return new discard_writer(); }
+
+    /** copy everything `source` has to `target`; returns how many bytes */
+    static def copy(source: byte_reader, target: byte_writer) : _int64 {
+        return copy_with(source, target, new _int8[buffer_size()]);
+    }
+
+    /** copy(source, target) through the caller's `buffer` (at least 1 byte; many copies can share one buffer when not at the same time) */
+    static def copy_with(source: byte_reader, target: byte_writer, buffer: _int8[]) : _int64 {
+        if(sizeof(buffer) == 0) { throw new illegal_argument_exception("streams.copy: the buffer is empty"); }
+        total : _int64 = 0;
+        while(true) {
+            got : _int64 = source.read(buffer, 0, sizeof(buffer));
+            if(got < 0) { return total; }
+            if(got > 0) {
+                target.write(buffer, 0, got);
+                total = total + got;
+            }
+        }
+        return total;
+    }
+
+    /** copy exactly `count` bytes; io_exception when `source` ends sooner (what was read has been written then) */
+    static def copy_n(source: byte_reader, target: byte_writer, count: _int64) : _int64 {
+        if(count < 0) { throw new illegal_argument_exception("streams.copy_n: negative count"); }
+        buffer := new _int8[streams.buffer_size()];
+        total : _int64 = 0;
+        while(total < count) {
+            want : _int64 = count - total;
+            if(want > sizeof(buffer)) { want = sizeof(buffer); }
+            got : _int64 = source.read(buffer, 0, want);
+            if(got < 0) {
+                throw new io_exception("the data ended after " + total + " of " + count + " bytes");
+            }
+            if(got > 0) {
+                target.write(buffer, 0, got);
+                total = total + got;
+            }
+        }
+        return total;
+    }
+
+    /** everything the reader has; limit_exceeded_exception when it has more than `most` bytes (never reads more than most + 1) */
+    static def read_all(source: byte_reader, most: _int64) : _int8[] {
+        if(most < 0) { throw new illegal_argument_exception("streams.read_all: negative limit"); }
+        sink := new bytes_sink();
+        buffer := new _int8[streams.buffer_size()];
+        total : _int64 = 0;
+        while(true) {
+            want : _int64 = most + 1 - total;
+            if(want > sizeof(buffer)) { want = sizeof(buffer); }
+            got : _int64 = source.read(buffer, 0, want);
+            if(got < 0) { return sink.to_bytes(); }
+            total = total + got;
+            if(total > most) {
+                throw new limit_exceeded_exception("more than " + most + " bytes");
+            }
+            sink.write(buffer, 0, got);
+        }
+        return sink.to_bytes();
+    }
+
+    /** read_all as text */
+    static def read_all_text(source: byte_reader, most: _int64) : string {
+        return new string(read_all(source, most));
+    }
+
+    /** read until `into` is full from `offset` on, or the data ends: returns how many bytes (go: io.ReadFull, but a short read is not an error) */
+    static def read_fully(source: byte_reader, into: _int8[], offset: _int64, count: _int64) : _int64 {
+        check_range(into, offset, count);
+        total : _int64 = 0;
+        while(total < count) {
+            got : _int64 = source.read(into, offset + total, count - total);
+            if(got < 0) { return total; }
+            total = total + got;
+        }
+        return total;
+    }
+
+    /** write all of `bytes` to `target` */
+    static def write_all(target: byte_writer, bytes: _int8[]) {
+        target.write(bytes, 0, sizeof(bytes));
+    }
+
+    /** write the characters of `text` as bytes */
+    static def write_text(target: byte_writer, text: string) {
+        write_all(target, text.data!!);
+    }
+}

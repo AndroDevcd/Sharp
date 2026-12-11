@@ -1,0 +1,421 @@
+mod std.sync;
+
+import (
+    std.io,
+    std.io.fiber,
+    std.collections,
+    std.io.coroutines,
+    std.io.coroutines.channels
+)
+
+/**
+ * selector - wait for the FIRST of several things and run the code of the one
+ * that happened: a receive, a send, an event, a context ending, a time out.
+ * Go's `select { case v := <-a: ... case b <- x: ... case <-ctx.Done(): ... case <-time.After(d): ... default: ... }`.
+ *
+ * USAGE
+ *     answer := new selector()
+ *         .receive(results, { r: reply? ->            // null when the channel is closed and empty
+ *             show(r!!);
+ *         })
+ *         .send(outbox, message, { -> sent = true; })  // when there is room (or a receiver)
+ *         .on_event(stop, { -> stopping = true; })
+ *         .on_done(ctx, { -> println("cancelled"); })
+ *         .after(2000, { -> println("nothing for two seconds"); })
+ *         .run();                                      // the number of the case that ran
+ *
+ *     // never wait: `otherwise` runs when nothing is ready at this moment
+ *     new selector().receive(inbox, { m: mail? -> read(m); }).otherwise({ -> idle(); }).run();
+ *
+ * A selector may be built once and run again and again (every run is
+ * independent); it must not be run from two fibers at the same time.
+ *
+ * THE RULES
+ *   - Cases are numbered in the order they were added (0, 1, 2 ...). run()
+ *     returns the number of the case whose block ran.
+ *   - Exactly ONE case happens per run, and it HAPPENS completely: the element
+ *     of a receive is taken, the element of a send is delivered, before the
+ *     block runs. A case that did not win has no effect.
+ *   - FAIRNESS: when several cases are ready at the same moment one of them is
+ *     chosen at random (every one with the same chance), so a busy channel
+ *     cannot starve the others. When nothing is ready, the first case that
+ *     becomes ready wins; several selects that wait on the same channel are
+ *     served first come first served.
+ *   - `otherwise` (the default case) runs at once when nothing is ready; a
+ *     selector with `otherwise` never suspends.
+ *   - `after(ms, block)` is a time out case. With several, the shortest wins.
+ *     A selector without any time out and without a ready source waits for ever
+ *     (a cancellation point, like every wait).
+ *   - run_for(ms) is run() with an overall time limit: -1 when it ran out
+ *     (nothing ran).
+ *   - A receive case gets null when the channel is closed and empty (an
+ *     element is never null). A send case on a closed channel throws
+ *     closed_channel_exception from run().
+ *   - The same channel (or event) may be named once per selector (a select
+ *     that could send to itself would be a bug in the program; it is refused
+ *     with illegal_argument_exception).
+ *   - The blocks run in-line on the calling fiber, after the select has been
+ *     cleaned up. A selector cannot be used inside one of its own blocks on the
+ *     same fiber (illegal_state_exception, THE NESTING RULE of
+ *     std/io/coroutines/scope/scopes.sharp); use another selector.
+ *
+ * WHAT CAN BE AN OPERAND: select_channel<t>, event, context.done(), timers and
+ * otherwise. Not std.io.coroutines.channels.channel (see select_channel for
+ * why). Cancellation: the wait is a cancellation point; when the coroutine is
+ * cancelled the select is cleaned up and cancellation_exception is thrown.
+ *
+ * Go: select. Kotlin: select { onReceive / onSend / onTimeout }.
+ * Java has no select (Thread + BlockingQueue.poll(timeout) polling instead).
+ */
+class selector {
+
+    private cases : list<select_case> = new list<select_case>();
+
+    selector() {}
+
+    /** number of cases added so far */
+    def size() : _int64 {
+        return cases.size();
+    }
+
+    /** receive from `source`; the block gets the element, or null when the channel is closed and empty */
+    def receive<t>(source: select_channel<t>, handler: (t?)()) : self {
+        add(new receive_case<t>(source, handler));
+        return self;
+    }
+
+    /** send `value` to `target`; the block runs after the element was handed over or buffered */
+    def send<t>(target: select_channel<t>, value: t, handler: ()()) : self {
+        add(new send_case<t>(target, value, handler));
+        return self;
+    }
+
+    /** the event is (or becomes) set */
+    def on_event(source: event, handler: ()()) : self {
+        add(new event_case(source, handler));
+        return self;
+    }
+
+    /** the context is (or becomes) cancelled or its deadline passes; the same as on_event(ctx.done(), ...) */
+    def on_done(ctx: context, handler: ()()) : self {
+        add(new event_case(ctx.done(), handler));
+        return self;
+    }
+
+    /** nothing else happened within `ms` milliseconds */
+    def after(ms: decimal, handler: ()()) : self {
+        add(new timer_case(ms, handler));
+        return self;
+    }
+
+    /** nothing is ready right now: the selector never waits */
+    def otherwise(handler: ()()) : self {
+        add(new default_case(handler));
+        return self;
+    }
+
+    private def add(c: select_case) {
+        s := c.source();
+        if(s != null) {
+            for(i : _int64 = 0; i < cases.size(); i++) {
+                other := cases.at(i).source();
+                if(other != null) {
+                    if((other!! as object) == (s!! as object)) {
+                        throw new illegal_argument_exception("a selector can name the same channel or event only once");
+                    }
+                }
+            }
+        }
+        if(c.kind() == 2) {
+            for(i : _int64 = 0; i < cases.size(); i++) {
+                if(cases.at(i).kind() == 2) {
+                    throw new illegal_argument_exception("a selector can have only one otherwise");
+                }
+            }
+        }
+        cases.add(c);
+    }
+
+    /**
+     * Wait for the first case, run its block, return its number.
+     * SUSPENDS (not with `otherwise`). A cancellation point.
+     * @throws illegal_state_exception for a selector without cases
+     */
+    def run() : _int64 {
+        return run_for(0 - 1);
+    }
+
+    /**
+     * run() that gives up after `ms` milliseconds (a negative number: never).
+     * @return the number of the case that ran, or -1 when the time ran out first
+     */
+    def run_for(limit: decimal) : _int64 {
+        check_scope_nesting(sync_support.SELECT_RUN, "selector.run");
+        ensure_active();
+
+        count : _int64 = cases.size();
+        if(count == 0 && limit < 0) {
+            throw new illegal_state_exception("a selector without cases would wait for ever");
+        }
+
+        // the sources in a random order (every ready one has the same chance); timers and otherwise stay out
+        order := new _int64[count];
+        sources : _int64 = 0;
+        default_case_at : _int64 = 0 - 1;
+        timer_at : _int64 = 0 - 1;
+        timer_ms : decimal = 0 - 1;
+        for(i : _int64 = 0; i < count; i++) {
+            kind : _int64 = cases.at(i).kind();
+            if(kind == 0) {
+                order[sources] = i;
+                sources++;
+            } else if(kind == 2) {
+                default_case_at = i;
+            } else {
+                d : decimal = cases.at(i).delay_ms();
+                if(timer_at < 0 || d < timer_ms) {
+                    timer_at = i;
+                    timer_ms = d;
+                }
+            }
+        }
+        for(i : _int64 = sources - 1; i > 0; i--) {
+            j : _int64 = sync_support.random_below(i + 1);
+            swap : _int64 = order[i];
+            order[i] = order[j];
+            order[j] = swap;
+        }
+
+        state := new select_run(count);
+        ticket := state.ticket;
+        winner : _int64 = 0 - 1;
+
+        // pass 1: is something ready right now? (nothing is queued)
+        for(k : _int64 = 0; k < sources && winner < 0; k++) {
+            at : _int64 = order[k];
+            if(cases.at(at).enter(state, at, false) == 1) {
+                winner = at;
+            }
+        }
+
+        if(winner < 0 && default_case_at >= 0) {
+            fire_case(default_case_at, state);
+            return default_case_at;
+        }
+
+        if(winner < 0) {
+            // an expired limit or timer needs no waiting
+            if(limit == 0 || (timer_at >= 0 && timer_ms <= 0)) {
+                return time_out(state, timer_at, timer_ms, limit);
+            }
+
+            sleeper := new waiter(lock_stripes.next());
+            ticket.sleeper = sleeper;
+
+            // pass 2: queue in every source (a source that is ready by now completes instead)
+            for(k : _int64 = 0; k < sources && ticket.verdict() == 0; k++) {
+                at : _int64 = order[k];
+                cases.at(at).enter(state, at, true);
+            }
+
+            outcome : _int64 = 1;
+            if(ticket.verdict() == 0) {
+                wait_ms : decimal = limit;
+                if(timer_at >= 0 && (wait_ms < 0 || timer_ms < wait_ms)) {
+                    wait_ms = timer_ms;
+                }
+                outcome = await_waiter(sleeper, wait_ms);
+                ticket.give_up();       // no effect when a case won meanwhile
+            }
+
+            verdict : _int64 = ticket.verdict();
+            leave_all(state);
+            if(verdict > 0) {
+                winner = verdict - 1;
+            } else if(outcome == 2) {
+                throw_cancellation();
+            } else {
+                return time_out(state, timer_at, timer_ms, limit);
+            }
+        } else {
+            leave_all(state);
+        }
+
+        fire_case(winner, state);
+        return winner;
+    }
+
+    /** the wait ended by time: the timer case, or -1 when the overall limit was the shorter one */
+    private def time_out(state: select_run, timer_at: _int64, timer_ms: decimal, limit: decimal) : _int64 {
+        if(timer_at >= 0 && (limit < 0 || timer_ms <= limit)) {
+            fire_case(timer_at, state);
+            return timer_at;
+        }
+        return 0 - 1;
+    }
+
+    private def leave_all(state: select_run) {
+        for(k : _int64 = 0; k < cases.size(); k++) {
+            n := state.nodes[k];
+            if(n != null) {
+                (n as chan_node).leave();
+            }
+        }
+    }
+
+    /** run the block of case `at`, in-line (and refused inside itself, see the class comment) */
+    private def fire_case(at: _int64, state: select_run) {
+        mark_scope(sync_support.SELECT_RUN);
+        error : throwable? = null;
+        try {
+            cases.at(at).fire(state, at);
+        } catch(t: throwable) {
+            error = t;
+        }
+        unmark_scope(sync_support.SELECT_RUN);
+        if(error != null) {
+            throw error!!;
+        }
+    }
+}
+
+/** the per-run state of a selector: the ticket and the node every case left in its source */
+class select_run {
+    ticket : select_ticket = new select_ticket();
+    nodes : object[];
+
+    select_run(count: _int64) {
+        nodes = new object[count];
+    }
+}
+
+/**
+ * One case of a selector. Implemented by the case classes below; a program
+ * does not implement it.
+ */
+interface select_case {
+    /** a poll (queue false) or the real thing: complete now (1), queued (0), lost (2), not ready (3) */
+    def enter(state: select_run, index: _int64, queue: bool) : _int64;
+    /** run the block after this case won */
+    def fire(state: select_run, index: _int64);
+    /** 0 a source (channel, event), 1 a timer, 2 otherwise */
+    def kind() : _int64;
+    /** the channel or event, to refuse naming it twice */
+    def source() : object?;
+    /** for a timer: its milliseconds */
+    def delay_ms() : decimal;
+}
+
+class receive_case<t> : select_case {
+    private channel : select_channel<t>;
+    private handler : (t?)();
+
+    receive_case(channel: select_channel<t>, handler: (t?)()) {
+        self->channel = channel;
+        self->handler = handler;
+    }
+
+    override def enter(state: select_run, index: _int64, queue: bool) : _int64 {
+        n := new chan_node(state.ticket, index);
+        state.nodes[index] = n;
+        return channel.enter_receive(n, queue);
+    }
+
+    override def fire(state: select_run, index: _int64) {
+        n := state.nodes[index] as chan_node;
+        if(n.result == 1) {
+            handler(n.item as t);
+        } else {
+            handler(null);
+        }
+    }
+
+    override def kind() : _int64 { return 0; }
+    override def source() : object? { return channel as object; }
+    override def delay_ms() : decimal { return 0; }
+}
+
+class send_case<t> : select_case {
+    private channel : select_channel<t>;
+    private value : t;
+    private handler : ()();
+
+    send_case(channel: select_channel<t>, value: t, handler: ()()) {
+        self->channel = channel;
+        self->value = value;
+        self->handler = handler;
+    }
+
+    override def enter(state: select_run, index: _int64, queue: bool) : _int64 {
+        n := new chan_node(state.ticket, index);
+        n.item = value as object?;
+        state.nodes[index] = n;
+        return channel.enter_send(n, queue);
+    }
+
+    override def fire(state: select_run, index: _int64) {
+        n := state.nodes[index] as chan_node;
+        if(n.result == 4) {
+            throw new closed_channel_exception("send on a closed channel");
+        }
+        handler();
+    }
+
+    override def kind() : _int64 { return 0; }
+    override def source() : object? { return channel as object; }
+    override def delay_ms() : decimal { return 0; }
+}
+
+class event_case : select_case {
+    private source_event : event;
+    private handler : ()();
+
+    event_case(source_event: event, handler: ()()) {
+        self->source_event = source_event;
+        self->handler = handler;
+    }
+
+    override def enter(state: select_run, index: _int64, queue: bool) : _int64 {
+        n := new chan_node(state.ticket, index);
+        state.nodes[index] = n;
+        return source_event.enter(n, queue);
+    }
+
+    override def fire(state: select_run, index: _int64) {
+        handler();
+    }
+
+    override def kind() : _int64 { return 0; }
+    override def source() : object? { return source_event as object; }
+    override def delay_ms() : decimal { return 0; }
+}
+
+class timer_case : select_case {
+    private ms : decimal = 0;
+    private handler : ()();
+
+    timer_case(ms: decimal, handler: ()()) {
+        self->ms = ms;
+        self->handler = handler;
+    }
+
+    override def enter(state: select_run, index: _int64, queue: bool) : _int64 { return 3; }
+    override def fire(state: select_run, index: _int64) { handler(); }
+    override def kind() : _int64 { return 1; }
+    override def source() : object? { return null; }
+    override def delay_ms() : decimal { return ms; }
+}
+
+class default_case : select_case {
+    private handler : ()();
+
+    default_case(handler: ()()) {
+        self->handler = handler;
+    }
+
+    override def enter(state: select_run, index: _int64, queue: bool) : _int64 { return 3; }
+    override def fire(state: select_run, index: _int64) { handler(); }
+    override def kind() : _int64 { return 2; }
+    override def source() : object? { return null; }
+    override def delay_ms() : decimal { return 0; }
+}

@@ -17,6 +17,12 @@ void dbl_printf(int format, double value, int precision);
 std::string natural_number(double value);
 
 /**
+ * The same text written into `out` (room for 40 bytes), its length returned: no string is made.
+ * Whole numbers and decimals of up to 6 places come out without printing and reading back.
+ */
+size_t natural_number_chars(double value, char *out);
+
+/**
  * WHAT THE PROGRAM PRINTS, AND WHEN IT REACHES THE SCREEN
  *
  * Everything a program prints goes into one buffer of the VM (the C library's,

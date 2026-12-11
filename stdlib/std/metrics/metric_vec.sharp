@@ -1,0 +1,353 @@
+mod std.metrics;
+
+import ( std.io, std.math )
+
+/** one series of a labelled metric: the values of its labels and the metric that counts for them */
+class series_entry<t base object> {
+    key : string = "";
+    label_values : list<string> = new list<string>();
+    item : t;
+
+    series_entry(key: string, label_values: list<string>, item: t) {
+        self->key = key;
+        self->label_values = label_values;
+        self->item = item;
+    }
+}
+
+/**
+ * THE SERIES OF A LABELLED METRIC, with a hard cap on how many there can be. Every different list of label values is
+ * a series that lives (in memory, in every scrape, in the scraper's database) until the program ends, so a label
+ * that takes a user's name, a raw URL or an id is how a metric eats a server. The cap is the protection:
+ *
+ *      at most `max_series` series (2000 unless said). The one after that is NOT made: its readings go to
+ *      ONE shared series whose label values are all "overflow", and `dropped()` counts how often that happened
+ *      (registry.expose_self_metrics() shows it as metrics_series_dropped_total). With `throw_on_overflow(true)` the call throws
+ *      metrics_exception instead - for the test that must notice.
+ *
+ * Looking a series up takes NO lock when it is there (a published, never-changed snapshot of the table is read
+ * through an atomic reference); making a series takes one. A snapshot is published again when the table has grown by an
+ * eighth, so making N series costs O(N) in all, not O(N squared); a series made since is found under the lock
+ * until the next publication. Hot paths keep the series in a variable (`ok := by_code.with("200")`) and skip even that.
+ */
+class series_set<t base object> {
+    private names : list<string>;
+    private make : ()(t);
+    private cap : _int64 = 2000;
+    private throws : bool = false;
+    private table := new hash_map<string, series_entry<t> >();         // (under guard) every series
+    private view : atomic_ref<hash_map<string, series_entry<t> > > = new atomic_ref<hash_map<string, series_entry<t> > >(new hash_map<string, series_entry<t> >());
+    private published : _int64 = 0;                                     // how many the view had when it was published
+    private guard : object = new _object_();
+    private overflowed : atomic_int = new atomic_int(0);
+    private has_overflow : bool = false;
+    private separator : string = new string(new _int8[] { 31 });
+
+    series_set(names: list<string>, make: ()(t)) {
+        self->names = names;
+        self->make = make;
+    }
+
+    def label_names() : list<string> { return names; }
+
+    /** how many series there can be (see above); a number below 1 throws */
+    def set_max_series(most: _int64) {
+        if(most < 1) { throw new metrics_exception("max_series is at least 1, not " + most); }
+        cap = most;
+    }
+
+    def max_series() : _int64 { return cap; }
+
+    def set_throw_on_overflow(on: bool) { throws = on; }
+
+    /** how many readings went to the "overflow" series because the cap was reached */
+    def dropped() : _int64 { return overflowed.read(); }
+
+    /** how many series there are (the "overflow" one included) */
+    def size() : _int64 {
+        count : _int64 = 0;
+        lock(guard) { count = table.size(); }
+        return count;
+    }
+
+    private def key_of(values: list<string>) : string {
+        if(values.size() == 1) { return values.at(0); }
+        out := new char_buffer();
+        for(i : _int64 = 0; i < values.size(); i++) {
+            if(i > 0) { out.append(separator); }
+            out.append(values.at(i));
+        }
+        return out.build();
+    }
+
+    /** the series of these label values (as many as the metric has labels), made when it is new */
+    def with(values: list<string>) : t {
+        if(values.size() != names.size()) {
+            throw new metrics_exception("the metric has " + names.size() + " labels, " + values.size() + " values were given");
+        }
+        key : string = key_of(values);
+        quick := view.read().at(key);
+        if(quick != null) { return quick!!.item; }
+        return find_or_make(key, values);
+    }
+
+    /** the series of one label value: found without making a list or taking a lock when it exists */
+    def with(a: string) : t {
+        if(names.size() == 1) {
+            quick := view.read().at(a);
+            if(quick != null) { return quick!!.item; }
+        }
+        values := new list<string>();
+        values.add(a);
+        return with(values);
+    }
+
+    def with(a: string, b: string) : t {
+        if(names.size() == 2) {
+            quick := view.read().at(a + separator + b);
+            if(quick != null) { return quick!!.item; }
+        }
+        values := new list<string>();
+        values.add(a);
+        values.add(b);
+        return with(values);
+    }
+
+    def with(a: string, b: string, c: string) : t {
+        if(names.size() == 3) {
+            quick := view.read().at(a + separator + b + separator + c);
+            if(quick != null) { return quick!!.item; }
+        }
+        values := new list<string>();
+        values.add(a);
+        values.add(b);
+        values.add(c);
+        return with(values);
+    }
+
+    def with(a: string, b: string, c: string, d: string) : t {
+        if(names.size() == 4) {
+            quick := view.read().at(a + separator + b + separator + c + separator + d);
+            if(quick != null) { return quick!!.item; }
+        }
+        values := new list<string>();
+        values.add(a);
+        values.add(b);
+        values.add(c);
+        values.add(d);
+        return with(values);
+    }
+
+    private def find_or_make(key: string, values: list<string>) : t {
+        result : t? = null;
+        lock(guard) {
+            found := table.at(key);
+            if(found != null) { result = found!!.item; }
+            else {
+                used : _int64 = table.size() - (has_overflow ? 1 : 0);
+                if(used >= cap) {
+                    if(throws) {
+                        throw new metrics_exception("more than " + cap + " series for one metric (labels " + io_strings.join(names, ",") + "): the label values `"
+                            + io_strings.join(values, ",") + "` would be series " + (used + 1));
+                    }
+                    overflowed.increment();
+                    result = overflow_series();
+                } else {
+                    result = add_series(key, values);
+                }
+            }
+        }
+        return result!!;
+    }
+
+    /** (under guard) the shared series that takes what does not fit */
+    private def overflow_series() : t {
+        stand_in := new list<string>();
+        for(i : _int64 = 0; i < names.size(); i++) { stand_in.add("overflow"); }
+        key : string = key_of(stand_in);
+        found := table.at(key);
+        if(found != null) { return found!!.item; }
+        has_overflow = true;
+        return add_series(key, stand_in);
+    }
+
+    /** (under guard) */
+    private def add_series(key: string, values: list<string>) : t {
+        build := make;
+        item : t = build();
+        copy := new list<string>();
+        for(i : _int64 = 0; i < values.size(); i++) { copy.add(values.at(i)); }
+        table.put(key, new series_entry<t>(key, copy, item));
+        // publish the view again when the table grew by an eighth (or is small): reads then find the series without the lock
+        if(table.size() - published >= 1 + published / 8) {
+            fresh := new hash_map<string, series_entry<t> >();
+            fresh.put_all(table);
+            view.write(fresh);
+            published = table.size();
+        }
+        return item;
+    }
+
+    /** every series, sorted by its label values (stable: a scrape reads the same order each time) */
+    def entries() : list<series_entry<t> > {
+        all := new list<series_entry<t> >();
+        lock(guard) {
+            foreach(one in table.values()) { all.add(one); }
+        }
+        all.sort({ a: series_entry<t>, b: series_entry<t> -> (decimal) return io_strings.compare(a.key, b.key); });
+        return all;
+    }
+}
+
+/**
+ * A COUNTER WITH LABELS: one counter for each combination of label values.
+ *
+ *      by_code := metrics.counter_vec("http_responses_total", "Answers given.", new string[] { "method", "code" });
+ *      by_code.with("GET", "200").increment();
+ *      by_code.with("POST", "500").add(2);
+ *
+ * Keep to labels with FEW values (a method, a status class, a route PATTERN) - never an id, a user or a raw URL.
+ * The number of series is capped, see series_set; the cap is `max_series`.
+ */
+class counter_vec : metric_family {
+    private metric_name : string;
+    private metric_help : string;
+    private children : series_set<counter>;
+
+    counter_vec(name: string, help: string, label_names: string[]) {
+        metric_rules.check_metric_name(name);
+        names := metric_rules.names_of(label_names);
+        metric_rules.check_label_names(names, "");
+        metric_name = name;
+        metric_help = help;
+        children = new series_set<counter>(names, { -> new counter() });
+    }
+
+    def with(values: list<string>) : counter { return children.with(values); }
+    def with(a: string) : counter { return children.with(a); }
+    def with(a: string, b: string) : counter { return children.with(a, b); }
+    def with(a: string, b: string, c: string) : counter { return children.with(a, b, c); }
+    def with(a: string, b: string, c: string, d: string) : counter { return children.with(a, b, c, d); }
+
+    /** the cap and what is done beyond it: see series_set */
+    def series() : series_set<counter> { return children; }
+
+    override def name() : string { return metric_name; }
+    override def help() : string { return metric_help; }
+    override def kind() : string { return "counter"; }
+    override def labels() : list<string> { return children.label_names(); }
+
+    override def collect(into: list<metric_sample>) {
+        foreach(one in children.entries()) {
+            reading := new metric_sample("", one.item.value());
+            for(i : _int64 = 0; i < one.label_values.size(); i++) { reading.label(children.label_names().at(i), one.label_values.at(i)); }
+            into.add(reading);
+        }
+    }
+}
+
+/** A GAUGE WITH LABELS: one gauge for each combination of label values (see counter_vec) */
+class gauge_vec : metric_family {
+    private metric_name : string;
+    private metric_help : string;
+    private children : series_set<gauge>;
+
+    gauge_vec(name: string, help: string, label_names: string[]) {
+        metric_rules.check_metric_name(name);
+        names := metric_rules.names_of(label_names);
+        metric_rules.check_label_names(names, "");
+        metric_name = name;
+        metric_help = help;
+        children = new series_set<gauge>(names, { -> new gauge() });
+    }
+
+    def with(values: list<string>) : gauge { return children.with(values); }
+    def with(a: string) : gauge { return children.with(a); }
+    def with(a: string, b: string) : gauge { return children.with(a, b); }
+    def with(a: string, b: string, c: string) : gauge { return children.with(a, b, c); }
+    def with(a: string, b: string, c: string, d: string) : gauge { return children.with(a, b, c, d); }
+    def series() : series_set<gauge> { return children; }
+
+    override def name() : string { return metric_name; }
+    override def help() : string { return metric_help; }
+    override def kind() : string { return "gauge"; }
+    override def labels() : list<string> { return children.label_names(); }
+
+    override def collect(into: list<metric_sample>) {
+        foreach(one in children.entries()) {
+            reading := new metric_sample("", one.item.value());
+            for(i : _int64 = 0; i < one.label_values.size(); i++) { reading.label(children.label_names().at(i), one.label_values.at(i)); }
+            into.add(reading);
+        }
+    }
+}
+
+/** A HISTOGRAM WITH LABELS: one histogram (the same buckets) for each combination of label values (see counter_vec) */
+class histogram_vec : metric_family {
+    private metric_name : string;
+    private metric_help : string;
+    private children : series_set<histogram>;
+
+    histogram_vec(name: string, help: string, label_names: string[], buckets: decimal[]) {
+        metric_rules.check_metric_name(name);
+        names := metric_rules.names_of(label_names);
+        metric_rules.check_label_names(names, "le");
+        metric_name = name;
+        metric_help = help;
+        checked := new histogram(buckets);      // (the buckets are looked at now, not at the first series)
+        children = new series_set<histogram>(names, { -> new histogram(buckets) });
+    }
+
+    def with(values: list<string>) : histogram { return children.with(values); }
+    def with(a: string) : histogram { return children.with(a); }
+    def with(a: string, b: string) : histogram { return children.with(a, b); }
+    def with(a: string, b: string, c: string) : histogram { return children.with(a, b, c); }
+    def with(a: string, b: string, c: string, d: string) : histogram { return children.with(a, b, c, d); }
+    def series() : series_set<histogram> { return children; }
+
+    override def name() : string { return metric_name; }
+    override def help() : string { return metric_help; }
+    override def kind() : string { return "histogram"; }
+    override def labels() : list<string> { return children.label_names(); }
+
+    override def collect(into: list<metric_sample>) {
+        foreach(one in children.entries()) {
+            one.item.collect_labelled(into, children.label_names(), one.label_values);
+        }
+    }
+}
+
+/** A SUMMARY WITH LABELS: one summary (the same quantiles) for each combination of label values (see counter_vec) */
+class summary_vec : metric_family {
+    private metric_name : string;
+    private metric_help : string;
+    private children : series_set<summary>;
+
+    summary_vec(name: string, help: string, label_names: string[], quantiles: decimal[]) {
+        metric_rules.check_metric_name(name);
+        names := metric_rules.names_of(label_names);
+        metric_rules.check_label_names(names, "quantile");
+        metric_name = name;
+        metric_help = help;
+        checked := new summary(quantiles);
+        children = new series_set<summary>(names, { -> new summary(quantiles) });
+    }
+
+    def with(values: list<string>) : summary { return children.with(values); }
+    def with(a: string) : summary { return children.with(a); }
+    def with(a: string, b: string) : summary { return children.with(a, b); }
+    def with(a: string, b: string, c: string) : summary { return children.with(a, b, c); }
+    def with(a: string, b: string, c: string, d: string) : summary { return children.with(a, b, c, d); }
+    def series() : series_set<summary> { return children; }
+
+    override def name() : string { return metric_name; }
+    override def help() : string { return metric_help; }
+    override def kind() : string { return "summary"; }
+    override def labels() : list<string> { return children.label_names(); }
+
+    override def collect(into: list<metric_sample>) {
+        foreach(one in children.entries()) {
+            one.item.collect_labelled(into, children.label_names(), one.label_values);
+        }
+    }
+}

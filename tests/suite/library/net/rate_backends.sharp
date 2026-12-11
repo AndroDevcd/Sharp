@@ -1,0 +1,1297 @@
+mod suite.library.net.rate_backends;
+
+import ( std.testing, std.io, std.json, std.net, std.net.api, std.net.redis, std.data, std.system, std.time )
+
+/**
+ * ONE LIMIT FOR MANY SERVERS (std.net.api rate_backend.sharp): the two small contracts, the conformance kit, the two generic
+ * stores built on them (cas_rate_store: exact; counter_rate_store: sliding), the in-memory reference backend, a SQL backend
+ * written here as the example of a third platform, the Redis client (the protocol, checked against canned replies) and the
+ * Redis backend checked against a fake Redis server in this file that speaks RESP and does WATCH / MULTI / EXEC.
+ *
+ * Works only inside /tmp/sharp_suite_rate_backends: made empty before every test and removed after it.
+ */
+
+base_dir : string = "/tmp/sharp_suite_rate_backends";
+
+class backend_time {
+    static now : _int64 = 5000000;
+}
+
+/** where a connector of the tests connects to: the test moves it */
+class first_address {
+    static value : string = "";
+}
+
+/** a rule: `limit` in `window_ms`, with or without a burst window */
+def rule_of(limit: _int64, window_ms: _int64, burst_max: _int64, burst_window_ms: _int64) : rate_rule {
+    rule := new rate_rule();
+    rule.limit = limit;
+    rule.window_ms = window_ms;
+    if(burst_max > 0) {
+        rule.burst_mode = rate_rule.ENFORCE;
+        rule.burst_max = burst_max;
+        rule.burst_window_ms = burst_window_ms;
+    }
+    return rule;
+}
+
+/** how many of `n` calls at `now` the store lets through */
+def through(store: rate_store, rule: rate_rule, key: string, now: _int64, n: _int64) : _int64 {
+    let_through : _int64 = 0;
+    for(i : _int64 = 0; i < n; i++) {
+        if(store.check("b", key, rule, 1, now).allowed) { let_through++; }
+    }
+    return let_through;
+}
+
+// ================================================================ a backend on SQL: what a third platform looks like
+
+/**
+ * A rate_cas_backend on a SQLite table - the way any SQL platform does it: a row has a version, and a write says "only if it is
+ * still at the version I read" (`update ... where version = ?`); no row is an insert that fails when another got there first.
+ * `change` is asked again when that happens. (The point of this class is how little it takes: this IS the whole backend.)
+ */
+class sql_cas_backend : rate_cas_backend {
+    private db : sqlite;
+    private clock : ()(_int64);
+
+    sql_cas_backend(connection: sqlite, clock: ()(_int64)) {
+        db = connection;
+        self->clock = clock;
+        db.run("create table if not exists shared_values (k text primary key, v text not null, version integer not null, expires integer not null)");
+    }
+
+    override def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string {
+        while(true) {
+            now : _int64 = clock();
+            row := db.sql("select v, version from shared_values where k = ? and expires > ?").with(key).with(now).first_row();
+            old : string? = null;
+            version : _int64 = 0;
+            if(row != null) { old = row!!.text("v"); version = row!!.whole("version"); }
+            made : string = change(old);
+            changed : _int64 = 0;
+            if(row == null) {
+                db.sql("delete from shared_values where k = ? and expires <= ?").with(key).with(now).run();
+                try {
+                    changed = db.sql("insert into shared_values (k, v, version, expires) values (?, ?, 1, ?)").with(key).with(made).with(now + ttl_ms).run();
+                } catch(taken: sql_exception) { changed = 0; }
+            } else {
+                changed = db.sql("update shared_values set v = ?, version = version + 1, expires = ? where k = ? and version = ?")
+                    .with(made).with(now + ttl_ms).with(key).with(version).run();
+            }
+            if(changed == 1) { return made; }
+        }
+        return "";
+    }
+
+    override def clock_ms() : _int64 { return clock(); }
+    override def close() { db.close(); }
+}
+
+// ================================================================ a fake Redis server
+
+class fake_value {
+    text : string = "";
+    expires_ms : _int64 = 0;
+    version : _int64 = 0;
+}
+
+/** what the fake server keeps, and the one lock every command runs under */
+class fake_data {
+    values := new hash_map<string, fake_value>();
+    versions : _int64 = 0;
+    password : string = "";
+    clock : ()(_int64)? = null;
+    commands : _int64 = 0;
+    refused_execs : _int64 = 0;
+    lines := new list<tcp_socket>();
+}
+
+/** a Redis for the tests: RESP2 over a real socket, the commands a rate limit uses, WATCH / MULTI / EXEC as Redis does them */
+class fake_redis {
+    private data := new fake_data();
+    private listener : tcp_server;
+    private ending : bool = false;
+
+    fake_redis() {
+        listener = new tcp_server(0, true);
+    }
+
+    def port() : _int64 { return listener.port(); }
+    def address() : string { return "redis://127.0.0.1:" + listener.port(); }
+    def require_password(password: string) { data.password = password; }
+    def use_clock(milliseconds: ()(_int64)) { data.clock = milliseconds; }
+    def refused_execs() : _int64 { return data.refused_execs; }
+    def commands() : _int64 { return data.commands; }
+
+    def start() {
+        accepter := new thread("fake redis", 1, fake_redis.accept_loop);
+        accepter.start(new object[] { listener, data });
+    }
+
+    def stop() {
+        ending = true;
+        listener.close();
+        lock(data) {
+            foreach(line in data.lines) { line.close(); }
+            data.lines.clear();
+        }
+    }
+
+    static def now_of(data: fake_data) : _int64 {
+        if(data.clock != null) { return data.clock!!(); }
+        return system_clock.instance.nanos() / 1000000;
+    }
+
+    static def accept_loop(args: object[]) : int {
+        listener := args[0] as tcp_server;
+        data := args[1] as fake_data;
+        while(true) {
+            try {
+                line := listener.accept();
+                worker := new thread("fake redis connection", 1, fake_redis.serve);
+                worker.start(new object[] { line, data });
+            } catch(done: exception) { return 0; }
+        }
+        return 0;
+    }
+
+    /** one connection: read an array of bulk strings, answer it */
+    static def serve(args: object[]) : int {
+        line := args[0] as tcp_socket;
+        data := args[1] as fake_data;
+        watched := new hash_map<string, _int64>();
+        queued := new list<list<string>>();
+        multi : bool = false;
+        lock(data) { data.lines.add(line); }
+        try {
+            while(true) {
+                header : string? = line.read_line();
+                if(header == null) { break; }
+                if(!header!!.starts_with("*")) { line.write_text("-ERR protocol error\r\n"); break; }
+                count : _int64 = io_strings.parse_int(header!!.substring(1, header!!.size()));
+                words := new list<string>();
+                for(i : _int64 = 0; i < count; i++) {
+                    size_line : string = line.read_line()!!;
+                    length : _int64 = io_strings.parse_int(size_line.substring(1, size_line.size()));
+                    raw := line.read_exactly(length + 2);
+                    words.add(length == 0 ? "" : new string(raw, 0, length));
+                }
+                reply : string = "";
+                lock(data) {
+                    data.commands++;
+                    reply = fake_redis.run(data, words, watched, queued, multi);
+                    name : string = io_strings.to_upper(words.at(0));
+                    if(name == "MULTI") { multi = true; }
+                    if(name == "EXEC" || name == "DISCARD") { multi = false; queued.clear(); watched.clear(); }
+                }
+                line.write_text(reply);
+            }
+        } catch(gone: exception) { }
+        line.close();
+        return 0;
+    }
+
+    private static def bulk(text: string) : string {
+        return "$" + sizeof(text.data) + "\r\n" + text + "\r\n";
+    }
+
+    private static def live(data: fake_data, key: string) : fake_value? {
+        found := data.values.at(key);
+        if(found == null) { return null; }
+        if(found!!.expires_ms != 0 && found!!.expires_ms <= now_of(data)) {
+            data.values.remove(key);
+            return null;
+        }
+        return found;
+    }
+
+    private static def write(data: fake_data, key: string, text: string, expires_ms: _int64) {
+        data.versions++;
+        made := new fake_value();
+        made.text = text;
+        made.expires_ms = expires_ms;
+        made.version = data.versions;
+        data.values.put(key, made);
+    }
+
+    /** one command's reply as RESP text. `multi`: the connection is between MULTI and EXEC (the caller keeps the flag) */
+    static def run(data: fake_data, words: list<string>, watched: hash_map<string, _int64>, queued: list<list<string>>, multi: bool) : string {
+        name : string = io_strings.to_upper(words.at(0));
+        if(data.password != "" && name != "AUTH" && name != "PING") {
+            if(!watched.contains_key("__authed")) { return "-NOAUTH Authentication required.\r\n"; }
+        }
+        if(name == "AUTH") {
+            given : string = words.at(words.size() - 1);
+            if(given == data.password) { watched.put("__authed", 1); return "+OK\r\n"; }
+            return "-WRONGPASS invalid username-password pair\r\n";
+        }
+        if(name == "MULTI") { return "+OK\r\n"; }
+        if(multi && name != "EXEC" && name != "DISCARD") {
+            queued.add(words);
+            return "+QUEUED\r\n";
+        }
+        if(name == "WATCH") {
+            current := live(data, words.at(1));
+            watched.put(words.at(1), current == null ? 0 : current!!.version);
+            return "+OK\r\n";
+        }
+        if(name == "UNWATCH") { return "+OK\r\n"; }
+        if(name == "DISCARD") { return "+OK\r\n"; }
+        if(name == "EXEC") {
+            if(!multi) { return "-ERR EXEC without MULTI\r\n"; }
+            foreach(key in watched.keys()) {
+                if(key == "__authed") { continue; }
+                current := live(data, key);
+                version : _int64 = current == null ? 0 : current!!.version;
+                if(version != watched.at(key)!!) {
+                    data.refused_execs++;
+                    return "*-1\r\n";
+                }
+            }
+            out := new string_builder("*" + queued.size() + "\r\n");
+            for(i : _int64 = 0; i < queued.size(); i++) { out.append(run(data, queued.at(i), watched, queued, false)); }
+            return out.build();
+        }
+        if(name == "PING") { return "+PONG\r\n"; }
+        if(name == "SELECT") { return "+OK\r\n"; }
+        if(name == "TIME") {
+            millis : _int64 = now_of(data);
+            return "*2\r\n" + bulk("" + (millis / 1000)) + bulk("" + ((millis % 1000) * 1000));
+        }
+        if(name == "GET") {
+            found := live(data, words.at(1));
+            if(found == null) { return "$-1\r\n"; }
+            return bulk(found!!.text);
+        }
+        if(name == "SET") {
+            expires : _int64 = 0;
+            for(i : _int64 = 3; i + 1 < words.size(); i++) {
+                if(io_strings.to_upper(words.at(i)) == "PX") { expires = now_of(data) + io_strings.parse_int(words.at(i + 1)); }
+            }
+            write(data, words.at(1), words.at(2), expires);
+            return "+OK\r\n";
+        }
+        if(name == "DEL") {
+            removed : _int64 = live(data, words.at(1)) == null ? 0 : 1;
+            data.values.remove(words.at(1));
+            data.versions++;
+            return ":" + removed + "\r\n";
+        }
+        if(name == "INCRBY") {
+            current := live(data, words.at(1));
+            total : _int64 = io_strings.parse_int(words.at(2));
+            expires : _int64 = 0;
+            if(current != null) {
+                if(!io_strings.is_int(current!!.text)) { return "-ERR value is not an integer or out of range\r\n"; }
+                total += io_strings.parse_int(current!!.text);
+                expires = current!!.expires_ms;
+            }
+            write(data, words.at(1), "" + total, expires);
+            return ":" + total + "\r\n";
+        }
+        if(name == "PEXPIRE") {
+            current := live(data, words.at(1));
+            if(current == null) { return ":0\r\n"; }
+            write(data, words.at(1), current!!.text, now_of(data) + io_strings.parse_int(words.at(2)));
+            return ":1\r\n";
+        }
+        if(name == "DBSIZE") { return ":" + data.values.size() + "\r\n"; }
+        if(name == "SCAN") {
+            prefix : string = words.at(3).substring(0, words.at(3).size() - 1);
+            found := new list<string>();
+            foreach(key in data.values.keys()) {
+                if(live(data, key) != null && key.starts_with(prefix)) { found.add(key); }
+            }
+            out := new string_builder("*2\r\n" + bulk("0") + "*" + found.size() + "\r\n");
+            foreach(key in found) { out.append(bulk(key)); }
+            return out.build();
+        }
+        return "-ERR unknown command `" + words.at(0) + "`\r\n";
+    }
+}
+
+// ================================================================ a connection that says what it is given and answers what it is told
+
+class canned_line : connection {
+    private pieces : list<string>;
+    private at : _int64 = 0;
+    written := new list<string>();
+
+    canned_line(pieces: list<string>) {
+        self->pieces = pieces;
+    }
+
+    override def read(most: _int64) : _int8[] {
+        if(at >= pieces.size()) { return new _int8[0]; }
+        text : string = pieces.at(at);
+        at++;
+        return text.data!!;
+    }
+
+    override def write(data: _int8[], count: _int64) : _int64 {
+        written.add(new string(data, 0, count));
+        return count;
+    }
+
+    override def close() { }
+}
+
+def one_piece(text: string) : list<string> {
+    l := new list<string>();
+    l.add(text);
+    return l;
+}
+
+/** the text split into pieces of one character: a reply that arrives a byte at a time */
+def by_character(text: string) : list<string> {
+    l := new list<string>();
+    for(i : _int64 = 0; i < text.size(); i++) { l.add(text.substring(i, i + 1)); }
+    return l;
+}
+
+/** the reply a client makes of what the server wrote */
+def parsed(text: string) : redis_reply {
+    return redis_client.over(new canned_line(one_piece(text))).command(redis_client.words1("PING"));
+}
+
+def problems_text(problems: list<string>) : string {
+    return io_strings.join(problems, " | ");
+}
+
+tests "suite.library.net.rate_backends" {
+    before_each {
+        start := new file(base_dir);
+        start.delete_recursively();
+        start.mkdirs();
+        backend_time.now = 5000000;
+    }
+    after_each { new file(base_dir).delete_recursively(); }
+
+    // ================================================================ the kit, on the reference backend
+    tests "kit" {
+        test "the memory backend conforms as a cas backend" {
+            problems := rate_backend_kit.check_cas(new memory_backend().cas());
+            expect(problems_text(problems)).should_be("");
+        }
+        test "the memory backend conforms as a counter backend" {
+            problems := rate_backend_kit.check_counters(new memory_backend().counters());
+            expect(problems_text(problems)).should_be("");
+        }
+        test "a SQL backend written in this file conforms" {
+            if(!sqlite.available()) { skip_test("this machine has no SQLite library: nothing to test"); }
+            backend := new sql_cas_backend(sqlite.open(base_dir + "/shared.db"), { -> (_int64) return system_clock.instance.nanos() / 1000000; });
+            problems := rate_backend_kit.check_cas(backend, true, 4, 25);
+            expect(problems_text(problems)).should_be("");
+            backend.close();
+        }
+        test "the kit finds a backend that loses updates" {
+            lossy := new lossy_backend();
+            problems := rate_backend_kit.check_cas(lossy, false, 4, 50);
+            expect_true(problems.size() > 0);
+            expect_true(problems_text(problems).contains("LOST"));
+        }
+        test "the kit finds a backend that forgets nothing" {
+            immortal := new immortal_backend();
+            problems := rate_backend_kit.check_counters(immortal);
+            expect_true(problems_text(problems).contains("300 ms after its ttl"));
+        }
+    }
+
+    // ================================================================ cas_rate_store: the exact limit
+    tests "cas_store" {
+        test "it gives the same answers as the memory store, rule for rule" {
+            for(variant : _int64 = 0; variant < 4; variant++) {
+                rule := rule_of(20, 3600000, variant == 0 ? 0 : 5, 1000);
+                rule.sliding = variant >= 2;
+                alone := new memory_rate_store(1000);
+                shared := new cas_rate_store(new memory_backend().use_clock({ -> backend_time.now }).cas(), "t:", false);
+                same : bool = true;
+                for(i : _int64 = 0; i < 80; i++) {
+                    now : _int64 = 5000000 + i * 211;
+                    a := alone.check("x", "ip:1", rule, 1 + i % 3, now);
+                    b := shared.check("x", "ip:1", rule, 1 + i % 3, now);
+                    if(a.allowed != b.allowed || a.scope != b.scope || a.count != b.count || a.reset_at_ms != b.reset_at_ms || a.remaining != b.remaining) { same = false; }
+                }
+                expect_true(same);
+            }
+        }
+        test "two stores on one backend are one limit" {
+            backend := new memory_backend();
+            one := new cas_rate_store(backend.cas(), "t:", false);
+            two := new cas_rate_store(backend.cas(), "t:", false);
+            rule := rule_of(3, 60000, 0, 0);
+            expect_true(one.check("b", "ip:1", rule, 1, 5000000).allowed);
+            expect_true(two.check("b", "ip:1", rule, 1, 5000000).allowed);
+            expect_true(one.check("b", "ip:1", rule, 1, 5000000).allowed);
+            expect_false(two.check("b", "ip:1", rule, 1, 5000000).allowed);
+        }
+        test "callers and buckets are kept apart" {
+            store := new cas_rate_store(new memory_backend().cas(), "t:", false);
+            rule := rule_of(1, 60000, 0, 0);
+            expect_true(store.check("a", "ip:1", rule, 1, 5000000).allowed);
+            expect_false(store.check("a", "ip:1", rule, 1, 5000000).allowed);
+            expect_true(store.check("a", "ip:2", rule, 1, 5000000).allowed);
+            expect_true(store.check("b", "ip:1", rule, 1, 5000000).allowed);
+        }
+        test "threads on two stores cannot let more through than the limit" {
+            backend := new memory_backend();
+            stores := new list<rate_store>();
+            stores.add(new cas_rate_store(backend.cas(), "t:", false));
+            stores.add(new cas_rate_store(backend.cas(), "t:", false));
+            rule := rule_of(60, 3600000, 0, 0);
+            workers := new list<thread>();
+            counted := new list<list<_int64>>();
+            for(w : _int64 = 0; w < 4; w++) {
+                mine := new list<_int64>();
+                counted.add(mine);
+                worker := new thread("hammer " + w, 1, shared_hammer);
+                workers.add(worker);
+                worker.start(new object[] { stores.at(w % 2), rule, mine });
+            }
+            foreach(worker in workers) { worker.join(); }
+            total : _int64 = 0;
+            foreach(mine in counted) { total += mine.size(); }
+            expect(total).should_be(60);
+        }
+        test "a key that is a secret is not kept as it is" {
+            backend := new spying_backend();
+            store := new cas_rate_store(backend, "t:", false);
+            store.check("b", "h:my-secret-api-key", rule_of(2, 60000, 0, 0), 1, 5000000);
+            expect(backend.keys.size()).should_be(1);
+            expect_false(backend.keys.at(0).contains("my-secret-api-key"));
+            expect_true(backend.keys.at(0).starts_with("t:b:h:"));
+        }
+        test "the keys are forgotten by the backend after the windows" {
+            backend := new spying_backend();
+            store := new cas_rate_store(backend, "t:", false);
+            store.check("b", "ip:1", rule_of(2, 60000, 5, 1000), 1, 5000000);
+            expect(backend.ttls.at(0)).should_be(61000);
+        }
+        test "the clock of the backend is the one the algorithm sees" {
+            backend := new memory_backend().use_clock({ -> backend_time.now + 777000 });
+            store := new cas_rate_store(backend.cas(), "t:", true);
+            rule := rule_of(1, 60000, 0, 0);
+            store.check("b", "ip:1", rule, 1, 5000000);
+            refused := store.check("b", "ip:1", rule, 1, 5000100);
+            expect_false(refused.allowed);
+            // the window opened at the backend's time (5000000 + 777000), not this machine's
+            expect(refused.reset_at_ms).should_be(5777000 + 60000);
+        }
+        test "a backend without a clock leaves this machine's clock" {
+            backend := new spying_backend();
+            store := new cas_rate_store(backend, "t:", true);
+            rule := rule_of(1, 60000, 0, 0);
+            store.check("b", "ip:1", rule, 1, 5000000);
+            expect(store.check("b", "ip:1", rule, 1, 5001000).reset_at_ms).should_be(5060000);
+        }
+        test "a backend that fails is an exception, not a let-through" {
+            store := new cas_rate_store(new failing_backend(), "t:", false);
+            expect_throws<illegal_state_exception>() { store.check("b", "ip:1", rule_of(2, 60000, 0, 0), 1, 5000000); };
+        }
+    }
+
+    // ================================================================ counter_rate_store: the sliding limit
+    tests "counter_store" {
+        counters : counter_rate_store;
+        backend : memory_backend;
+        before_each {
+            backend = new memory_backend().use_clock({ -> backend_time.now });
+            counters = new counter_rate_store(backend.counters(), "t:", false);
+        }
+
+        test "the limit is let through, then refused" {
+            expect(through(counters, rule_of(5, 60000, 0, 0), "ip:1", 5000000, 9)).should_be(5);
+        }
+        test "a refusal says when it would fit and which window refused" {
+            rule := rule_of(2, 60000, 0, 0);
+            through(counters, rule, "ip:1", 5000000, 2);
+            refused := counters.check("b", "ip:1", rule, 1, 5010000);
+            expect_false(refused.allowed);
+            expect(refused.scope).should_be(rate_result.WINDOW);
+            expect_true(refused.reset_at_ms > 5010000);
+        }
+        test "a call at the reset time is let through" {
+            rule := rule_of(2, 60000, 0, 0);
+            through(counters, rule, "ip:1", 5000000, 2);
+            at : _int64 = counters.check("b", "ip:1", rule, 1, 5010000).reset_at_ms;
+            expect_true(counters.check("b", "ip:1", rule, 1, at).allowed);
+        }
+        test "no boundary double spend" {
+            rule := rule_of(10, 60000, 0, 0);
+            // the slices are aligned to multiples of 60000: 5040000 is a boundary
+            expect(through(counters, rule, "ip:1", 5039000, 10)).should_be(10);
+            expect(through(counters, rule, "ip:1", 5040000, 10)).should_be(0);
+        }
+        test "capacity returns as the slice before decays" {
+            rule := rule_of(10, 60000, 0, 0);
+            through(counters, rule, "ip:1", 5039000, 10);
+            expect(through(counters, rule, "ip:1", 5070000, 10)).should_be(5);
+        }
+        test "after two quiet windows everything is back" {
+            rule := rule_of(10, 60000, 0, 0);
+            through(counters, rule, "ip:1", 5039000, 10);
+            expect(through(counters, rule, "ip:1", 5200000, 10)).should_be(10);
+        }
+        test "the burst window refuses before the long one is used up" {
+            rule := rule_of(100, 3600000, 10, 1000);
+            expect(through(counters, rule, "ip:1", 5000000, 30)).should_be(10);
+            expect(counters.check("b", "ip:1", rule, 1, 5000000).scope).should_be(rate_result.BURST);
+        }
+        test "a burst refusal takes the long window's count back" {
+            rule := rule_of(15, 3600000, 10, 1000);
+            through(counters, rule, "ip:1", 5000000, 30);
+            // 10 were let through; the 20 refused by the burst window must not have used the long window's other 5... or any
+            expect(through(counters, rule, "ip:1", 5004000, 10)).should_be(5);
+        }
+        test "weights are refused whole" {
+            rule := rule_of(10, 60000, 0, 0);
+            expect_true(counters.check("b", "ip:1", rule, 6, 5000000).allowed);
+            expect_false(counters.check("b", "ip:1", rule, 6, 5000000).allowed);
+            expect_true(counters.check("b", "ip:1", rule, 4, 5000000).allowed);
+        }
+        test "a refusal that is taken back leaves the room it left" {
+            rule := rule_of(10, 60000, 0, 0);
+            counters.check("b", "ip:1", rule, 6, 5000000);
+            counters.check("b", "ip:1", rule, 6, 5000000);
+            counters.check("b", "ip:1", rule, 6, 5000000);
+            expect_true(counters.check("b", "ip:1", rule, 4, 5000000).allowed);
+        }
+        test "a burst hit is reported once for each slice" {
+            rule := rule_of(100, 3600000, 3, 1000);
+            reported : _int64 = 0;
+            for(i : _int64 = 0; i < 20; i++) {
+                if(counters.check("b", "ip:1", rule, 1, 5000000 + i).burst_report) { reported++; }
+            }
+            expect(reported).should_be(1);
+        }
+        test "the first call over 90 percent is said once" {
+            rule := rule_of(10, 60000, 0, 0);
+            said : _int64 = 0;
+            for(i : _int64 = 0; i < 10; i++) {
+                if(counters.check("b", "ip:1", rule, 1, 5000000).near_limit) { said++; }
+            }
+            expect(said).should_be(1);
+        }
+        test "shadow lets everything through and says what it would have refused" {
+            rule := rule_of(2, 60000, 0, 0);
+            rule.mode = rate_rule.SHADOW;
+            let_through : _int64 = 0;
+            would : _int64 = 0;
+            for(i : _int64 = 0; i < 5; i++) {
+                r := counters.check("b", "ip:1", rule, 1, 5000000);
+                if(r.allowed) { let_through++; }
+                if(r.would_block) { would++; }
+            }
+            expect(let_through).should_be(5);
+            expect(would).should_be(3);
+        }
+        test "off does not touch the backend" {
+            spy := new spying_counter_backend();
+            store := new counter_rate_store(spy, "t:", false);
+            rule := rule_of(1, 60000, 0, 0);
+            rule.mode = rate_rule.OFF;
+            expect(through(store, rule, "ip:1", 5000000, 5)).should_be(5);
+            expect(spy.calls).should_be(0);
+        }
+        test "callers are kept apart" {
+            rule := rule_of(1, 60000, 0, 0);
+            expect_true(counters.check("b", "ip:1", rule, 1, 5000000).allowed);
+            expect_false(counters.check("b", "ip:1", rule, 1, 5000000).allowed);
+            expect_true(counters.check("b", "ip:2", rule, 1, 5000000).allowed);
+        }
+        test "two stores on one backend are one limit" {
+            other := new counter_rate_store(backend.counters(), "t:", false);
+            rule := rule_of(3, 60000, 0, 0);
+            expect_true(counters.check("b", "ip:1", rule, 1, 5000000).allowed);
+            expect_true(other.check("b", "ip:1", rule, 1, 5000000).allowed);
+            expect_true(counters.check("b", "ip:1", rule, 1, 5000000).allowed);
+            expect_false(other.check("b", "ip:1", rule, 1, 5000000).allowed);
+        }
+        test "counters are forgotten when their slices are over" {
+            rule := rule_of(3, 60000, 0, 0);
+            through(counters, rule, "ip:1", 5000000, 3);
+            backend_time.now = 5000000 + 200000;
+            expect(backend.size()).should_be(0);
+        }
+        test "threads on two stores cannot let more through than the limit plus a little for the race" {
+            backend2 := new memory_backend();
+            stores := new list<rate_store>();
+            stores.add(new counter_rate_store(backend2.counters(), "t:", false));
+            stores.add(new counter_rate_store(backend2.counters(), "t:", false));
+            rule := rule_of(60, 3600000, 0, 0);
+            workers := new list<thread>();
+            counted := new list<list<_int64>>();
+            for(w : _int64 = 0; w < 4; w++) {
+                mine := new list<_int64>();
+                counted.add(mine);
+                worker := new thread("hammer " + w, 1, shared_hammer);
+                workers.add(worker);
+                worker.start(new object[] { stores.at(w % 2), rule, mine });
+            }
+            foreach(worker in workers) { worker.join(); }
+            total : _int64 = 0;
+            foreach(mine in counted) { total += mine.size(); }
+            // never more than the limit; at least what one call at a time would let through minus what the race took back
+            expect_true(total <= 60);
+            expect_true(total >= 40);
+        }
+    }
+
+    // ================================================================ the Redis client: the protocol
+    tests "redis_protocol" {
+        test "a command is an array of bulk strings, each with its length in bytes" {
+            expect(redis_client.encode(redis_client.words3("SET", "k", "v"))).should_be("*3\r\n$3\r\nSET\r\n$1\r\nk\r\n$1\r\nv\r\n");
+        }
+        test "the length is in bytes, not characters" {
+            word : string = new string(new _int8[] { 0 - 61, 0 - 87 });
+            expect(redis_client.encode(redis_client.words2("GET", word))).should_be("*2\r\n$3\r\nGET\r\n$2\r\n" + word + "\r\n");
+        }
+        test "an empty word" { expect(redis_client.encode(redis_client.words2("SET", ""))).should_be("*2\r\n$3\r\nSET\r\n$0\r\n\r\n"); }
+        test "a simple string" { expect(parsed("+OK\r\n").text()!!).should_be("OK"); }
+        test "an integer" { expect(parsed(":1000\r\n").number()).should_be(1000); }
+        test "a negative integer" { expect(parsed(":-3\r\n").number()).should_be(0 - 3); }
+        test "a bulk string" { expect(parsed("$6\r\nfoobar\r\n").text()!!).should_be("foobar"); }
+        test "an empty bulk string" { expect(parsed("$0\r\n\r\n").text()!!).should_be(""); }
+        test "nothing" { expect_true(parsed("$-1\r\n").is_null()); }
+        test "a null array" { expect_true(parsed("*-1\r\n").is_null()); }
+        test "an empty array" { expect(parsed("*0\r\n").size()).should_be(0); }
+        test "an array of a text and a number" {
+            reply := parsed("*2\r\n$3\r\nfoo\r\n:5\r\n");
+            expect(reply.size()).should_be(2);
+            expect(reply.at(0).text()!!).should_be("foo");
+            expect(reply.at(1).number()).should_be(5);
+        }
+        test "an array with nothing in it" {
+            reply := parsed("*3\r\n$3\r\nfoo\r\n$-1\r\n$3\r\nbar\r\n");
+            expect_true(reply.at(1).is_null());
+            expect(reply.at(2).text()!!).should_be("bar");
+        }
+        test "arrays in arrays" {
+            reply := parsed("*2\r\n*2\r\n:1\r\n:2\r\n*1\r\n+x\r\n");
+            expect(reply.at(0).at(1).number()).should_be(2);
+            expect(reply.at(1).at(0).text()!!).should_be("x");
+        }
+        test "a bulk string may hold CR LF and bytes of any kind" {
+            expect(parsed("$8\r\na\r\nb\r\n\r\n\r\n").text()!!).should_be("a\r\nb\r\n\r\n");
+        }
+        test "an error reply is an exception from command" {
+            expect_throws<redis_exception>() { parsed("-ERR unknown command\r\n"); };
+        }
+        test "the error says what the server said" {
+            said : string = "";
+            try { parsed("-WRONGTYPE Operation against a key holding the wrong kind of value\r\n"); } catch(problem: redis_exception) { said = problem.get_message(); }
+            expect_true(said.starts_with("WRONGTYPE"));
+        }
+        test "a reply that arrives a byte at a time" {
+            line := new canned_line(by_character("*2\r\n$3\r\nfoo\r\n:42\r\n"));
+            reply := redis_client.over(line).command(redis_client.words1("PING"));
+            expect(reply.at(0).text()!!).should_be("foo");
+            expect(reply.at(1).number()).should_be(42);
+        }
+        test "several replies in one read" {
+            line := new canned_line(one_piece("+OK\r\n:7\r\n$3\r\nabc\r\n"));
+            replies := redis_client.over(line).exchange(commands_of(3));
+            expect(replies.size()).should_be(3);
+            expect(replies.at(1).number()).should_be(7);
+            expect(replies.at(2).text()!!).should_be("abc");
+        }
+        test "an exchange sends everything in one write" {
+            line := new canned_line(one_piece("+OK\r\n+OK\r\n"));
+            redis_client.over(line).exchange(commands_of(2));
+            expect(line.written.size()).should_be(1);
+        }
+        test "an error among the replies of an exchange is returned, not thrown" {
+            line := new canned_line(one_piece("+OK\r\n-ERR no\r\n"));
+            replies := redis_client.over(line).exchange(commands_of(2));
+            expect_true(replies.at(1).is_error());
+        }
+        test "a connection that is closed is an exception, and the client is over" {
+            client := redis_client.over(new canned_line(new list<string>()));
+            expect_throws<redis_exception>() { client.command(redis_client.words1("PING")); };
+            expect_false(client.is_open());
+        }
+        test "a reply that makes no sense is refused" {
+            expect_throws<redis_exception>() { parsed("?what\r\n"); };
+            expect_throws<redis_exception>() { parsed(":abc\r\n"); };
+            expect_throws<redis_exception>() { parsed("$$x\r\n"); };
+        }
+        test "an array of absurd length is refused" { expect_throws<redis_exception>() { parsed("*99999999999\r\n"); }; }
+        test "nesting too deep is refused" {
+            deep : string = "";
+            for(i : _int64 = 0; i < 40; i++) { deep = deep + "*1\r\n"; }
+            expect_throws<redis_exception>() { parsed(deep + ":1\r\n"); };
+        }
+        test "an address that is none" { expect_throws<illegal_argument_exception>() { redis_client.open("http://x"); }; }
+    }
+
+    // ================================================================ the Redis client and backend on a (fake) server
+    tests "redis_server" {
+        server : fake_redis;
+        before_each {
+            server = new fake_redis();
+            server.start();
+        }
+        after_each { server.stop(); }
+
+        test "ping" {
+            client := redis_client.open(server.address());
+            expect_true(client.ping());
+            client.close();
+        }
+        test "store and fetch" {
+            client := redis_client.open(server.address());
+            client.store("greeting", "hello");
+            expect(client.fetch("greeting")!!).should_be("hello");
+            expect_true(client.fetch("nothing") == null);
+            client.close();
+        }
+        test "a value with bytes of every kind comes back as it went" {
+            client := redis_client.open(server.address());
+            odd : string = "a\r\nb\a " + new string(new _int8[] { 0 - 61, 0 - 87 }) + "|,";
+            client.store("odd", odd);
+            expect(client.fetch("odd")!!).should_be(odd);
+            client.close();
+        }
+        test "a password" {
+            server.require_password("secret");
+            client := redis_client.open("redis://:secret@127.0.0.1:" + server.port());
+            expect_true(client.ping());
+            client.close();
+        }
+        test "a wrong password is refused" {
+            server.require_password("secret");
+            expect_throws<redis_exception>() { redis_client.open("redis://:wrong@127.0.0.1:" + server.port()); };
+        }
+        test "a database is chosen" {
+            client := redis_client.open("redis://127.0.0.1:" + server.port() + "/3");
+            expect_true(client.ping());
+            client.close();
+        }
+        test "an unknown command is an exception" {
+            client := redis_client.open(server.address());
+            expect_throws<redis_exception>() { client.command(redis_client.words1("FROBNICATE")); };
+        }
+        test "the server's clock" {
+            client := redis_client.open(server.address());
+            expect_true(client.time_ms() > 1000000000000);
+            client.close();
+        }
+        test "a transaction whose key was changed meanwhile does not run" {
+            one := redis_client.open(server.address());
+            two := redis_client.open(server.address());
+            one.store("k", "1");
+            one.command(redis_client.words2("WATCH", "k"));
+            two.store("k", "2");
+            run := new list<list<string>>();
+            run.add(redis_client.words1("MULTI"));
+            run.add(redis_client.words3("SET", "k", "from one"));
+            run.add(redis_client.words1("EXEC"));
+            replies := one.exchange(run);
+            expect_true(replies.at(2).is_null());
+            expect(one.fetch("k")!!).should_be("2");
+            one.close();
+            two.close();
+        }
+        test "a transaction whose key was not changed runs" {
+            one := redis_client.open(server.address());
+            one.command(redis_client.words2("WATCH", "k"));
+            run := new list<list<string>>();
+            run.add(redis_client.words1("MULTI"));
+            run.add(redis_client.words3("SET", "k", "from one"));
+            run.add(redis_client.words1("EXEC"));
+            replies := one.exchange(run);
+            expect(replies.at(2).size()).should_be(1);
+            expect(one.fetch("k")!!).should_be("from one");
+            one.close();
+        }
+        test "the redis backend conforms as a cas backend" {
+            backend := redis_backend.at(server.address(), 4);
+            problems := rate_backend_kit.check_cas(backend.exact());
+            expect(problems_text(problems)).should_be("");
+            backend.close();
+        }
+        test "the redis backend conforms as a counter backend" {
+            backend := redis_backend.at(server.address(), 4);
+            problems := rate_backend_kit.check_counters(backend.counters());
+            expect(problems_text(problems)).should_be("");
+            backend.close();
+        }
+        test "the kit's threads really do collide on the fake server" {
+            backend := redis_backend.at(server.address(), 4);
+            rate_backend_kit.check_cas(backend.exact());
+            expect_true(server.refused_execs() > 0);
+            backend.close();
+        }
+        test "two machines, one limit: stores on separate connections share the counts" {
+            one := new cas_rate_store(redis_backend.at(server.address(), 1).exact(), "t:", false);
+            two := new cas_rate_store(redis_backend.at(server.address(), 1).exact(), "t:", false);
+            rule := rule_of(3, 60000, 0, 0);
+            expect_true(one.check("b", "ip:1", rule, 1, 5000000).allowed);
+            expect_true(two.check("b", "ip:1", rule, 1, 5000000).allowed);
+            expect_true(one.check("b", "ip:1", rule, 1, 5000000).allowed);
+            expect_false(two.check("b", "ip:1", rule, 1, 5000000).allowed);
+            one.close();
+            two.close();
+        }
+        test "threads on two machines cannot let more through than the limit" {
+            stores := new list<rate_store>();
+            stores.add(new cas_rate_store(redis_backend.at(server.address(), 2).exact(), "t:", false));
+            stores.add(new cas_rate_store(redis_backend.at(server.address(), 2).exact(), "t:", false));
+            rule := rule_of(40, 3600000, 0, 0);
+            workers := new list<thread>();
+            counted := new list<list<_int64>>();
+            for(w : _int64 = 0; w < 4; w++) {
+                mine := new list<_int64>();
+                counted.add(mine);
+                worker := new thread("hammer " + w, 1, shared_hammer);
+                workers.add(worker);
+                worker.start(new object[] { stores.at(w % 2), rule, mine });
+            }
+            foreach(worker in workers) { worker.join(); }
+            total : _int64 = 0;
+            foreach(mine in counted) { total += mine.size(); }
+            expect(total).should_be(40);
+            foreach(store in stores) { store.close(); }
+        }
+        test "the counters over redis" {
+            store := new counter_rate_store(redis_backend.at(server.address(), 2).counters(), "t:", false);
+            expect(through(store, rule_of(5, 60000, 0, 0), "ip:1", 5000000, 9)).should_be(5);
+            store.close();
+        }
+        test "the clock of the server is used" {
+            server.use_clock({ -> 9000000 });
+            store := new cas_rate_store(redis_backend.at(server.address(), 1).exact(), "t:", true);
+            rule := rule_of(1, 60000, 0, 0);
+            store.check("b", "ip:1", rule, 1, 5000000);
+            refused := store.check("b", "ip:1", rule, 1, 5000100);
+            expect(refused.reset_at_ms).should_be(9000000 + 60000);
+            store.close();
+        }
+        test "a connection that broke is made again at the next call" {
+            first_address.value = server.address();
+            backend := new redis_backend({ -> (redis_client) return redis_client.open(first_address.value); }, 1);
+            expect(backend.add("k", 1, 60000)).should_be(1);
+            server.stop();
+            expect_throws<exception>() { backend.add("k", 1, 60000); };
+            server2 := new fake_redis();
+            server2.start();
+            first_address.value = server2.address();
+            expect(backend.add("k", 1, 60000)).should_be(1);
+            backend.close();
+            server2.stop();
+        }
+        test "a server that cannot be reached is an exception" {
+            dead := new fake_redis();
+            address : string = dead.address();
+            dead.stop();
+            expect_throws<exception>() { redis_backend.at(address, 1).add("k", 1, 1000); };
+        }
+    }
+
+    // ================================================================ overflow: setting a bucket's count, to see that no one gets over it
+    // Each of these runs against every store that is in our hands: memory, a SQLite database, and the two shared stores (exact and
+    // sliding) on the in-memory backend. `fill` puts a caller at any count in one step, so the limit's edge is tested without
+    // making thousands of calls to reach it.
+    tests "overflow" {
+        test "a caller filled to the limit is refused, again and again" {
+            for(kind : _int64 = 0; kind < 4; kind++) {
+                if(!kind_usable(kind)) { continue; }
+                store := store_of_kind(kind);
+                rule := rule_of(5, 60000, 0, 0);
+                filled(store).fill("b", "ip:1", rule, 5, 0, 5000000);
+                refused : _int64 = 0;
+                for(i : _int64 = 0; i < 20; i++) { if(!store.check("b", "ip:1", rule, 1, 5000000).allowed) { refused++; } }
+                expect(refused).named(kind_name(kind)).should_be(20);
+            }
+        }
+        test "a caller filled to one below the limit gets exactly one more" {
+            for(kind : _int64 = 0; kind < 4; kind++) {
+                if(!kind_usable(kind)) { continue; }
+                store := store_of_kind(kind);
+                rule := rule_of(5, 60000, 0, 0);
+                filled(store).fill("b", "ip:1", rule, 4, 0, 5000000);
+                expect(through(store, rule, "ip:1", 5000000, 10)).named(kind_name(kind)).should_be(1);
+            }
+        }
+        test "a caller filled far over the limit stays refused: the count does not wrap, nothing slips through" {
+            for(kind : _int64 = 0; kind < 4; kind++) {
+                if(!kind_usable(kind)) { continue; }
+                store := store_of_kind(kind);
+                rule := rule_of(5, 60000, 0, 0);
+                filled(store).fill("b", "ip:1", rule, 1000000, 0, 5000000);
+                expect(through(store, rule, "ip:1", 5000000, 50)).named(kind_name(kind)).should_be(0);
+                expect(through(store, rule, "ip:1", 5030000, 50)).named(kind_name(kind) + " half a window later").should_be(0);
+            }
+        }
+        test "a caller filled to the limit has it back when the windows have passed" {
+            for(kind : _int64 = 0; kind < 4; kind++) {
+                if(!kind_usable(kind)) { continue; }
+                store := store_of_kind(kind);
+                rule := rule_of(5, 60000, 0, 0);
+                filled(store).fill("b", "ip:1", rule, 5, 0, 5000000);
+                expect(through(store, rule, "ip:1", 5130000, 9)).named(kind_name(kind)).should_be(5);
+            }
+        }
+        test "a refusal says when to come back, and a call at that time is let through" {
+            for(kind : _int64 = 0; kind < 4; kind++) {
+                if(!kind_usable(kind)) { continue; }
+                store := store_of_kind(kind);
+                rule := rule_of(5, 60000, 0, 0);
+                filled(store).fill("b", "ip:1", rule, 5, 0, 5000000);
+                refused := store.check("b", "ip:1", rule, 1, 5010000);
+                expect_false(refused.allowed);
+                expect_true(refused.reset_at_ms > 5010000);
+                expect_true(refused.reset_at_ms <= 5000000 + 2 * 60000);
+                expect_true(store.check("b", "ip:1", rule, 1, refused.reset_at_ms + 1).allowed);
+            }
+        }
+        test "a call that is heavier than what is left is refused whole" {
+            for(kind : _int64 = 0; kind < 4; kind++) {
+                if(!kind_usable(kind)) { continue; }
+                store := store_of_kind(kind);
+                rule := rule_of(5, 60000, 0, 0);
+                filled(store).fill("b", "ip:1", rule, 3, 0, 5000000);
+                expect_false(store.check("b", "ip:1", rule, 3, 5000000).allowed);
+                expect_true(store.check("b", "ip:1", rule, 2, 5000000).allowed);
+                expect_false(store.check("b", "ip:1", rule, 1, 5000000).allowed);
+            }
+        }
+        test "the burst window refuses a caller that has used the burst allowance, with the long window nearly empty" {
+            for(kind : _int64 = 0; kind < 4; kind++) {
+                if(!kind_usable(kind)) { continue; }
+                store := store_of_kind(kind);
+                rule := rule_of(100, 3600000, 5, 1000);
+                filled(store).fill("b", "ip:1", rule, 1, 5, 5000000);
+                refused := store.check("b", "ip:1", rule, 1, 5000000);
+                expect_false(refused.allowed);
+                expect(refused.scope).named(kind_name(kind)).should_be(rate_result.BURST);
+            }
+        }
+        test "the burst allowance comes back by itself while the long window stays used" {
+            for(kind : _int64 = 0; kind < 4; kind++) {
+                if(!kind_usable(kind)) { continue; }
+                store := store_of_kind(kind);
+                rule := rule_of(100, 3600000, 5, 1000);
+                filled(store).fill("b", "ip:1", rule, 50, 5, 5000000);
+                expect(through(store, rule, "ip:1", 5003000, 20)).named(kind_name(kind)).should_be(5);
+            }
+        }
+        test "a caller over the long window is refused by it even with the burst window empty" {
+            for(kind : _int64 = 0; kind < 4; kind++) {
+                if(!kind_usable(kind)) { continue; }
+                store := store_of_kind(kind);
+                rule := rule_of(20, 3600000, 5, 1000);
+                filled(store).fill("b", "ip:1", rule, 20, 0, 5000000);
+                refused := store.check("b", "ip:1", rule, 1, 5000000);
+                expect_false(refused.allowed);
+                expect(refused.scope).named(kind_name(kind)).should_be(rate_result.WINDOW);
+            }
+        }
+        test "a filled caller does not touch another caller or another bucket" {
+            for(kind : _int64 = 0; kind < 4; kind++) {
+                if(!kind_usable(kind)) { continue; }
+                store := store_of_kind(kind);
+                rule := rule_of(5, 60000, 0, 0);
+                filled(store).fill("b", "ip:1", rule, 5, 0, 5000000);
+                expect_true(store.check("b", "ip:2", rule, 1, 5000000).allowed);
+                expect_true(store.check("other", "ip:1", rule, 1, 5000000).allowed);
+                expect_false(store.check("b", "ip:1", rule, 1, 5000000).allowed);
+            }
+        }
+        test "fill replaces what the caller had" {
+            for(kind : _int64 = 0; kind < 4; kind++) {
+                if(!kind_usable(kind)) { continue; }
+                store := store_of_kind(kind);
+                rule := rule_of(5, 60000, 0, 0);
+                through(store, rule, "ip:1", 5000000, 5);
+                filled(store).fill("b", "ip:1", rule, 1, 0, 5000000);
+                expect(through(store, rule, "ip:1", 5000000, 10)).named(kind_name(kind)).should_be(4);
+            }
+        }
+        test "a caller filled to nothing has the whole limit" {
+            for(kind : _int64 = 0; kind < 4; kind++) {
+                if(!kind_usable(kind)) { continue; }
+                store := store_of_kind(kind);
+                rule := rule_of(5, 60000, 0, 0);
+                through(store, rule, "ip:1", 5000000, 5);
+                filled(store).fill("b", "ip:1", rule, 0, 0, 5000000);
+                expect(through(store, rule, "ip:1", 5000000, 10)).named(kind_name(kind)).should_be(5);
+            }
+        }
+        test "a sliding long window filled to the limit is refused too" {
+            for(kind : _int64 = 0; kind < 3; kind++) {
+                if(!kind_usable(kind)) { continue; }
+                store := store_of_kind(kind);
+                rule := rule_of(5, 60000, 0, 0);
+                rule.sliding = true;
+                filled(store).fill("b", "ip:1", rule, 5, 0, 5000000);
+                expect(through(store, rule, "ip:1", 5000000, 10)).named(kind_name(kind)).should_be(0);
+            }
+        }
+        test "shadow mode filled over the limit still lets everything through and says it would have refused" {
+            for(kind : _int64 = 0; kind < 4; kind++) {
+                if(!kind_usable(kind)) { continue; }
+                store := store_of_kind(kind);
+                rule := rule_of(5, 60000, 0, 0);
+                rule.mode = rate_rule.SHADOW;
+                filled(store).fill("b", "ip:1", rule, 50, 0, 5000000);
+                result := store.check("b", "ip:1", rule, 1, 5000000);
+                expect_true(result.allowed);
+                expect_true(result.would_block);
+            }
+        }
+        test "a rule that is off lets a filled caller through" {
+            for(kind : _int64 = 0; kind < 4; kind++) {
+                if(!kind_usable(kind)) { continue; }
+                store := store_of_kind(kind);
+                rule := rule_of(5, 60000, 0, 0);
+                filled(store).fill("b", "ip:1", rule, 50, 0, 5000000);
+                rule.mode = rate_rule.OFF;
+                expect(through(store, rule, "ip:1", 5000000, 5)).named(kind_name(kind)).should_be(5);
+            }
+        }
+        test "threads racing for the last calls cannot let more through than are left" {
+            for(kind : _int64 = 0; kind < 4; kind++) {
+                if(!kind_usable(kind)) { continue; }
+                store := store_of_kind(kind);
+                rule := rule_of(50, 3600000, 0, 0);
+                filled(store).fill("hammer", "ip:1", rule, 40, 0, 5000000);
+                workers := new list<thread>();
+                counted := new list<list<_int64>>();
+                for(w : _int64 = 0; w < 4; w++) {
+                    mine := new list<_int64>();
+                    counted.add(mine);
+                    worker := new thread("last calls " + w, 1, shared_hammer);
+                    workers.add(worker);
+                    worker.start(new object[] { store, rule, mine });
+                }
+                foreach(worker in workers) { worker.join(); }
+                total : _int64 = 0;
+                foreach(mine in counted) { total += mine.size(); }
+                // 10 are left: the exact stores let exactly 10 through, the sliding one never more (a race can take calls back)
+                if(kind == 3) { expect_true(total <= 10); }
+                else { expect(total).named(kind_name(kind)).should_be(10); }
+            }
+        }
+        test "the same through the shared stores on a SQL backend and on Redis" {
+            if(!sqlite.available()) { skip_test("this machine has no SQLite library: nothing to test"); }
+            sql := new cas_rate_store(new sql_cas_backend(sqlite.memory(), { -> (_int64) return 5000000; }), "t:", false);
+            rule := rule_of(5, 60000, 0, 0);
+            filled(sql).fill("b", "ip:1", rule, 5, 0, 5000000);
+            expect(through(sql, rule, "ip:1", 5000000, 5)).should_be(0);
+            filled(sql).fill("b", "ip:1", rule, 4, 0, 5000000);
+            expect(through(sql, rule, "ip:1", 5000000, 5)).should_be(1);
+            redis := new fake_redis();
+            redis.start();
+            shared := new cas_rate_store(redis_backend.at(redis.address(), 1).exact(), "t:", false);
+            filled(shared).fill("b", "ip:1", rule, 5, 0, 5000000);
+            expect(through(shared, rule, "ip:1", 5000000, 5)).should_be(0);
+            filled(shared).fill("b", "ip:1", rule, 4, 0, 5000000);
+            expect(through(shared, rule, "ip:1", 5000000, 5)).should_be(1);
+            shared.close();
+            redis.stop();
+        }
+        test "a SQLite file keeps a filled caller across stores" {
+            if(!sqlite.available()) { skip_test("this machine has no SQLite library: nothing to test"); }
+            rule := rule_of(5, 60000, 0, 0);
+            first := sqlite_rate_store.in_file(base_dir + "/filled.db");
+            filled(first).fill("b", "ip:1", rule, 5, 0, 5000000);
+            first.close();
+            second := sqlite_rate_store.in_file(base_dir + "/filled.db");
+            expect(through(second, rule, "ip:1", 5000000, 3)).should_be(0);
+            second.close();
+        }
+        test "a secret key that is filled is kept as its fingerprint" {
+            if(!sqlite.available()) { skip_test("this machine has no SQLite library: nothing to test"); }
+            rule := rule_of(5, 60000, 0, 0);
+            store := sqlite_rate_store.in_file(base_dir + "/secret_filled.db");
+            filled(store).fill("b", "h:my-secret-api-key", rule, 5, 0, 5000000);
+            store.close();
+            raw := sqlite.open(base_dir + "/secret_filled.db");
+            expect_false(raw.sql("select key from rate_limit_counters").text().contains("my-secret-api-key"));
+            raw.close();
+        }
+    }
+
+    // ================================================================ on a limited server, over HTTP
+    tests "limited_server" {
+        test "two servers on one Redis share the limit of a route" {
+            redis := new fake_redis();
+            redis.start();
+            first := new shared_service_server(new shared_routes());
+            second := new shared_service_server(new shared_routes());
+            first.server().show_errors = false;
+            second.server().show_errors = false;
+            first.rate_limits().use_store(new cas_rate_store(redis_backend.at(redis.address(), 2).exact(), "app:", false));
+            second.rate_limits().use_store(new cas_rate_store(redis_backend.at(redis.address(), 2).exact(), "app:", false));
+            first.rate_limits().set_clock({ -> backend_time.now });
+            second.rate_limits().set_clock({ -> backend_time.now });
+            one : string = "http://127.0.0.1:" + first.start(0, true);
+            two : string = "http://127.0.0.1:" + second.start(0, true);
+            expect(http.GET(one + "/shared").status).should_be(200);
+            expect(http.GET(two + "/shared").status).should_be(200);
+            expect(http.GET(one + "/shared").status).should_be(200);
+            expect(http.GET(two + "/shared").status).should_be(429);
+            expect(http.GET(one + "/shared").status).should_be(429);
+            first.stop();
+            second.stop();
+            redis.stop();
+            http.use(new http_client());
+        }
+        test "use_redis and use_redis_counters set the stores" {
+            redis := new fake_redis();
+            redis.start();
+            web := new http_server();
+            limits := rate_limiting.of(web);
+            limits.use_redis(redis.address());
+            expect_true(limits.store() is cas_rate_store);
+            limits.use_redis_counters(redis.address());
+            expect_true(limits.store() is counter_rate_store);
+            limits.store().close();
+            redis.stop();
+        }
+        test "use_cas and use_counters take any backend" {
+            web := new http_server();
+            limits := rate_limiting.of(web);
+            limits.use_cas(new memory_backend().cas());
+            expect_true(limits.store() is cas_rate_store);
+            limits.use_counters(new memory_backend().counters());
+            expect_true(limits.store() is counter_rate_store);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- the pieces the tests above use
+
+/** the stores that are in our hands, by number: 0 memory, 1 SQLite, 2 exact shared (cas on the memory backend), 3 sliding shared (counters) */
+def store_of_kind(kind: _int64) : rate_store {
+    if(kind == 0) { return new memory_rate_store(1000); }
+    if(kind == 1) { return new sqlite_rate_store(sqlite.memory(), true); }
+    if(kind == 2) { return new cas_rate_store(new memory_backend().cas(), "t:", false); }
+    return new counter_rate_store(new memory_backend().counters(), "t:", false);
+}
+
+/** the SQLite store needs the SQLite library, which a small machine may not have */
+def kind_usable(kind: _int64) : bool {
+    return kind != 1 || sqlite.available();
+}
+
+def kind_name(kind: _int64) : string {
+    if(kind == 0) { return "the memory store"; }
+    if(kind == 1) { return "the SQLite store"; }
+    if(kind == 2) { return "the exact shared store"; }
+    return "the sliding shared store";
+}
+
+/** a store as the one that can be filled (they all can) */
+def filled(store: rate_store) : rate_fillable {
+    return store as rate_fillable;
+}
+
+@server
+interface shared_service {
+    @GET("/shared") @rate_limit(3, 60000)
+    def shared() : string;
+}
+
+class shared_routes : shared_service {
+    override def shared() : string { return "shared"; }
+}
+
+def commands_of(n: _int64) : list<list<string>> {
+    l := new list<list<string>>();
+    for(i : _int64 = 0; i < n; i++) { l.add(redis_client.words1("PING")); }
+    return l;
+}
+
+/** what a thread of the tests does: 40 calls against a store, counting those let through */
+def shared_hammer(args: object[]) : int {
+    store := args[0] as rate_store;
+    rule := args[1] as rate_rule;
+    mine := args[2] as list<_int64>;
+    for(i : _int64 = 0; i < 40; i++) {
+        if(store.check("hammer", "ip:1", rule, 1, 5000000).allowed) { mine.add(1); }
+    }
+    return 0;
+}
+
+/** a cas backend that is not atomic: it reads, waits a moment, writes - and so loses what others wrote in between */
+class lossy_backend : rate_cas_backend {
+    private values := new hash_map<string, string>();
+
+    override def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string {
+        old : string? = null;
+        lock(self) { old = values.at(key); }
+        made : string = change(old);
+        thread.sleep(1);
+        lock(self) { values.put(key, made); }
+        return made;
+    }
+
+    override def clock_ms() : _int64 { return 0 - 1; }
+    override def close() { }
+}
+
+/** a counter backend whose counters never expire */
+class immortal_backend : rate_counter_backend {
+    private counters := new hash_map<string, _int64>();
+
+    override def add(key: string, delta: _int64, ttl_ms: _int64) : _int64 {
+        total : _int64 = 0;
+        lock(self) {
+            total = counters.at_or_default(key, 0) + delta;
+            counters.put(key, total);
+        }
+        return total;
+    }
+
+    override def read(key: string) : _int64 {
+        total : _int64 = 0;
+        lock(self) { total = counters.at_or_default(key, 0); }
+        return total;
+    }
+
+    override def clock_ms() : _int64 { return 0 - 1; }
+    override def close() { }
+}
+
+/** a cas backend that writes down what it is asked and has no clock */
+class spying_backend : rate_cas_backend {
+    keys := new list<string>();
+    ttls := new list<_int64>();
+    private values := new hash_map<string, string>();
+
+    override def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string {
+        made : string = "";
+        lock(self) {
+            keys.add(key);
+            ttls.add(ttl_ms);
+            made = change(values.at(key));
+            values.put(key, made);
+        }
+        return made;
+    }
+
+    override def clock_ms() : _int64 { return 0 - 1; }
+    override def close() { }
+}
+
+/** a counter backend that counts how often it is called */
+class spying_counter_backend : rate_counter_backend {
+    calls : _int64 = 0;
+
+    override def add(key: string, delta: _int64, ttl_ms: _int64) : _int64 { calls++; return delta; }
+    override def read(key: string) : _int64 { calls++; return 0; }
+    override def clock_ms() : _int64 { calls++; return 0 - 1; }
+    override def close() { }
+}
+
+/** a cas backend that is down */
+class failing_backend : rate_cas_backend {
+    override def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string {
+        throw new illegal_state_exception("the platform is down");
+    }
+    override def clock_ms() : _int64 { return 0 - 1; }
+    override def close() { }
+}

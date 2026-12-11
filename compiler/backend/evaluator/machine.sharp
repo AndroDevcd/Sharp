@@ -1,0 +1,525 @@
+mod backend.evaluator;
+
+import (
+    std.io,
+    backend.types.declarations,
+    backend.finalizer.ir,
+    backend.finalizer.layout,
+    backend.optimizer.passes.values
+)
+
+/**
+ * THE MACHINE: the IR of one function, run in a frame of its own
+ *
+ * It is the VM in small, for the instructions whose result is the same
+ * wherever and whenever they run. A frame has one cell for each slot of the
+ * function, as the VM's frame has. A cell holds a whole number, a decimal or
+ * a reference, and says which - or that nothing wrote it yet:
+ *
+ *      int_constant, decimal_constant, null, copy, convert         values moved (a whole number cut to a smaller type
+ *                                                                  where the instruction says so)
+ *      int_binary, int_immediate, decimal_binary, negate, not,     values worked out - by folding.sharp, the very rules
+ *      int_compare, decimal_compare                                constant folding uses, so that the result is the VM's
+ *      label, jump, jump_if, jump_unless, jump_table, value_table  the way through the function
+ *      call (of a function, by name)                               the same machine, one frame deeper
+ *      return, return_value                                        the end
+ *
+ * OBJECTS AND ARRAYS MADE HERE live in the machine's own heap (objects.sharp),
+ * and a reference is the number of one of them:
+ *
+ *      new_object, get_field, set_field                            an object of the machine: a cell for each field
+ *      new_array, get_element, set_element, length                 an array of the machine
+ *      is_null, same_object, not_null
+ *
+ * A function may make objects, fill them, hand them to the functions it
+ * calls (a constructor is one) and read them back: all of it happens here and
+ * nothing of it is ever seen by the program. There is no way for the machine
+ * to reach an object that existed before: it is handed numbers only, and it
+ * cannot read a static.
+ *
+ *      math                                                        a function of std.math (`sin`, `sqrt`, `pow` ...):
+ *                                                                  the VM's own, asked now (math_folding.sharp)
+ *
+ * TEXT (texts.sharp says more):
+ *
+ *      text                                                        a string of the machine: an array of characters
+ *      call of string's own functions that are VM code             done here as the VM does them: a string out of
+ *                                                                  characters, two joined, compared, searched, its
+ *                                                                  hash, its case, a whole number added
+ *
+ * Everything else of `string` is library code like any other, and is run.
+ *
+ * EVERYTHING ELSE GIVES UP - a static, a fiber local, native code, an `asm`
+ * instruction, a function value, a virtual call, a lock, a throw, a
+ * cast - and so does an instruction above
+ * where the VM would raise (a division by zero, a null object, a position
+ * outside an array, a negative length) or that cannot be worked out exactly
+ * (a shift by more than 63, a decimal that is not a number). Giving up means
+ * the call that was asked about stays a call, and the program does all of it
+ * itself, where and when it always did.
+ *
+ * A function with a `try` is not run (what it catches is the VM's affair),
+ * nor one that is timed by -profile (it would be missing from the table).
+ *
+ * Every instruction is a step, of whatever kind, in whichever frame: `start`
+ * says how many there may be, and running out gives up like anything else.
+ *
+ *      C++ comparison: the interpreter loop of runtime/virtual_machine.cpp,
+ *      for a tenth of its instructions.
+ */
+
+/**
+ * Is this static the mark "the static part of this class has run" (`@static_init_flag`) of a
+ * class of the STANDARD LIBRARY? The code that makes an object of a class with a static part
+ * asks it first, and runs the static part when it has not (`new int(...)`: every number that
+ * is boxed). The machine answers "it has": the static part gives its statics their values, and
+ * the machine can read no static - so nothing run here can depend on whether it ran. What is
+ * lost is the MOMENT it runs, when the call it stood in is worked out here: it then runs at the
+ * next place that asks, as it would if the call had never been written. For the library's
+ * classes that moment shows nowhere. A class of the program may print in its static part, and
+ * there the moment does show: for those the machine gives up, as for every other static.
+ */
+def is_library_start_flag(field: sharp_declaration?) : _int64 {
+    if(field == null || field!!.owner == null || field!!.name != "@static_init_flag") { return 0; }
+    module_name : string = field!!.owner!!.module.name;
+    return module_name == "std" || module_name.starts_with("std.") || module_name == "platform" || module_name.starts_with("platform.");
+}
+
+/** how a run ended */
+const GIVEN_UP              : _int64 = 0;
+const ENDED_WITH_A_VALUE    : _int64 = 1;   // in result_whole / result_real, of the kind result_holds says
+const ENDED_WITHOUT_A_VALUE : _int64 = 2;   // a plain `return`
+const ENDED_OUTSIDE         : _int64 = 3;   // a stretch of code was run, and left: at the instruction `left_at`
+
+/** what a cell holds */
+const HOLDS_NOTHING : _int64 = 0;
+const HOLDS_WHOLE   : _int64 = 1;
+const HOLDS_DECIMAL : _int64 = 2;
+const HOLDS_OBJECT  : _int64 = 3;   // the number of an object of the machine's heap; 0 is null
+
+class evaluation_machine {
+    layout : program_layout;
+    steps_left : _int64 = 0;
+    heap : machine_heap;
+    result_whole : _int64 = 0;
+    result_real : decimal = 0;
+    result_holds : _int64 = HOLDS_NOTHING;
+    left_at : _int64 = 0;           // ENDED_OUTSIDE: the first instruction outside the stretch
+    everywhere : _int8[];           // (`inside` for a whole function: no stretch)
+    value : folded;
+    // where the labels of the functions met in this evaluation are; forgotten when it is over,
+    // since the passes change the code between two evaluations
+    text_function : _int8[];        // per function address: which text function of the VM it is (TEXT_FUNCTION_...), + 1; 0: not asked yet
+    places : list<number_list>;     // the lists made in this evaluation
+    place_of_function : _int64[];   // per function address: which of them is its, + 1 (0: not made yet)
+    met : number_list;
+
+    evaluation_machine(layout: program_layout) {
+        self->layout = layout;
+        value = new folded();
+        everywhere = new _int8[0];
+        text_function = new _int8[0];
+        heap = new machine_heap();
+        places = new list<number_list>();
+        place_of_function = new _int64[0];
+        met = new number_list();
+    }
+
+    /** before an evaluation: it may run this many instructions */
+    def start(steps: _int64) {
+        steps_left = steps;
+        heap.clear();
+        if(sizeof(place_of_function) < layout.functions.size()) { place_of_function = new _int64[layout.functions.size() + 64]; }
+        if(sizeof(text_function) < layout.functions.size()) { text_function = new _int8[layout.functions.size() + 64]; }
+    }
+
+    /** after it: what was learned about the code, and every object made, is forgotten */
+    def finish() {
+        for(i : _int64 = 0; i < met.count; i++) { place_of_function[met.at(i)] = 0; }
+        places.clear();
+        met.count = 0;
+        heap.clear();
+    }
+
+    /** the index of every label of the function's code (worked out once per evaluation) */
+    def places_of(called: function_layout, code: ir_function) : number_list {
+        known : _int64 = place_of_function[called.address];
+        if(known > 0) { return places.at(known - 1); }
+        found := new number_list();
+        for(i : _int64 = 0; i < code.label_count; i++) { found.add(0 - 1); }
+        total : _int64 = code.instructions.size();
+        for(i : _int64 = 0; i < total; i++) {
+            made := code.instructions.at(i);
+            if(made.kind == IR_LABEL) { found.replace(made.number, i); }
+        }
+        places.add(found);
+        place_of_function[called.address] = places.size();
+        met.add(called.address);
+        return found;
+    }
+
+    /**
+     * Run `called` with these arguments (`in_holds[a]` says which of in_wholes[a] / in_reals[a]
+     * argument a is): ENDED_WITH_A_VALUE (in result_...), ENDED_WITHOUT_A_VALUE, or GIVEN_UP.
+     */
+    def run(called: function_layout, in_wholes: _int64[], in_reals: decimal[], in_holds: _int8[], count: _int64, depth: _int64) : _int64 {
+        if(called.ir == null || called.profiled != 0 || depth > DEEPEST_CALL) { return GIVEN_UP; }
+        which : _int64 = text_function[called.address];
+        if(which == 0) {
+            which = text_function_named(called.full_name) + 1;
+            text_function[called.address] = which;
+        }
+        if(which > 1) { return run_text_function(self, which - 1, in_wholes, in_holds, count); }
+        code : ir_function = called.ir!!;
+        if(code.left_alone == 1) { return GIVEN_UP; }       // `@unoptimized`: never run while compiling
+        if(code.tries.size() > 0) { return GIVEN_UP; }
+        if(count != (1 - called.is_static) + called.parameter_count() || count > code.slot_count()) { return GIVEN_UP; }
+        size : _int64 = code.slot_count();
+        wholes := new _int64[size + 1];
+        reals := new decimal[size + 1];
+        holds := new _int8[size + 1];
+        for(a : _int64 = 0; a < count; a++) {
+            if(code.slot_kinds.at(a) != in_holds[a]) { return GIVEN_UP; }       // (SLOT_INT, SLOT_DEC, SLOT_REF are 1, 2, 3 as HOLDS_...)
+            wholes[a] = in_wholes[a];
+            reals[a] = in_reals[a];
+            holds[a] = in_holds[a];
+        }
+        return execute(code, places_of(called, code), wholes, reals, holds, 0, everywhere, depth);
+    }
+
+    /** the index of every label of `code`, worked out now (for code that is no function of its own: a stretch) */
+    def label_places_of(code: ir_function) : number_list {
+        found := new number_list();
+        for(i : _int64 = 0; i < code.label_count; i++) { found.add(0 - 1); }
+        total : _int64 = code.instructions.size();
+        for(i : _int64 = 0; i < total; i++) {
+            made := code.instructions.at(i);
+            if(made.kind == IR_LABEL) { found.replace(made.number, i); }
+        }
+        return found;
+    }
+
+    /**
+     * Run `code` from instruction `start`, in the frame given (a cell for each slot: holds[s] says
+     * which of wholes[s] / reals[s] it is; the frame is changed as the code runs).
+     *
+     * `inside` empty: a whole function - until it returns (ENDED_WITH_A_VALUE, ENDED_WITHOUT_A_VALUE).
+     * `inside` with a 1 for every instruction of a STRETCH of the code: until the first
+     * instruction that is not of the stretch is reached - ENDED_OUTSIDE, and `left_at` says
+     * which. A `return` inside a stretch gives up (the stretch is a loop: it is left, not the
+     * function).
+     */
+    def execute(code: ir_function, label_places: number_list, wholes: _int64[], reals: decimal[], holds: _int8[], start: _int64,
+                inside: _int8[], depth: _int64) : _int64 {
+        instructions := code.instructions;
+        total : _int64 = instructions.size();
+        bounded : _int64 = sizeof(inside) > 0;
+        at : _int64 = start;
+        while(at < total) {
+            if(bounded == 1 && inside[at] == 0) {
+                left_at = at;
+                return ENDED_OUTSIDE;
+            }
+            steps_left--;
+            if(steps_left < 0) { return GIVEN_UP; }
+            made := instructions.at(at);
+            at++;
+            kind : _int64 = made.kind;
+            if(kind == IR_LINE || kind == IR_LABEL || kind == IR_NOP) { continue; }
+
+            // ---- whole numbers
+            if(kind == IR_INT_CONSTANT) {
+                wholes[made.target] = made.number;
+                holds[made.target] = HOLDS_WHOLE;
+                continue;
+            }
+            if(kind == IR_INT_BINARY) {
+                if(holds[made.first] != HOLDS_WHOLE || holds[made.second] != HOLDS_WHOLE) { return GIVEN_UP; }
+                fold_whole_operation(made.number, wholes[made.first], wholes[made.second], value);
+                if(value.known == 0) { return GIVEN_UP; }
+                wholes[made.target] = value.whole;
+                holds[made.target] = HOLDS_WHOLE;
+                continue;
+            }
+            if(kind == IR_INT_IMMEDIATE) {
+                if(holds[made.first] != HOLDS_WHOLE) { return GIVEN_UP; }
+                fold_whole_operation(made.number, wholes[made.first], made.detail, value);
+                if(value.known == 0) { return GIVEN_UP; }
+                wholes[made.target] = value.whole;
+                holds[made.target] = HOLDS_WHOLE;
+                continue;
+            }
+            if(kind == IR_INT_COMPARE) {
+                if(holds[made.first] != HOLDS_WHOLE || holds[made.second] != HOLDS_WHOLE) { return GIVEN_UP; }
+                wholes[made.target] = whole_comparison(made.number, wholes[made.first], wholes[made.second]);
+                holds[made.target] = HOLDS_WHOLE;
+                continue;
+            }
+            if(kind == IR_COPY) {
+                from : _int64 = holds[made.first];
+                if(from == HOLDS_NOTHING) { return GIVEN_UP; }
+                if(from == HOLDS_WHOLE) { wholes[made.target] = narrowed(wholes[made.first], made.number); }
+                else if(from == HOLDS_DECIMAL) { reals[made.target] = reals[made.first]; }
+                else { wholes[made.target] = wholes[made.first]; }
+                holds[made.target] = from;
+                continue;
+            }
+
+            // ---- the way through the function
+            if(kind == IR_JUMP_IF || kind == IR_JUMP_UNLESS) {
+                if(holds[made.first] != HOLDS_WHOLE) { return GIVEN_UP; }
+                taken : _int64 = wholes[made.first] != 0;
+                if(kind == IR_JUMP_UNLESS) { taken = !taken; }
+                if(taken) {
+                    at = label_places.at(made.number);
+                    if(at < 0) { return GIVEN_UP; }
+                }
+                continue;
+            }
+            if(kind == IR_JUMP) {
+                at = label_places.at(made.number);
+                if(at < 0) { return GIVEN_UP; }
+                continue;
+            }
+            if(kind == IR_RETURN_VALUE) {
+                if(bounded == 1) { return GIVEN_UP; }
+                result_holds = holds[made.first];
+                if(result_holds == HOLDS_NOTHING) { return GIVEN_UP; }
+                result_real = reals[made.first];
+                if(result_holds == HOLDS_WHOLE) { result_whole = narrowed(wholes[made.first], made.number); }
+                else { result_whole = wholes[made.first]; }
+                return ENDED_WITH_A_VALUE;
+            }
+            if(kind == IR_RETURN) {
+                if(bounded == 1) { return GIVEN_UP; }
+                return ENDED_WITHOUT_A_VALUE;
+            }
+            if(kind == IR_CALL) {
+                if(made.number != CALL_HOW_DIRECT || made.declaration == null || made.arguments == null) { return GIVEN_UP; }
+                address : _int64 = made.declaration!!.address;
+                if(address < 0 || address >= layout.functions.size()) { return GIVEN_UP; }
+                given : number_list = made.arguments!!;
+                out_wholes := new _int64[given.count + 1];
+                out_reals := new decimal[given.count + 1];
+                out_holds := new _int8[given.count + 1];
+                for(a : _int64 = 0; a < given.count; a++) {
+                    slot : _int64 = given.at(a);
+                    if(holds[slot] == HOLDS_NOTHING) { return GIVEN_UP; }
+                    out_wholes[a] = wholes[slot];
+                    out_reals[a] = reals[slot];
+                    out_holds[a] = holds[slot];
+                }
+                ended : _int64 = run(layout.functions.at(address), out_wholes, out_reals, out_holds, given.count, depth + 1);
+                if(ended == GIVEN_UP) { return GIVEN_UP; }
+                if(made.target >= 0) {
+                    if(ended != ENDED_WITH_A_VALUE || code.slot_kinds.at(made.target) != result_holds) { return GIVEN_UP; }
+                    wholes[made.target] = result_whole;
+                    reals[made.target] = result_real;
+                    holds[made.target] = result_holds;
+                }
+                continue;
+            }
+
+            // ---- text
+            if(kind == IR_TEXT) {
+                if(made.number < 0 || made.number >= layout.strings.count()) { return GIVEN_UP; }
+                made_text : _int64 = heap.text_from(layout.strings.texts.at(made.number));
+                if(made_text == 0) { return GIVEN_UP; }
+                // the one shared string of a literal that is only read: nobody may write into it
+                if(made.detail == TEXT_SHARED) { heap.objects.at(made_text - 1).locked = 1; }
+                wholes[made.target] = made_text;
+                holds[made.target] = HOLDS_OBJECT;
+                continue;
+            }
+
+            // ---- "has the static part of this class run?", asked before an object of it is made
+            if(kind == IR_GET_STATIC) {
+                if(!is_library_start_flag(made.declaration)) { return GIVEN_UP; }
+                wholes[made.target] = 1;
+                holds[made.target] = HOLDS_WHOLE;
+                continue;
+            }
+
+            // ---- objects of the machine
+            if(kind == IR_GET_FIELD) {
+                if(holds[made.first] != HOLDS_OBJECT || made.declaration == null) { return GIVEN_UP; }
+                field := made.declaration!!;
+                if(field.has(FLAG_LOCALIZED)) { return GIVEN_UP; }
+                wanted : _int64 = code.slot_kinds.at(made.target);
+                if(heap.read(wholes[made.first], field.address, wanted, 0) == 0) { return GIVEN_UP; }
+                wholes[made.target] = heap.read_whole;
+                reals[made.target] = heap.read_real;
+                holds[made.target] = wanted;
+                continue;
+            }
+            if(kind == IR_SET_FIELD) {
+                if(holds[made.first] != HOLDS_OBJECT || made.declaration == null) { return GIVEN_UP; }
+                field := made.declaration!!;
+                if(field.has(FLAG_LOCALIZED)) { return GIVEN_UP; }
+                what : _int64 = holds[made.second];
+                if(what == HOLDS_NOTHING) { return GIVEN_UP; }
+                whole : _int64 = wholes[made.second];
+                if(what == HOLDS_WHOLE) { whole = narrowed(whole, made.number); }
+                if(heap.write(wholes[made.first], field.address, what, whole, reals[made.second], 0) == 0) { return GIVEN_UP; }
+                heap.note_field(wholes[made.first], field.address, field);
+                continue;
+            }
+            if(kind == IR_NEW_OBJECT) {
+                if(made.declaration == null) { return GIVEN_UP; }
+                made_object : _int64 = heap.new_object(made.declaration!!);
+                if(made_object == 0) { return GIVEN_UP; }
+                wholes[made.target] = made_object;
+                holds[made.target] = HOLDS_OBJECT;
+                continue;
+            }
+            if(kind == IR_GET_ELEMENT) {
+                if(holds[made.first] != HOLDS_OBJECT || holds[made.second] != HOLDS_WHOLE) { return GIVEN_UP; }
+                wanted : _int64 = code.slot_kinds.at(made.target);
+                if(heap.read(wholes[made.first], wholes[made.second], wanted, 1) == 0) { return GIVEN_UP; }
+                wholes[made.target] = heap.read_whole;
+                reals[made.target] = heap.read_real;
+                holds[made.target] = wanted;
+                continue;
+            }
+            if(kind == IR_SET_ELEMENT) {
+                if(holds[made.first] != HOLDS_OBJECT || holds[made.second] != HOLDS_WHOLE) { return GIVEN_UP; }
+                what : _int64 = holds[made.detail];
+                if(what == HOLDS_NOTHING) { return GIVEN_UP; }
+                if(heap.write(wholes[made.first], wholes[made.second], what, wholes[made.detail], reals[made.detail], 1) == 0) { return GIVEN_UP; }
+                continue;
+            }
+            if(kind == IR_NEW_ARRAY) {
+                if(holds[made.first] != HOLDS_WHOLE) { return GIVEN_UP; }
+                // an array of no elements IS null on this VM (`new _int64[0] == null`); a string of no
+                // characters is not (it is made by `text`, not here)
+                if(wholes[made.first] == 0) {
+                    wholes[made.target] = 0;
+                    holds[made.target] = HOLDS_OBJECT;
+                    continue;
+                }
+                made_array : _int64 = heap.new_array(wholes[made.first], made.number, made.detail);
+                if(made_array == 0) { return GIVEN_UP; }
+                wholes[made.target] = made_array;
+                holds[made.target] = HOLDS_OBJECT;
+                continue;
+            }
+            if(kind == IR_LENGTH) {
+                if(holds[made.first] != HOLDS_OBJECT) { return GIVEN_UP; }
+                length : _int64 = heap.length_of(wholes[made.first]);
+                if(length < 0) { return GIVEN_UP; }
+                wholes[made.target] = length;
+                holds[made.target] = HOLDS_WHOLE;
+                continue;
+            }
+            if(kind == IR_NULL) {
+                wholes[made.target] = 0;
+                holds[made.target] = HOLDS_OBJECT;
+                continue;
+            }
+            if(kind == IR_IS_NULL) {
+                if(holds[made.first] != HOLDS_OBJECT) { return GIVEN_UP; }
+                wholes[made.target] = wholes[made.first] == 0;
+                holds[made.target] = HOLDS_WHOLE;
+                continue;
+            }
+            if(kind == IR_NOT_NULL) {
+                if(holds[made.first] != HOLDS_OBJECT || wholes[made.first] == 0) { return GIVEN_UP; }
+                continue;
+            }
+            if(kind == IR_SAME_OBJECT) {
+                if(holds[made.first] != HOLDS_OBJECT || holds[made.second] != HOLDS_OBJECT) { return GIVEN_UP; }
+                wholes[made.target] = wholes[made.first] == wholes[made.second];
+                holds[made.target] = HOLDS_WHOLE;
+                continue;
+            }
+
+            // ---- decimals, and what is rarer
+            if(kind == IR_DECIMAL_CONSTANT) {
+                reals[made.target] = made.real;
+                holds[made.target] = HOLDS_DECIMAL;
+                continue;
+            }
+            if(kind == IR_DECIMAL_BINARY) {
+                if(holds[made.first] != HOLDS_DECIMAL || holds[made.second] != HOLDS_DECIMAL) { return GIVEN_UP; }
+                fold_decimal_operation(made.number, reals[made.first], reals[made.second], value);
+                if(value.known == 0) { return GIVEN_UP; }
+                reals[made.target] = value.real;
+                holds[made.target] = HOLDS_DECIMAL;
+                continue;
+            }
+            if(kind == IR_MATH) {
+                // a function of std.math: what the VM the compiler runs on gives (math_folding.sharp)
+                if(holds[made.first] != HOLDS_DECIMAL) { return GIVEN_UP; }
+                other : decimal = 0;
+                if(made.second >= 0) {
+                    if(holds[made.second] != HOLDS_DECIMAL) { return GIVEN_UP; }
+                    other = reals[made.second];
+                }
+                fold_math(made.number, reals[made.first], other, value);
+                if(value.known == 0) { return GIVEN_UP; }
+                reals[made.target] = value.real;
+                holds[made.target] = HOLDS_DECIMAL;
+                continue;
+            }
+            if(kind == IR_DECIMAL_COMPARE) {
+                if(holds[made.first] != HOLDS_DECIMAL || holds[made.second] != HOLDS_DECIMAL) { return GIVEN_UP; }
+                wholes[made.target] = decimal_comparison(made.number, reals[made.first], reals[made.second]);
+                holds[made.target] = HOLDS_WHOLE;
+                continue;
+            }
+            if(kind == IR_CONVERT) {
+                from : _int64 = holds[made.first];
+                if(from != HOLDS_WHOLE && from != HOLDS_DECIMAL) { return GIVEN_UP; }
+                fold_conversion(made.number, made.detail, wholes[made.first], reals[made.first], value);
+                if(value.known == 0) { return GIVEN_UP; }
+                if(value.is_decimal == 1) {
+                    reals[made.target] = value.real;
+                    holds[made.target] = HOLDS_DECIMAL;
+                } else {
+                    wholes[made.target] = value.whole;
+                    holds[made.target] = HOLDS_WHOLE;
+                }
+                continue;
+            }
+            if(kind == IR_NEGATE || kind == IR_NOT) {
+                if(made.detail == 1) {
+                    if(holds[made.first] != HOLDS_DECIMAL) { return GIVEN_UP; }
+                    real : decimal = reals[made.first];
+                    if(kind == IR_NOT) {
+                        wholes[made.target] = real == 0;
+                        holds[made.target] = HOLDS_WHOLE;
+                        continue;
+                    }
+                    if(real == 0 || real != real) { return GIVEN_UP; }     // (-0.0 and what is not a number: left to the VM)
+                    reals[made.target] = 0 - real;
+                    holds[made.target] = HOLDS_DECIMAL;
+                    continue;
+                }
+                if(holds[made.first] != HOLDS_WHOLE) { return GIVEN_UP; }
+                if(kind == IR_NOT) { wholes[made.target] = wholes[made.first] == 0; }
+                else { wholes[made.target] = 0 - wholes[made.first]; }
+                holds[made.target] = HOLDS_WHOLE;
+                continue;
+            }
+            if(kind == IR_JUMP_TABLE) {
+                if(holds[made.first] != HOLDS_WHOLE || made.arguments == null) { return GIVEN_UP; }
+                which : _int64 = wholes[made.first] - made.number;
+                if(which >= 0 && which < made.arguments!!.count) {
+                    at = label_places.at(made.arguments!!.at(which));
+                    if(at < 0) { return GIVEN_UP; }
+                }
+                continue;
+            }
+            if(kind == IR_VALUE_TABLE) {
+                if(holds[made.first] != HOLDS_WHOLE || made.arguments == null) { return GIVEN_UP; }
+                which : _int64 = wholes[made.first] - made.number;
+                if(which >= 0 && which < made.arguments!!.count) { wholes[made.target] = made.arguments!!.at(which); }
+                else { wholes[made.target] = made.detail; }
+                holds[made.target] = HOLDS_WHOLE;
+                continue;
+            }
+            return GIVEN_UP;
+        }
+        return GIVEN_UP;
+    }
+}

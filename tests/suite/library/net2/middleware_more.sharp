@@ -1,0 +1,936 @@
+mod suite.library.net2.middleware_more;
+
+import ( std.testing, std.io, std.net, std.data )
+
+class session_clock {
+    static now : _int64 = 1000000;
+}
+
+secret : string = "0123456789abcdef0123456789abcdef-secret";
+
+def ask(method: string, where: string) : http_exchange {
+    return new http_exchange(method, where, "", new http_headers(), new _int8[0], "127.0.0.1");
+}
+
+def ask_with(method: string, where: string, name: string, value: string) : http_exchange {
+    call : http_exchange = ask(method, where);
+    call.headers().put(name, value);
+    return call;
+}
+
+def answer_header(call: http_exchange, name: string) : string {
+    return call.answered_headers().find_or(name, "(none)");
+}
+
+def make_login(store: memory_session_store) : sessions {
+    return sessions.with_secret(secret).store(store).set_clock({ -> session_clock.now });
+}
+
+def new_store() : memory_session_store {
+    return new memory_session_store().set_clock({ -> session_clock.now });
+}
+
+/** a request that has come in: the cookie (if any) sent, the before hook run */
+def begin_request(login: sessions, cookie: string) : http_exchange {
+    call : http_exchange = ask("GET", "/");
+    if(sizeof(cookie.data) > 0) { call.headers().put("Cookie", cookie); }
+    login.begin(call);
+    return call;
+}
+
+/** "sid=...": the cookie of the first Set-Cookie of the answer, as a browser would send it back */
+def cookie_sent(call: http_exchange) : string {
+    text : string = answer_header(call, "Set-Cookie");
+    semicolon : _int64 = io_strings.index_of(text, ';') as _int64;
+    return semicolon < 0 ? text : io_strings.slice(text, 0, semicolon);
+}
+
+/** log in: a visit that puts "user" in the session; the cookie the browser keeps */
+def sign_in(login: sessions, user: string) : string {
+    call : http_exchange = begin_request(login, "");
+    s : session = login.of(call);
+    s.regenerate();
+    s.put("user", user);
+    login.finish(call);
+    return cookie_sent(call);
+}
+
+def user_of(login: sessions, cookie: string) : string {
+    call : http_exchange = begin_request(login, cookie);
+    found : string = login.of(call).value_or("user", "nobody");
+    login.finish(call);
+    return found;
+}
+
+def form_post(where: string, body: string) : http_exchange {
+    headers := new http_headers();
+    headers.put("Content-Type", "application/x-www-form-urlencoded");
+    return new http_exchange("POST", where, "", headers, body.data!!, "127.0.0.1");
+}
+
+/** a cross-origin request: its Origin header */
+def from_origin(method: string, origin: string) : http_exchange {
+    return ask_with(method, "/api/items", "Origin", origin);
+}
+
+def preflight(origin: string, method: string, headers: string) : http_exchange {
+    call : http_exchange = from_origin("OPTIONS", origin);
+    call.headers().put("Access-Control-Request-Method", method);
+    if(sizeof(headers.data) > 0) { call.headers().put("Access-Control-Request-Headers", headers); }
+    return call;
+}
+
+def example_cors() : cors {
+    return new cors().allow_origin("https://app.example.com").allow_methods("GET, POST, PUT, DELETE").allow_headers("Content-Type, Authorization");
+}
+
+def record_of(id: string, seen: _int64) : session_record {
+    values := new hash_map<string, string>();
+    values.put("k", "v");
+    return new session_record(id, values, seen, seen);
+}
+
+/** a login and a visitor with a session: the cookie, and a token from that session */
+def visit(login: sessions, protect: csrf_protection) : list<string> {
+    call : http_exchange = begin_request(login, "");
+    token : string = protect.token(call);
+    login.finish(call);
+    made := new list<string>();
+    made.add(cookie_sent(call));
+    made.add(token);
+    return made;
+}
+
+def post_with(login: sessions, cookie: string, headers: list<string>) : http_exchange {
+    call : http_exchange = ask("POST", "/save");
+    call.headers().put("Cookie", cookie);
+    for(i : _int64 = 0; i + 1 < headers.size(); i = i + 2) { call.headers().put(headers.at(i), headers.at(i + 1)); }
+    login.begin(call);
+    return call;
+}
+
+def pair(a: string, b: string) : list<string> {
+    made := new list<string>();
+    made.add(a);
+    made.add(b);
+    return made;
+}
+
+/** std.net HTTP middleware, the second half: cookies, sessions, CSRF, CORS, security headers, request limits */
+tests "suite.library.net2.middleware_more" {
+    tests "cookies" {
+        test "writing a cookie" {
+            c := new http_cookie("theme", "dark");
+            expect(c.to_header()).should_be("theme=dark; Path=/");
+            c.max_age = 86400; c.secure = true; c.http_only = true; c.same_site = "Lax"; c.domain = "example.com"; c.path = "/app";
+            expect(c.to_header()).should_be("theme=dark; Path=/app; Domain=example.com; Max-Age=86400; Secure; HttpOnly; SameSite=Lax");
+            c.expires = 784111777;
+            expect_true(io_strings.contains(c.to_header(), "; Expires=Sun, 06 Nov 1994 08:49:37 GMT"));
+        }
+        test "a cookie that deletes" {
+            gone : http_cookie = http_cookie.deleting("sid", "/", "");
+            expect(gone.to_header()).should_be("sid=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT");
+        }
+        test "values and names that would inject something are refused" {
+            expect_throws<illegal_argument_exception>() { new http_cookie("a", "b; Domain=evil.example"); };
+            expect_throws<illegal_argument_exception>() { new http_cookie("a", "b\r\nSet-Cookie: x=y"); };
+            expect_throws<illegal_argument_exception>() { new http_cookie("a", "b c"); };
+            expect_throws<illegal_argument_exception>() { new http_cookie("a", "b,c"); };
+            expect_throws<illegal_argument_exception>() { new http_cookie("a", "\"b\""); };
+            expect_throws<illegal_argument_exception>() { new http_cookie("a", "b\\c"); };
+            expect_throws<illegal_argument_exception>() { new http_cookie("a=b", "c"); };
+            expect_throws<illegal_argument_exception>() { new http_cookie("a b", "c"); };
+            expect_throws<illegal_argument_exception>() { new http_cookie("a;b", "c"); };
+            expect_throws<illegal_argument_exception>() { new http_cookie("", "c"); };
+            expect_throws<illegal_argument_exception>() { new http_cookie("a\r\nb", "c"); };
+            c := new http_cookie("a", "b");
+            c.path = "/x; Domain=evil.example";
+            expect_throws<illegal_argument_exception>() { c.to_header(); };
+            c.path = "/";
+            c.domain = "a.example\r\nX: y";
+            expect_throws<illegal_argument_exception>() { c.to_header(); };
+            c.domain = "";
+            c.same_site = "Sideways";
+            expect_throws<illegal_argument_exception>() { c.to_header(); };
+        }
+        test "the rules of SameSite=None and the prefixes" {
+            c := new http_cookie("a", "b");
+            c.same_site = "None";
+            expect_throws<illegal_state_exception>() { c.to_header(); };
+            c.secure = true;
+            expect_true(io_strings.ends_with(c.to_header(), "SameSite=None"));
+            plain := new http_cookie("__Secure-id", "1");
+            expect_throws<illegal_state_exception>() { plain.to_header(); };
+            host := new http_cookie("__Host-id", "1");
+            host.secure = true;
+            expect(host.to_header()).should_be("__Host-id=1; Path=/; Secure");
+            host.domain = "example.com";
+            expect_throws<illegal_state_exception>() { host.to_header(); };
+            host.domain = "";
+            host.path = "/app";
+            expect_throws<illegal_state_exception>() { host.to_header(); };
+        }
+        test "reading a Cookie header" {
+            all : list<http_cookie> = http_cookie.parse_cookie_header("a=1; b=2;c=\"3\"; bad; =x; d e=4; f=5");
+            expect(all.size()).should_be(4);
+            expect(all.at(0).name).should_be("a");
+            expect(all.at(1).value).should_be("2");
+            expect(all.at(2).value).should_be("3");
+            expect(all.at(3).name).should_be("f");
+            expect(http_cookie.find_in("x=1; sid=abc", "sid")!!.value).should_be("abc");
+            expect(http_cookie.find_in("x=1", "sid") == null);
+            expect(http_cookie.find_in(null, "sid") == null);
+        }
+        test "at most 100 pairs are read" {
+            text := new char_buffer();
+            for(i : _int64 = 0; i < 300; i++) { text.append("c" + i + "=v; "); }
+            expect(http_cookie.parse_cookie_header(text.build()).size()).should_be(100);
+        }
+        test "reading a Set-Cookie header" {
+            c : http_cookie? = http_cookie.parse_set_cookie("id=abc; Path=/x; Domain=.Example.COM; Max-Age=60; Secure; HttpOnly; SameSite=Strict; Foo=bar", 1000);
+            expect(c!!.name).should_be("id");
+            expect(c!!.value).should_be("abc");
+            expect(c!!.path).should_be("/x");
+            expect(c!!.domain).should_be("example.com");
+            expect(c!!.expires).should_be(1060);
+            expect_true(c!!.secure && c!!.http_only);
+            expect(c!!.same_site).should_be("Strict");
+            gone : http_cookie? = http_cookie.parse_set_cookie("id=; Max-Age=-5", 1000);
+            expect(gone!!.max_age).should_be(0);
+            dated : http_cookie? = http_cookie.parse_set_cookie("id=1; Expires=Sun, 06 Nov 1994 08:49:37 GMT", 1000);
+            expect(dated!!.expires).should_be(784111777);
+            expect(http_cookie.parse_set_cookie("novalue", 0) == null);
+            expect(http_cookie.parse_set_cookie("=x", 0) == null);
+            expect(http_cookie.parse_set_cookie("a b=c", 0) == null);
+            expect(http_cookie.parse_set_cookie("a=b\"c", 0) == null);
+        }
+    }
+
+    tests "sessions" {
+        before_each { session_clock.now = 1000000; }
+
+        test "a session survives from one request to the next" {
+            login : sessions = make_login(new_store());
+            cookie : string = sign_in(login, "ann");
+            expect_true(io_strings.starts_with(cookie, "sid="));
+            expect(user_of(login, cookie)).should_be("ann");
+            expect(user_of(login, cookie)).should_be("ann");
+        }
+        test "the cookie's flags" {
+            login : sessions = make_login(new_store());
+            call : http_exchange = begin_request(login, "");
+            login.of(call).put("a", "b");
+            login.finish(call);
+            text : string = answer_header(call, "Set-Cookie");
+            expect_true(io_strings.contains(text, "; Path=/"));
+            expect_true(io_strings.contains(text, "; Secure"));
+            expect_true(io_strings.contains(text, "; HttpOnly"));
+            expect_true(io_strings.contains(text, "; SameSite=Lax"));
+            expect_false(io_strings.contains(text, "Max-Age"));
+            expect_false(io_strings.contains(text, "Domain"));
+        }
+        test "the flags can be changed" {
+            login : sessions = make_login(new_store()).secure(false).cookie_name("__x").same_site("Strict").cookie_age(3600).cookie_path("/app").cookie_domain("example.com");
+            call : http_exchange = begin_request(login, "");
+            login.of(call).put("a", "b");
+            login.finish(call);
+            text : string = answer_header(call, "Set-Cookie");
+            expect_true(io_strings.starts_with(text, "__x="));
+            expect_false(io_strings.contains(text, "Secure"));
+            expect_true(io_strings.contains(text, "SameSite=Strict"));
+            expect_true(io_strings.contains(text, "Max-Age=3600"));
+            expect_true(io_strings.contains(text, "Path=/app"));
+            expect_true(io_strings.contains(text, "Domain=example.com"));
+        }
+        test "the strict __Host- name works with the defaults" {
+            login : sessions = make_login(new_store()).cookie_name("__Host-sid");
+            call : http_exchange = begin_request(login, "");
+            login.of(call).put("a", "b");
+            login.finish(call);
+            expect_true(io_strings.starts_with(answer_header(call, "Set-Cookie"), "__Host-sid="));
+        }
+        test "a visitor with nothing in the session gets no cookie and no record" {
+            store : memory_session_store = new_store();
+            login : sessions = make_login(store);
+            call : http_exchange = begin_request(login, "");
+            login.of(call);
+            login.finish(call);
+            expect(answer_header(call, "Set-Cookie")).should_be("(none)");
+            expect(store.count()).should_be(0);
+        }
+        test "a session that was not changed sets no cookie again" {
+            login : sessions = make_login(new_store());
+            cookie : string = sign_in(login, "ann");
+            call : http_exchange = begin_request(login, cookie);
+            login.of(call).value("user");
+            login.finish(call);
+            expect(answer_header(call, "Set-Cookie")).should_be("(none)");
+        }
+        test "rolling sends the cookie every time" {
+            login : sessions = make_login(new_store()).rolling(true);
+            cookie : string = sign_in(login, "ann");
+            call : http_exchange = begin_request(login, cookie);
+            login.finish(call);
+            expect_true(io_strings.starts_with(answer_header(call, "Set-Cookie"), "sid="));
+        }
+        test "a cookie with a changed signature or id is no session" {
+            login : sessions = make_login(new_store());
+            cookie : string = sign_in(login, "ann");
+            value : string = io_strings.slice_from(cookie, 4);
+            // flip a character of the signature, of the id, drop the signature, add to it
+            last : _int64 = value.data!![sizeof(value.data) - 1];
+            other_last : string = "A";
+            if(last == 'A') { other_last = "B"; }
+            flipped : string = io_strings.slice(value, 0, sizeof(value.data) - 1) + other_last;
+            expect(user_of(login, "sid=" + flipped)).should_be("nobody");
+            first : _int64 = value.data!![0];
+            other_first : string = "a";
+            if(first == 'a') { other_first = "b"; }
+            changed : string = other_first + io_strings.slice_from(value, 1);
+            expect(user_of(login, "sid=" + changed)).should_be("nobody");
+            expect(user_of(login, "sid=" + io_strings.slice(value, 0, 32))).should_be("nobody");
+            expect(user_of(login, "sid=" + value + "x")).should_be("nobody");
+            expect(user_of(login, "sid=" + io_strings.slice(value, 0, 33))).should_be("nobody");
+            expect(user_of(login, "sid=.")).should_be("nobody");
+            expect(user_of(login, "sid=")).should_be("nobody");
+            expect(user_of(login, "sid=" + io_strings.repeat("a", 32) + "." + io_strings.slice_from(value, 33))).should_be("nobody");
+            expect(user_of(login, cookie)).should_be("ann");
+        }
+        test "a cookie signed with another secret is no session" {
+            first : sessions = make_login(new_store());
+            cookie : string = sign_in(first, "ann");
+            other : sessions = sessions.with_secret("another-secret-another-secret-another-secret").store(new_store()).set_clock({ -> session_clock.now });
+            expect(user_of(other, cookie)).should_be("nobody");
+        }
+        test "a well signed cookie for an id the store does not know gets a new id" {
+            store : memory_session_store = new_store();
+            login : sessions = make_login(store);
+            cookie : string = sign_in(login, "ann");
+            store.remove(io_strings.slice(io_strings.slice_from(cookie, 4), 0, 32));
+            call : http_exchange = begin_request(login, cookie);
+            expect(login.of(call).value("user") == null);
+            expect_true(login.of(call).is_new());
+            expect_false(io_strings.starts_with(io_strings.slice_from(cookie, 4), login.of(call).id()));
+        }
+        test "regenerate gives a new id and the old one stops working" {
+            login : sessions = make_login(new_store());
+            old : string = sign_in(login, "ann");
+            call : http_exchange = begin_request(login, old);
+            login.of(call).regenerate();
+            login.finish(call);
+            fresh : string = cookie_sent(call);
+            expect_true(fresh != old);
+            expect(user_of(login, fresh)).should_be("ann");
+            expect(user_of(login, old)).should_be("nobody");
+        }
+        test "destroy ends the session and deletes the cookie" {
+            store : memory_session_store = new_store();
+            login : sessions = make_login(store);
+            cookie : string = sign_in(login, "ann");
+            call : http_exchange = begin_request(login, cookie);
+            login.of(call).destroy();
+            login.finish(call);
+            expect_true(io_strings.contains(answer_header(call, "Set-Cookie"), "Max-Age=0"));
+            expect(store.count()).should_be(0);
+            expect(user_of(login, cookie)).should_be("nobody");
+            ended : session = login.of(begin_request(login, cookie));
+            ended.destroy();
+            expect_throws<illegal_state_exception>() { ended.put("a", "b"); };
+        }
+        test "values can be removed and the session cleared" {
+            login : sessions = make_login(new_store());
+            call : http_exchange = begin_request(login, "");
+            s : session = login.of(call);
+            s.put("a", "1").put("b", "2");
+            expect(s.size()).should_be(2);
+            s.remove("a");
+            expect_false(s.contains("a"));
+            expect(s.value_or("a", "gone")).should_be("gone");
+            expect(s.keys().size()).should_be(1);
+            s.clear();
+            expect(s.size()).should_be(0);
+        }
+        test "the idle timeout" {
+            login : sessions = make_login(new_store()).idle_timeout(600);
+            cookie : string = sign_in(login, "ann");
+            session_clock.now = session_clock.now + 500;
+            expect(user_of(login, cookie)).should_be("ann");
+            session_clock.now = session_clock.now + 500;
+            expect(user_of(login, cookie)).should_be("ann");
+            session_clock.now = session_clock.now + 601;
+            expect(user_of(login, cookie)).should_be("nobody");
+        }
+        test "the absolute timeout is not extended by use" {
+            login : sessions = make_login(new_store()).idle_timeout(600).absolute_timeout(1500);
+            cookie : string = sign_in(login, "ann");
+            for(i : _int64 = 0; i < 2; i++) {
+                session_clock.now = session_clock.now + 500;
+                expect(user_of(login, cookie)).should_be("ann");
+            }
+            session_clock.now = session_clock.now + 501;
+            expect(user_of(login, cookie)).should_be("nobody");
+        }
+        test "the secret can be rotated and old cookies still work" {
+            store : memory_session_store = new_store();
+            login : sessions = make_login(store);
+            cookie : string = sign_in(login, "ann");
+            login.rotate_secret("a-brand-new-secret-a-brand-new-secret-123");
+            expect(user_of(login, cookie)).should_be("ann");
+            newer : string = sign_in(login, "bob");
+            expect(user_of(login, newer)).should_be("bob");
+            alone : sessions = sessions.with_secret("a-brand-new-secret-a-brand-new-secret-123").store(store).set_clock({ -> session_clock.now });
+            expect(user_of(alone, newer)).should_be("bob");
+            expect(user_of(alone, cookie)).should_be("nobody");
+        }
+        test "short secrets are refused" {
+            expect_throws<illegal_argument_exception>() { sessions.with_secret("short"); };
+            expect_throws<illegal_argument_exception>() { make_login(new_store()).rotate_secret("short"); };
+        }
+        test "of() without the hooks says what to do" {
+            login : sessions = make_login(new_store());
+            expect_throws<illegal_state_exception>() { login.of(ask("GET", "/")); };
+        }
+        test "a header that a client sends cannot choose the session" {
+            login : sessions = make_login(new_store());
+            first : http_exchange = begin_request(login, "");
+            login.of(first).put("user", "victim");
+            token : string = first.header("X-Sharp-Session-Ref")!!;
+            attacker : http_exchange = ask_with("GET", "/", "X-Sharp-Session-Ref", token);
+            login.begin(attacker);
+            expect(login.of(attacker).value_or("user", "nobody")).should_be("nobody");
+            expect_true(attacker.header("X-Sharp-Session-Ref")!! != token);
+        }
+        test "finish takes the request out of the table, and the header with it" {
+            login : sessions = make_login(new_store());
+            call : http_exchange = begin_request(login, "");
+            login.finish(call);
+            expect(call.header("X-Sharp-Session-Ref") == null);
+            expect_throws<illegal_state_exception>() { login.of(call); };
+        }
+        test "two requests at once have two sessions" {
+            login : sessions = make_login(new_store());
+            one : http_exchange = begin_request(login, "");
+            two : http_exchange = begin_request(login, "");
+            login.of(one).put("n", "1");
+            login.of(two).put("n", "2");
+            expect(login.of(one).value("n")!!).should_be("1");
+            expect(login.of(two).value("n")!!).should_be("2");
+            login.finish(one);
+            login.finish(two);
+            expect_true(cookie_sent(one) != cookie_sent(two));
+        }
+        test "ids are random and long" {
+            login : sessions = make_login(new_store());
+            seen := new hash_map<string, bool>();
+            for(i : _int64 = 0; i < 50; i++) {
+                call : http_exchange = begin_request(login, "");
+                id : string = login.of(call).id();
+                expect(sizeof(id.data)).should_be(32);
+                expect_false(seen.contains_key(id));
+                seen.put(id, true);
+            }
+        }
+    }
+
+    tests "session_store" {
+        before_each { session_clock.now = 1000000; }
+
+        test "save, load and remove" {
+            store : memory_session_store = new_store();
+            store.save(record_of("a", 1), 100);
+            expect(store.load("a")!!.values.at("k")!!).should_be("v");
+            expect(store.count()).should_be(1);
+            store.remove("a");
+            expect(store.load("a") == null);
+            expect(store.load("never") == null);
+        }
+        test "records are copied in and out" {
+            store : memory_session_store = new_store();
+            mine : session_record = record_of("a", 1);
+            store.save(mine, 100);
+            mine.values.put("k", "changed");
+            expect(store.load("a")!!.values.at("k")!!).should_be("v");
+            got : session_record = store.load("a")!!;
+            got.values.put("k", "changed again");
+            expect(store.load("a")!!.values.at("k")!!).should_be("v");
+        }
+        test "a record runs out" {
+            store : memory_session_store = new_store();
+            store.save(record_of("a", 1), 100);
+            session_clock.now = session_clock.now + 99;
+            expect(store.load("a") != null);
+            session_clock.now = session_clock.now + 1;
+            expect(store.load("a") == null);
+            expect(store.count()).should_be(0);
+        }
+        test "the least recently used goes when the store is full" {
+            store : memory_session_store = new memory_session_store(3).set_clock({ -> session_clock.now });
+            store.save(record_of("a", 10), 1000);
+            store.save(record_of("b", 30), 1000);
+            store.save(record_of("c", 20), 1000);
+            store.save(record_of("d", 40), 1000);
+            expect(store.count()).should_be(3);
+            expect(store.load("a") == null);
+            expect(store.load("b") != null);
+            store.save(record_of("b", 50), 1000);
+            expect(store.count()).should_be(3);
+        }
+        test "the expired go first when the store is full" {
+            store : memory_session_store = new memory_session_store(2).set_clock({ -> session_clock.now });
+            store.save(record_of("a", 10), 5);
+            store.save(record_of("b", 20), 1000);
+            session_clock.now = session_clock.now + 10;
+            store.save(record_of("c", 30), 1000);
+            expect(store.load("b") != null);
+            expect(store.load("c") != null);
+        }
+    }
+
+    tests "csrf" {
+        before_each { session_clock.now = 1000000; }
+
+        test "a request with the token goes through, without it does not" {
+            login : sessions = make_login(new_store());
+            protect := new csrf_protection(login);
+            seen : list<string> = visit(login, protect);
+            good : http_exchange = post_with(login, seen.at(0), pair("X-CSRF-Token", seen.at(1)));
+            expect_true(protect.check(good));
+            bare : http_exchange = post_with(login, seen.at(0), new list<string>());
+            expect_false(protect.check(bare));
+            wrong : http_exchange = post_with(login, seen.at(0), pair("X-CSRF-Token", "abc.def"));
+            expect_false(protect.check(wrong));
+        }
+        test "the other header name" {
+            login : sessions = make_login(new_store());
+            protect := new csrf_protection(login);
+            seen : list<string> = visit(login, protect);
+            expect_true(protect.check(post_with(login, seen.at(0), pair("X-XSRF-Token", seen.at(1)))));
+        }
+        test "safe methods are not checked" {
+            login : sessions = make_login(new_store());
+            protect := new csrf_protection(login);
+            for(i : _int64 = 0; i < 4; i++) {
+                methods := new list<string>();
+                methods.add("GET"); methods.add("HEAD"); methods.add("OPTIONS"); methods.add("TRACE");
+                call : http_exchange = ask(methods.at(i), "/x");
+                login.begin(call);
+                expect_true(protect.check(call));
+            }
+            for(i : _int64 = 0; i < 4; i++) {
+                methods := new list<string>();
+                methods.add("POST"); methods.add("PUT"); methods.add("PATCH"); methods.add("DELETE");
+                call : http_exchange = ask(methods.at(i), "/x");
+                login.begin(call);
+                expect_false(protect.check(call));
+            }
+        }
+        test "a token of another visitor is refused" {
+            login : sessions = make_login(new_store());
+            protect := new csrf_protection(login);
+            mine : list<string> = visit(login, protect);
+            theirs : list<string> = visit(login, protect);
+            expect_false(protect.check(post_with(login, mine.at(0), pair("X-CSRF-Token", theirs.at(1)))));
+            expect_true(protect.check(post_with(login, theirs.at(0), pair("X-CSRF-Token", theirs.at(1)))));
+        }
+        test "a token from before the session was regenerated is refused" {
+            login : sessions = make_login(new_store());
+            protect := new csrf_protection(login);
+            seen : list<string> = visit(login, protect);
+            call : http_exchange = begin_request(login, seen.at(0));
+            login.of(call).regenerate();
+            login.finish(call);
+            expect_false(protect.check(post_with(login, cookie_sent(call), pair("X-CSRF-Token", seen.at(1)))));
+        }
+        test "tampered tokens" {
+            login : sessions = make_login(new_store());
+            protect := new csrf_protection(login);
+            seen : list<string> = visit(login, protect);
+            token : string = seen.at(1);
+            last : _int64 = token.data!![sizeof(token.data) - 1];
+            other_last : string = "A";
+            if(last == 'A') { other_last = "B"; }
+            tampered : string = io_strings.slice(token, 0, sizeof(token.data) - 1) + other_last;
+            expect_false(protect.check(post_with(login, seen.at(0), pair("X-CSRF-Token", tampered))));
+            expect_false(protect.check(post_with(login, seen.at(0), pair("X-CSRF-Token", "." + io_strings.slice_from(token, io_strings.index_of(token, '.') + 1)))));
+            expect_false(protect.check(post_with(login, seen.at(0), pair("X-CSRF-Token", io_strings.slice(token, 0, io_strings.index_of(token, '.') + 1)))));
+            expect_false(protect.check(post_with(login, seen.at(0), pair("X-CSRF-Token", io_strings.repeat("a", 500)))));
+            expect_false(protect.check(post_with(login, seen.at(0), pair("X-CSRF-Token", ""))));
+        }
+        test "each token is different and all of them are good" {
+            login : sessions = make_login(new_store());
+            protect := new csrf_protection(login);
+            call : http_exchange = begin_request(login, "");
+            a : string = protect.token(call);
+            b : string = protect.token(call);
+            expect_true(a != b);
+            login.finish(call);
+            cookie : string = cookie_sent(call);
+            expect_true(protect.check(post_with(login, cookie, pair("X-CSRF-Token", a))));
+            expect_true(protect.check(post_with(login, cookie, pair("X-CSRF-Token", b))));
+        }
+        test "the form field" {
+            login : sessions = make_login(new_store());
+            protect := new csrf_protection(login);
+            seen : list<string> = visit(login, protect);
+            call : http_exchange = form_post("/save", "name=x&_csrf=" + url_codec.encode(seen.at(1)));
+            call.headers().put("Cookie", seen.at(0));
+            login.begin(call);
+            expect_true(protect.check(call));
+            without : http_exchange = form_post("/save", "name=x");
+            without.headers().put("Cookie", seen.at(0));
+            login.begin(without);
+            expect_false(protect.check(without));
+        }
+        test "the origin must be ours or trusted" {
+            login : sessions = make_login(new_store());
+            protect := new csrf_protection(login).trusted_origin("https://admin.example.com");
+            seen : list<string> = visit(login, protect);
+            def_headers := pair("X-CSRF-Token", seen.at(1));
+            same : http_exchange = post_with(login, seen.at(0), def_headers);
+            same.headers().put("Host", "shop.example.com");
+            same.headers().put("Origin", "https://shop.example.com");
+            expect_true(protect.check(same));
+            evil : http_exchange = post_with(login, seen.at(0), def_headers);
+            evil.headers().put("Host", "shop.example.com");
+            evil.headers().put("Origin", "https://evil.example.net");
+            expect_false(protect.check(evil));
+            nothing : http_exchange = post_with(login, seen.at(0), def_headers);
+            nothing.headers().put("Host", "shop.example.com");
+            nothing.headers().put("Origin", "null");
+            expect_false(protect.check(nothing));
+            trusted : http_exchange = post_with(login, seen.at(0), def_headers);
+            trusted.headers().put("Host", "shop.example.com");
+            trusted.headers().put("Origin", "https://ADMIN.example.com");
+            expect_true(protect.check(trusted));
+            cross : http_exchange = post_with(login, seen.at(0), def_headers);
+            cross.headers().put("Sec-Fetch-Site", "cross-site");
+            expect_false(protect.check(cross));
+            same_site : http_exchange = post_with(login, seen.at(0), def_headers);
+            same_site.headers().put("Sec-Fetch-Site", "same-origin");
+            expect_true(protect.check(same_site));
+        }
+        test "exempt paths" {
+            login : sessions = make_login(new_store());
+            protect := new csrf_protection(login).exempt("/api/");
+            call : http_exchange = ask("POST", "/api/items");
+            login.begin(call);
+            expect_true(protect.check(call));
+            other : http_exchange = ask("POST", "/form");
+            login.begin(other);
+            expect_false(protect.check(other));
+        }
+        test "the hook answers 403" {
+            login : sessions = make_login(new_store());
+            protect := new csrf_protection(login);
+            call : http_exchange = ask("POST", "/save");
+            login.begin(call);
+            protect.guard(call);
+            expect(call.answered_status()).should_be(403);
+            safe : http_exchange = ask("GET", "/save");
+            login.begin(safe);
+            protect.guard(safe);
+            expect_false(safe.is_answered());
+        }
+    }
+
+    tests "cors" {
+        test "an allowed origin gets the headers on a real answer" {
+            call : http_exchange = from_origin("GET", "https://app.example.com");
+            call.text("data");
+            example_cors().headers_for(call);
+            expect(answer_header(call, "Access-Control-Allow-Origin")).should_be("https://app.example.com");
+            expect(answer_header(call, "Vary")).should_be("Origin");
+            expect(answer_header(call, "Access-Control-Allow-Credentials")).should_be("(none)");
+        }
+        test "another origin gets no headers, only Vary" {
+            call : http_exchange = from_origin("GET", "https://evil.example.net");
+            call.text("data");
+            example_cors().headers_for(call);
+            expect(answer_header(call, "Access-Control-Allow-Origin")).should_be("(none)");
+            expect(answer_header(call, "Vary")).should_be("Origin");
+        }
+        test "no Origin: no headers, Vary Origin" {
+            call : http_exchange = ask("GET", "/x");
+            call.text("data");
+            example_cors().headers_for(call);
+            expect(answer_header(call, "Access-Control-Allow-Origin")).should_be("(none)");
+            expect(answer_header(call, "Vary")).should_be("Origin");
+        }
+        test "credentials and exposed headers" {
+            policy : cors = example_cors().allow_credentials(true).expose_headers("X-Total-Count");
+            call : http_exchange = from_origin("GET", "https://app.example.com");
+            call.text("data");
+            policy.headers_for(call);
+            expect(answer_header(call, "Access-Control-Allow-Credentials")).should_be("true");
+            expect(answer_header(call, "Access-Control-Expose-Headers")).should_be("X-Total-Count");
+            expect(answer_header(call, "Access-Control-Allow-Origin")).should_be("https://app.example.com");
+        }
+        test "an existing Vary is kept and extended" {
+            call : http_exchange = from_origin("GET", "https://app.example.com");
+            call.text("data");
+            call.header("Vary", "Accept-Encoding");
+            example_cors().headers_for(call);
+            expect(answer_header(call, "Vary")).should_be("Accept-Encoding, Origin");
+        }
+        test "any origin is a star and no Vary" {
+            call : http_exchange = from_origin("GET", "https://whatever.example.net");
+            call.text("data");
+            new cors().allow_any_origin().headers_for(call);
+            expect(answer_header(call, "Access-Control-Allow-Origin")).should_be("*");
+            expect(answer_header(call, "Vary")).should_be("(none)");
+        }
+        test "an allowed preflight" {
+            call : http_exchange = preflight("https://app.example.com", "PUT", "content-type, authorization");
+            example_cors().max_age(3600).preflight(call);
+            expect(call.answered_status()).should_be(204);
+            expect(answer_header(call, "Access-Control-Allow-Origin")).should_be("https://app.example.com");
+            expect(answer_header(call, "Access-Control-Allow-Methods")).should_be("GET, POST, PUT, DELETE");
+            expect(answer_header(call, "Access-Control-Allow-Headers")).should_be("content-type, authorization");
+            expect(answer_header(call, "Access-Control-Max-Age")).should_be("3600");
+            expect(answer_header(call, "Vary")).should_be("Origin, Access-Control-Request-Method, Access-Control-Request-Headers");
+            expect(sizeof(call.answered_body())).should_be(0);
+        }
+        test "a preflight without requested headers lists the allowed ones" {
+            call : http_exchange = preflight("https://app.example.com", "GET", "");
+            example_cors().preflight(call);
+            expect(call.answered_status()).should_be(204);
+            expect(answer_header(call, "Access-Control-Allow-Headers")).should_be("content-type, authorization");
+            expect(answer_header(call, "Access-Control-Max-Age")).should_be("600");
+        }
+        test "the matrix of refused preflights" {
+            // origin, method, headers, why
+            bad_origin : http_exchange = preflight("https://evil.example.net", "GET", "");
+            example_cors().preflight(bad_origin);
+            expect(bad_origin.answered_status()).should_be(403);
+            expect(answer_header(bad_origin, "Access-Control-Allow-Origin")).should_be("(none)");
+            bad_method : http_exchange = preflight("https://app.example.com", "PATCH", "");
+            example_cors().preflight(bad_method);
+            expect(bad_method.answered_status()).should_be(403);
+            expect(answer_header(bad_method, "Access-Control-Allow-Origin")).should_be("(none)");
+            bad_header : http_exchange = preflight("https://app.example.com", "GET", "content-type, x-secret");
+            example_cors().preflight(bad_header);
+            expect(bad_header.answered_status()).should_be(403);
+            lower_method : http_exchange = preflight("https://app.example.com", "put", "");
+            example_cors().preflight(lower_method);
+            expect(lower_method.answered_status()).should_be(204);
+        }
+        test "simple headers are always allowed" {
+            call : http_exchange = preflight("https://app.example.com", "GET", "Accept, Accept-Language, Content-Language");
+            new cors().allow_origin("https://app.example.com").preflight(call);
+            expect(call.answered_status()).should_be(204);
+            other : http_exchange = preflight("https://app.example.com", "GET", "Content-Type");
+            new cors().allow_origin("https://app.example.com").preflight(other);
+            expect(other.answered_status()).should_be(403);
+        }
+        test "a star for headers allows any" {
+            call : http_exchange = preflight("https://app.example.com", "GET", "x-one, x-two");
+            new cors().allow_origin("https://app.example.com").allow_headers("*").preflight(call);
+            expect(call.answered_status()).should_be(204);
+            expect(answer_header(call, "Access-Control-Allow-Headers")).should_be("x-one, x-two");
+        }
+        test "an OPTIONS that is not a preflight is left alone" {
+            call : http_exchange = from_origin("OPTIONS", "https://app.example.com");
+            example_cors().preflight(call);
+            expect_false(call.is_answered());
+            plain : http_exchange = ask("OPTIONS", "/x");
+            example_cors().preflight(plain);
+            expect_false(plain.is_answered());
+            fetch_call : http_exchange = from_origin("GET", "https://app.example.com");
+            fetch_call.headers().put("Access-Control-Request-Method", "GET");
+            example_cors().preflight(fetch_call);
+            expect_false(fetch_call.is_answered());
+        }
+        test "the wildcard origin matrix" {
+            policy : cors = new cors().allow_origin("https:" + "//" + "*.example.org");
+            expect_true(policy.origin_allowed("https://a.example.org"));
+            expect_true(policy.origin_allowed("https://a.b.example.org"));
+            expect_true(policy.origin_allowed("HTTPS://A.Example.ORG"));
+            expect_false(policy.origin_allowed("https://example.org"));
+            expect_false(policy.origin_allowed("https://.example.org"));
+            expect_false(policy.origin_allowed("https://evilexample.org"));
+            expect_false(policy.origin_allowed("https://example.org.evil.net"));
+            expect_false(policy.origin_allowed("https://a.example.org.evil.net"));
+            expect_false(policy.origin_allowed("http://a.example.org"));
+            expect_false(policy.origin_allowed("https://a.example.org:8443"));
+            expect_false(policy.origin_allowed("https://user@a.example.org"));
+            expect_false(policy.origin_allowed("https://a.example.org/"));
+            expect_false(policy.origin_allowed("https://a.example.org/path"));
+            expect_false(policy.origin_allowed("ftp://a.example.org"));
+            expect_false(policy.origin_allowed("a.example.org"));
+            expect_false(policy.origin_allowed(""));
+            expect_false(policy.origin_allowed("null"));
+            ported : cors = new cors().allow_origin("https:" + "//" + "*.example.org:8443");
+            expect_true(ported.origin_allowed("https://a.example.org:8443"));
+            expect_false(ported.origin_allowed("https://a.example.org"));
+            expect_false(ported.origin_allowed("https://a.example.org:9"));
+        }
+        test "exact origins" {
+            policy : cors = new cors().allow_origin("https://app.example.com").allow_origin("http://localhost:3000");
+            expect_true(policy.origin_allowed("https://app.example.com"));
+            expect_true(policy.origin_allowed("http://localhost:3000"));
+            expect_true(policy.origin_allowed("https://APP.example.com"));
+            expect_false(policy.origin_allowed("https://app.example.com:443"));
+            expect_false(policy.origin_allowed("http://app.example.com"));
+            expect_false(policy.origin_allowed("http://localhost:3001"));
+            expect_false(policy.origin_allowed("http://localhost"));
+            expect_false(policy.origin_allowed("https://app.example.com.evil.net"));
+        }
+        test "the null origin is only allowed when written" {
+            expect_false(example_cors().origin_allowed("null"));
+            expect_true(new cors().allow_origin("null").origin_allowed("null"));
+        }
+        test "bad patterns" {
+            expect_throws<illegal_argument_exception>() { new cors().allow_origin("*"); };
+            expect_throws<illegal_argument_exception>() { new cors().allow_origin("example.com"); };
+            expect_throws<illegal_argument_exception>() { new cors().allow_origin("https://example.com/path"); };
+            expect_throws<illegal_argument_exception>() { new cors().allow_origin("https://a*.example.com"); };
+            expect_throws<illegal_argument_exception>() { new cors().allow_origin("https:" + "//" + "*.*.example.com"); };
+            expect_throws<illegal_argument_exception>() { new cors().allow_origin("https://a.com\r\nX: y"); };
+            expect_throws<illegal_argument_exception>() { new cors().allow_origin("https://"); };
+        }
+        test "credentials never go with a star" {
+            expect_throws<illegal_state_exception>() { new cors().allow_any_origin().allow_credentials(true); };
+            expect_throws<illegal_state_exception>() { new cors().allow_credentials(true).allow_any_origin(); };
+            expect_throws<illegal_state_exception>() { new cors().allow_origin("https://a.example.com").allow_headers("*").allow_credentials(true); };
+            expect_throws<illegal_state_exception>() { new cors().allow_origin("https://a.example.com").allow_credentials(true).allow_headers("*"); };
+        }
+        test "a preflight with credentials answers them" {
+            call : http_exchange = preflight("https://app.example.com", "GET", "");
+            example_cors().allow_credentials(true).preflight(call);
+            expect(answer_header(call, "Access-Control-Allow-Credentials")).should_be("true");
+        }
+        test "an already answered request is not touched by the preflight hook" {
+            call : http_exchange = preflight("https://app.example.com", "GET", "");
+            call.status(401).text("no");
+            example_cors().preflight(call);
+            expect(call.answered_status()).should_be(401);
+        }
+    }
+
+    tests "security_headers" {
+        test "the defaults" {
+            call : http_exchange = ask("GET", "/");
+            call.text("x");
+            security_headers.defaults().apply(call);
+            expect(answer_header(call, "X-Content-Type-Options")).should_be("nosniff");
+            expect(answer_header(call, "X-Frame-Options")).should_be("DENY");
+            expect(answer_header(call, "Referrer-Policy")).should_be("strict-origin-when-cross-origin");
+            expect(answer_header(call, "Cross-Origin-Opener-Policy")).should_be("same-origin");
+            expect(answer_header(call, "Strict-Transport-Security")).should_be("(none)");
+        }
+        test "the handler's own header stays unless overridden" {
+            call : http_exchange = ask("GET", "/");
+            call.text("x");
+            call.header("X-Frame-Options", "SAMEORIGIN");
+            security_headers.defaults().apply(call);
+            expect(answer_header(call, "X-Frame-Options")).should_be("SAMEORIGIN");
+            forced : http_exchange = ask("GET", "/");
+            forced.text("x");
+            forced.header("X-Frame-Options", "SAMEORIGIN");
+            security_headers.defaults().override_handlers(true).apply(forced);
+            expect(answer_header(forced, "X-Frame-Options")).should_be("DENY");
+        }
+        test "settings" {
+            call : http_exchange = ask("GET", "/");
+            call.text("x");
+            guard : security_headers = security_headers.defaults().content_security_policy("default-src 'self'").frame_options("SAMEORIGIN")
+                .permissions_policy("camera=()").cross_origin_resource_policy("same-site").header("X-Custom", "1");
+            guard.apply(call);
+            expect(answer_header(call, "Content-Security-Policy")).should_be("default-src 'self'");
+            expect(answer_header(call, "X-Frame-Options")).should_be("SAMEORIGIN");
+            expect(answer_header(call, "Permissions-Policy")).should_be("camera=()");
+            expect(answer_header(call, "Cross-Origin-Resource-Policy")).should_be("same-site");
+            expect(answer_header(call, "X-Custom")).should_be("1");
+        }
+        test "HSTS only over https" {
+            guard : security_headers = security_headers.defaults().hsts(31536000, true, false).trust_forwarded_proto(true);
+            plain : http_exchange = ask("GET", "/");
+            plain.text("x");
+            guard.apply(plain);
+            expect(answer_header(plain, "Strict-Transport-Security")).should_be("(none)");
+            secure : http_exchange = ask_with("GET", "/", "X-Forwarded-Proto", "https");
+            secure.text("x");
+            guard.apply(secure);
+            expect(answer_header(secure, "Strict-Transport-Security")).should_be("max-age=31536000; includeSubDomains");
+        }
+        test "a forwarded header is not believed unless asked" {
+            guard : security_headers = security_headers.defaults().hsts(31536000, false, false);
+            call : http_exchange = ask_with("GET", "/", "X-Forwarded-Proto", "https");
+            call.text("x");
+            guard.apply(call);
+            expect(answer_header(call, "Strict-Transport-Security")).should_be("(none)");
+        }
+        test "HSTS always, and preload" {
+            call : http_exchange = ask("GET", "/");
+            call.text("x");
+            security_headers.defaults().hsts(63072000, true, true).hsts_always().apply(call);
+            expect(answer_header(call, "Strict-Transport-Security")).should_be("max-age=63072000; includeSubDomains; preload");
+            expect_throws<illegal_argument_exception>() { security_headers.defaults().hsts(1000, true, true); };
+            expect_throws<illegal_argument_exception>() { security_headers.defaults().hsts(63072000, false, true); };
+            expect_throws<illegal_argument_exception>() { security_headers.defaults().hsts(0 - 1, false, false); };
+        }
+        test "injection and unanswered requests" {
+            expect_throws<illegal_argument_exception>() { security_headers.defaults().header("X-A", "b\r\nSet-Cookie: x=y"); };
+            expect_throws<illegal_argument_exception>() { security_headers.defaults().content_security_policy("a\nb"); };
+            expect_throws<illegal_argument_exception>() { security_headers.defaults().header("X B", "c"); };
+            call : http_exchange = ask("GET", "/");
+            security_headers.defaults().apply(call);
+            expect_false(call.is_answered());
+        }
+    }
+
+    tests "request_limits" {
+        test "a path that is too long" {
+            call : http_exchange = ask("GET", "/" + io_strings.repeat("a", 3000));
+            new request_limits().most_path(2048).apply(call);
+            expect(call.answered_status()).should_be(414);
+            ok : http_exchange = ask("GET", "/" + io_strings.repeat("a", 2000));
+            new request_limits().most_path(2048).apply(ok);
+            expect_false(ok.is_answered());
+        }
+        test "too many headers or one too long" {
+            many : http_exchange = ask("GET", "/");
+            for(i : _int64 = 0; i < 20; i++) { many.headers().add("X-H" + i, "v"); }
+            new request_limits().most_headers(10).apply(many);
+            expect(many.answered_status()).should_be(431);
+            big : http_exchange = ask_with("GET", "/", "X-Big", io_strings.repeat("v", 500));
+            new request_limits().most_header_size(100).apply(big);
+            expect(big.answered_status()).should_be(431);
+        }
+        test "the body limit of the longest matching prefix" {
+            limits : request_limits = new request_limits().most_body(10).most_body("/upload", 100).most_body("/upload/tiny", 3);
+            expect(limits.body_limit_for("/x")).should_be(10);
+            expect(limits.body_limit_for("/upload/a")).should_be(100);
+            expect(limits.body_limit_for("/upload/tiny/a")).should_be(3);
+            small : http_exchange = new http_exchange("POST", "/x", "", new http_headers(), "12345678901".data!!, "1.1.1.1");
+            limits.apply(small);
+            expect(small.answered_status()).should_be(413);
+            fits : http_exchange = new http_exchange("POST", "/upload/file", "", new http_headers(), "12345678901".data!!, "1.1.1.1");
+            limits.apply(fits);
+            expect_false(fits.is_answered());
+            tiny : http_exchange = new http_exchange("POST", "/upload/tiny/f", "", new http_headers(), "1234".data!!, "1.1.1.1");
+            limits.apply(tiny);
+            expect(tiny.answered_status()).should_be(413);
+        }
+        test "a declared length that is larger than the limit" {
+            call : http_exchange = ask_with("POST", "/x", "Content-Length", "999999999");
+            new request_limits().most_body(1000).apply(call);
+            expect(call.answered_status()).should_be(413);
+        }
+        test "methods" {
+            limits : request_limits = new request_limits().methods("get, POST");
+            bad : http_exchange = ask("TRACE", "/");
+            limits.apply(bad);
+            expect(bad.answered_status()).should_be(405);
+            expect(answer_header(bad, "Allow")).should_be("GET, POST");
+            ok : http_exchange = ask("GET", "/");
+            limits.apply(ok);
+            expect_false(ok.is_answered());
+        }
+        test "no limits set means nothing is refused" {
+            call : http_exchange = new http_exchange("POST", "/x", "", new http_headers(), new _int8[100000], "1.1.1.1");
+            new request_limits().apply(call);
+            expect_false(call.is_answered());
+        }
+    }
+}

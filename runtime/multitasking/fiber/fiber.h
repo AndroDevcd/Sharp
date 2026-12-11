@@ -41,6 +41,8 @@ struct held_lock {
     fib_mutex *mut;
     Int depth;          // task->callFramePtr when the lock was taken
     Int pc;             // pc of the LOCK instruction in that function
+    int64_t since;      // -profile (lock watch): when the block was entered, in nanoseconds; 0 when nothing is watched
+    int site;           // ... and the place it was entered at (memory/lock_watch.cpp); -1 when it is not watched
 };
 
 // cost per fiber: 4.4kb
@@ -128,6 +130,8 @@ public:
     held_lock *held;
     Int heldCount;
     Int heldCapacity;
+
+    void *timed;                // the timed functions and blocks it is inside (interrupts/timings.cpp); null: none yet
 };
 
 void init_struct(fiber*);

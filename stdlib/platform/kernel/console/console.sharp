@@ -1,0 +1,233 @@
+mod std.io.console;
+
+import (
+    platform.kernel,
+    std,
+    std.di
+)
+
+def strtod(str: string) : double {
+    data := str.data;
+    result : decimal;
+
+    asm {
+        pushl [data]
+        int 0x43
+        smovr2 [result], ebx
+    }
+
+    return result;
+}
+
+/**
+ * The number written in `digits`, read the way strtod() reads it, for a
+ * caller that has the characters and wants the plain number: no string and
+ * no `double` object is made.
+ */
+def chars_to_decimal(digits: _int8[]) : decimal {
+    result : decimal;
+
+    asm {
+        pushl [digits]
+        int 0x43
+        smovr2 [result], ebx
+    }
+
+    return result;
+}
+
+def snprintf(fmt: int, num: double, precision: int) : string {
+    result : _int8[]? = null;
+    _fmt : _int64 = fmt.value;
+    _num : decimal = num.value;
+    _precision : _int64 = precision.value;
+    asm {
+        loadl egx, [_fmt]
+        loadl ebx, [_num]
+        loadl ecx, [_precision]
+        int 0x1
+        movl [result]
+        popObj
+    }
+    return new string(result);
+}
+
+def sys(str: string) : int {
+    cmd := str.data;
+    result : _int64;
+    asm {
+        pushl [cmd]
+        int 0x1a
+        smovr2 [result], cmt
+    }
+
+    return result;
+}
+
+/**
+ * IS A KEY WAITING TO BE READ? - without waiting for one.
+ *
+ * `read_char()` waits until a key is pressed, which stops everything else the program does.
+ * A program that has to keep going - a game's loop, a machine's control loop - asks first:
+ *
+ *      if(key_waiting()) {
+ *          key := read_raw_char();         // comes back at once: the key is already there
+ *      }
+ *
+ * (C: kbhit(). Java has no such thing: System.in.available() is the nearest.)
+ * It is false when the input is not a console at all (a file, a pipe that has ended).
+ */
+def key_waiting() : bool {
+    result : _int64 = 0;
+    asm {
+        int 0x1b
+        smovr2 [result], cmt
+    }
+    return result != 0;
+}
+
+/**
+ * Everything printed so far is out when this returns. Rarely needed: the
+ * runtime flushes on its own (see print above).
+ */
+def flush() {
+    asm { int 0x34 }
+}
+
+/** how many bytes an object takes in memory (the object itself: not what its fields refer to) */
+def memory_size(data: object) : _int64 {
+    result : _int64;
+
+    asm {
+        pushl [data]
+        int 0x33
+        smovr2 [result], ebx
+    }
+    return result;
+}
+
+/** how many bytes an array of objects takes in memory (the array itself: not its elements) */
+def memory_size(data: object[]) : _int64 {
+    result : _int64;
+
+    asm {
+        pushl [data]
+        int 0x33
+        smovr2 [result], ebx
+    }
+
+    return result;
+}
+
+/**
+ * Hand a text to the runtime, which prints it whole; `line_end` 1: and a line
+ * end after it. A null array - the empty text - prints nothing.
+ */
+protected def print_bytes(text: _int8[]?, line_end: _int64) {
+    asm {
+        pushl [text]
+        loadl ebx, [line_end]
+        int 0x65
+    }
+}
+
+protected def print_line_end() {
+    asm {
+        movi ebx, 10
+        putc ebx
+    }
+}
+
+/**
+ * Print a decimal. `dput` is the instruction that prints a register AS A
+ * DECIMAL; the plain `put` prints it as a whole number and would show the raw
+ * bits of the decimal instead (println(5) used to print 4617315517961601024).
+ */
+protected def print_num(val: double) {
+    _val : decimal = val.value;
+
+    asm {
+        loadl ebx, [_val]
+        dput ebx
+    }
+}
+
+protected def print_char(val: char) {
+    _val := val.value;
+
+    asm {
+        loadl ebx, [_val]
+        putc ebx
+    }
+}
+
+// "[ 1, 2, 3 ]": the pieces every array of numbers is printed with
+protected def list_start() {
+    asm {
+        movi ebx, '['
+        movi egx, ' '
+        putc ebx
+        putc egx
+    }
+}
+
+protected def list_between() {
+    asm {
+        movi ebx, ','
+        movi egx, ' '
+        putc ebx
+        putc egx
+    }
+}
+
+protected def list_end() {
+    asm {
+        movi ebx, ' '
+        movi egx, ']'
+        putc ebx
+        putc egx
+    }
+}
+
+/** one character, by its number, as it is (putc) */
+protected def put_character(value: _int64) {
+    asm {
+        loadl ebx, [value]
+        putc ebx
+    }
+}
+
+/** a decimal, as a decimal (dput: `put` would show its bits) */
+protected def put_decimal(value: decimal) {
+    asm {
+        loadl ebx, [value]
+        dput ebx
+    }
+}
+
+protected def put_whole(value: _int64) {
+    asm {
+        loadl ebx, [value]
+        put ebx
+    }
+}
+
+/**
+ * One key from the console; `echo` says whether the console shows it.
+ *
+ * Both numbers are WHOLE numbers (`_int64`), because the VM's `get` instruction reads a whole
+ * number from `cmt` and puts a whole number into the register. They used to be `decimal`: the
+ * key's number, stored into a decimal as it was, read back as 0 - every key was the key 0, and
+ * read_line() never saw an Enter.
+ */
+protected def read_ch(echo: _int64) : char {
+    result  : _int64 = 0;
+
+    asm {
+        loadl cmt, [echo]
+        get ebx
+        smovr2 [result], ebx
+    }
+
+    return result;
+}

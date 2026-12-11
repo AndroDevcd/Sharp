@@ -1,0 +1,88 @@
+mod std.data;
+
+import ( std.io )
+
+/**
+ * The timestamp extension of MessagePack (type -1): seconds since 1970-01-01T00:00:00Z and nanoseconds on top of
+ * them. msgpack_writer.write_timestamp() writes the smallest of the three formats that holds it (4, 8 or 12
+ * bytes); msgpack_reader.read_timestamp() reads all three.
+ *
+ *     stamp := new msgpack_timestamp(1764547509, 123000000);
+ *     stamp.to_iso();                    // "2025-12-01T00:05:09.123Z"
+ *
+ * The nanoseconds are 0 to 999,999,999 (a timestamp before 1970 has negative seconds and positive nanoseconds).
+ */
+class msgpack_timestamp {
+    /** seconds since 1970-01-01T00:00:00Z (negative before) */
+    seconds : _int64 = 0;
+    /** nanoseconds after the second, 0 to 999,999,999 */
+    nanos : _int64 = 0;
+
+    /** a timestamp of `seconds` and `nanos` */
+    msgpack_timestamp(seconds: _int64, nanos: _int64) {
+        if(nanos < 0 || nanos > 999999999) {
+            throw new illegal_argument_exception("msgpack_timestamp: nanoseconds are 0 to 999999999");
+        }
+        self->seconds = seconds;
+        self->nanos = nanos;
+    }
+
+    private static def floor_div(a: _int64, b: _int64) : _int64 {
+        q : _int64 = a / b;
+        if((a % b != 0) && ((a < 0) != (b < 0))) {
+            q = q - 1;
+        }
+        return q;
+    }
+
+    private static def two(value: _int64) : string {
+        if(value < 10) {
+            return "0" + io_strings.int_to_string(value);
+        }
+        return io_strings.int_to_string(value);
+    }
+
+    /**
+     * The timestamp as ISO 8601 text in UTC: 2025-12-01T00:05:09Z, with the fraction (3, 6 or 9 digits, as few as
+     * hold it) when it has one. Throws illegal_state_exception for a year outside 0000 to 9999.
+     */
+    def to_iso() : string {
+        days : _int64 = floor_div(seconds, 86400);
+        rest : _int64 = seconds - days * 86400;
+        // the civil date of a day count (days since 1970-01-01), by the algorithm of Howard Hinnant
+        z : _int64 = days + 719468;
+        era : _int64 = floor_div(z, 146097);
+        doe : _int64 = z - era * 146097;
+        yoe : _int64 = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        year : _int64 = yoe + era * 400;
+        doy : _int64 = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        mp : _int64 = (5 * doy + 2) / 153;
+        day : _int64 = doy - (153 * mp + 2) / 5 + 1;
+        month : _int64 = mp + 3;
+        if(month > 12) {
+            month = month - 12;
+        }
+        if(month <= 2) {
+            year = year + 1;
+        }
+        if(year < 0 || year > 9999) {
+            throw new illegal_state_exception("msgpack_timestamp: the year " + io_strings.int_to_string(year) + " has no four digit ISO text");
+        }
+        text := io_strings.pad_left(io_strings.int_to_string(year), 4, '0') + "-" + two(month) + "-" + two(day) + "T"
+            + two(rest / 3600) + ":" + two((rest % 3600) / 60) + ":" + two(rest % 60);
+        if(nanos != 0) {
+            fraction := io_strings.pad_left(io_strings.int_to_string(nanos), 9, '0');
+            if(nanos % 1000000 == 0) {
+                fraction = io_strings.slice(fraction, 0, 3);
+            } else if(nanos % 1000 == 0) {
+                fraction = io_strings.slice(fraction, 0, 6);
+            }
+            text = text + "." + fraction;
+        }
+        return text + "Z";
+    }
+
+    override def to_string() : string? {
+        return to_iso();
+    }
+}

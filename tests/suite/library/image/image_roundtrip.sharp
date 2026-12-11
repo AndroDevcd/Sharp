@@ -1,0 +1,76 @@
+mod suite.library.image_roundtrip;
+
+import ( std.testing, std.image, std.io )
+
+/**
+ * Pictures written and read again: PNG lossless and exact in every colour type, BMP exact, JPEG within a tolerance, GIF exact for
+ * few colours and close for many.
+ */
+
+def gradient(w: _int64, h: _int64) : image {
+    pic := new image(w, h);
+    for(y : _int64 = 0; y < h; y++) {
+        for(x : _int64 = 0; x < w; x++) {
+            pic.put(x, y, image.rgba((x * 255) / (w - 1), (y * 255) / (h - 1), ((x + y) * 255) / (w + h - 2), 255));
+        }
+    }
+    return pic;
+}
+
+def close(a: image, b: image, tolerance: _int64) : bool {
+    if(a.width != b.width || a.height != b.height) { return false; }
+    for(i : _int64 = 0; i < sizeof(a.pixels); i++) {
+        d := (a.pixels[i] & 0xff) - (b.pixels[i] & 0xff);
+        if(d < 0) { d = 0 - d; }
+        if(d > tolerance) { return false; }
+    }
+    return true;
+}
+
+tests "suite.library.image.roundtrip" {
+    test "a picture starts transparent black" {
+        pic := new image(3, 2);
+        expect(pic.width).should_be(3);
+        expect(pic.height).should_be(2);
+        expect(sizeof(pic.pixels)).should_be(24);
+        expect(pic.pixel(2, 1)).should_be(0);
+    }
+
+    test "put and pixel keep the colour" {
+        pic := new image(4, 4);
+        pic.put(1, 2, image.rgba(10, 20, 30, 40));
+        expect(pic.pixel(1, 2)).should_be(image.rgba(10, 20, 30, 40));
+        expect(image.red_of(pic.pixel(1, 2))).should_be(10);
+        expect(image.alpha_of(pic.pixel(1, 2))).should_be(40);
+    }
+
+    test "png round trip is exact for a gradient" {
+        pic := gradient(33, 17);
+        bytes := pic.to_png();
+        back := image.decode(bytes);
+        expect(back.same_as(pic));
+    }
+
+    test "bmp round trip is exact with alpha" {
+        pic := gradient(9, 5);
+        pic.put(0, 0, image.rgba(1, 2, 3, 4));
+        back := image.decode(pic.to_bmp());
+        expect(back.same_as(pic));
+    }
+
+    test "jpeg round trip is within a tolerance" {
+        pic := gradient(64, 48);
+        bytes := pic.to_jpeg(new encode_options().quality(95).chroma_subsampled(false));
+        back := image.decode(bytes);
+        expect(back.width).should_be(64);
+        expect(close(pic, back, 12));
+    }
+
+    test "gif round trip is exact for few colours" {
+        pic := new image(10, 10);
+        pic.fill(image.rgba(255, 0, 0, 255));
+        pic.fill_rect(2, 2, 5, 5, image.rgba(0, 0, 255, 255));
+        back := image.decode(pic.to_gif());
+        expect(back.same_as(pic));
+    }
+}

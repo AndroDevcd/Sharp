@@ -1,0 +1,857 @@
+mod suite.library.formats.cbor_codec;
+
+import ( std.testing, std.io, std.data, std.json, std.math, std.time )
+
+/**
+ * std.data cbor: the examples of Appendix A of RFC 8949 (every one that has a JSON form, written and read), the typed reader
+ * and writer, indefinite lengths, tags, simple values, streams cut into items, bytes that are wrong or hostile
+ * (truncated, huge lengths, deep nesting, bad UTF-8, bytes that are not well-formed), and round trips.
+ */
+
+def hx(bytes: _int8[]) : string {
+    return hex.encode_bytes(bytes);
+}
+
+def bx(text: string) : _int8[] {
+    return hex.decode_bytes(text)!!;
+}
+
+/** the CBOR of the JSON `json` as hexadecimal */
+def enc(json: string) : string {
+    return hx(cbor.encode(json_parser.parse(json)));
+}
+
+/** the JSON text of the CBOR bytes in hexadecimal */
+def dec(text: string) : string {
+    return json_writer.to_compact(cbor.decode(bx(text)));
+}
+
+def must_fail(text: string) {
+    try {
+        cbor.decode(bx(text));
+    } catch(e: cbor_exception) {
+        return;
+    }
+    expect(text).should_be("(these bytes should have been refused)");
+}
+
+tests "suite.library.formats.cbor_codec" {
+    tests "appendix_a_integers" {
+        test "unsigned" {
+            expect(enc(`[0,1,10,23,24,25,100,1000,1000000,1000000000000]`)).should_be("8a" + "00" + "01" + "0a" + "17" + "1818" + "1819" + "1864" + "1903e8" + "1a000f4240" + "1b000000e8d4a51000");
+            expect(dec("8a00010a171818181918641903e81a000f42401b000000e8d4a51000")).should_be(`[0,1,10,23,24,25,100,1000,1000000,1000000000000]`);
+        }
+        test "negative" {
+            expect(enc(`[-1,-10,-100,-1000]`)).should_be("84" + "20" + "29" + "3863" + "3903e7");
+            expect(dec("8420293863" + "3903e7")).should_be(`[-1,-10,-100,-1000]`);
+        }
+        test "the boundaries of every width" {
+            expect(enc(`[255,256,65535,65536,4294967295,4294967296]`)).should_be("86" + "18ff" + "190100" + "19ffff" + "1a00010000" + "1affffffff" + "1b0000000100000000");
+            expect(enc(`[-24,-25,-256,-257,-65536,-65537,-4294967296,-4294967297]`)).should_be("88" + "37" + "3818" + "38ff" + "390100" + "39ffff" + "3a00010000" + "3affffffff" + "3b0000000100000000");
+        }
+        test "64 bit integers" {
+            w := new cbor_writer();
+            w.write_int(9223372036854775807);
+            expect(hx(w.to_bytes())).should_be("1b7fffffffffffffff");
+            w.reset();
+            w.write_int(0 - 9223372036854775807 - 1);
+            expect(hx(w.to_bytes())).should_be("3b7fffffffffffffff");
+            w.reset();
+            w.write_uint64(0 - 1);
+            expect(hx(w.to_bytes())).should_be("1bffffffffffffffff");
+            w.reset();
+            w.write_negative_uint64(0 - 1);
+            expect(hx(w.to_bytes())).should_be("3bffffffffffffffff");
+            r := new cbor_reader(bx("1b7fffffffffffffff3b7fffffffffffffff"));
+            expect(r.read_int()).should_be(9223372036854775807);
+            expect(r.read_int()).should_be(0 - 9223372036854775807 - 1);
+        }
+        test "integers beyond 64 bits do not fit read_int" {
+            expect_throws<cbor_exception>() { new cbor_reader(bx("1bffffffffffffffff")).read_int(); };
+            expect_throws<cbor_exception>() { new cbor_reader(bx("3bffffffffffffffff")).read_int(); };
+            expect_throws<cbor_exception>() { new cbor_reader(bx("1b8000000000000000")).read_int(); };
+            expect(new cbor_reader(bx("1bffffffffffffffff")).read_number()).should_be(18446744073709551615.0);
+            expect(new cbor_reader(bx("3bffffffffffffffff")).read_number()).should_be(0 - 18446744073709551616.0);
+        }
+        test "big numbers as tags 2 and 3" {
+            expect(new cbor_reader(bx("c249010000000000000000")).read_value().as_number()).should_be(18446744073709551616.0);
+            expect(new cbor_reader(bx("c349010000000000000000")).read_value().as_number()).should_be(0 - 18446744073709551617.0);
+            expect(new cbor_reader(bx("c240")).read_value().as_number()).should_be(0);
+            expect(new cbor_reader(bx("c340")).read_value().as_number()).should_be(0 - 1);
+            expect_throws<cbor_exception>() { new cbor_reader(bx("c201")).read_value(); };
+        }
+        test "an integer in any width is read" {
+            expect(dec("8a" + "1801" + "190001" + "1a00000001" + "1b0000000000000001" + "3800" + "390000" + "3a00000000" + "3b0000000000000000" + "1800" + "00")).should_be(`[1,1,1,1,-1,-1,-1,-1,0,0]`);
+        }
+    }
+
+    tests "appendix_a_floats" {
+        test "half precision" {
+            w := new cbor_writer();
+            expect(hx(w.write_float(0).to_bytes())).should_be("f90000");
+            w.reset();
+            negative_zero : decimal = 1 / NEGATIVE_INFINITY;
+            expect(hx(w.write_float(negative_zero).to_bytes())).should_be("f98000");
+            expect_true(1 / new cbor_reader(bx("f98000")).read_number() < 0);
+            w.reset();
+            w.reset();
+            expect(hx(w.write_float(1.0).to_bytes())).should_be("f93c00");
+            w.reset();
+            expect(hx(w.write_float(1.5).to_bytes())).should_be("f93e00");
+            w.reset();
+            expect(hx(w.write_float(65504.0).to_bytes())).should_be("f97bff");
+            w.reset();
+            expect(hx(w.write_float(5.960464477539063e-8).to_bytes())).should_be("f90001");
+            w.reset();
+            expect(hx(w.write_float(0.00006103515625).to_bytes())).should_be("f90400");
+            w.reset();
+            expect(hx(w.write_float(0 - 4.0).to_bytes())).should_be("f9c400");
+        }
+        test "single precision" {
+            w := new cbor_writer();
+            expect(hx(w.write_float(100000.0).to_bytes())).should_be("fa47c35000");
+            w.reset();
+            expect(hx(w.write_float(3.4028234663852886e38).to_bytes())).should_be("fa7f7fffff");
+            w.reset();
+            expect(hx(w.write_float(65520.0).to_bytes())).should_be("fa477ff000");
+        }
+        test "double precision" {
+            w := new cbor_writer();
+            expect(hx(w.write_float(1.1).to_bytes())).should_be("fb3ff199999999999a");
+            w.reset();
+            expect(hx(w.write_float(1.0e300).to_bytes())).should_be("fb7e37e43c8800759c");
+            w.reset();
+            expect(hx(w.write_float(0 - 4.1).to_bytes())).should_be("fbc010666666666666");
+            w.reset();
+            expect(hx(w.write_float(0.1).to_bytes())).should_be("fb3fb999999999999a");
+        }
+        test "infinity and not a number" {
+            w := new cbor_writer();
+            expect(hx(w.write_float(POSITIVE_INFINITY).to_bytes())).should_be("f97c00");
+            w.reset();
+            expect(hx(w.write_float(NaN).to_bytes())).should_be("f97e00");
+            w.reset();
+            expect(hx(w.write_float(NEGATIVE_INFINITY).to_bytes())).should_be("f9fc00");
+        }
+        test "every width is read" {
+            expect(new cbor_reader(bx("f93c00")).read_number()).should_be(1.0);
+            expect(new cbor_reader(bx("f90001")).read_number()).should_be(5.960464477539063e-8);
+            expect(new cbor_reader(bx("f90400")).read_number()).should_be(0.00006103515625);
+            expect(new cbor_reader(bx("f9c400")).read_number()).should_be(0 - 4.0);
+            expect(new cbor_reader(bx("f97bff")).read_number()).should_be(65504.0);
+            expect(new cbor_reader(bx("fa47c35000")).read_number()).should_be(100000.0);
+            expect(new cbor_reader(bx("fa7f7fffff")).read_number()).should_be(3.4028234663852886e38);
+            expect(new cbor_reader(bx("fb3ff199999999999a")).read_number()).should_be(1.1);
+            expect(new cbor_reader(bx("fb7e37e43c8800759c")).read_number()).should_be(1.0e300);
+            expect(new cbor_reader(bx("f97c00")).read_number()).should_be(POSITIVE_INFINITY);
+            expect(new cbor_reader(bx("faff800000")).read_number()).should_be(NEGATIVE_INFINITY);
+            expect(new cbor_reader(bx("fb7ff0000000000000")).read_number()).should_be(POSITIVE_INFINITY);
+            expect_true(is_nan(new cbor_reader(bx("f97e00")).read_number()));
+            expect_true(is_nan(new cbor_reader(bx("fa7fc00000")).read_number()));
+            expect_true(is_nan(new cbor_reader(bx("fb7ff8000000000000")).read_number()));
+        }
+        test "every half precision number reads back as itself" {
+            checked : _int64 = 0;
+            for(bits : _int64 = 0; bits < 65536; bits += 7) {
+                x := msgpack_floats.float16_of_bits(bits);
+                if(x == x && x - x == 0) {
+                    if(msgpack_floats.bits_of_float16(x) != bits) {
+                        // -0 and 0 are the two zeros: both come back as their own bits
+                        expect(msgpack_floats.bits_of_float16(x)).should_be(bits);
+                    }
+                    checked++;
+                }
+            }
+            expect_true(checked > 9000);
+        }
+        test "float16 rounds to nearest even" {
+            w := new cbor_writer();
+            expect(hx(w.write_float16(1.0004882812).to_bytes())).should_be("f93c00");
+            w.reset();
+            expect(hx(w.write_float16(1.00146484375).to_bytes())).should_be("f93c02");
+            w.reset();
+            expect(hx(w.write_float16(65519.0).to_bytes())).should_be("f97bff");
+            w.reset();
+            expect(hx(w.write_float16(65520.0).to_bytes())).should_be("f97c00");
+            w.reset();
+            expect(hx(w.write_float16(1e-9).to_bytes())).should_be("f90000");
+        }
+        test "float32 and float64 on request" {
+            w := new cbor_writer();
+            expect(hx(w.write_float32(1.5).to_bytes())).should_be("fa3fc00000");
+            w.reset();
+            expect(hx(w.write_float64(1.5).to_bytes())).should_be("fb3ff8000000000000");
+        }
+        test "a number in a tree" {
+            expect(enc(`[0.5,100000.5,0.1,1e300,5e-324]`)).should_be("85" + "f93800" + "fa47c35040" + "fb3fb999999999999a" + "fb7e37e43c8800759c" + "fb0000000000000001");
+            expect(enc(`[1.0]`)).should_be("8101");
+        }
+    }
+
+    tests "appendix_a_simple" {
+        test "false, true, null, undefined" {
+            expect(enc(`[false,true,null]`)).should_be("83f4f5f6");
+            w := new cbor_writer();
+            expect(hx(w.write_undefined().to_bytes())).should_be("f7");
+            expect(dec("83f4f5f6")).should_be(`[false,true,null]`);
+            expect(dec("f7")).should_be(`null`);
+        }
+        test "other simple values" {
+            w := new cbor_writer();
+            expect(hx(w.write_simple(16).to_bytes())).should_be("f0");
+            w.reset();
+            expect(hx(w.write_simple(255).to_bytes())).should_be("f8ff");
+            w.reset();
+            expect(hx(w.write_simple(32).to_bytes())).should_be("f820");
+            r := new cbor_reader(bx("f0f8fff820"));
+            expect(r.read_simple()).should_be(16);
+            expect(r.read_simple()).should_be(255);
+            expect(r.read_simple()).should_be(32);
+        }
+        test "simple values that cannot be written" {
+            w := new cbor_writer();
+            expect_throws<cbor_exception>() { w.write_simple(20); };
+            expect_throws<cbor_exception>() { w.write_simple(31); };
+            expect_throws<cbor_exception>() { w.write_simple(256); };
+            expect_throws<cbor_exception>() { w.write_simple(0 - 1); };
+        }
+        test "a simple value has no tree form" {
+            must_fail("f0");
+            must_fail("f8ff");
+        }
+        test "a simple value in the one byte form below 32 is not well-formed" {
+            must_fail("f800");
+            must_fail("f810");
+            must_fail("f81f");
+            expect_throws<cbor_exception>() { new cbor_reader(bx("f818")).read_simple(); };
+        }
+    }
+
+    tests "appendix_a_strings" {
+        test "byte strings" {
+            w := new cbor_writer();
+            expect(hx(w.write_bytes(new _int8[0]).to_bytes())).should_be("40");
+            w.reset();
+            expect(hx(w.write_bytes(bx("01020304")).to_bytes())).should_be("4401020304");
+            expect(dec("40")).should_be(`""`);
+            expect(dec("4401020304")).should_be(`"AQIDBA=="`);
+            r := new cbor_reader(bx("4401020304"));
+            expect(hx(r.read_bytes())).should_be("01020304");
+        }
+        test "texts" {
+            expect(enc(`""`)).should_be("60");
+            expect(enc(`"a"`)).should_be("6161");
+            expect(enc(`"IETF"`)).should_be("6449455446");
+            expect(enc(`"\"\\"`)).should_be("62225c");
+            expect(enc(`"ü"`)).should_be("62c3bc");
+            expect(enc(`"水"`)).should_be("63e6b0b4");
+            expect(enc(`"𐅑"`)).should_be("64f0908591");
+            expect_true(dec("64f0908591").size() > 0);
+        }
+        test "text lengths at every boundary" {
+            w := new cbor_writer();
+            expect(hx(w.write_text(io_strings.repeat("a", 23)).to_bytes()).substring(0, 2)).should_be("77");
+            w.reset();
+            expect(hx(w.write_text(io_strings.repeat("a", 24)).to_bytes()).substring(0, 4)).should_be("7818");
+            w.reset();
+            expect(hx(w.write_text(io_strings.repeat("a", 255)).to_bytes()).substring(0, 4)).should_be("78ff");
+            w.reset();
+            expect(hx(w.write_text(io_strings.repeat("a", 256)).to_bytes()).substring(0, 6)).should_be("790100");
+            w.reset();
+            expect(hx(w.write_text(io_strings.repeat("a", 65536)).to_bytes()).substring(0, 10)).should_be("7a00010000");
+        }
+        test "a text that is not UTF-8 is refused" {
+            w := new cbor_writer();
+            expect_throws<cbor_exception>() { w.write_text(new string(new _int8[] { 0 - 1 }, 0, 1)); };
+            w.set_validate_utf8(false);
+            expect(hx(w.write_text(new string(new _int8[] { 0 - 1 }, 0, 1)).to_bytes())).should_be("61ff");
+        }
+        test "texts that are not UTF-8 are refused when read" {
+            must_fail("61ff");
+            must_fail("62c080");
+            must_fail("63eda080");
+            must_fail("62c3");
+            must_fail("64f4908080");
+            r := new cbor_reader(bx("61ff")).set_validate_utf8(false);
+            expect(r.read_text().size()).should_be(1);
+        }
+    }
+
+    tests "appendix_a_collections" {
+        test "arrays" {
+            expect(enc(`[]`)).should_be("80");
+            expect(enc(`[1,2,3]`)).should_be("83010203");
+            expect(enc(`[1,[2,3],[4,5]]`)).should_be("8301820203820405");
+            expect(enc(`[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25]`)).should_be("98190102030405060708090a0b0c0d0e0f101112131415161718181819");
+        }
+        test "maps" {
+            expect(enc(`{}`)).should_be("a0");
+            expect(enc(`{"a":1,"b":[2,3]}`)).should_be("a26161016162820203");
+            expect(enc(`["a",{"b":"c"}]`)).should_be("826161a161626163");
+            expect(enc(`{"a":"A","b":"B","c":"C","d":"D","e":"E"}`)).should_be("a56161614161626142616361436164614461656145");
+            expect(dec("a201020304")).should_be(`{"1":2,"3":4}`);
+        }
+        test "headers at every boundary" {
+            w := new cbor_writer();
+            expect(hx(w.write_array_header(23).to_bytes())).should_be("97");
+            w.reset();
+            expect(hx(w.write_array_header(24).to_bytes())).should_be("9818");
+            w.reset();
+            expect(hx(w.write_array_header(65536).to_bytes())).should_be("9a00010000");
+            w.reset();
+            expect(hx(w.write_map_header(23).to_bytes())).should_be("b7");
+            w.reset();
+            expect(hx(w.write_map_header(256).to_bytes())).should_be("b90100");
+        }
+        test "indefinite byte and text strings are joined" {
+            expect(dec("5f42010243030405ff")).should_be(`"AQIDBAU="`);
+            expect(dec("7f657374726561646d696e67ff")).should_be(`"streaming"`);
+            expect(dec("5fff")).should_be(`""`);
+            expect(dec("7fff")).should_be(`""`);
+            r := new cbor_reader(bx("5f42010243030405ff"));
+            expect(hx(r.read_bytes())).should_be("0102030405");
+        }
+        test "indefinite arrays and maps" {
+            expect(dec("9fff")).should_be(`[]`);
+            expect(dec("9f018202039f0405ffff")).should_be(`[1,[2,3],[4,5]]`);
+            expect(dec("9f01820203820405ff")).should_be(`[1,[2,3],[4,5]]`);
+            expect(dec("83018202039f0405ff")).should_be(`[1,[2,3],[4,5]]`);
+            expect(dec("83019f0203ff820405")).should_be(`[1,[2,3],[4,5]]`);
+            expect(dec("9f0102030405060708090a0b0c0d0e0f101112131415161718181819ff")).should_be(`[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25]`);
+            expect(dec("bf61610161629f0203ffff")).should_be(`{"a":1,"b":[2,3]}`);
+            expect(dec("826161bf61626163ff")).should_be(`["a",{"b":"c"}]`);
+            expect(dec("bf6346756ef563416d7421ff")).should_be(`{"Fun":true,"Amt":-2}`);
+            expect(dec("bfff")).should_be(`{}`);
+        }
+        test "indefinite items written by hand" {
+            w := new cbor_writer();
+            w.write_array_start().write_int(1).write_map_start().write_text("a").write_int(2).write_break().write_break();
+            expect(hx(w.to_bytes())).should_be("9f01bf616102ffff");
+            w.reset();
+            w.write_text_start().write_text("strea").write_text("ming").write_break();
+            expect(hx(w.to_bytes())).should_be("7f657374726561646d696e67ff");
+            w.reset();
+            w.write_bytes_start().write_bytes(bx("0102")).write_bytes(bx("030405")).write_break();
+            expect(hx(w.to_bytes())).should_be("5f42010243030405ff");
+        }
+        test "an indefinite array read piece by piece" {
+            r := new cbor_reader(bx("9f010203ff"));
+            expect(r.read_array_header()).should_be(0 - 1);
+            sum : _int64 = 0;
+            while(!r.at_break()) {
+                sum += r.read_int();
+            }
+            r.read_break();
+            expect(sum).should_be(6);
+            expect_false(r.has_remaining());
+        }
+        test "a map read piece by piece" {
+            r := new cbor_reader(bx("a2" + "626964" + "07" + "646e616d65" + "63416461"));
+            expect(r.read_map_header()).should_be(2);
+            expect(r.read_text()).should_be("id");
+            expect(r.read_int()).should_be(7);
+            expect(r.read_text()).should_be("name");
+            expect(r.read_text()).should_be("Ada");
+        }
+    }
+
+    tests "appendix_a_tags" {
+        test "tags are written and read" {
+            w := new cbor_writer();
+            w.write_tag(0).write_text("2013-03-21T20:04:00Z");
+            expect(hx(w.to_bytes())).should_be("c074323031332d30332d32315432303a30343a30305a");
+            w.reset();
+            w.write_tag(1).write_int(1363896240);
+            expect(hx(w.to_bytes())).should_be("c11a514b67b0");
+            w.reset();
+            w.write_tag(1).write_float(1363896240.5);
+            expect(hx(w.to_bytes())).should_be("c1fb41d452d9ec200000");
+            w.reset();
+            w.write_tag(23).write_bytes(bx("01020304"));
+            expect(hx(w.to_bytes())).should_be("d74401020304");
+            w.reset();
+            w.write_tag(24).write_bytes(bx("6449455446"));
+            expect(hx(w.to_bytes())).should_be("d818456449455446");
+            w.reset();
+            w.write_tag(32).write_text("http://www.example.com");
+            expect(hx(w.to_bytes())).should_be("d82076687474703a2f2f7777772e6578616d706c652e636f6d");
+        }
+        test "the tree holds what the tag tags" {
+            expect(dec("c074323031332d30332d32315432303a30343a30305a")).should_be(`"2013-03-21T20:04:00Z"`);
+            expect(dec("c11a514b67b0")).should_be(`1363896240`);
+            expect(new cbor_reader(bx("c1fb41d452d9ec200000")).read_value().as_number()).should_be(1363896240.5);
+            expect(dec("d82076687474703a2f2f7777772e6578616d706c652e636f6d")).should_be(`"http://www.example.com"`);
+            expect(dec("d9d9f783010203")).should_be(`[1,2,3]`);
+        }
+        test "a tag can be asked for" {
+            r := new cbor_reader(bx("c11a514b67b0"));
+            expect(r.peek_type()).should_be(cbor_reader.type_tag);
+            expect(r.read_tag()).should_be(1);
+            expect(r.read_int()).should_be(1363896240);
+        }
+        test "tags can stand inside tags" {
+            expect(dec("c1c2" + "4101")).should_be(`1`);
+            expect(dec("d8d8d8d8" + "05")).should_be(`5`);
+        }
+        test "a tag at the end of the bytes" {
+            must_fail("c1");
+            must_fail("d8");
+        }
+        test "skip passes a tag with its item" {
+            r := new cbor_reader(bx("c11a514b67b0" + "01"));
+            r.skip();
+            expect(r.read_int()).should_be(1);
+        }
+    }
+
+    tests "typed_reading" {
+        test "peek_type" {
+            r := new cbor_reader(bx("00" + "20" + "40" + "60" + "80" + "a0" + "c000" + "f5" + "f6" + "f7" + "f90000" + "f0" + "9f"));
+            expected : _int64[] = new _int64[] { cbor_reader.type_int, cbor_reader.type_int, cbor_reader.type_bytes, cbor_reader.type_text, cbor_reader.type_array, cbor_reader.type_map,
+                cbor_reader.type_tag, cbor_reader.type_bool, cbor_reader.type_null, cbor_reader.type_undefined, cbor_reader.type_float, cbor_reader.type_simple, cbor_reader.type_array };
+            for(i : _int64 = 0; i < sizeof(expected); i++) {
+                expect(r.peek_type()).should_be(expected[i]);
+                if(i == 6) { r.read_tag(); r.skip(); }
+                else if(i == 12) { }
+                else { r.skip(); }
+            }
+            expect(new cbor_reader(bx("ff")).peek_type()).should_be(cbor_reader.type_break);
+        }
+        test "the wrong type is an error that says which" {
+            try {
+                new cbor_reader(bx("6161")).read_int();
+                expect_true(false);
+            } catch(e: cbor_exception) {
+                expect(e.get_message()!!).should_be("cbor: expected int but there is text (at byte 0)");
+                expect(e.position).should_be(0);
+            }
+            expect_throws<cbor_exception>() { new cbor_reader(bx("01")).read_text(); };
+            expect_throws<cbor_exception>() { new cbor_reader(bx("01")).read_bytes(); };
+            expect_throws<cbor_exception>() { new cbor_reader(bx("01")).read_bool(); };
+            expect_throws<cbor_exception>() { new cbor_reader(bx("01")).read_null(); };
+            expect_throws<cbor_exception>() { new cbor_reader(bx("01")).read_array_header(); };
+            expect_throws<cbor_exception>() { new cbor_reader(bx("01")).read_map_header(); };
+            expect_throws<cbor_exception>() { new cbor_reader(bx("01")).read_tag(); };
+            expect_throws<cbor_exception>() { new cbor_reader(bx("01")).read_simple(); };
+            expect_throws<cbor_exception>() { new cbor_reader(bx("01")).read_break(); };
+            expect_throws<cbor_exception>() { new cbor_reader(bx("6161")).read_number(); };
+        }
+        test "reading past the end" {
+            r := new cbor_reader(bx("01"));
+            r.read_int();
+            expect_throws<cbor_exception>() { r.read_int(); };
+            expect_throws<cbor_exception>() { r.peek_type(); };
+            expect_throws<cbor_exception>() { r.skip(); };
+            expect_throws<cbor_exception>() { r.read_value(); };
+        }
+        test "a reader over a part of an array" {
+            r := new cbor_reader(bx("ffff01616102ffff"), 2, 6);
+            expect(r.read_int()).should_be(1);
+            expect(r.read_text()).should_be("a");
+            expect(r.read_int()).should_be(2);
+            expect_false(r.has_remaining());
+            expect_throws<illegal_argument_exception>() { new cbor_reader(new _int8[4], 3, 9); };
+        }
+        test "a sequence of items" {
+            values := cbor.decode_all(bx("01616102f6"));
+            expect(values.size()).should_be(4);
+            expect(cbor.decode_all(new _int8[0]).size()).should_be(0);
+        }
+    }
+
+    tests "streams" {
+        test "value_length of whole items" {
+            expect(new cbor_reader(bx("01")).value_length()).should_be(1);
+            expect(new cbor_reader(bx("1903e8")).value_length()).should_be(3);
+            expect(new cbor_reader(bx("6449455446")).value_length()).should_be(5);
+            expect(new cbor_reader(bx("83010203")).value_length()).should_be(4);
+            expect(new cbor_reader(bx("a26161016162820203")).value_length()).should_be(9);
+            expect(new cbor_reader(bx("9f018202039f0405ffff")).value_length()).should_be(10);
+            expect(new cbor_reader(bx("bf61610161629f0203ffff")).value_length()).should_be(11);
+            expect(new cbor_reader(bx("5f42010243030405ff")).value_length()).should_be(9);
+            expect(new cbor_reader(bx("c11a514b67b0")).value_length()).should_be(6);
+            expect(new cbor_reader(bx("0102")).value_length()).should_be(1);
+        }
+        test "no item in no bytes" {
+            expect(new cbor_reader(new _int8[0]).value_length()).should_be(0 - 1);
+            expect_false(new cbor_reader(new _int8[0]).has_value());
+        }
+        test "bytes that stop inside an item" {
+            bytes := cbor.encode(json_parser.parse(`{"a":[1,2.5,"three",[null,true,{"k":"v"}]],"bb":300,"ccc":-70000,"d":"` + io_strings.repeat("x", 300) + `"}`));
+            total := sizeof(bytes);
+            for(cut : _int64 = 0; cut < total; cut++) {
+                expect_false(new cbor_reader(bytes, 0, cut).has_value());
+            }
+            expect_true(new cbor_reader(bytes, 0, total).has_value());
+            expect(new cbor_reader(bytes, 0, total).value_length()).should_be(total);
+        }
+        test "indefinite items that stop" {
+            expect_false(new cbor_reader(bx("9f0102")).has_value());
+            expect_false(new cbor_reader(bx("bf6161")).has_value());
+            expect_false(new cbor_reader(bx("5f4101")).has_value());
+            expect_true(new cbor_reader(bx("9f0102ff")).has_value());
+        }
+        test "cutting a stream into items" {
+            bytes := bx("01" + "6161" + "82f6f5" + "a1616102" + "fa3fc00000");
+            sizes := new list<_int64>();
+            r := new cbor_reader(bytes);
+            while(r.has_value()) {
+                sizes.add(r.value_length());
+                r.skip();
+            }
+            expect(sizes.size()).should_be(5);
+            expect(sizes.at(0)).should_be(1);
+            expect(sizes.at(1)).should_be(2);
+            expect(sizes.at(2)).should_be(3);
+            expect(sizes.at(3)).should_be(4);
+            expect(sizes.at(4)).should_be(5);
+            expect_false(r.has_remaining());
+        }
+        test "skip a big item" {
+            w := new cbor_writer();
+            w.write_array_header(100000);
+            for(i : _int64 = 0; i < 100000; i++) {
+                w.write_int(i);
+            }
+            r := new cbor_reader(w.to_bytes());
+            r.skip();
+            expect_false(r.has_remaining());
+        }
+        test "a stream that arrives in pieces" {
+            w := new cbor_writer();
+            for(i : _int64 = 0; i < 50; i++) {
+                w.write_map_header(1).write_text("n").write_int(i * 1000);
+            }
+            bytes := w.to_bytes();
+            seen : _int64 = 0;
+            start : _int64 = 0;
+            have : _int64 = 0;
+            while(have < sizeof(bytes)) {
+                have = have + 7;
+                if(have > sizeof(bytes)) {
+                    have = sizeof(bytes);
+                }
+                r := new cbor_reader(bytes, start, have);
+                while(r.has_value()) {
+                    value := r.read_value();
+                    expect(value.member("n").as_number()).should_be(seen * 1000);
+                    seen++;
+                    start = r.position();
+                }
+            }
+            expect(seen).should_be(50);
+        }
+    }
+
+    tests "hostile" {
+        test "empty and truncated bytes" {
+            must_fail("");
+            must_fail("18");
+            must_fail("1901");
+            must_fail("1a000100");
+            must_fail("1b00000000000000");
+            must_fail("38");
+            must_fail("f9");
+            must_fail("f93c");
+            must_fail("fa3fc000");
+            must_fail("fb3ff80000000000");
+            must_fail("61");
+            must_fail("6261");
+            must_fail("78");
+            must_fail("7803" + "6162");
+            must_fail("41");
+            must_fail("8201");
+            must_fail("a16161");
+            must_fail("9f01");
+            must_fail("bf6161");
+        }
+        test "bytes that are not well-formed" {
+            must_fail("1c");
+            must_fail("1d");
+            must_fail("1e");
+            must_fail("3c");
+            must_fail("5c");
+            must_fail("7e");
+            must_fail("9d");
+            must_fail("be");
+            must_fail("dc");
+            must_fail("fc");
+            must_fail("fd");
+            must_fail("fe");
+        }
+        test "an indefinite length where there can be none" {
+            must_fail("1f");
+            must_fail("3f");
+            must_fail("df");
+        }
+        test "a break where none is open" {
+            must_fail("ff");
+            must_fail("81ff");
+            must_fail("9f01ffff");
+            must_fail("a1ff");
+            must_fail("a16161ff");
+        }
+        test "bytes left after the item" {
+            must_fail("0102");
+            must_fail("f6f6");
+            must_fail("610000");
+        }
+        test "a chunk of an indefinite string that is not of its type" {
+            must_fail("5f6161ff");
+            must_fail("7f4161ff");
+            must_fail("5f01ff");
+            must_fail("7f5f4101ffff");
+            must_fail("5f5f4101ffff");
+        }
+        test "headers that promise more than there is" {
+            must_fail("99ffff");
+            must_fail("9affffffff");
+            must_fail("9affffffff01");
+            must_fail("9bffffffffffffffff");
+            must_fail("b9ffff");
+            must_fail("baffffffff");
+            must_fail("bbffffffffffffffff");
+            must_fail("7affffffff");
+            must_fail("7affffffff6162");
+            must_fail("7bffffffffffffffff");
+            must_fail("5affffffff");
+            must_fail("5bffffffffffffffff");
+            must_fail("5b7fffffffffffffff");
+            must_fail("9b7fffffffffffffff");
+        }
+        test "huge lengths do not allocate" {
+            started : _int64 = utc_mills().value;
+            must_fail("9afffffffe");
+            must_fail("bafffffffe");
+            must_fail("7afffffffe");
+            must_fail("5afffffffe");
+            must_fail("9b0000000100000000");
+            expect_true(utc_mills().value - started < 1000);
+        }
+        test "a typed reader checks a header against the bytes too" {
+            expect_throws<cbor_exception>() { new cbor_reader(bx("9affffffff")).read_array_header(); };
+            expect_throws<cbor_exception>() { new cbor_reader(bx("baffffffff")).read_map_header(); };
+            expect_throws<cbor_exception>() { new cbor_reader(bx("8201")).read_array_header(); };
+            expect_throws<cbor_exception>() { new cbor_reader(bx("a101")).read_map_header(); };
+            expect(new cbor_reader(bx("820101")).read_array_header()).should_be(2);
+        }
+        test "a key twice in a map" {
+            must_fail("a2616101616102");
+            expect(dec("a2616101616202")).should_be(`{"a":1,"b":2}`);
+        }
+        test "a key that is no name" {
+            must_fail("a1f90000" + "01");
+            must_fail("a18001");
+            must_fail("a1a001");
+            must_fail("a1f601");
+            must_fail("a1f501");
+            must_fail("a14101" + "01");
+        }
+        test "nesting that is too deep" {
+            deep := io_strings.repeat("81", 100000) + "00";
+            try {
+                cbor.decode(bx(deep));
+                expect_true(false);
+            } catch(e: cbor_exception) {
+                expect_true(io_strings.contains(e.get_message()!!, "deeper"));
+            }
+            try {
+                cbor.decode(bx(io_strings.repeat("a16161", 100000) + "00"));
+                expect_true(false);
+            } catch(e: cbor_exception) {
+                expect_true(io_strings.contains(e.get_message()!!, "deeper"));
+            }
+            try {
+                cbor.decode(bx(io_strings.repeat("9f", 100000) + "00"));
+                expect_true(false);
+            } catch(e: cbor_exception) {
+                expect_true(io_strings.contains(e.get_message()!!, "deeper"));
+            }
+            try {
+                cbor.decode(bx(io_strings.repeat("c1", 100000) + "00"));
+                expect_true(false);
+            } catch(e: cbor_exception) {
+                expect_true(io_strings.contains(e.get_message()!!, "deeper"));
+            }
+        }
+        test "skip does not recurse" {
+            bytes := bx(io_strings.repeat("81", 400) + "00");
+            r := new cbor_reader(bytes).set_max_depth(1000);
+            r.skip();
+            expect_false(r.has_remaining());
+            expect_throws<cbor_exception>() { new cbor_reader(bytes).set_max_depth(100).skip(); };
+        }
+        test "set_max_depth moves the limit" {
+            expect(dec("81" + "81" + "81" + "f6")).should_be(`[[[null]]]`);
+            r := new cbor_reader(bx("818181f6")).set_max_depth(3);
+            expect_throws<cbor_exception>() { r.read_value(); };
+            ok := new cbor_reader(bx("818181f6")).set_max_depth(4);
+            expect(json_writer.to_compact(ok.read_value())).should_be(`[[[null]]]`);
+        }
+        test "bytes that are noise do not crash" {
+            seed : _int64 = 4711;
+            for(round : _int64 = 0; round < 300; round++) {
+                bytes := new _int8[40];
+                for(i : _int64 = 0; i < 40; i++) {
+                    seed = (seed * 1103515245 + 12345) % 2147483648;
+                    bytes[i] = (seed / 65536) % 256 - 128;
+                }
+                try { new cbor_reader(bytes).read_value(); } catch(e: cbor_exception) { }
+                try { new cbor_reader(bytes).skip(); } catch(e: cbor_exception) { }
+                try { new cbor_reader(bytes).has_value(); } catch(e: cbor_exception) { }
+            }
+        }
+        test "every cut of a good item is refused" {
+            bytes := cbor.encode(json_parser.parse(`{"a":[1,2.5,"three",[null,true,{"k":"v"}]],"bb":300,"ccc":-70000}`));
+            for(cut : _int64 = 0; cut < sizeof(bytes); cut++) {
+                piece := new _int8[cut];
+                if(cut > 0) {
+                    memcopy(bytes, piece, 0, 0, cut);
+                }
+                expect_throws<cbor_exception>() { cbor.decode(piece); };
+            }
+        }
+        test "an error is a parse_exception" {
+            expect_throws<parse_exception>() { cbor.decode(bx("ff")); };
+        }
+        test "invalid settings are refused" {
+            expect_throws<illegal_argument_exception>() { new cbor_writer().set_max_depth(0); };
+            expect_throws<illegal_argument_exception>() { new cbor_reader(new _int8[0]).set_max_depth(0); };
+        }
+        test "a value nested too deep is refused when written" {
+            value := json_value.of_number(1);
+            for(i : _int64 = 0; i < 600; i++) {
+                value = json_value.new_array().add(value);
+            }
+            expect_throws<cbor_exception>() { cbor.encode(value); };
+            w := new cbor_writer().set_max_depth(1000);
+            w.write_value(value);
+            expect_true(w.size() > 600);
+        }
+    }
+
+    tests "round_trip" {
+        test "documents" {
+            texts := new list<string>();
+            texts.add(`null`);
+            texts.add(`true`);
+            texts.add(`[]`);
+            texts.add(`{}`);
+            texts.add(`[1,2,3,-1,-25,127,128,255,256,65535,65536,4294967295,4294967296,-128,-129,-32768,-32769,-2147483648,-2147483649]`);
+            texts.add(`[0.5,-0.25,3.14159,1e-9,1e300,-1e300,123456789.125,65504,0.1]`);
+            texts.add(`{"a":{"b":{"c":{"d":[[[[1]]]]}}}}`);
+            texts.add(`{"name":"Ada","tags":["a","b","c"],"age":36,"admin":true,"boss":null,"ratio":0.75}`);
+            texts.add(`["","a","é","☺","😀"]`);
+            for(i : _int64 = 0; i < texts.size(); i++) {
+                value := json_parser.parse(texts.at(i));
+                if(!cbor.decode(cbor.encode(value)).equals_value(value)) {
+                    expect(texts.at(i)).should_be("(a document that reads back as the same)");
+                }
+            }
+        }
+        test "long strings and big arrays" {
+            doc := json_value.new_object();
+            doc.put_string("s", io_strings.repeat("abcdefghij", 10000));
+            arr := json_value.new_array();
+            for(i : _int64 = 0; i < 70000; i++) {
+                arr.add_number(i);
+            }
+            doc.put("a", arr);
+            back := cbor.decode(cbor.encode(doc));
+            expect(back.member("s").as_string().size()).should_be(100000);
+            expect(back.member("a").size()).should_be(70000);
+            expect(back.member("a").at(69999).as_number()).should_be(69999);
+        }
+        test "a file" {
+            path := new file("/tmp/sharp_suite_cbor_file.cbor");
+            doc := json_parser.parse(`{"a":[1,2,3],"b":"x"}`);
+            cbor.save(doc, path);
+            expect_true(cbor.load(path).equals_value(doc));
+            path.delete_recursively();
+        }
+        test "NaN and infinity survive" {
+            arr := json_value.new_array();
+            arr.add_number(NaN).add_number(POSITIVE_INFINITY).add_number(NEGATIVE_INFINITY);
+            back := cbor.decode(cbor.encode(arr));
+            expect_true(is_nan(back.at(0).as_number()));
+            expect(back.at(1).as_number()).should_be(POSITIVE_INFINITY);
+            expect(back.at(2).as_number()).should_be(NEGATIVE_INFINITY);
+        }
+        test "the smallest float that holds the number is used" {
+            expect(enc(`[1.5]`)).should_be("81f93e00");
+            expect_true(enc(`[2.5e-8]`).size() > 6);
+        }
+        test "random documents" {
+            seed : _int64 = 24680;
+            for(round : _int64 = 0; round < 50; round++) {
+                state : _int64[] = new _int64[1];
+                state[0] = seed + round * 7919;
+                value := cbor_random_value(state, 0);
+                if(!cbor.decode(cbor.encode(value)).equals_value(value)) {
+                    expect(json_writer.to_compact(value)).should_be("(a document that reads back as the same)");
+                }
+            }
+        }
+    }
+
+    tests "classes" {
+        test "a class with @json through CBOR" {
+            original := new cbor_server();
+            original.host = "example.org";
+            original.port = 8080;
+            original.tags.add("a b");
+            bytes := cbor.encode(original.to_json_value());
+            back := cbor_server.from_json(cbor.decode(bytes));
+            expect(back.host).should_be("example.org");
+            expect(back.port).should_be(8080);
+            expect(back.tags.at(0)).should_be("a b");
+        }
+    }
+}
+
+def cbor_random_value(state: _int64[], level: _int64) : json_value {
+    pick : _int64 = cbor_next(state, level < 4 ? 9 : 6);
+    if(pick == 0) { return json_value.of_null(); }
+    if(pick == 1) { return json_value.of_bool(cbor_next(state, 2) == 1); }
+    if(pick == 2) { return json_value.of_number(cbor_next(state, 300) - 150); }
+    if(pick == 3) { return json_value.of_number(cbor_next(state, 2000000000) * (cbor_next(state, 2) == 1 ? 1 : 0 - 1)); }
+    if(pick == 4) { return json_value.of_number(cbor_next(state, 1000000) / 64.0); }
+    if(pick == 5) {
+        lengths : _int64[] = new _int64[] { 0, 1, 5, 23, 24, 25, 200, 255, 256, 300, 70000 };
+        length : _int64 = lengths[cbor_next(state, 11)];
+        letters := new char_buffer(length + 4);
+        for(i : _int64 = 0; i < length; i++) {
+            letters.append_char('a' + cbor_next(state, 26));
+        }
+        return json_value.of_string(letters.build());
+    }
+    if(pick == 6 || pick == 7) {
+        arr := json_value.new_array();
+        count : _int64 = cbor_next(state, 20);
+        if(cbor_next(state, 8) == 0) {
+            count = 24 + cbor_next(state, 40);
+        }
+        for(i : _int64 = 0; i < count; i++) {
+            arr.add(cbor_random_value(state, level + 1));
+        }
+        return arr;
+    }
+    obj := json_value.new_object();
+    count : _int64 = cbor_next(state, 20);
+    for(i : _int64 = 0; i < count; i++) {
+        obj.put("k" + io_strings.int_to_string(i) + "_" + io_strings.int_to_string(cbor_next(state, 100)), cbor_random_value(state, level + 1));
+    }
+    return obj;
+}
+
+def cbor_next(state: _int64[], bound: _int64) : _int64 {
+    state[0] = (state[0] * 1103515245 + 12345) % 2147483648;
+    return (state[0] / 16) % bound;
+}
+
+@json
+class cbor_server {
+    @key("server_name") host : string = "";
+    port : _int64 = 0;
+    tags : list<string> = new list<string>();
+}

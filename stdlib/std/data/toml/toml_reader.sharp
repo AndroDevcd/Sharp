@@ -1,0 +1,1029 @@
+mod std.data;
+
+import ( std.io, std.math )
+
+/**
+ * Turns TOML text (TOML 1.0) into a json_value: the tables are objects, the arrays are arrays.
+ *
+ *     doc := toml_reader.parse("title = \"x\"\n[owner]\nname = \"Tom\"\n[[products]]\nsku = 7\n");
+ *     doc.member("owner").member("name").as_string();                // "Tom"
+ *     typed := new toml_reader().read(text);                         // a toml_document: with the dates told apart
+ *
+ * The whole grammar is read, and what the specification calls invalid is refused with a toml_exception that says
+ * where (line and column):
+ *   - keys: bare (A-Za-z0-9_-), "quoted" and 'literal', dotted (`a.b."c d" = 1`, with blanks around the dots)
+ *   - strings: basic "..." with the escapes \b \t \n \f \r \" \\ \uXXXX \UXXXXXXXX, literal '...', and the
+ *     multi-line forms """...""" (a line ending backslash trims the white space after it, the first line end is
+ *     dropped) and '''...''' (one or two quotes may stand before the closing three)
+ *   - integers: decimal with `_` between digits, no leading zeros, + and -, and 0x 0o 0b forms; they have to fit
+ *     in 64 bits. Floats: 3.14, -0.01, 5e+22, 1e-2, 6.626e-34, inf, +inf, -inf, nan, +nan, -nan
+ *   - booleans (true and false, nothing else); offset date-times, local date-times, local dates and local
+ *     times, checked (month, day of the month with leap years, hour, minute, second, offset); the delimiter
+ *     of date and time may be a space
+ *   - arrays (of any mixture, over lines, with comments and a trailing comma) and inline tables
+ *     (`{ a = 1, b.c = 2 }`, on one line, no trailing comma)
+ *   - tables `[a.b]` (also defined after their subtables) and arrays of tables `[[a.b]]`
+ *   - comments, LF and CRLF line ends, a byte order mark at the start
+ * and these are errors, as the specification says: a key or a table defined twice, a dotted key or a table header
+ * that adds to a table that was defined another way (a table made by a header cannot be extended by dotted keys
+ * from outside, an inline table is closed, a static array cannot be extended by `[[...]]`), a value that is
+ * missing, text after a value, a line end in a single-line string, a control character in a string or comment,
+ * an escape that does not exist or a code that is no character, a number out of range, a date that does not
+ * exist, text that is not valid UTF-8.
+ *
+ * Numbers are native numbers (decimal) in the tree, exact up to 2^53; a TOML integer beyond that is read
+ * correctly in range but rounded. A date or time is a string in the text TOML writes it in, with the delimiter
+ * written as `T`; read the document with read() / toml.parse_document() to learn which strings are dates, and
+ * which numbers are floats that are whole.
+ *
+ * Nesting of arrays and inline tables is limited by set_max_depth() (256 levels by default). A reader object can
+ * be used again and again. Not thread safe.
+ */
+class toml_reader {
+    private max_depth : _int64 = 256;
+
+    private static const f_defined : _int64 = 1;
+    private static const f_dotted : _int64 = 2;
+    private static const f_inline : _int64 = 4;
+    private static const f_array_of_tables : _int64 = 8;
+
+    private s : _int8[] = new _int8[0];
+    private n : _int64 = 0;
+    private pos : _int64 = 0;
+    private depth : _int64 = 0;
+    private flags : hash_map<_int64, _int64> = new hash_map<_int64, _int64>();
+    private kinds : hash_map<_int64, _int64> = new hash_map<_int64, _int64>();
+    private current : json_value = json_value.new_object();
+
+    /** a reader with the usual limit */
+    toml_reader() {
+    }
+
+    /** the table at the top of the TOML text `text`. Throws toml_exception. */
+    static def parse(text: string) : json_value {
+        return new toml_reader().read(text).root();
+    }
+
+    /** the file `source` as a table */
+    static def parse_file(source: file) : json_value {
+        return new toml_reader().read(source.read_text()).root();
+    }
+
+    /** the deepest nesting of arrays and inline tables that is read (256 by default). Returns this reader. */
+    def set_max_depth(levels: _int64) : toml_reader {
+        if(levels < 1) {
+            throw new illegal_argument_exception("set_max_depth: at least 1");
+        }
+        max_depth = levels;
+        return self;
+    }
+
+    /** the document in `text`: its table and which strings are dates and which numbers floats */
+    def read(text: string) : toml_document {
+        s = text.data!!;
+        n = sizeof(s);
+        bad := format_text.invalid_utf8_at(s, n);
+        if(bad >= 0) {
+            fail("the text is not valid UTF-8", bad);
+        }
+        pos = 0;
+        depth = 0;
+        flags = new hash_map<_int64, _int64>();
+        kinds = new hash_map<_int64, _int64>();
+        top := json_value.new_object();
+        flags.put(top.identity_hash(), f_defined);
+        current = top;
+        if(n >= 3 && (s[0] & 255) == 239 && (s[1] & 255) == 187 && (s[2] & 255) == 191) {
+            pos = 3;
+        }
+        while(true) {
+            skip_space();
+            if(pos >= n) {
+                break;
+            }
+            if(s[pos] == '[') {
+                header(top);
+            } else {
+                key_value(current);
+            }
+        }
+        result := new toml_document(top, kinds);
+        s = new _int8[0];
+        current = json_value.new_object();
+        return result;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* errors and white space                                              */
+    /* ------------------------------------------------------------------ */
+
+    private def fail(what: string, at: _int64) {
+        line := format_text.line_of(s, n, at);
+        column := format_text.column_of(s, n, at);
+        message := "toml: " + what + " at line " + io_strings.int_to_string(line) + ", column " + io_strings.int_to_string(column);
+        throw new toml_exception(message, at, line, column);
+    }
+
+    private def flags_of(node: json_value) : _int64 {
+        found := flags.at(node.identity_hash());
+        if(found == null) {
+            return 0;
+        }
+        return found!!;
+    }
+
+    private def add_flag(node: json_value, flag: _int64) {
+        flags.put(node.identity_hash(), flags_of(node) | flag);
+    }
+
+    private def peek(at: _int64) : _int64 {
+        if(at >= n) {
+            return 0 - 1;
+        }
+        return s[at];
+    }
+
+    /** past spaces and tabs */
+    private def skip_blanks() {
+        while(pos < n && (s[pos] == ' ' || s[pos] == '\t')) {
+            pos++;
+        }
+    }
+
+    /** at a '#': past the comment, up to (not over) the line end; control characters are not allowed in it */
+    private def skip_comment() {
+        while(pos < n) {
+            c : _int64 = s[pos];
+            if(c == '\n') {
+                break;
+            }
+            if(c == '\r' && peek(pos + 1) == '\n') {
+                break;
+            }
+            if((c >= 0 && c < 32 && c != '\t') || c == 127) {
+                fail("a comment cannot have " + format_text.describe(c), pos);
+            }
+            pos++;
+        }
+    }
+
+    /** past white space, line ends and comments */
+    private def skip_space() {
+        while(pos < n) {
+            c : _int64 = s[pos];
+            if(c == ' ' || c == '\t' || c == '\n') {
+                pos++;
+            } else if(c == '\r') {
+                if(peek(pos + 1) != '\n') {
+                    fail("a carriage return without a line feed", pos);
+                }
+                pos += 2;
+            } else if(c == '#') {
+                skip_comment();
+            } else {
+                break;
+            }
+        }
+    }
+
+    /** after a key/value pair or a header: only blanks and a comment may be left on the line; past the line end */
+    private def end_of_line() {
+        skip_blanks();
+        if(pos < n && s[pos] == '#') {
+            skip_comment();
+        }
+        if(pos >= n) {
+            return;
+        }
+        if(s[pos] == '\n') {
+            pos++;
+        } else if(s[pos] == '\r' && peek(pos + 1) == '\n') {
+            pos += 2;
+        } else {
+            fail("expected the end of the line, found " + format_text.describe(s[pos]), pos);
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* keys, tables, headers                                               */
+    /* ------------------------------------------------------------------ */
+
+    private static def is_bare(c: _int64) : bool {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+    }
+
+    /** one key: bare, "basic" or 'literal' */
+    private def simple_key() : string {
+        if(pos >= n) {
+            fail("expected a key, found the end of the text", pos);
+        }
+        c : _int64 = s[pos];
+        if(c == '"') {
+            if(peek(pos + 1) == '"' && peek(pos + 2) == '"') {
+                fail("a key cannot be a multi-line string", pos);
+            }
+            return basic_string();
+        }
+        if(c == 39) {
+            if(peek(pos + 1) == 39 && peek(pos + 2) == 39) {
+                fail("a key cannot be a multi-line string", pos);
+            }
+            return literal_string();
+        }
+        start : _int64 = pos;
+        while(pos < n && is_bare(s[pos])) {
+            pos++;
+        }
+        if(pos == start) {
+            fail("expected a key, found " + format_text.describe(c), pos);
+        }
+        return new string(s, start, pos);
+    }
+
+    /** a key that may be dotted: `a.b."c d"` */
+    private def key_path() : list<string> {
+        keys := new list<string>();
+        while(true) {
+            skip_blanks();
+            keys.add(simple_key());
+            skip_blanks();
+            if(pos < n && s[pos] == '.') {
+                pos++;
+            } else {
+                break;
+            }
+        }
+        return keys;
+    }
+
+    private def path_text(keys: list<string>) : string {
+        return io_strings.join(keys, ".");
+    }
+
+    /** `key = value` in `table`: the value, and the keys of a dotted one made into tables */
+    private def key_value(table: json_value) {
+        at : _int64 = pos;
+        keys := key_path();
+        skip_blanks();
+        if(pos >= n || s[pos] != '=') {
+            fail("expected '=' after the key " + path_text(keys) + ", found " + format_text.describe(peek(pos)), pos);
+        }
+        pos++;
+        skip_blanks();
+        value := parse_value();
+        assign(table, keys, value, at);
+        end_of_line();
+    }
+
+    /** put `value` into `table` under the (dotted) key `keys` */
+    private def assign(table: json_value, keys: list<string>, value: json_value, at: _int64) {
+        t : json_value = table;
+        last : _int64 = keys.size() - 1;
+        for(i : _int64 = 0; i < last; i++) {
+            name := keys.at(i);
+            existing := t.find(name);
+            if(existing == null) {
+                made := json_value.new_object();
+                add_flag(made, f_dotted);
+                t.put(name, made);
+                t = made;
+            } else {
+                node : json_value = existing!!;
+                if(!node.is_object()) {
+                    fail("the key " + name + " is a value, not a table", at);
+                }
+                f := flags_of(node);
+                if((f & f_inline) != 0) {
+                    fail("the inline table " + name + " is closed: keys cannot be added to it", at);
+                }
+                if((f & f_dotted) == 0) {
+                    fail("the table " + name + " was defined by a header or in another way: dotted keys cannot add to it", at);
+                }
+                t = node;
+            }
+        }
+        name := keys.at(last);
+        if(t.has(name)) {
+            fail("the key " + path_text(keys) + " is defined twice", at);
+        }
+        t.put(name, value);
+    }
+
+    /** a table header: `[a.b]` or `[[a.b]]`; `current` becomes that table */
+    private def header(top: json_value) {
+        at : _int64 = pos;
+        array : bool = peek(pos + 1) == '[';
+        pos++;
+        if(array) {
+            pos++;
+        }
+        keys := key_path();
+        skip_blanks();
+        if(pos >= n || s[pos] != ']') {
+            fail("expected ']' to close the header, found " + format_text.describe(peek(pos)), pos);
+        }
+        pos++;
+        if(array) {
+            if(pos >= n || s[pos] != ']') {
+                fail("expected ']]' to close the header", pos);
+            }
+            pos++;
+        }
+        t : json_value = top;
+        last : _int64 = keys.size() - 1;
+        for(i : _int64 = 0; i < last; i++) {
+            name := keys.at(i);
+            existing := t.find(name);
+            if(existing == null) {
+                made := json_value.new_object();
+                t.put(name, made);
+                t = made;
+            } else {
+                node : json_value = existing!!;
+                if(node.is_object()) {
+                    if((flags_of(node) & f_inline) != 0) {
+                        fail("the inline table " + name + " is closed: it cannot get subtables", at);
+                    }
+                    t = node;
+                } else if(node.is_array() && (flags_of(node) & f_array_of_tables) != 0) {
+                    t = node.at(node.size() - 1);
+                } else {
+                    fail("the key " + name + " is a value, not a table", at);
+                }
+            }
+        }
+        name := keys.at(last);
+        existing := t.find(name);
+        if(!array) {
+            if(existing == null) {
+                made := json_value.new_object();
+                add_flag(made, f_defined);
+                t.put(name, made);
+                current = made;
+            } else {
+                node : json_value = existing!!;
+                if(!node.is_object()) {
+                    fail("the key " + path_text(keys) + " is a value or an array, not a table", at);
+                }
+                if((flags_of(node) & (f_defined | f_dotted | f_inline)) != 0) {
+                    fail("the table " + path_text(keys) + " is defined twice", at);
+                }
+                add_flag(node, f_defined);
+                current = node;
+            }
+        } else {
+            made := json_value.new_object();
+            add_flag(made, f_defined);
+            if(existing == null) {
+                list_node := json_value.new_array();
+                add_flag(list_node, f_array_of_tables);
+                list_node.add(made);
+                t.put(name, list_node);
+            } else {
+                node : json_value = existing!!;
+                if(!node.is_array() || (flags_of(node) & f_array_of_tables) == 0) {
+                    fail("the key " + path_text(keys) + " is not an array of tables", at);
+                }
+                node.add(made);
+            }
+            current = made;
+        }
+        end_of_line();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* values                                                              */
+    /* ------------------------------------------------------------------ */
+
+    private def parse_value() : json_value {
+        if(pos >= n) {
+            fail("expected a value, found the end of the text", pos);
+        }
+        c : _int64 = s[pos];
+        if(c == '"') {
+            return json_value.of_string(basic_string());
+        }
+        if(c == 39) {
+            return json_value.of_string(literal_string());
+        }
+        if(c == '[') {
+            return array_value();
+        }
+        if(c == '{') {
+            return inline_table();
+        }
+        return scalar_value();
+    }
+
+    private def enter() {
+        depth++;
+        if(depth > max_depth) {
+            fail("the nesting is deeper than " + io_strings.int_to_string(max_depth) + " levels (set_max_depth() raises the limit)", pos);
+        }
+    }
+
+    private def array_value() : json_value {
+        enter();
+        start : _int64 = pos;
+        pos++;
+        result := json_value.new_array();
+        while(true) {
+            skip_space();
+            if(pos >= n) {
+                fail("the '[' opened here is never closed", start);
+            }
+            if(s[pos] == ']') {
+                pos++;
+                break;
+            }
+            result.add(parse_value());
+            skip_space();
+            if(pos >= n) {
+                fail("the '[' opened here is never closed", start);
+            }
+            if(s[pos] == ',') {
+                pos++;
+            } else if(s[pos] != ']') {
+                fail("expected ',' or ']' in the array, found " + format_text.describe(s[pos]), pos);
+            }
+        }
+        depth--;
+        return result;
+    }
+
+    private def inline_table() : json_value {
+        enter();
+        start : _int64 = pos;
+        pos++;
+        result := json_value.new_object();
+        add_flag(result, f_defined);
+        skip_blanks();
+        if(pos < n && s[pos] == '}') {
+            pos++;
+        } else {
+            while(true) {
+                skip_blanks();
+                at : _int64 = pos;
+                keys := key_path();
+                skip_blanks();
+                if(pos >= n || s[pos] != '=') {
+                    fail("expected '=' after the key " + path_text(keys) + " in the inline table", pos);
+                }
+                pos++;
+                skip_blanks();
+                value := parse_value();
+                assign(result, keys, value, at);
+                skip_blanks();
+                if(pos >= n || s[pos] == '\n' || s[pos] == '\r') {
+                    fail("the '{' opened here is not closed on its line (an inline table is on one line)", start);
+                }
+                if(s[pos] == ',') {
+                    pos++;
+                    skip_blanks();
+                    if(pos < n && s[pos] == '}') {
+                        fail("an inline table cannot end with a comma", pos);
+                    }
+                } else if(s[pos] == '}') {
+                    pos++;
+                    break;
+                } else {
+                    fail("expected ',' or '}' in the inline table, found " + format_text.describe(s[pos]), pos);
+                }
+            }
+        }
+        add_flag(result, f_inline);
+        depth--;
+        return result;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* strings                                                             */
+    /* ------------------------------------------------------------------ */
+
+    private def check_char(c: _int64, multi: bool) {
+        if((c >= 0 && c < 32 && c != '\t' && !(multi && c == '\n')) || c == 127) {
+            fail("a string cannot have " + format_text.describe(c) + " (escape it)", pos);
+        }
+    }
+
+    /** `count` hexadecimal digits at `pos` as a character number that is a character */
+    private def hex_escape(count: _int64, at: _int64) : _int64 {
+        value : _int64 = 0;
+        for(i : _int64 = 0; i < count; i++) {
+            digit : _int64 = format_text.hex_value(peek(pos));
+            if(digit < 0) {
+                fail("an escape needs " + io_strings.int_to_string(count) + " hexadecimal digits", at);
+            }
+            value = value * 16 + digit;
+            pos++;
+        }
+        if(value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF)) {
+            fail("the escape gives a number that is no character", at);
+        }
+        return value;
+    }
+
+    /** an escape of a basic string; `pos` is at the backslash */
+    private def escape(buf: char_buffer, multi: bool) {
+        at : _int64 = pos;
+        pos++;
+        e : _int64 = peek(pos);
+        if(e < 0) {
+            fail("the string opened here is never closed", at);
+        }
+        pos++;
+        if(e == 'b') { buf.append_char(8); }
+        else if(e == 't') { buf.append_char(9); }
+        else if(e == 'n') { buf.append_char(10); }
+        else if(e == 'f') { buf.append_char(12); }
+        else if(e == 'r') { buf.append_char(13); }
+        else if(e == '"') { buf.append_char('"'); }
+        else if(e == 92) { buf.append_char(92); }
+        else if(e == 'u') { format_text.append_utf8(buf, hex_escape(4, at)); }
+        else if(e == 'U') { format_text.append_utf8(buf, hex_escape(8, at)); }
+        else if(multi && (e == ' ' || e == '\t' || e == '\n' || e == '\r')) {
+            // a backslash at the end of a line: the line end and the white space after it are dropped
+            pos = at + 1;
+            skip_blanks();
+            if(pos < n && s[pos] == '\r' && peek(pos + 1) == '\n') {
+                pos++;
+            }
+            if(pos >= n || s[pos] != '\n') {
+                fail("a backslash in a string is followed by an escape, or by a line end (and nothing before it)", at);
+            }
+            while(pos < n && (s[pos] == ' ' || s[pos] == '\t' || s[pos] == '\n' || (s[pos] == '\r' && peek(pos + 1) == '\n'))) {
+                pos++;
+            }
+        } else {
+            fail("the escape \\" + format_text.describe(e) + " does not exist in TOML", at);
+        }
+    }
+
+    /** "basic" or """multi-line basic"""; `pos` is at the first quote */
+    private def basic_string() : string {
+        start : _int64 = pos;
+        buf := new char_buffer(32);
+        if(peek(pos + 1) == '"' && peek(pos + 2) == '"') {
+            pos += 3;
+            if(pos < n && s[pos] == '\n') {
+                pos++;
+            } else if(pos < n && s[pos] == '\r' && peek(pos + 1) == '\n') {
+                pos += 2;
+            }
+            while(true) {
+                if(pos >= n) {
+                    fail("the string opened here is never closed", start);
+                }
+                c : _int64 = s[pos];
+                if(c == '"') {
+                    quotes : _int64 = 0;
+                    while(pos + quotes < n && s[pos + quotes] == '"') {
+                        quotes++;
+                    }
+                    if(quotes >= 3) {
+                        if(quotes > 5) {
+                            fail("too many quotes at the end of the string", pos);
+                        }
+                        buf.append_repeated('"', quotes - 3);
+                        pos += quotes;
+                        break;
+                    }
+                    buf.append_repeated('"', quotes);
+                    pos += quotes;
+                } else if(c == 92) {
+                    escape(buf, true);
+                } else if(c == '\r') {
+                    if(peek(pos + 1) != '\n') {
+                        fail("a carriage return without a line feed", pos);
+                    }
+                    buf.append_char('\n');
+                    pos += 2;
+                } else {
+                    check_char(c, true);
+                    buf.append_char(c);
+                    pos++;
+                }
+            }
+            return buf.build();
+        }
+        pos++;
+        while(true) {
+            if(pos >= n || s[pos] == '\n' || s[pos] == '\r') {
+                fail("the string opened here is never closed on its line (use \"\"\" for a string over lines)", start);
+            }
+            c : _int64 = s[pos];
+            if(c == '"') {
+                pos++;
+                break;
+            }
+            if(c == 92) {
+                escape(buf, false);
+            } else {
+                check_char(c, false);
+                buf.append_char(c);
+                pos++;
+            }
+        }
+        return buf.build();
+    }
+
+    /** 'literal' or '''multi-line literal'''; `pos` is at the first quote */
+    private def literal_string() : string {
+        start : _int64 = pos;
+        buf := new char_buffer(32);
+        if(peek(pos + 1) == 39 && peek(pos + 2) == 39) {
+            pos += 3;
+            if(pos < n && s[pos] == '\n') {
+                pos++;
+            } else if(pos < n && s[pos] == '\r' && peek(pos + 1) == '\n') {
+                pos += 2;
+            }
+            while(true) {
+                if(pos >= n) {
+                    fail("the string opened here is never closed", start);
+                }
+                c : _int64 = s[pos];
+                if(c == 39) {
+                    quotes : _int64 = 0;
+                    while(pos + quotes < n && s[pos + quotes] == 39) {
+                        quotes++;
+                    }
+                    if(quotes >= 3) {
+                        if(quotes > 5) {
+                            fail("too many quotes at the end of the string", pos);
+                        }
+                        buf.append_repeated(39, quotes - 3);
+                        pos += quotes;
+                        break;
+                    }
+                    buf.append_repeated(39, quotes);
+                    pos += quotes;
+                } else if(c == '\r') {
+                    if(peek(pos + 1) != '\n') {
+                        fail("a carriage return without a line feed", pos);
+                    }
+                    buf.append_char('\n');
+                    pos += 2;
+                } else {
+                    check_char(c, true);
+                    buf.append_char(c);
+                    pos++;
+                }
+            }
+            return buf.build();
+        }
+        pos++;
+        while(true) {
+            if(pos >= n || s[pos] == '\n' || s[pos] == '\r') {
+                fail("the string opened here is never closed on its line (use ''' for a string over lines)", start);
+            }
+            c : _int64 = s[pos];
+            if(c == 39) {
+                pos++;
+                break;
+            }
+            check_char(c, false);
+            buf.append_char(c);
+            pos++;
+        }
+        return buf.build();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* booleans, numbers, dates                                            */
+    /* ------------------------------------------------------------------ */
+
+    private static def is_digit(c: _int64) : bool {
+        return c >= '0' && c <= '9';
+    }
+
+    private static def is_token(c: _int64) : bool {
+        return is_digit(c) || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '.' || c == '+' || c == '-' || c == ':';
+    }
+
+    /** a value that is not a string, array or table: a boolean, number or date */
+    private def scalar_value() : json_value {
+        start : _int64 = pos;
+        while(pos < n && is_token(s[pos])) {
+            pos++;
+        }
+        if(pos == start) {
+            fail("expected a value, found " + format_text.describe(s[pos]), pos);
+        }
+        text := new string(s, start, pos);
+        d : _int8[] = text.data!!;
+        len : _int64 = sizeof(d);
+        // a date and a time with a space between them: 1979-05-27 07:32:00
+        if(len == 10 && d[4] == '-' && d[7] == '-' && pos + 1 < n && s[pos] == ' ' && is_digit(s[pos + 1])) {
+            pos++;
+            second : _int64 = pos;
+            while(pos < n && is_token(s[pos])) {
+                pos++;
+            }
+            text = text + "T" + new string(s, second, pos);
+            d = text.data!!;
+            len = sizeof(d);
+        }
+        if(text == "true") {
+            return json_value.of_bool(true);
+        }
+        if(text == "false") {
+            return json_value.of_bool(false);
+        }
+        if(text == "inf" || text == "+inf") {
+            return float_node(POSITIVE_INFINITY);
+        }
+        if(text == "-inf") {
+            return float_node(NEGATIVE_INFINITY);
+        }
+        if(text == "nan" || text == "+nan" || text == "-nan") {
+            return float_node(NaN);
+        }
+        if(len >= 10 && is_digit(d[0]) && d[4] == '-') {
+            return date_value(text, start);
+        }
+        if(len >= 8 && is_digit(d[0]) && d[2] == ':') {
+            return date_value(text, start);
+        }
+        return number_value(text, start);
+    }
+
+    private def float_node(x: decimal) : json_value {
+        node := json_value.of_number(x);
+        if(x == floor(x) && !is_infinite(x)) {
+            kinds.put(node.identity_hash(), 5);
+        }
+        return node;
+    }
+
+    /* ---- dates ---- */
+
+    private def digits_at(d: _int8[], from: _int64, count: _int64, start: _int64) : _int64 {
+        value : _int64 = 0;
+        for(i : _int64 = 0; i < count; i++) {
+            if(from + i >= sizeof(d) || !is_digit(d[from + i])) {
+                fail("not a valid date or time", start);
+            }
+            value = value * 10 + (d[from + i] - '0');
+        }
+        return value;
+    }
+
+    private static def days_in(year: _int64, month: _int64) : _int64 {
+        if(month == 2) {
+            if((year % 4 == 0 && year % 100 != 0) || year % 400 == 0) {
+                return 29;
+            }
+            return 28;
+        }
+        if(month == 4 || month == 6 || month == 9 || month == 11) {
+            return 30;
+        }
+        return 31;
+    }
+
+    /** a date, a time or a date-time in `text` (checked); the node is a string with the type recorded */
+    private def date_value(text: string, start: _int64) : json_value {
+        d : _int8[] = text.data!!;
+        len : _int64 = sizeof(d);
+        at : _int64 = 0;
+        has_date : bool = false;
+        if(d[4] == '-') {
+            has_date = true;
+            year := digits_at(d, 0, 4, start);
+            if(d[4] != '-' || d[7] != '-') {
+                fail("not a valid date", start);
+            }
+            month := digits_at(d, 5, 2, start);
+            day := digits_at(d, 8, 2, start);
+            if(month < 1 || month > 12 || day < 1 || day > days_in(year, month)) {
+                fail("the date " + new string(d, 0, 10) + " does not exist", start);
+            }
+            at = 10;
+            if(len == 10) {
+                return typed(new string(d, 0, 10), 3);
+            }
+            if(d[10] != 'T' && d[10] != 't') {
+                fail("a date and a time are separated by 'T' or a space", start);
+            }
+            at = 11;
+        }
+        hour := digits_at(d, at, 2, start);
+        if(at + 2 >= len || d[at + 2] != ':' || at + 5 >= len || d[at + 5] != ':') {
+            fail("a time is hh:mm:ss", start);
+        }
+        minute := digits_at(d, at + 3, 2, start);
+        second := digits_at(d, at + 6, 2, start);
+        if(hour > 23 || minute > 59 || second > 60) {
+            fail("the time " + new string(d, at, at + 8) + " does not exist", start);
+        }
+        end : _int64 = at + 8;
+        if(end < len && d[end] == '.') {
+            end++;
+            fraction : _int64 = end;
+            while(end < len && is_digit(d[end])) {
+                end++;
+            }
+            if(end == fraction) {
+                fail("a fraction of a second needs digits", start);
+            }
+        }
+        time_end : _int64 = end;
+        if(end == len) {
+            if(!has_date) {
+                return typed(text, 4);
+            }
+            return typed(new string(d, 0, 10) + "T" + new string(d, 11, len), 2);
+        }
+        if(!has_date) {
+            fail("a time has no offset", start);
+        }
+        offset : string = "";
+        if(d[end] == 'Z' || d[end] == 'z') {
+            if(end + 1 != len) {
+                fail("text after the offset Z", start);
+            }
+            offset = "Z";
+        } else if(d[end] == '+' || d[end] == '-') {
+            if(end + 6 != len || d[end + 3] != ':') {
+                fail("an offset is Z or +hh:mm or -hh:mm", start);
+            }
+            oh := digits_at(d, end + 1, 2, start);
+            om := digits_at(d, end + 4, 2, start);
+            if(oh > 23 || om > 59) {
+                fail("the offset " + new string(d, end, len) + " does not exist", start);
+            }
+            offset = new string(d, end, len);
+        } else {
+            fail("not a valid date-time", start);
+        }
+        return typed(new string(d, 0, 10) + "T" + new string(d, 11, time_end) + offset, 1);
+    }
+
+    private def typed(text: string, kind: _int64) : json_value {
+        node := json_value.of_string(text);
+        kinds.put(node.identity_hash(), kind);
+        return node;
+    }
+
+    /* ---- numbers ---- */
+
+    /** the end of the digits that start at `from` (digits with single underscores between them); -1 when there is no digit there */
+    private static def scan_digits(d: _int8[], from: _int64, len: _int64) : _int64 {
+        i : _int64 = from;
+        if(i >= len || !is_digit(d[i])) {
+            return 0 - 1;
+        }
+        while(i < len) {
+            if(is_digit(d[i])) {
+                i++;
+            } else if(d[i] == '_' && i + 1 < len && is_digit(d[i + 1]) && i > from) {
+                i++;
+            } else {
+                break;
+            }
+        }
+        return i;
+    }
+
+    private def number_value(text: string, start: _int64) : json_value {
+        d : _int8[] = text.data!!;
+        len : _int64 = sizeof(d);
+        if(len > 2 && d[0] == '0' && (d[1] == 'x' || d[1] == 'o' || d[1] == 'b')) {
+            return radix_value(text, start);
+        }
+        i : _int64 = 0;
+        negative : bool = false;
+        if(d[0] == '+' || d[0] == '-') {
+            negative = d[0] == '-';
+            i = 1;
+        }
+        int_end := scan_digits(d, i, len);
+        if(int_end < 0) {
+            fail("not a value: " + text, start);
+        }
+        if(d[i] == '0' && int_end - i > 1) {
+            fail("a number cannot have leading zeros: " + text, start);
+        }
+        if(int_end == len) {
+            return integer_node(d, i, len, negative, start);
+        }
+        k : _int64 = int_end;
+        is_float : bool = false;
+        if(d[k] == '.') {
+            frac_end := scan_digits(d, k + 1, len);
+            if(frac_end < 0) {
+                fail("a float needs digits after the point: " + text, start);
+            }
+            k = frac_end;
+            is_float = true;
+        }
+        if(k < len && (d[k] == 'e' || d[k] == 'E')) {
+            k++;
+            if(k < len && (d[k] == '+' || d[k] == '-')) {
+                k++;
+            }
+            exp_end := scan_digits(d, k, len);
+            if(exp_end < 0) {
+                fail("a float needs digits in its exponent: " + text, start);
+            }
+            k = exp_end;
+            is_float = true;
+        }
+        if(k != len || !is_float) {
+            fail("not a number: " + text, start);
+        }
+        clean := new char_buffer(len + 2);
+        for(j : _int64 = 0; j < len; j++) {
+            if(d[j] != '_' && !(j == 0 && d[j] == '+')) {
+                clean.append_char(d[j]);
+            }
+        }
+        return float_node(io_strings.parse_number(clean.build()));
+    }
+
+    private def integer_node(d: _int8[], from: _int64, len: _int64, negative: bool, start: _int64) : json_value {
+        digits := new char_buffer(len);
+        for(j : _int64 = from; j < len; j++) {
+            if(d[j] != '_') {
+                digits.append_char(d[j]);
+            }
+        }
+        text := digits.build();
+        count : _int64 = sizeof(text.data);
+        limit : string = "9223372036854775807";
+        if(negative) {
+            limit = "9223372036854775808";
+        }
+        if(count > 19 || (count == 19 && io_strings.compare(text, limit) > 0)) {
+            fail("the integer is out of the range of 64 bits", start);
+        }
+        value : decimal = 0;
+        for(j : _int64 = 0; j < count; j++) {
+            value = value * 10 + (text.data[j] - '0');
+        }
+        if(negative) {
+            value = 0 - value;
+        }
+        return json_value.of_number(value);
+    }
+
+    /** 0x1F, 0o17, 0b101: underscores between digits, no sign, 63 bits */
+    private def radix_value(text: string, start: _int64) : json_value {
+        d : _int8[] = text.data!!;
+        len : _int64 = sizeof(d);
+        radix : _int64 = 16;
+        if(d[1] == 'o') {
+            radix = 8;
+        } else if(d[1] == 'b') {
+            radix = 2;
+        }
+        value : decimal = 0;
+        digits : _int64 = 0;
+        significant : _int64 = 0;
+        first : _int64 = 0;
+        for(i : _int64 = 2; i < len; i++) {
+            c : _int64 = d[i];
+            if(c == '_') {
+                if(i == 2 || i + 1 >= len || d[i - 1] == '_' || d[i + 1] == '_') {
+                    fail("an underscore goes between digits: " + text, start);
+                }
+                continue;
+            }
+            digit : _int64 = format_text.hex_value(c);
+            if(digit < 0 || digit >= radix) {
+                fail("not a digit of a base " + io_strings.int_to_string(radix) + " number: " + text, start);
+            }
+            digits++;
+            if(significant == 0 && digit != 0) {
+                first = digit;
+            }
+            if(significant > 0 || digit != 0) {
+                significant++;
+            }
+            value = value * radix + digit;
+        }
+        if(digits == 0) {
+            fail("a number without digits: " + text, start);
+        }
+        bits : _int64 = 4;
+        if(radix == 8) {
+            bits = 3;
+        } else if(radix == 2) {
+            bits = 1;
+        }
+        // more than 63 bits do not fit in a signed 64 bit integer
+        top : _int64 = 0;
+        if(significant > 0) {
+            width : _int64 = 0;
+            while((first >> width) > 0) {
+                width++;
+            }
+            top = (significant - 1) * bits + width;
+        }
+        if(top > 63) {
+            fail("the integer is out of the range of 64 bits", start);
+        }
+        return json_value.of_number(value);
+    }
+}

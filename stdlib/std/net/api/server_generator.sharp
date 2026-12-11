@@ -1,0 +1,564 @@
+mod std.net.api;
+
+import ( std.io, std.generate )
+
+/**
+ * Writes the routes for `@server` (api_server.sharp says what the programmer
+ * sees). Each route is THIN: it reads the parameters out of the request as
+ * the annotations say, calls the function, and writes what it gives back.
+ *
+ *      @GET("/users/{name}/repos")
+ *      def repos(name: string, @query("per_page") count: _int64) : list<repo> { ... }
+ *
+ *      into.GET("/users/{name}/repos") {
+ *          sharp_api_0 : std#string = it.path("name");
+ *          sharp_api_1 : _int64 = std.net.api#api_server.number(std.net.api#api_server.query(it, "per_page"), "per_page");
+ *          sharp_api_answer := repos(sharp_api_0, sharp_api_1);
+ *          sharp_api_out := new std.data#json_output();
+ *          ...
+ *      };
+ *
+ * In front of a class the routes and `serve`, `start` ... are added to the
+ * class; in front of an interface a class `<interface>_server` is written
+ * that asks an object of the interface.
+ *
+ * A route with `@rate_limit` (or in a class or interface that has one) gets, in front of everything else
+ * (the guards too), a check of its limit: rate_limiting.admit answers 429 itself when the call is over it.
+ *
+ *      sharp_api_limits_0 : std.net.api#rate_limiting = std.net.api#rate_limiting.of(into);
+ *      sharp_api_rate_0 : std.net.api#rate_route = std.net.api#rate_route.make("todo_add", 100, 3600000, { it -> ... });
+ *      into.POST("/todos") {
+ *          if(!sharp_api_limits_0.admit(it, sharp_api_rate_0)) { return; }
+ *          ...
+ */
+class server_generator base generator<server> {
+    private static const HOST : string = "std.net.api#api_server";
+
+    /** the rate limits written for the routes so far (their names are in the code, so each is its own) */
+    private rate_places : _int64 = 0;
+    /** the buckets of the routes so far and the limit each was given, as "limit|per_ms" - a bucket two routes share must say the same */
+    private rate_buckets := new list<string>();
+    private rate_rules := new list<string>();
+
+    override def write(target: declared, code: generated_code) {
+        settings := target.find<server>();
+        if(settings == null) { return; }
+        if(target.kind != "class" && target.kind != "interface") {
+            code.error(target, "@server goes in front of a class or an interface; `" + target.name + "` is a " + target.kind);
+            return;
+        }
+        if(target.type_parameters.size() > 0) {
+            code.error(target, "@server does not go on a " + target.kind + " with type parameters (`" + target.name + "<" + target.type_parameters.at(0) + ">`)");
+            return;
+        }
+        for_interface : bool = target.kind == "interface";
+        callee : string = "";
+        if(for_interface) { callee = "sharp_api_does."; }
+
+        // ---- what stands in front of every route
+        prefix : string = settings!!.prefix;
+        if(prefix != "") {
+            problem : string = "";
+            if(!prefix.starts_with("/")) { problem = "begins with `/`"; }
+            else if(prefix.ends_with("/")) { problem = "does not end with `/` (the routes begin with one)"; }
+            else if(api_generator.names_in(prefix).size() > 0) { problem = "has no `{...}` (a part that changes belongs to the routes)"; }
+            if(problem != "") {
+                code.error(target, "@server(\"" + prefix + "\") of `" + target.name + "`: the prefix of the routes " + problem + ", like `/api/v1`");
+                return;
+            }
+        }
+        // ---- the guards of every route
+        for_all : list<written_function> = guards_written(target.function_of<guard>("check"), target.functions_of<guards>("checks"));
+
+        // ---- the rate limit of every route that has none of its own
+        rate_places = 0;
+        rate_buckets.clear();
+        rate_rules.clear();
+        for_every : rate_limit? = target.find<rate_limit>();
+        every_config : written_function? = target.function_of<rate_limit>("config");
+
+        // ---- processes and threads (said only when the annotation does: 1 process, threads as the server picks)
+        processes : _int64 = settings!!.processes;
+        threads : _int64 = settings!!.threads;
+        if(processes < 0 || threads < 0) {
+            code.error(target, "@server(processes: " + processes + ", threads: " + threads + ") of `" + target.name + "`: neither can be below 0");
+            return;
+        }
+
+        routes := new list<string>();
+        foreach(function in target.functions) {
+            if(function.is_static) { continue; }
+            written := route_written(target, function, callee, for_interface, prefix, for_all, for_every, every_config, code);
+            if(written == null) { return; }
+            if(written!! != "") { routes.add(written!!); }
+        }
+        if(routes.size() == 0) {
+            code.error(target, "@server: `" + target.name + "` has no function that is a route - put @GET(\"/route\"), @POST, @PUT, @PATCH, @DELETE or @HEAD in front of one");
+            return;
+        }
+
+        if(for_interface) {
+            class_name : string = settings!!.name;
+            if(class_name == "") { class_name = target.name + "_server"; }
+            code.add(`
+                /** written by std.net.api#server_generator for \`@server interface ${target.name}\`: the server that asks an object of the interface */
+                class $class_name base $HOST {
+                    private sharp_api_does : ${target.full_name};
+
+                    $class_name(does: ${target.full_name}) {
+                        sharp_api_does = does;
+                        server().processes = $processes;
+                        server().workers = $threads;
+                        routes(server());
+                    }
+
+                    /** the routes of ${target.name}, added to a server */
+                    def routes(into: std.net#http_server) {
+                        ${generated_code.lines(routes)}
+                    }
+                }
+            `);
+            return;
+        }
+
+        if(settings!!.name != "") {
+            code.error(target, "@server(name: ...) names the class written for an interface; `" + target.name + "` is a class, and is the server itself");
+            return;
+        }
+        if(target.is_stable) {
+            code.error(target, "@server adds the routes to the class, and `" + target.name + "` is stable: nothing can be added to it");
+            return;
+        }
+        foreach(taken in new string[] { "routes", "host", "serve", "start", "stop", "before", "after", "rate_limits", "sharp_api_host" }) {
+            if(target.has_member(taken)) {
+                code.error(target, "@server writes `" + taken + "` for `" + target.name + "`, which has a `" + taken + "` of its own");
+                return;
+            }
+        }
+        code.add(`
+            /** written by std.net.api#server_generator for \`@server class ${target.name}\` */
+            mutate ${target.name} {
+                private sharp_api_host : $HOST? = null;
+
+                /** the routes of this class, added to a server */
+                def routes(into: std.net#http_server) {
+                    ${generated_code.lines(routes)}
+                }
+
+                /** the server behind this object, with its routes */
+                def host() : $HOST {
+                    if(sharp_api_host == null) {
+                        sharp_api_made := new $HOST();
+                        sharp_api_made.server().processes = $processes;
+                        sharp_api_made.server().workers = $threads;
+                        routes(sharp_api_made.server());
+                        sharp_api_host = sharp_api_made;
+                    }
+                    return sharp_api_host!!;
+                }
+
+                /** serve and wait: returns when stop() is called */
+                def serve(port: _int64) { host().serve(port); }
+                /** serve in the background and return the port (0: any free port) */
+                def start(port: _int64) : _int64 { return host().start(port); }
+                def stop() { host().stop(); }
+                /** runs before every route; when it answers, the function is not called */
+                def before(hook: (std.net#http_exchange)()) { host().before(hook); }
+                /** runs after every route, the answer still open to change */
+                def after(hook: (std.net#http_exchange)()) { host().after(hook); }
+                /** the rate limits of this server: where the counts are kept, the proxies it trusts (std.net.api#rate_limiting) */
+                def rate_limits() : std.net.api#rate_limiting { return host().rate_limits(); }
+            }
+        `);
+    }
+
+    /** one function as a route; "" for a function of a class that is none; null when it cannot be written (said with code.error) */
+    private def route_written(target: declared, function: declared_function, callee: string, must_be_one: bool, prefix: string,
+                              for_all: list<written_function>, for_every: rate_limit?, every_config: written_function?, code: generated_code) : string? {
+        where : string = "`" + target.name + "." + function.name + "`";
+
+        // ---- which request
+        method : string = "";
+        route : string = "";
+        verbs : _int64 = 0;
+        of_get := function.find<GET>();
+        if(of_get != null) { method = "GET"; route = of_get!!.route; verbs++; }
+        of_post := function.find<POST>();
+        if(of_post != null) { method = "POST"; route = of_post!!.route; verbs++; }
+        of_put := function.find<PUT>();
+        if(of_put != null) { method = "PUT"; route = of_put!!.route; verbs++; }
+        of_patch := function.find<PATCH>();
+        if(of_patch != null) { method = "PATCH"; route = of_patch!!.route; verbs++; }
+        of_delete := function.find<DELETE>();
+        if(of_delete != null) { method = "DELETE"; route = of_delete!!.route; verbs++; }
+        of_head := function.find<HEAD>();
+        if(of_head != null) { method = "HEAD"; route = of_head!!.route; verbs++; }
+        if(verbs == 0) {
+            if(!must_be_one) { return ""; }
+            code.error(target, where + " does not say which request it is: put @GET(\"/route\"), @POST, @PUT, @PATCH, @DELETE or @HEAD in front of it");
+            return null;
+        }
+        if(verbs > 1) {
+            code.error(target, where + " has more than one of @GET, @POST, @PUT, @PATCH, @DELETE, @HEAD: a function is one request");
+            return null;
+        }
+        if(io_strings.starts_with(route, "http://") || io_strings.starts_with(route, "https://")) {
+            code.error(target, "the route of " + where + " is a whole address (`" + route + "`): a server answers routes of its own, like `/users/{name}`");
+            return null;
+        }
+        in_route : list<string> = api_generator.names_in(route);
+        filled := new list<string>();
+        sends_body : bool = method == "POST" || method == "PUT" || method == "PATCH";
+
+        lines := new list<string>();
+
+        // ---- the rate limit: the route's own, or that of the class. FIRST - before the guards - so that a flood of calls the
+        // guards turn away is limited too, and nothing of the request has been read yet
+        rate_setup : string = "";
+        in_use : rate_limit? = function.find<rate_limit>();
+        config_in_use : written_function? = null;
+        if(in_use != null) { config_in_use = function.function_of<rate_limit>("config"); }
+        else if(for_every != null) { in_use = for_every; config_in_use = every_config; }
+        if(in_use != null) {
+            said : string = rate_problem(in_use!!);
+            bucket : string = in_use!!.bucket;
+            if(bucket == "") { bucket = target.name + "." + function.name; }
+            rule_text : string = "" + in_use!!.limit + "|" + in_use!!.per_ms;
+            if(said == "") {
+                at_bucket : _int64 = rate_buckets.index_of(bucket);
+                if(at_bucket >= 0 && rate_rules.at(at_bucket) != rule_text) {
+                    said = "the bucket `" + bucket + "` is given another limit by an earlier route: routes of one bucket share their counts, so they say the same `limit` and `per_ms`";
+                }
+            }
+            if(said != "") {
+                code.error(target, "@rate_limit of " + where + ": " + said);
+                return null;
+            }
+            if(rate_buckets.index_of(bucket) < 0) { rate_buckets.add(bucket); rate_rules.add(rule_text); }
+            config_text : string = "std.net.api#no_rate_config";
+            if(config_in_use != null) { config_text = config_in_use!!.reference(); }
+            rate_name : string = "sharp_api_rate_" + rate_places;
+            limits_name : string = "sharp_api_limits_" + rate_places;
+            rate_places++;
+            rate_setup = `
+                $limits_name : std.net.api#rate_limiting = std.net.api#rate_limiting.of(into);
+                $rate_name : std.net.api#rate_route = std.net.api#rate_route.make(${generated_code.literal(bucket)}, ${in_use!!.limit}, ${in_use!!.per_ms}, $config_text);
+                $limits_name.know($rate_name);
+            `;
+            lines.add(`if(!$limits_name.admit(it, $rate_name)) { return; }`);
+        }
+
+        // ---- the guards: the server's, then the route's own; before anything of the request is read.
+        // Each is what was written in the annotation - a name, a lambda - put where a function of a
+        // guard's type is expected: there it is that function again (std.generate, written_values)
+        asked := guards_written(null, for_all);
+        foreach(one in guards_written(function.function_of<guard>("check"), function.functions_of<guards>("checks"))) {
+            if(!is_among(one, asked)) { asked.add(one); }
+        }
+        place_of_guard : _int64 = 0;
+        foreach(one in asked) {
+            held_guard : string = "sharp_api_guard_" + place_of_guard;
+            place_of_guard++;
+            // (the full name, so that it is found from any class the code is written into; the message says it as written)
+            lines.add(`
+                $held_guard : (std.net#http_exchange)(bool) = ${one.reference()};
+                if(!$held_guard(it)) { $HOST.refuse(it, ${generated_code.literal(one.text)}); return; }
+            `);
+        }
+
+        // ---- the parameters
+        handed := new string_builder("");
+        has_body : bool = false;
+        has_form : bool = false;
+        place : _int64 = 0;
+        foreach(parameter in function.parameters) {
+            what : string = "the parameter `" + parameter.name + "` of " + where;
+            if(!parameter.type.is_known) {
+                code.error(target, what + " has no type");
+                return null;
+            }
+            type : declared_type = parameter.type;
+            held : string = "sharp_api_" + place;
+            place++;
+            if(handed.size() > 0) { handed.append(", "); }
+
+            as_path := parameter.find<path>();
+            as_query := parameter.find<query>();
+            as_header := parameter.find<header>();
+            as_body : bool = parameter.has<body>();
+            as_form := parameter.find<form>();
+            said : _int64 = 0;
+            if(as_path != null) { said++; }
+            if(as_query != null) { said++; }
+            if(as_header != null) { said++; }
+            if(as_body) { said++; }
+            if(as_form != null) { said++; }
+            if(said > 1) {
+                code.error(target, what + " has more than one of @path, @query, @header, @body, @form: a parameter is read from one place");
+                return null;
+            }
+            is_upload : bool = type.class_name == "std.net#upload" && !type.is_array;
+
+            role : string = "query";
+            named : string = parameter.name;
+            if(as_path != null) { role = "path"; if(as_path!!.name != "") { named = as_path!!.name; } }
+            else if(as_query != null) { if(as_query!!.name != "") { named = as_query!!.name; } }
+            else if(as_header != null) { role = "header"; named = as_header!!.name; }
+            else if(as_body) { role = "body"; }
+            else if(as_form != null) { role = "form"; if(as_form!!.name != "") { named = as_form!!.name; } }
+            else if(in_route.contains(parameter.name)) { role = "path"; }
+            else if(type.class_name == "std.net#http_exchange" && !type.is_array) { role = "request"; }
+            else if(is_upload) { role = "form"; }
+            else if(sends_body && api_generator.is_json_body(type)) { role = "body"; }
+
+            if(role == "request") {
+                handed.append("it");
+                continue;
+            }
+            if(role == "form") {
+                if(!sends_body) {
+                    code.error(target, what + " is a field of a form, and " + where + " is a " + method + ": a form is the body of a @POST, @PUT or @PATCH");
+                    return null;
+                }
+                has_form = true;
+            }
+            if(is_upload) {
+                if(role != "form") {
+                    code.error(target, what + " is a std.net#upload - a file sent with a form - and is read as a " + role + " value: put @form in front of it");
+                    return null;
+                }
+                // a file of the form: there for sure, or null when none was sent
+                name_of_file : string = generated_code.literal(named);
+                if(type.is_nullable) { lines.add(`$held : std.net#upload? = it.upload($name_of_file);`); }
+                else { lines.add(`$held : std.net#upload = $HOST.upload(it, $name_of_file);`); }
+                handed.append(held);
+                continue;
+            }
+            if(role == "body") {
+                if(has_body) {
+                    code.error(target, where + " has two bodies (`" + parameter.name + "` is the second): a request has one");
+                    return null;
+                }
+                has_body = true;
+                read : string = body_read(type, held);
+                if(read == "") {
+                    code.error(target, what + " is the body and is a `" + type.source + "`: a body is a class with @json (put @json of std.json in front of the class), "
+                                       + "a list of those, string (the body as it came), or a std.data#json_value");
+                    return null;
+                }
+                lines.add(read);
+                if(type.is_text || type.class_name == "std.data#json_value") { handed.append(held); } else { handed.append(held + "!!"); }
+                continue;
+            }
+
+            // ---- a path, query or header value
+            name_text : string = generated_code.literal(named);
+            plain : bool = !type.is_array && (type.is_text || is_number(type) || type.is_bool || type.is_enum);
+            if(!plain || (role == "path" && type.is_bool) || (role == "header" && !type.is_text) || (type.is_bool && type.is_nullable)) {
+                wanted : string = "text, a number (`_int64`, `decimal` ...), bool or an enum";
+                if(role == "path") { wanted = "text, a number (`_int64`, `decimal` ...) or an enum"; }
+                if(role == "header") { wanted = "text"; }
+                hint : string = "";
+                if(said == 0 && role == "query") { hint = " (to read it from the body, put @body in front of it)"; }
+                code.error(target, what + " is a " + role + " value and is a `" + type.source + "`: a " + role + " value is " + wanted + hint);
+                return null;
+            }
+            if(role == "path") {
+                if(type.is_nullable) {
+                    code.error(target, what + " is `{" + named + "}` of the route and may be null (`" + type.source + "`): a part of the route is always there");
+                    return null;
+                }
+                if(!in_route.contains(named)) {
+                    code.error(target, what + " is @path(\"" + named + "\"), and the route `" + route + "` has no `{" + named + "}`");
+                    return null;
+                }
+                filled.add(named);
+            }
+
+            // the text as it stands in the request: there for sure, or null when it is not
+            text : string = `it.path($name_text)`;
+            if(role == "query") {
+                if(type.is_nullable) { text = `it.query($name_text)`; } else { text = `$HOST.query(it, $name_text)`; }
+            } else if(role == "form") {
+                if(type.is_nullable) { text = `it.form($name_text)`; } else { text = `$HOST.form(it, $name_text)`; }
+            } else if(role == "header") {
+                if(type.is_nullable) { text = `it.header($name_text)`; } else { text = `$HOST.header(it, $name_text)`; }
+            }
+
+            if(type.is_text) {
+                lines.add(`$held : ${type.source} = $text;`);
+            } else if(!type.is_nullable) {
+                declared_as : string = type.source;
+                if(type.is_enum) { declared_as = type.class_name + "?"; }
+                lines.add(`$held : $declared_as = ${converted(type, text, name_text, held)}`);
+            } else {
+                lines.add(`
+                    ${held}_text : std#string? = $text;
+                    $held : ${type.source} = null;
+                    if(${held}_text != null) { $held = ${converted(type, held + "_text!!", name_text, held)} }
+                `);
+            }
+            if(type.is_enum && !type.is_nullable) { handed.append(held + "!!"); } else { handed.append(held); }
+        }
+        if(has_body && has_form) {
+            code.error(target, where + " reads a body and the fields of a form: a form IS the body of its request, so it is one or the other");
+            return null;
+        }
+        foreach(part in in_route) {
+            if(!filled.contains(part)) {
+                code.error(target, "the route of " + where + " has `{" + part + "}` and no parameter takes it: name a parameter `" + part + "`, or put @path(\"" + part + "\") in front of one");
+                return null;
+            }
+        }
+
+        // ---- the answer
+        of_status := function.find<status>();
+        if(of_status != null) { lines.add(`it.status(${of_status!!.code});`); }
+        call : string = `$callee${function.name}(${handed.build()})`;
+        if(function.result == null || !function.result!!.is_known) {
+            lines.add(`$call;`);
+        } else {
+            written : string = answer_written(function.result!!);
+            if(written == "") {
+                code.error(target, where + " gives back a `" + function.result!!.source + "`: what a route gives back is a class with @json (put @json of std.json in front of the class), "
+                                   + "a list of those, string, std.data#json_value, or nothing");
+                return null;
+            }
+            lines.add(`sharp_api_answer := $call;`);
+            lines.add(written);
+        }
+
+        return `
+            $rate_setup
+            into.$method(${generated_code.literal(prefix + route)}) {
+                ${generated_code.lines(lines)}
+            };
+        `;
+    }
+
+    /** what is wrong with the values of a @rate_limit, in a sentence; "" when nothing is */
+    private def rate_problem(given: rate_limit) : string {
+        if(given.limit < 1) { return "the limit is at least 1 call, not " + given.limit; }
+        if(given.per_ms < 1) { return "`per_ms` is the time in milliseconds, at least 1, not " + given.per_ms; }
+        name : string = given.bucket;
+        for(i : _int64 = 0; i < name.size(); i++) {
+            c : _int64 = name.at(i).value;
+            ok : bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-' || c == ':';
+            if(!ok) { return "the bucket `" + name + "` has a character outside letters, digits and `_ . - :`"; }
+        }
+        return "";
+    }
+
+    /** the guards one place names: `@guard(a)`, then those of `@guards({ ... })`; each once */
+    private def guards_written(one: written_function?, several: list<written_function>) : list<written_function> {
+        found := new list<written_function>();
+        if(one != null) { found.add(one!!); }
+        foreach(more in several) { if(!is_among(more, found)) { found.add(more); } }
+        return found;
+    }
+
+    /** is this function among them already - the same named function, or a lambda written the same? */
+    private def is_among(one: written_function, all: list<written_function>) : bool {
+        foreach(other in all) { if(other.reference() == one.reference()) { return true; } }
+        return false;
+    }
+
+    // ------------------------------------------------------------------ the pieces
+
+    /** a plain number, or one that may be null (`_int64?`, which the compiler does not mark as a number) */
+    private def is_number(type: declared_type) : bool {
+        if(type.is_number) { return true; }
+        if(!type.is_nullable || type.is_array) { return false; }
+        foreach(name in new string[] { "_int8?", "_int16?", "_int32?", "_int64?", "_uint8?", "_uint16?", "_uint32?", "_uint64?", "decimal?", "var?" }) {
+            if(type.source == name) { return true; }
+        }
+        return false;
+    }
+
+    /**
+     * `text` (an expression that is text for sure) as the type, the rest of
+     * the statement that began `held = `: a number, bool, or an enum's value
+     * (400 for a name that is none; a `held` that is not nullable is declared with `?` then).
+     */
+    private def converted(type: declared_type, text: string, name_text: string, held: string) : string {
+        if(is_number(type)) { return `$HOST.number($text, $name_text);`; }
+        if(type.is_bool) { return `$HOST.flag($text, $name_text);`; }
+        // an enum
+        values := new string_builder("");
+        foreach(value in type.enum_values) {
+            if(values.size() > 0) { values.append(", "); }
+            values.append(value);
+        }
+        return `${type.class_name}.from_name($text);
+            if($held == null) { throw $HOST.no_such_value($text, $name_text, ${generated_code.literal(values.build())}); }`;
+    }
+
+    /** the statements that read the body into `held`; "" for a type that cannot be one. But for text and a json_value, `held` is declared with `?`. */
+    private def body_read(type: declared_type, held: string) : string {
+        if(type.is_array) { return ""; }
+        if(type.is_text) { return `$held : std#string = it.body_text();`; }
+        if(type.class_name == "std.data#json_value") { return `$held : std.data#json_value = it.body_json();`; }
+        if(api_generator.has_json(type)) {
+            return `
+                $held : ${api_generator.whole_name(type)}? = null;
+                try { $held = ${api_generator.whole_name(type)}.from_json(it.body_text()); }
+                catch(sharp_api_bad: std.data#json_exception) { throw $HOST.bad_body(sharp_api_bad); }
+            `;
+        }
+        item := api_generator.item_of(type);
+        if(item == null || !api_generator.has_json(item!!) || item!!.is_nullable) { return ""; }
+        return `
+            $held : std#list<${api_generator.whole_name(item!!)}>? = null;
+            try {
+                ${held}_from := new std.data#json_reader(it.body_text());
+                ${held}_items := new std#list<${api_generator.whole_name(item!!)}>();
+                ${held}_from.begin_array();
+                while(${held}_from.next_item()) { ${held}_items.add(${api_generator.whole_name(item!!)}.read_json(${held}_from)); }
+                ${held}_from.finish();
+                $held = ${held}_items;
+            } catch(sharp_api_bad: std.data#json_exception) { throw $HOST.bad_body(sharp_api_bad); }
+        `;
+    }
+
+    /** the statements that answer with `sharp_api_answer`; "" for a type that cannot be given back */
+    private def answer_written(type: declared_type) : string {
+        if(type.is_array) { return ""; }
+        if(type.is_text && !type.is_nullable) { return `it.text(sharp_api_answer);`; }
+        if(type.class_name == "std.data#json_value" && !type.is_nullable) { return `it.json(sharp_api_answer);`; }
+        if(api_generator.has_json(type)) {
+            if(type.is_nullable) {
+                return `
+                    if(sharp_api_answer == null) { throw $HOST.missing(); }
+                    $HOST.answer_json(it, sharp_api_answer!!.to_json());
+                `;
+            }
+            return `$HOST.answer_json(it, sharp_api_answer.to_json());`;
+        }
+        item := api_generator.item_of(type);
+        if(item == null || type.is_nullable || item!!.is_nullable || item!!.is_array) { return ""; }
+        write : string = "";
+        if(api_generator.has_json(item!!)) { write = `sharp_api_item.write_json(sharp_api_out);`; }
+        else if(item!!.is_text) { write = `sharp_api_out.text(sharp_api_item);`; }
+        else if(item!!.is_number) { write = `sharp_api_out.number(sharp_api_item);`; }
+        else if(item!!.is_bool) { write = `sharp_api_out.flag(sharp_api_item);`; }
+        else { return ""; }
+        // a list of objects of a class with @json: the VM writes the whole array in one call when it can
+        native_list : string = "null";
+        if(api_generator.has_json(item!!)) { native_list = `${api_generator.whole_name(item!!)}.sharp_json_list(sharp_api_answer)`; }
+        return `
+            sharp_api_text : std#string? = $native_list;
+            if(sharp_api_text != null) {
+                $HOST.answer_json(it, sharp_api_text!!);
+            } else {
+                sharp_api_out := new std.data#json_output();
+                sharp_api_out.begin_array();
+                foreach(sharp_api_item in sharp_api_answer) {
+                    sharp_api_out.next_item();
+                    $write
+                }
+                sharp_api_out.end_array();
+                $HOST.answer_json(it, sharp_api_out.build());
+            }
+        `;
+    }
+}

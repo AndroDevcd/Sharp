@@ -1,0 +1,21 @@
+mod tests.pass;
+
+// text blocks: a string between backticks, over several lines; quotes and backslashes are themselves
+
+def blocks(name: string, count: _int64) : string {
+    plain := `
+        class point {
+            x : _int64 = 0;     // "quotes" and \ backslashes \n stay
+        }
+    `;
+    filled := `
+        class ${name} {
+            cost : _int64 = ${count + 1};
+            label : string = "$name";
+        }
+    `;
+    nested := `outer ${`inner $name`} \$5 \` $$`;
+    over_lines := `sum: ${count +
+                         2}`;
+    return plain + filled + nested + over_lines + `` + `one line`;
+}

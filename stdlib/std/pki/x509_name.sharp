@@ -1,0 +1,425 @@
+mod std.pki;
+
+import ( std.io, std.data, std.crypto )
+
+/**
+ * One attribute of a distinguished name: a type (an object identifier like "2.5.4.3", which is "CN") and a value.
+ * `text` is the value as text when it is a character string (UTF8String, PrintableString, IA5String ...); `raw` is its DER
+ * element, always there, which is what is written for values that are not text.
+ */
+class name_attribute {
+    oid : string;
+    /** the value as text; null when it is not a character string type */
+    text : string?;
+    /** the value's DER element (tag, length, content) */
+    raw : _int8[];
+    /** the tag byte of the value */
+    tag : _int64;
+
+    name_attribute(oid: string, text: string?, tag: _int64, raw: _int8[]) {
+        self->oid = oid;
+        self->text = text;
+        self->tag = tag;
+        self->raw = raw;
+    }
+
+    /** the short name of the type ("CN", "O", ...) when RFC 4514 names one, else the dotted object identifier */
+    def type_name() : string { return x509_name.descriptor_of(oid); }
+}
+
+/**
+ * A DISTINGUISHED NAME (the issuer or subject of a certificate): a sequence of relative names, each one or more attributes.
+ *
+ *      subject := cert.subject();
+ *      subject.common_name();                      // "www.example.com" (the most specific CN; null when there is none)
+ *      subject.first(x509_name.ORGANIZATION);      // "Example Co"
+ *      subject.to_string();                        // "CN=www.example.com,O=Example Co,C=US"  (RFC 4514: last relative name first)
+ *      n := x509_name.parse("CN=Test CA,O=Example\\, Inc,C=US");     // for builders and tests
+ *      n.matches(other);                           // the comparison of RFC 5280 (case and spaces do not matter in text values)
+ *
+ * `matches` is what chain building uses: issuer names are compared by their attributes' types and their text values with ASCII
+ * case folded and runs of spaces made one (not by bytes, as one CA may write "Example Co" as a PrintableString and another as a
+ * UTF8String). `same_bytes` compares the encodings exactly.
+ *
+ * Limits: no Unicode normalisation (so two canonically equivalent but differently composed texts differ), no LDAP string
+ * preparation beyond case and spaces. Values with a character that PrintableString has not are written as UTF8String.
+ */
+class x509_name {
+    static const COMMON_NAME : string = "2.5.4.3";
+    static const SURNAME : string = "2.5.4.4";
+    static const SERIAL_NUMBER : string = "2.5.4.5";
+    static const COUNTRY : string = "2.5.4.6";
+    static const LOCALITY : string = "2.5.4.7";
+    static const STATE : string = "2.5.4.8";
+    static const STREET : string = "2.5.4.9";
+    static const ORGANIZATION : string = "2.5.4.10";
+    static const ORGANIZATIONAL_UNIT : string = "2.5.4.11";
+    static const TITLE : string = "2.5.4.12";
+    static const GIVEN_NAME : string = "2.5.4.42";
+    static const DOMAIN_COMPONENT : string = "0.9.2342.19200300.100.1.25";
+    static const USER_ID : string = "0.9.2342.19200300.100.1.1";
+    static const EMAIL_ADDRESS : string = "1.2.840.113549.1.9.1";
+
+    /** the most relative names and attributes one name may have (a name of a certificate has 3 to 8) */
+    static const most_parts : _int64 = 64;
+
+    private encoded : _int8[];
+    /** the attributes, relative name by relative name (in the order of the DER) */
+    private groups : list<list<name_attribute>>;
+
+    private x509_name(encoded: _int8[], groups: list<list<name_attribute>>) {
+        self->encoded = encoded;
+        self->groups = groups;
+    }
+
+    /** a name from its DER (a SEQUENCE of SETs of SEQUENCE { type, value }); crypto_exception when it is not one */
+    static def from_der(bytes: _int8[]?) : x509_name {
+        try {
+            reader := new der_reader(bytes);
+            made : x509_name = read(reader);
+            reader.finish();
+            return made;
+        } catch(e: certificate_exception) {
+            throw e;
+        } catch(e: crypto_exception) {
+            throw new certificate_exception("malformed", "not a name: " + e.get_message());
+        }
+    }
+
+    /** the name that the next element of the reader is; the reader moves past it */
+    static def read(reader: der_reader) : x509_name {
+        item : der_item = reader.read_any();
+        if(item.tag != der.SEQUENCE) { throw new certificate_exception("malformed", "a name that is not a SEQUENCE"); }
+        encoded : _int8[] = der.element(der.SEQUENCE, item.content);
+        groups := new list<list<name_attribute>>();
+        inner := new der_reader(item.content);
+        parts : _int64 = 0;
+        while(inner.has_more()) {
+            relative : der_reader = inner.read_inside(der.SET);
+            members := new list<name_attribute>();
+            if(!relative.has_more()) { throw new certificate_exception("malformed", "an empty relative name"); }
+            while(relative.has_more()) {
+                parts++;
+                if(parts > most_parts) { throw new certificate_exception("malformed", "a name with more than " + most_parts + " attributes"); }
+                pair : der_reader = relative.read_sequence();
+                oid : string = pair.read_oid();
+                value : der_item = pair.read_any();
+                pair.finish();
+                text : string? = null;
+                if(asn1.is_string_tag(value.tag)) {
+                    try { text = asn1.string_of(value); } catch(e: crypto_exception) {
+                        throw new certificate_exception("malformed", "the value of " + descriptor_of(oid) + " in a name: " + e.get_message());
+                    }
+                }
+                members.add(new name_attribute(oid, text, value.tag, der.element(value.tag, value.content)));
+            }
+            groups.add(members);
+        }
+        return new x509_name(encoded, groups);
+    }
+
+    /** the empty name (a SEQUENCE of nothing) */
+    static def empty() : x509_name {
+        return new x509_name(new _int8[] { 0x30, 0 }, new list<list<name_attribute>>());
+    }
+
+    /** the DER of this name */
+    def to_der() : _int8[] { return native_crypto.copy_of(encoded); }
+
+    /** do the two names have exactly the same bytes? */
+    def same_bytes(other: x509_name) : bool {
+        return crypto.same(encoded, other.encoded);
+    }
+
+    /** is there no attribute at all? */
+    def is_empty() : bool { return groups.size() == 0; }
+
+    /** how many relative names */
+    def size() : _int64 { return groups.size(); }
+
+    /** every attribute in DER order (the relative names flattened) */
+    def attributes() : list<name_attribute> {
+        made := new list<name_attribute>();
+        for(i : _int64 = 0; i < groups.size(); i++) {
+            for(k : _int64 = 0; k < groups.at(i).size(); k++) { made.add(groups.at(i).at(k)); }
+        }
+        return made;
+    }
+
+    /** the texts of every attribute with this type, in DER order */
+    def values(oid: string) : list<string> {
+        made := new list<string>();
+        all : list<name_attribute> = attributes();
+        for(i : _int64 = 0; i < all.size(); i++) {
+            if(all.at(i).oid == oid && all.at(i).text != null) { made.add(all.at(i).text!!); }
+        }
+        return made;
+    }
+
+    /** the text of the LAST attribute with this type in DER order (the most specific: the CN of a name is its last one); null when there is none */
+    def first(oid: string) : string? {
+        found : list<string> = values(oid);
+        if(found.size() == 0) { return null; }
+        return found.at(found.size() - 1);
+    }
+
+    /** the most specific common name; null when there is none */
+    def common_name() : string? { return first(COMMON_NAME); }
+    def organization() : string? { return first(ORGANIZATION); }
+    def country() : string? { return first(COUNTRY); }
+
+    /**
+     * RFC 4514: "CN=www.example.com,O=Example Co,C=US" - the relative names from the LAST to the first, the types as short names
+     * where the RFC has one (CN, L, ST, O, OU, C, STREET, DC, UID) and dotted otherwise, values escaped (`,` `+` `"` `\` `<` `>` `;`, a
+     * leading `#` or space, a trailing space); values that are not text as "#" and the hex of their DER. "" for the empty name.
+     */
+    override def to_string() : string? {
+        out := new string_builder("");
+        for(i : _int64 = groups.size() - 1; i >= 0; i--) {
+            if(out.size() > 0) { out.append(","); }
+            members : list<name_attribute> = groups.at(i);
+            for(k : _int64 = 0; k < members.size(); k++) {
+                if(k > 0) { out.append("+"); }
+                a : name_attribute = members.at(k);
+                out.append(descriptor_of(a.oid));
+                out.append("=");
+                if(a.text == null) { out.append("#" + pki_util.hex_of(a.raw)); } else { out.append(escape(a.text!!)); }
+            }
+        }
+        return out.build();
+    }
+
+    /** the comparison of RFC 5280 section 7.1 (see the class doc) */
+    def matches(other: x509_name) : bool {
+        if(same_bytes(other)) { return true; }
+        if(groups.size() != other.groups.size()) { return false; }
+        for(i : _int64 = 0; i < groups.size(); i++) {
+            mine : list<name_attribute> = groups.at(i);
+            theirs : list<name_attribute> = other.groups.at(i);
+            if(mine.size() != theirs.size()) { return false; }
+            for(k : _int64 = 0; k < mine.size(); k++) {
+                found : bool = false;
+                for(j : _int64 = 0; j < theirs.size() && !found; j++) {
+                    if(same_attribute(mine.at(k), theirs.at(j))) { found = true; }
+                }
+                if(!found) { return false; }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Is this name a leading part of `other` (the same first relative names in the same order, perhaps more after them)? The test
+     * name constraints of type directoryName make.
+     */
+    def is_prefix_of(other: x509_name) : bool {
+        if(groups.size() > other.groups.size()) { return false; }
+        for(i : _int64 = 0; i < groups.size(); i++) {
+            mine : list<name_attribute> = groups.at(i);
+            theirs : list<name_attribute> = other.groups.at(i);
+            if(mine.size() != theirs.size()) { return false; }
+            for(k : _int64 = 0; k < mine.size(); k++) {
+                found : bool = false;
+                for(j : _int64 = 0; j < theirs.size() && !found; j++) {
+                    if(same_attribute(mine.at(k), theirs.at(j))) { found = true; }
+                }
+                if(!found) { return false; }
+            }
+        }
+        return true;
+    }
+
+    private static def same_attribute(a: name_attribute, b: name_attribute) : bool {
+        if(a.oid != b.oid) { return false; }
+        if(a.text != null && b.text != null) { return fold(a.text!!) == fold(b.text!!); }
+        return crypto.same(a.raw, b.raw);
+    }
+
+    /** a value as it is compared: trimmed, runs of spaces made one, ASCII lower case */
+    static def fold(text: string) : string {
+        out := new string_builder("");
+        space : bool = false;
+        for(i : _int64 = 0; i < sizeof(text.data); i++) {
+            c : _int64 = text.data[i] & 0xFF;
+            if(c == 32 || c == 9) { space = true; continue; }
+            if(space && out.size() > 0) { out.append(" "); }
+            space = false;
+            if(c >= 65 && c <= 90) { c = c + 32; }
+            out.append(io_strings.from_char(c));
+        }
+        return out.build();
+    }
+
+    // ---------------------------------------------------------------- the text form
+
+    /** the RFC 4514 short name of a type, else the dotted object identifier */
+    static def descriptor_of(oid: string) : string {
+        if(oid == COMMON_NAME) { return "CN"; }
+        if(oid == LOCALITY) { return "L"; }
+        if(oid == STATE) { return "ST"; }
+        if(oid == ORGANIZATION) { return "O"; }
+        if(oid == ORGANIZATIONAL_UNIT) { return "OU"; }
+        if(oid == COUNTRY) { return "C"; }
+        if(oid == STREET) { return "STREET"; }
+        if(oid == DOMAIN_COMPONENT) { return "DC"; }
+        if(oid == USER_ID) { return "UID"; }
+        return oid;
+    }
+
+    /** the type for a short name or a dotted identifier ("CN", "emailAddress", "2.5.4.3"); null when unknown */
+    static def oid_of(descriptor: string) : string? {
+        d : string = io_strings.to_lower(descriptor);
+        if(d == "cn") { return COMMON_NAME; }
+        if(d == "sn") { return SURNAME; }
+        if(d == "serialnumber") { return SERIAL_NUMBER; }
+        if(d == "c") { return COUNTRY; }
+        if(d == "l") { return LOCALITY; }
+        if(d == "st") { return STATE; }
+        if(d == "street") { return STREET; }
+        if(d == "o") { return ORGANIZATION; }
+        if(d == "ou") { return ORGANIZATIONAL_UNIT; }
+        if(d == "title") { return TITLE; }
+        if(d == "gn" || d == "givenname") { return GIVEN_NAME; }
+        if(d == "dc") { return DOMAIN_COMPONENT; }
+        if(d == "uid") { return USER_ID; }
+        if(d == "emailaddress" || d == "email") { return EMAIL_ADDRESS; }
+        if(d.size() > 0 && d.data!![0] >= 48 && d.data!![0] <= 57 && d.contains(".")) { return descriptor; }
+        return null;
+    }
+
+    private static def escape(text: string) : string {
+        out := new string_builder("");
+        n : _int64 = sizeof(text.data);
+        for(i : _int64 = 0; i < n; i++) {
+            c : _int64 = text.data[i] & 0xFF;
+            if(c == 34 || c == 43 || c == 44 || c == 59 || c == 60 || c == 62 || c == 92) { out.append("\\"); out.append(io_strings.from_char(c)); }
+            else if(i == 0 && (c == 35 || c == 32)) { out.append("\\"); out.append(io_strings.from_char(c)); }
+            else if(i == n - 1 && c == 32) { out.append("\\ "); }
+            else if(c == 0) { out.append("\\00"); }
+            else { out.append(io_strings.from_char(c)); }
+        }
+        return out.build();
+    }
+
+    /**
+     * A name from its RFC 4514 text, the most specific part FIRST as `to_string` writes it: "CN=Test CA,O=Example Co,C=US". `+` joins
+     * the attributes of one relative name; `\` escapes (`\,` or `\2C`); `#hex` is a DER value. Attribute types are the short names
+     * (CN, SN, serialNumber, C, L, ST, STREET, O, OU, title, GN, DC, UID, emailAddress) or dotted identifiers. Values are written as
+     * PrintableString when they can be (country always), IA5String for emailAddress and DC, else UTF8String.
+     * Throws certificate_exception("malformed") for text it cannot read.
+     */
+    static def parse(text: string) : x509_name {
+        if(text.size() == 0) { return empty(); }
+        relative_texts : list<string> = split_unescaped(text, 44);
+        relatives := new list<string>();
+        for(i : _int64 = relative_texts.size() - 1; i >= 0; i--) { relatives.add(relative_texts.at(i)); }
+        return build_from(relatives);
+    }
+
+    private static def build_from(relatives: list<string>) : x509_name {
+        encoded := new list<_int64>();
+        groups := new list<list<name_attribute>>();
+        parts : _int64 = 0;
+        for(r : _int64 = 0; r < relatives.size(); r++) {
+            pieces : list<string> = split_unescaped(relatives.at(r), 43);
+            set_bytes := new list<_int64>();
+            members := new list<name_attribute>();
+            for(p : _int64 = 0; p < pieces.size(); p++) {
+                parts++;
+                if(parts > most_parts) { throw new certificate_exception("malformed", "a name with more than " + most_parts + " attributes"); }
+                piece : string = pieces.at(p);
+                eq : _int64 = io_strings.index_of(piece, 61);
+                if(eq < 0) { throw new certificate_exception("malformed", "name part without '=': " + piece); }
+                label : string = io_strings.trim(piece.substring(0, eq));
+                oid : string? = oid_of(label);
+                if(oid == null) { throw new certificate_exception("malformed", "unknown name attribute: " + label); }
+                value_text : string = piece.substring(eq + 1, piece.size());
+                value_der : _int8[] = null_der();
+                shown : string? = null;
+                if(value_text.starts_with("#")) {
+                    digits : string = value_text.substring(1, value_text.size());
+                    if(digits.size() % 2 != 0 || !hex.is_valid(digits)) { throw new certificate_exception("malformed", "not a hex value: " + value_text); }
+                    value_der = pki_util.bytes_of_hex(digits);
+                    item : der_item = new der_reader(value_der).read_any();
+                    if(asn1.is_string_tag(item.tag)) { shown = asn1.string_of(item); }
+                } else {
+                    shown = unescape(value_text);
+                    value_der = encode_value(oid!!, shown!!);
+                }
+                members.add(new name_attribute(oid!!, shown, value_der[0] & 0xFF, value_der));
+                one : _int8[] = der.sequence(native_crypto.join(der.oid(oid!!), value_der));
+                for(k : _int64 = 0; k < sizeof(one); k++) { set_bytes.add(one[k] & 0xFF); }
+            }
+            groups.add(members);
+            set_der : _int8[] = der.set_of(pki_util.array_of(set_bytes));
+            for(k : _int64 = 0; k < sizeof(set_der); k++) { encoded.add(set_der[k] & 0xFF); }
+        }
+        return new x509_name(der.sequence(pki_util.array_of(encoded)), groups);
+    }
+
+    private static def null_der() : _int8[] { return der.null_value(); }
+
+    private static def encode_value(oid: string, value: string) : _int8[] {
+        if(oid == COUNTRY) {
+            if(sizeof(value.data) != 2) { throw new certificate_exception("malformed", "a country is two letters: " + value); }
+            return asn1.printable_string(value);
+        }
+        if(oid == SERIAL_NUMBER) { return asn1.printable_string(value); }
+        if(oid == EMAIL_ADDRESS || oid == DOMAIN_COMPONENT) { return asn1.ia5_string(value); }
+        return asn1.name_string(value);
+    }
+
+    /** the pieces of a text split at a separator character that is not escaped with a backslash (the backslashes stay in the pieces) */
+    private static def split_unescaped(text: string, separator: _int64) : list<string> {
+        made := new list<string>();
+        start : _int64 = 0;
+        n : _int64 = sizeof(text.data);
+        i : _int64 = 0;
+        while(i < n) {
+            c : _int64 = text.data[i] & 0xFF;
+            if(c == 92) { i = i + 2; continue; }
+            if(c == separator) { made.add(text.substring(start, i)); start = i + 1; }
+            i++;
+        }
+        made.add(text.substring(start, n));
+        return made;
+    }
+
+    private static def unescape(text: string) : string {
+        raw := new list<_int64>();
+        n : _int64 = sizeof(text.data);
+        i : _int64 = 0;
+        // leading and trailing unescaped spaces are not part of the value
+        while(i < n && (text.data[i] & 0xFF) == 32) { i++; }
+        while(n > i && (text.data[n - 1] & 0xFF) == 32 && !(n - 2 >= 0 && (text.data[n - 2] & 0xFF) == 92)) { n--; }
+        while(i < n) {
+            c : _int64 = text.data[i] & 0xFF;
+            if(c == 92) {
+                if(i + 1 >= n) { throw new certificate_exception("malformed", "a name text that ends in a backslash"); }
+                d : _int64 = text.data[i + 1] & 0xFF;
+                if(is_hex_digit(d) && i + 2 < n && is_hex_digit(text.data[i + 2] & 0xFF)) {
+                    raw.add(hex_value(d) * 16 + hex_value(text.data[i + 2] & 0xFF));
+                    i = i + 3;
+                } else {
+                    raw.add(d);
+                    i = i + 2;
+                }
+            } else {
+                raw.add(c);
+                i++;
+            }
+        }
+        bytes : _int8[] = pki_util.array_of(raw);
+        shown : string? = pki_util.text_of(bytes);
+        if(shown == null) { throw new certificate_exception("malformed", "a name value that is not UTF-8"); }
+        return shown!!;
+    }
+
+    private static def is_hex_digit(c: _int64) : bool { return (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102); }
+
+    private static def hex_value(c: _int64) : _int64 {
+        if(c <= 57) { return c - 48; }
+        if(c <= 70) { return c - 55; }
+        return c - 87;
+    }
+}

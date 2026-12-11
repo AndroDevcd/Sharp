@@ -5,7 +5,8 @@ import (
     frontend.syntax.tree,
     backend.types.declarations,
     backend.types.program,
-    backend.types.type_system
+    backend.types.type_system,
+    backend.annotations
 )
 
 /**
@@ -79,6 +80,15 @@ import (
  *                          it: every field (static ones too), every function
  *                          and every constructor; and for its fields what
  *                          `reflects` keeps.
+ *      every field         std.reflect's `reflects_fields()` is in the program
+ *                          (what `class_info.fields()` says): the program lists
+ *                          the fields of objects whose class is not known
+ *                          until it runs - `json.of(thing)`, `reflect.of(thing)`.
+ *                          A field no code names would be missing from what it
+ *                          lists (`id : _int64 = 42;` and nothing else about
+ *                          `id`: the json had no `id`). So from then on EVERY
+ *                          kept class keeps every field an object of it has.
+ *                          A program that never asks stays as small as it was.
  *
  * The result is `sharp_declaration.kept = 1` on everything kept, and the
  * lists `functions`, `classes` and `fields` in the order found.
@@ -88,6 +98,8 @@ import (
  *      user_main_method and static_init_method.
  */
 class kept_walk {
+    annotation_init : sharp_function?;          // platform.annotation_init, and what the annotation objects it will make use
+    annotation_needs : list<sharp_declaration>?;
     late : late_analysis?;                      // makes ready what analysis left for later (analysed_program.sharp); null: nothing was
     waiting : list<sharp_declaration>;
     functions : list<sharp_function>;
@@ -95,6 +107,7 @@ class kept_walk {
     fields : list<sharp_field>;
     enum_values : list<sharp_enum_value>;
     reflected : list<sharp_class>;              // the classes kept whole for std.reflect (keep_reflected)
+    every_field : _int64 = 0;                   // 1: std.reflect's reflects_fields() is kept - every class keeps its fields
 
     kept_walk() {
         reflected = new list<sharp_class>();
@@ -207,6 +220,14 @@ class kept_walk {
         }
     }
 
+    /** the fields an object of this class has (not the static ones): all kept (the rule "every field") */
+    def keep_fields_of(made: sharp_class) {
+        if(late != null) { late!!.settle(made); }
+        for(i : _int64 = 0; i < made.fields.size(); i++) {
+            if(!made.fields.at(i).has(FLAG_STATIC)) { keep(made.fields.at(i)); }
+        }
+    }
+
     /** follow everything waiting until nothing is left */
     def follow_until_done() {
         while(waiting.size() > 0) {
@@ -219,6 +240,9 @@ class kept_walk {
     def follow(declared: sharp_declaration) {
         if(late != null) { late!!.settle(declared); }
         keep_all(declared.uses);
+        // platform.annotation_init is filled in by the generator with the objects of the program's
+        // annotations: what those objects use is what it uses
+        if(annotation_init != null && declared == annotation_init!!) { keep_all(annotation_needs); }
         keep(declared.owner);
 
         kind : _int64 = declared.kind;
@@ -239,6 +263,12 @@ class kept_walk {
             if(function.type_arguments != null && function.name == "reflects" && function.module.name == "std.reflect") {
                 for(i : _int64 = 0; i < function.type_arguments!!.size(); i++) { keep_reflected(function.type_arguments!!.at(i)); }
             }
+            // reflects_fields(): the fields of objects of ANY class are listed at run time
+            if(every_field == 0 && function.name == "reflects_fields" && function.module.name == "std.reflect") {
+                every_field = 1;
+                known : _int64 = classes.size();
+                for(i : _int64 = 0; i < known; i++) { keep_fields_of(classes.at(i)); }
+            }
             // reflects_whole<T>(): all of T is looked at by name at run time
             if(function.type_arguments != null && function.name == "reflects_whole" && function.module.name == "std.reflect") {
                 for(i : _int64 = 0; i < function.type_arguments!!.size(); i++) { keep_reflected_whole(function.type_arguments!!.at(i)); }
@@ -255,6 +285,7 @@ class kept_walk {
             keep(enum_value_constructor(declared.owner));
         } else {
             made := declared as sharp_class;
+            if(every_field == 1) { keep_fields_of(made); }
             keep(made.base_class);
             for(i : _int64 = 0; i < made.interfaces.size(); i++) { keep(made.interfaces.at(i)); }
             for(i : _int64 = 0; i < made.init_blocks.size(); i++) {
@@ -435,16 +466,53 @@ def holds_main(file: sharp_file) : _int64 {
     return 0;
 }
 
+/**
+ * `@keep` (std#keep: backend/annotations/library_annotations.sharp) in front of a class, a field
+ * or a function: it is a root, like `main`. A class is kept whole - its fields, its functions,
+ * its constructors; a field or a function with the class it is in.
+ */
+def keep_marked(walk: kept_walk, analysed: analysed_program) {
+    prog : sharp_program = analysed.prog;
+    for(i : _int64 = 0; i < analysed.classes.size(); i++) {
+        made := analysed.classes.at(i);
+        if(made.is_open()) { continue; }
+        whole : _int64 = has_library_mark(prog, made, MARK_KEEP);
+        if(whole == 1) { walk.keep_whole_object(made); }
+        for(j : _int64 = 0; j < made.functions.size(); j++) {
+            function := made.functions.at(j);
+            if(function.is_synthesized == 1) { continue; }
+            if(whole == 1 || has_library_mark(prog, function, MARK_KEEP) == 1) { walk.keep(made); walk.keep(function); }
+        }
+        for(j : _int64 = 0; j < made.constructors.size(); j++) {
+            if(whole == 1 && made.constructors.at(j).is_synthesized == 0) { walk.keep(made.constructors.at(j)); }
+        }
+        for(j : _int64 = 0; j < made.fields.size(); j++) {
+            if(whole == 0 && has_library_mark(prog, made.fields.at(j), MARK_KEEP) == 1) { walk.keep(made); walk.keep(made.fields.at(j)); }
+        }
+    }
+    for(i : _int64 = 0; i < analysed.modules.size(); i++) {
+        functions := analysed.modules.at(i).functions;
+        for(j : _int64 = 0; j < functions.size(); j++) {
+            if(has_library_mark(prog, functions.at(j), MARK_KEEP) == 1) { walk.keep(functions.at(j)); }
+        }
+    }
+}
+
 /** Walk the program from its roots. `eager` keeps everything analysis has (1), or everything of the program's own files (2). */
 def walk_kept(analysed: analysed_program, eager: _int64) : kept_walk {
     walk := new kept_walk();
     walk.late = analysed.late;
+    walk.annotation_init = analysed.annotation_init;
+    walk.annotation_needs = analysed.annotation_needs;
     walk.keep(analysed.startup_function);
     walk.keep(analysed.main_function);
     if(analysed.platform_class != null) {
         walk.keep(platform_function(analysed.platform_class!!, "static_init"));
         walk.keep(platform_function(analysed.platform_class!!, "tls_init"));
+        // (its uses are the objects of the program's annotations: compiler/program/usage/usage.sharp)
+        walk.keep(platform_function(analysed.platform_class!!, "annotation_init"));
     }
+    keep_marked(walk, analysed);
     if(eager == KEEP_THE_PROGRAMS_OWN) {
         for(i : _int64 = 0; i < analysed.functions.size(); i++) {
             if(is_the_programs_own(analysed, analysed.functions.at(i)) == 1) { walk.keep(analysed.functions.at(i)); }

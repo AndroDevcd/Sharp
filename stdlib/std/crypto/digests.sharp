@@ -1,0 +1,369 @@
+mod std.crypto;
+
+import ( std.io, std.data, platform.kernel )
+
+/**
+ * MORE HASHES: the fingerprints of the SHA-2 family beyond SHA-256, SHA-3, SHAKE, and BLAKE2
+ *
+ *      sha512.hex("hello")                 the 64 bytes written out as 128 characters
+ *      sha3_256.bytes("hello")             the same 32 bytes, not written out
+ *      sha512.hex_of(bytes)                of bytes instead of a text
+ *      sha512.hex_of_file(new file("a.zip"))
+ *
+ *      // data that comes in pieces (the same style as sha256 in hashes.sharp)
+ *      running := new blake2b(32);
+ *      running.add("first part");
+ *      running.add_bytes(more);
+ *      print(running.hex());
+ *
+ *      shake256.hex("hello", 64)           an extendable-output function: you say how many bytes you want
+ *      blake2b.keyed("secret key", "message", 32)     BLAKE2 can be a MAC by itself: no HMAC needed
+ *
+ *      sha224 sha384 sha512 sha512_224 sha512_256      SHA-2 (FIPS 180-4). sha512_256 is sha512 cut short by a design that
+ *                                                      is safe from length extension; sha384 is the same.
+ *      sha3_224 sha3_256 sha3_384 sha3_512             SHA-3 (FIPS 202, Keccak): a different design from SHA-2, also safe from
+ *                                                      length extension; the choice when a standard asks for it.
+ *      shake128 shake256                               SHA-3's extendable-output functions (FIPS 202).
+ *      blake2b blake2s                                 RFC 7693: fast, 1 to 64 (blake2b) or 1 to 32 (blake2s) bytes, optional key.
+ *
+ * All of them are in the VM's crypto area (BearSSL for SHA-2, tiny_sha3 for SHA-3, Monocypher for BLAKE2b, BLAKE2s written beside it);
+ * a VM without the area throws a crypto_exception. The same data gives the same fingerprint, any change gives another one, and nobody
+ * can make data to fit a fingerprint - but, as with sha256, NOT FOR PASSWORDS: use std.crypto password (password.sharp).
+ *
+ * The object is used up by bytes() / hex(): make a new one for other data. Not thread safe: one object, one thread.
+ *
+ *      Java: MessageDigest.getInstance("SHA-512"), "SHA3-256"; Go: crypto/sha512, crypto/sha3, golang.org/x/crypto/blake2b; Python: hashlib.
+ */
+
+/** SHA-224: 28 bytes (SHA-256 cut short, with its own starting values). */
+class sha224 {
+    private work : native_digest = new native_digest(2, 0, null);
+
+    def add(text: string) : sha224 { work.add(text.data); return self; }
+    def add_bytes(data: _int8[]?) : sha224 { work.add(data); return self; }
+    /** the fingerprint of everything added (28 bytes). The object is used up: make a new one for other data. */
+    def bytes() : _int8[] { return work.finish(0); }
+    def hex() : string { return hex.encode_bytes(work.finish(0)); }
+
+    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
+    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
+    static def bytes_of(data: _int8[]?) : _int8[] {
+        work := new native_digest(2, 0, null);
+        work.add(data);
+        return work.finish(0);
+    }
+    /** the length of the fingerprint in bytes */
+    static def size() : _int64 { return 28; }
+}
+
+/** SHA-384: 48 bytes. What TLS 1.2/1.3 uses with P-384 and RSA-3072; safe from length extension. */
+class sha384 {
+    private work : native_digest = new native_digest(4, 0, null);
+
+    def add(text: string) : sha384 { work.add(text.data); return self; }
+    def add_bytes(data: _int8[]?) : sha384 { work.add(data); return self; }
+    /** the fingerprint of everything added (48 bytes). The object is used up: make a new one for other data. */
+    def bytes() : _int8[] { return work.finish(0); }
+    def hex() : string { return hex.encode_bytes(work.finish(0)); }
+
+    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
+    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
+    static def bytes_of(data: _int8[]?) : _int8[] {
+        work := new native_digest(4, 0, null);
+        work.add(data);
+        return work.finish(0);
+    }
+    /** the length of the fingerprint in bytes */
+    static def size() : _int64 { return 48; }
+}
+
+/** SHA-512: 64 bytes. Faster than SHA-256 on 64-bit processors for long data. */
+class sha512 {
+    private work : native_digest = new native_digest(5, 0, null);
+
+    def add(text: string) : sha512 { work.add(text.data); return self; }
+    def add_bytes(data: _int8[]?) : sha512 { work.add(data); return self; }
+    /** the fingerprint of everything added (64 bytes). The object is used up: make a new one for other data. */
+    def bytes() : _int8[] { return work.finish(0); }
+    def hex() : string { return hex.encode_bytes(work.finish(0)); }
+
+    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
+    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
+    static def bytes_of(data: _int8[]?) : _int8[] {
+        work := new native_digest(5, 0, null);
+        work.add(data);
+        return work.finish(0);
+    }
+    /** the length of the fingerprint in bytes */
+    static def size() : _int64 { return 64; }
+}
+
+/** SHA-512/224: 28 bytes, made with SHA-512 and its own starting values (FIPS 180-4). */
+class sha512_224 {
+    private work : native_digest = new native_digest(6, 0, null);
+
+    def add(text: string) : sha512_224 { work.add(text.data); return self; }
+    def add_bytes(data: _int8[]?) : sha512_224 { work.add(data); return self; }
+    /** the fingerprint of everything added (28 bytes). The object is used up: make a new one for other data. */
+    def bytes() : _int8[] { return work.finish(0); }
+    def hex() : string { return hex.encode_bytes(work.finish(0)); }
+
+    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
+    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
+    static def bytes_of(data: _int8[]?) : _int8[] {
+        work := new native_digest(6, 0, null);
+        work.add(data);
+        return work.finish(0);
+    }
+    /** the length of the fingerprint in bytes */
+    static def size() : _int64 { return 28; }
+}
+
+/** SHA-512/256: 32 bytes, made with SHA-512 and its own starting values; safe from length extension. */
+class sha512_256 {
+    private work : native_digest = new native_digest(7, 0, null);
+
+    def add(text: string) : sha512_256 { work.add(text.data); return self; }
+    def add_bytes(data: _int8[]?) : sha512_256 { work.add(data); return self; }
+    /** the fingerprint of everything added (32 bytes). The object is used up: make a new one for other data. */
+    def bytes() : _int8[] { return work.finish(0); }
+    def hex() : string { return hex.encode_bytes(work.finish(0)); }
+
+    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
+    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
+    static def bytes_of(data: _int8[]?) : _int8[] {
+        work := new native_digest(7, 0, null);
+        work.add(data);
+        return work.finish(0);
+    }
+    /** the length of the fingerprint in bytes */
+    static def size() : _int64 { return 32; }
+}
+
+/** SHA3-224: 28 bytes (FIPS 202). */
+class sha3_224 {
+    private work : native_digest = new native_digest(8, 0, null);
+
+    def add(text: string) : sha3_224 { work.add(text.data); return self; }
+    def add_bytes(data: _int8[]?) : sha3_224 { work.add(data); return self; }
+    /** the fingerprint of everything added (28 bytes). The object is used up: make a new one for other data. */
+    def bytes() : _int8[] { return work.finish(0); }
+    def hex() : string { return hex.encode_bytes(work.finish(0)); }
+
+    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
+    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
+    static def bytes_of(data: _int8[]?) : _int8[] {
+        work := new native_digest(8, 0, null);
+        work.add(data);
+        return work.finish(0);
+    }
+    /** the length of the fingerprint in bytes */
+    static def size() : _int64 { return 28; }
+}
+
+/** SHA3-256: 32 bytes (FIPS 202). */
+class sha3_256 {
+    private work : native_digest = new native_digest(9, 0, null);
+
+    def add(text: string) : sha3_256 { work.add(text.data); return self; }
+    def add_bytes(data: _int8[]?) : sha3_256 { work.add(data); return self; }
+    /** the fingerprint of everything added (32 bytes). The object is used up: make a new one for other data. */
+    def bytes() : _int8[] { return work.finish(0); }
+    def hex() : string { return hex.encode_bytes(work.finish(0)); }
+
+    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
+    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
+    static def bytes_of(data: _int8[]?) : _int8[] {
+        work := new native_digest(9, 0, null);
+        work.add(data);
+        return work.finish(0);
+    }
+    /** the length of the fingerprint in bytes */
+    static def size() : _int64 { return 32; }
+}
+
+/** SHA3-384: 48 bytes (FIPS 202). */
+class sha3_384 {
+    private work : native_digest = new native_digest(10, 0, null);
+
+    def add(text: string) : sha3_384 { work.add(text.data); return self; }
+    def add_bytes(data: _int8[]?) : sha3_384 { work.add(data); return self; }
+    /** the fingerprint of everything added (48 bytes). The object is used up: make a new one for other data. */
+    def bytes() : _int8[] { return work.finish(0); }
+    def hex() : string { return hex.encode_bytes(work.finish(0)); }
+
+    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
+    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
+    static def bytes_of(data: _int8[]?) : _int8[] {
+        work := new native_digest(10, 0, null);
+        work.add(data);
+        return work.finish(0);
+    }
+    /** the length of the fingerprint in bytes */
+    static def size() : _int64 { return 48; }
+}
+
+/** SHA3-512: 64 bytes (FIPS 202). */
+class sha3_512 {
+    private work : native_digest = new native_digest(11, 0, null);
+
+    def add(text: string) : sha3_512 { work.add(text.data); return self; }
+    def add_bytes(data: _int8[]?) : sha3_512 { work.add(data); return self; }
+    /** the fingerprint of everything added (64 bytes). The object is used up: make a new one for other data. */
+    def bytes() : _int8[] { return work.finish(0); }
+    def hex() : string { return hex.encode_bytes(work.finish(0)); }
+
+    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
+    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
+    static def bytes_of(data: _int8[]?) : _int8[] {
+        work := new native_digest(11, 0, null);
+        work.add(data);
+        return work.finish(0);
+    }
+    /** the length of the fingerprint in bytes */
+    static def size() : _int64 { return 64; }
+}
+
+/**
+ * SHAKE128 (FIPS 202): an extendable-output function - the fingerprint can be as long as you need (a key, a mask, a stream of
+ * bytes). 64 bits of security at most, whatever the length.
+ */
+class shake128 {
+    private work : native_digest = new native_digest(12, 0, null);
+
+    def add(text: string) : shake128 { work.add(text.data); return self; }
+    def add_bytes(data: _int8[]?) : shake128 { work.add(data); return self; }
+    /** `length` bytes. The object is used up: make a new one for other data. */
+    def bytes(length: _int64) : _int8[] { check(length); return work.finish(length); }
+    def hex(length: _int64) : string { check(length); return hex.encode_bytes(work.finish(length)); }
+
+    static def bytes(text: string, length: _int64) : _int8[] { return bytes_of(text.data, length); }
+    static def hex(text: string, length: _int64) : string { return hex.encode_bytes(bytes_of(text.data, length)); }
+    static def hex_of(data: _int8[]?, length: _int64) : string { return hex.encode_bytes(bytes_of(data, length)); }
+    static def bytes_of(data: _int8[]?, length: _int64) : _int8[] {
+        check(length);
+        work := new native_digest(12, 0, null);
+        work.add(data);
+        return work.finish(length);
+    }
+    private static def check(length: _int64) {
+        if(length < 0 || length > 268435456) { throw new illegal_argument_exception("shake128: the length is 0 to 256 MiB"); }
+    }
+}
+
+/**
+ * SHAKE256 (FIPS 202): an extendable-output function - the fingerprint can be as long as you need (a key, a mask, a stream of
+ * bytes). 128 bits of security at most, whatever the length.
+ */
+class shake256 {
+    private work : native_digest = new native_digest(13, 0, null);
+
+    def add(text: string) : shake256 { work.add(text.data); return self; }
+    def add_bytes(data: _int8[]?) : shake256 { work.add(data); return self; }
+    /** `length` bytes. The object is used up: make a new one for other data. */
+    def bytes(length: _int64) : _int8[] { check(length); return work.finish(length); }
+    def hex(length: _int64) : string { check(length); return hex.encode_bytes(work.finish(length)); }
+
+    static def bytes(text: string, length: _int64) : _int8[] { return bytes_of(text.data, length); }
+    static def hex(text: string, length: _int64) : string { return hex.encode_bytes(bytes_of(text.data, length)); }
+    static def hex_of(data: _int8[]?, length: _int64) : string { return hex.encode_bytes(bytes_of(data, length)); }
+    static def bytes_of(data: _int8[]?, length: _int64) : _int8[] {
+        check(length);
+        work := new native_digest(13, 0, null);
+        work.add(data);
+        return work.finish(length);
+    }
+    private static def check(length: _int64) {
+        if(length < 0 || length > 268435456) { throw new illegal_argument_exception("shake256: the length is 0 to 256 MiB"); }
+    }
+}
+
+/**
+ * BLAKE2b (RFC 7693): `size` bytes (1 to 64; the default 64), optionally keyed (a key of up to 64 bytes makes it a
+ * MAC: only a holder of the key can make or check the fingerprint - compare with crypto.same).
+ */
+class blake2b {
+    private work : native_digest;
+
+    blake2b() { work = new native_digest(14, 64, null); }
+    blake2b(size: _int64) { work = new native_digest(14, size, null); }
+    blake2b(size: _int64, key: _int8[]?) { work = new native_digest(14, size, key); }
+
+    def add(text: string) : blake2b { work.add(text.data); return self; }
+    def add_bytes(data: _int8[]?) : blake2b { work.add(data); return self; }
+    /** the fingerprint of everything added. The object is used up: make a new one for other data. */
+    def bytes() : _int8[] { return work.finish(0); }
+    def hex() : string { return hex.encode_bytes(work.finish(0)); }
+
+    static def bytes(text: string) : _int8[] { return bytes_of(text.data, 64); }
+    static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data, 64)); }
+    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data, 64)); }
+    static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes(), 64)); }
+    static def bytes_of(data: _int8[]?) : _int8[] { return bytes_of(data, 64); }
+    static def bytes_of(data: _int8[]?, size: _int64) : _int8[] {
+        work := new native_digest(14, size, null);
+        work.add(data);
+        return work.finish(0);
+    }
+    /** the keyed fingerprint (a MAC) of `message` under `key`, `size` bytes */
+    static def keyed(key: string, message: string, size: _int64) : _int8[] { return keyed_bytes(key.data, message.data, size); }
+    static def keyed_bytes(key: _int8[]?, message: _int8[]?, size: _int64) : _int8[] {
+        work := new native_digest(14, size, key);
+        work.add(message);
+        return work.finish(0);
+    }
+}
+
+/**
+ * BLAKE2s (RFC 7693): `size` bytes (1 to 32; the default 32), optionally keyed (a key of up to 32 bytes makes it a
+ * MAC: only a holder of the key can make or check the fingerprint - compare with crypto.same).
+ */
+class blake2s {
+    private work : native_digest;
+
+    blake2s() { work = new native_digest(15, 32, null); }
+    blake2s(size: _int64) { work = new native_digest(15, size, null); }
+    blake2s(size: _int64, key: _int8[]?) { work = new native_digest(15, size, key); }
+
+    def add(text: string) : blake2s { work.add(text.data); return self; }
+    def add_bytes(data: _int8[]?) : blake2s { work.add(data); return self; }
+    /** the fingerprint of everything added. The object is used up: make a new one for other data. */
+    def bytes() : _int8[] { return work.finish(0); }
+    def hex() : string { return hex.encode_bytes(work.finish(0)); }
+
+    static def bytes(text: string) : _int8[] { return bytes_of(text.data, 32); }
+    static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data, 32)); }
+    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data, 32)); }
+    static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes(), 32)); }
+    static def bytes_of(data: _int8[]?) : _int8[] { return bytes_of(data, 32); }
+    static def bytes_of(data: _int8[]?, size: _int64) : _int8[] {
+        work := new native_digest(15, size, null);
+        work.add(data);
+        return work.finish(0);
+    }
+    /** the keyed fingerprint (a MAC) of `message` under `key`, `size` bytes */
+    static def keyed(key: string, message: string, size: _int64) : _int8[] { return keyed_bytes(key.data, message.data, size); }
+    static def keyed_bytes(key: _int8[]?, message: _int8[]?, size: _int64) : _int8[] {
+        work := new native_digest(15, size, key);
+        work.add(message);
+        return work.finish(0);
+    }
+}

@@ -1,0 +1,138 @@
+mod stress.generate;
+
+import ( std.io )
+
+/**
+ * WRITES THE PROGRAM OF THE ANNOTATION STRESS TEST (tests/stress/annotations/run.sh)
+ *
+ *      generate <classes> <file> [plain]
+ *
+ * One Sharp file with <classes> classes, each with fields and functions that
+ * carry annotations of every kind of value - text, numbers, bool, a decimal,
+ * an enum - by position and by name, with defaults used and not. Every value
+ * is worked out from the class's number, so the program checks itself: its
+ * `main` looks every class up, reads every annotation back through
+ * std.reflect and counts what is not what the number says.
+ *
+ *      c17:    @tag("c17", 17) class c17 {
+ *                  @marked(true, grade.high) @tag("c17.a", 34)   a : _int64 = 17;
+ *                  @marked                                         b : string = "";
+ *                  @plain                                   static s : _int64 = 0;
+ *                  @path("/c17", 0.5)   def f() : _int64 { return a; }
+ *                  @plain               def g() { }
+ *              }
+ *
+ * With `plain` the same classes are written WITHOUT annotations and `main`
+ * checks nothing: what the test compares compile time, start-up time and
+ * memory against.
+ *
+ * The program is built with -eager (everything stays in the executable) and
+ * finds its classes by name, so its `main` stays small however many classes
+ * there are.
+ */
+def main(args: string[]) : int {
+    if(sizeof(args) < 2) {
+        println("generate <classes> <file> [plain]");
+        return 2;
+    }
+    classes : _int64 = int.parse(args[0]).value;
+    plain : bool = sizeof(args) > 2 && args[2] == "plain";
+
+    text := new string_builder("");
+    text.append("mod stress;\n\nimport ( std.io, std.reflect )\n\n");
+    text.append("enum grade { low, mid, high }\n\n");
+    if(!plain) {
+        text.append("annotation tag(name: string = \"\", weight: _int64 = 0)\n");
+        text.append("annotation marked(on_it: bool = false, at: grade = grade.low) on field\n");
+        text.append("annotation path(route: string, ratio: decimal = 0.5) on function\n");
+        text.append("annotation plain\n\n");
+    }
+    for(i : _int64 = 0; i < classes; i++) { write_class(text, i, plain); }
+    write_main(text, classes, plain);
+
+    new file(args[1]).write_text(text.build());
+    println("wrote " + classes + " classes to " + args[1]);
+    return 0;
+}
+
+/** the name of a grade by a class's number */
+def grade_of(i: _int64) : string {
+    if(i % 3 == 0) { return "low"; }
+    if(i % 3 == 1) { return "mid"; }
+    return "high";
+}
+
+/** the ratio written for a class's function: a half for every step of the number through 0 .. 3 */
+def ratio_of(i: _int64) : string {
+    if(i % 4 == 0) { return "0.0"; }
+    if(i % 4 == 1) { return "0.5"; }
+    if(i % 4 == 2) { return "1.0"; }
+    return "1.5";
+}
+
+def write_class(text: string_builder, i: _int64, plain: bool) {
+    name : string = "c" + i;
+    even : string = i % 2 == 0 ? "true" : "false";
+    if(!plain) { text.append("@tag(\"" + name + "\", " + i + ")\n"); }
+    text.append("class " + name + " {\n");
+    if(!plain) { text.append("    @marked(" + even + ", grade." + grade_of(i) + ") @tag(weight: " + (i * 2) + ", name: \"" + name + ".a\")\n"); }
+    text.append("    a : _int64 = " + i + ";\n");
+    // (every second class leaves b bare: a field without annotations among annotated ones)
+    if(!plain && i % 2 == 1) { text.append("    @marked\n"); }
+    text.append("    b : string = \"\";\n");
+    if(!plain) { text.append("    @plain\n"); }
+    text.append("    static s : _int64 = 0;\n");
+    if(!plain) {
+        if(i % 4 == 1) { text.append("    @path(\"/" + name + "\")\n"); }            // the default ratio
+        else { text.append("    @path(\"/" + name + "\", " + ratio_of(i) + ")\n"); }
+    }
+    text.append("    def f() : _int64 { return a; }\n");
+    if(!plain) { text.append("    @plain\n"); }
+    text.append("    def g() { }\n");
+    text.append("}\n\n");
+}
+
+def write_main(text: string_builder, classes: _int64, plain: bool) {
+    if(plain) {
+        text.append("def main(args: string[]) : int {\n");
+        text.append("    if(sizeof(args) > 0 && args[0] == \"start\") { return 0; }\n");
+        text.append("    fields : _int64 = 0;\n");
+        text.append("    for(i : _int64 = 0; i < " + classes + "; i++) { fields += reflect.find(\"stress#c\" + i)!!.fields().size(); }\n");
+        text.append("    println(\"classes " + classes + " fields \" + fields);\n");
+        text.append("    return 0;\n}\n");
+        return;
+    }
+
+    text.append("/** what is wrong with class number i: 0 when every annotation reads back as it was written */\n");
+    text.append("def wrong_in(i: _int64) : _int64 {\n");
+    text.append("    wrong : _int64 = 0;\n");
+    text.append("    name : string = \"c\" + i;\n");
+    text.append("    shape := reflect.find(\"stress#\" + name)!!;\n");
+    text.append("    of_class := shape.find<tag>();\n");
+    text.append("    if(of_class == null || of_class!!.name != name || of_class!!.weight != i || shape.annotations().size() != 1) { wrong++; }\n\n");
+    text.append("    a := shape.field(\"a\")!!;\n");
+    text.append("    how := a.find<marked>();\n");
+    text.append("    wanted : grade = grade.high;\n");
+    text.append("    if(i % 3 == 0) { wanted = grade.low; }\n");
+    text.append("    if(i % 3 == 1) { wanted = grade.mid; }\n");
+    text.append("    if(how == null || how!!.on_it != (i % 2 == 0) || how!!.at != wanted) { wrong++; }\n");
+    text.append("    named := a.find<tag>();\n");
+    text.append("    if(named == null || named!!.name != name + \".a\" || named!!.weight != i * 2 || a.annotations().size() != 2) { wrong++; }\n\n");
+    text.append("    b := shape.field(\"b\")!!;\n");
+    text.append("    if(i % 2 == 1) {\n");
+    text.append("        bare := b.find<marked>();\n");
+    text.append("        if(bare == null || bare!!.on_it || bare!!.at != grade.low) { wrong++; }\n");
+    text.append("    } else if(b.annotations().size() != 0) { wrong++; }\n");
+    text.append("    if(!shape.field(\"s\")!!.has<plain>() || shape.field(\"s\")!!.has<tag>()) { wrong++; }\n\n");
+    text.append("    route := shape.function(\"f\")!!.find<path>();\n");
+    text.append("    if(route == null || route!!.route != \"/\" + name || route!!.ratio != (i % 4) * 0.5) { wrong++; }\n");
+    text.append("    if(!shape.function(\"g\")!!.has<plain>() || shape.function(\"g\")!!.has<path>()) { wrong++; }\n");
+    text.append("    return wrong;\n}\n\n");
+
+    text.append("def main(args: string[]) : int {\n");
+    text.append("    if(sizeof(args) > 0 && args[0] == \"start\") { return 0; }\n");
+    text.append("    wrong : _int64 = 0;\n");
+    text.append("    for(i : _int64 = 0; i < " + classes + "; i++) { wrong += wrong_in(i); }\n");
+    text.append("    println(\"classes " + classes + " wrong \" + wrong);\n");
+    text.append("    return wrong == 0 ? 0 : 1;\n}\n");
+}

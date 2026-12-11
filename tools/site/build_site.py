@@ -33,6 +33,9 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import versions_json    # noqa: E402  (the list of releases: versions.json)
+
 ROOT = os.path.dirname(os.path.dirname(HERE))
 GITHUB = "https://github.com/AndroDevcd/Sharp"
 # the header's logo on the site, and the file in doc/ it is: dark letters for the light look, white ones for the dark look
@@ -728,8 +731,9 @@ def empty(folder):
 def main():
     out = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ROOT, "build", "site")
     library = os.path.join(ROOT, "stdlib", "std")
-    release = newest([n for n in os.listdir(os.path.join(ROOT, "releases")) if n.endswith(".zip")])
-    facts = {"version": re.search(r"(\d+(?:\.\d+)+)\.zip$", release).group(1), "branch": branch()}
+    release = newest([n for d in os.listdir(os.path.join(ROOT, "releases")) if os.path.isdir(os.path.join(ROOT, "releases", d))
+                      for n in os.listdir(os.path.join(ROOT, "releases", d)) if n.endswith((".zip", ".tar.gz"))])
+    facts = {"version": re.search(r"(\d+(?:\.\d+)+)(?:-[a-z0-9-]+)?\.(?:zip|tar\.gz)$", release).group(1), "branch": branch()}
     # The look and the logos are asked for with this stamp behind their name: it changes when one of
     # them does, so a browser never shows a new page with the old look it kept.
     stamp = hashlib.sha1()
@@ -772,7 +776,11 @@ def main():
         "[%s,%s,%s,%s]" % tuple(js_text(part) for part in row) for row in index))
     write(os.path.join(out, "std", "api.txt"), "\n".join(sorted(api)) + "\n")
 
+    manifest, listed, notice = versions_json.make()          # the releases `hone sharp` can install
+    write(os.path.join(out, "versions.json"), manifest)
+
     print("site: %s" % out)
+    print("versions.json: %d releases listed%s" % (listed, " (%s)" % notice if notice else ""))
     print("guide: %d pages from %s" % (len(guide), GUIDE_SOURCE))
     print("Sharp %s, branch %s: %d modules, %d types, %d functions, %d names to search"
           % (facts["version"], facts["branch"], len(modules), counts["types"], counts["functions"], len(index)))

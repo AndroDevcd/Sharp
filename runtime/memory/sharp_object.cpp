@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include "sharp_object.h"
+#include "lock_watch.h"
 #include "garbage_collector.h"
 #include "../types/sharp_class.h"
 #include "../error/vm_exception.h"
@@ -482,11 +483,11 @@ void cast_numeric_array(object *from, Int toType) {
 // the scope in any way, and re-entrant for the owner.
 // ---------------------------------------------------------------------------
 
-static void note_lock_held(fiber *task, fib_mutex *mut) {
+static held_lock* note_lock_held(fiber *task, fib_mutex *mut) {
     if(task->heldCount == task->heldCapacity) {
         Int capacity = task->heldCapacity == 0 ? 4 : task->heldCapacity * 2;
         held_lock *grown = (held_lock*)realloc(task->held, sizeof(held_lock) * capacity);
-        if(grown == nullptr) return;    // out of memory: this block is simply not tracked
+        if(grown == nullptr) return nullptr;    // out of memory: this block is simply not tracked
         task->held = grown;
         task->heldCapacity = capacity;
     }
@@ -495,12 +496,16 @@ static void note_lock_held(fiber *task, fib_mutex *mut) {
     entry.mut = mut;
     entry.depth = task->callFramePtr;
     entry.pc = (Int)(task->pc - task->rom);
+    entry.since = 0;
+    entry.site = -1;
+    return &entry;
 }
 
 /** Forget the innermost block of `task` that holds `mut` (its ULOCK ran). */
 static void forget_lock_held(fiber *task, fib_mutex *mut) {
     for(Int i = task->heldCount - 1; i >= 0; i--) {
         if(task->held[i].mut == mut) {
+            if(lock_watch_on.load(std::memory_order_relaxed)) lock_watch_released(task->held[i]);
             for(Int j = i; j < task->heldCount - 1; j++)
                 task->held[j] = task->held[j + 1];
             task->heldCount--;
@@ -555,6 +560,7 @@ void release_locks_left_by_exception(fiber *task, Int depth, Int fromPc, Int toP
            || (entry.depth == depth && entry.pc >= fromPc && entry.pc <= toPc)) {
             fib_mutex *mut = entry.mut;
 
+            if(lock_watch_on.load(std::memory_order_relaxed)) lock_watch_released(entry);
             for(Int j = i; j < task->heldCount - 1; j++)
                 task->held[j] = task->held[j + 1];
             task->heldCount--;
@@ -584,11 +590,13 @@ bool lock_object(sharp_object *o) {
         mut->count = 1;
         task->f_lock = nullptr;
         lock_mut.unlock();
-        note_lock_held(task, mut);
+        held_lock *entry = note_lock_held(task, mut);
+        if(entry != nullptr && lock_watch_on.load(std::memory_order_relaxed)) lock_watch_acquired(task, *entry);
         TELEMETRY_COUNT(tm_lock_acquired)
     } else {
         lock_mut.unlock();
         TELEMETRY_COUNT(tm_lock_contended)
+        if(lock_watch_on.load(std::memory_order_relaxed)) lock_watch_blocked(task, mut);
         enable_context_switch(thread, true); // todo: check if in c++ env if so throw an exception
         return true;
     }

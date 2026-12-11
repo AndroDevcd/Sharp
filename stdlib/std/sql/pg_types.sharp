@@ -1,0 +1,619 @@
+mod std.sql;
+
+import ( std.io, std.data, std.time )
+
+/**
+ * POSTGRESQL'S TYPES as std.sql's values: what a column of each type (by its OID) comes out as, in the text format and
+ * in the binary format of the wire protocol, and how a value goes in.
+ *
+ *      pg_types.decode_text(23, bytes, at, length)      // int4 as text "42"  -> WHOLE 42
+ *      pg_types.decode_binary(23, bytes, at, length)    // int4 as 4 bytes    -> WHOLE 42
+ *
+ * Supported in both formats: bool, bytea, "char", name, int8, int2, int4, text, oid, json, float4, float8, bpchar,
+ * varchar, date, time, timestamp, timestamptz, timetz, numeric (as EXACT text), uuid, jsonb, and arrays of all of them
+ * (any number of dimensions, NULL items; nested ARRAY values). interval, money, xml, inet, cidr, macaddr, bit, range
+ * and every type of an extension are read in the text format and come out as TEXT (interval as INTERVAL): the driver
+ * asks the server for text for those columns (binary_ok says which).
+ *
+ * Floating point: float4 comes out as the number with its seven significant digits (0.1, not 0.10000000149011612);
+ * NaN and the infinities come out as the TEXT "NaN", "Infinity", "-Infinity" (a decimal cannot be told to be one).
+ * Dates, times and timestamps are ISO text ("2024-01-31", "10:30:00.5", "2024-01-31T10:30:00", "2024-01-31T10:30:00+00:00");
+ * the binary timestamptz is always UTC ("+00:00"), the text one is in the session's time zone (UTC unless set otherwise).
+ * "infinity" and "-infinity" dates stay text. Years before 1 and after 9999 are not read in the binary format
+ * (the std.time date does not have them): use text for such columns.
+ */
+class pg_types {
+    static const BOOL : _int64 = 16;
+    static const BYTEA : _int64 = 17;
+    static const CHAR : _int64 = 18;
+    static const NAME : _int64 = 19;
+    static const INT8 : _int64 = 20;
+    static const INT2 : _int64 = 21;
+    static const INT4 : _int64 = 23;
+    static const TEXT : _int64 = 25;
+    static const OID : _int64 = 26;
+    static const JSON : _int64 = 114;
+    static const FLOAT4 : _int64 = 700;
+    static const FLOAT8 : _int64 = 701;
+    static const BPCHAR : _int64 = 1042;
+    static const VARCHAR : _int64 = 1043;
+    static const DATE : _int64 = 1082;
+    static const TIME : _int64 = 1083;
+    static const TIMESTAMP : _int64 = 1114;
+    static const TIMESTAMPTZ : _int64 = 1184;
+    static const INTERVAL : _int64 = 1186;
+    static const TIMETZ : _int64 = 1266;
+    static const NUMERIC : _int64 = 1700;
+    static const UUID : _int64 = 2950;
+    static const JSONB : _int64 = 3802;
+
+    /** days from 1970-01-01 to 2000-01-01, the zero of PostgreSQL's dates */
+    private static const POSTGRES_EPOCH_DAYS : _int64 = 10957;
+    private static const MICROS_PER_DAY : _int64 = 86400000000;
+
+    /** the element type of an array type, or 0 when the OID is not an array we know */
+    static def element_of(oid: _int64) : _int64 {
+        if(oid == 1000) { return 16; }
+        if(oid == 1001) { return 17; }
+        if(oid == 1002) { return 18; }
+        if(oid == 1003) { return 19; }
+        if(oid == 1005) { return 21; }
+        if(oid == 1007) { return 23; }
+        if(oid == 1009) { return 25; }
+        if(oid == 1014) { return 1042; }
+        if(oid == 1015) { return 1043; }
+        if(oid == 1016) { return 20; }
+        if(oid == 1021) { return 700; }
+        if(oid == 1022) { return 701; }
+        if(oid == 1028) { return 26; }
+        if(oid == 1115) { return 1114; }
+        if(oid == 1182) { return 1082; }
+        if(oid == 1183) { return 1083; }
+        if(oid == 1185) { return 1184; }
+        if(oid == 1187) { return 1186; }
+        if(oid == 1231) { return 1700; }
+        if(oid == 1270) { return 1266; }
+        if(oid == 2951) { return 2950; }
+        if(oid == 199) { return 114; }
+        if(oid == 3807) { return 3802; }
+        return 0;
+    }
+
+    /** the kind of db_value a column of this type comes out as */
+    static def kind_of(oid: _int64) : _int64 {
+        if(oid == BOOL) { return db_value.BOOL; }
+        if(oid == INT2 || oid == INT4 || oid == INT8 || oid == OID) { return db_value.WHOLE; }
+        if(oid == FLOAT4 || oid == FLOAT8) { return db_value.REAL; }
+        if(oid == NUMERIC) { return db_value.EXACT; }
+        if(oid == BYTEA) { return db_value.BYTES; }
+        if(oid == DATE) { return db_value.DATE; }
+        if(oid == TIME || oid == TIMETZ) { return db_value.TIME; }
+        if(oid == TIMESTAMP) { return db_value.TIMESTAMP; }
+        if(oid == TIMESTAMPTZ) { return db_value.TIMESTAMP_ZONE; }
+        if(oid == UUID) { return db_value.UUID; }
+        if(oid == JSON || oid == JSONB) { return db_value.JSON; }
+        if(oid == INTERVAL) { return db_value.INTERVAL; }
+        if(element_of(oid) != 0) { return db_value.ARRAY; }
+        return db_value.TEXT;
+    }
+
+    /** the type's name for db_column.type_name */
+    static def name_of(oid: _int64) : string {
+        if(oid == BOOL) { return "bool"; }
+        if(oid == BYTEA) { return "bytea"; }
+        if(oid == CHAR) { return "char"; }
+        if(oid == NAME) { return "name"; }
+        if(oid == INT8) { return "int8"; }
+        if(oid == INT2) { return "int2"; }
+        if(oid == INT4) { return "int4"; }
+        if(oid == TEXT) { return "text"; }
+        if(oid == OID) { return "oid"; }
+        if(oid == JSON) { return "json"; }
+        if(oid == FLOAT4) { return "float4"; }
+        if(oid == FLOAT8) { return "float8"; }
+        if(oid == BPCHAR) { return "bpchar"; }
+        if(oid == VARCHAR) { return "varchar"; }
+        if(oid == DATE) { return "date"; }
+        if(oid == TIME) { return "time"; }
+        if(oid == TIMESTAMP) { return "timestamp"; }
+        if(oid == TIMESTAMPTZ) { return "timestamptz"; }
+        if(oid == INTERVAL) { return "interval"; }
+        if(oid == TIMETZ) { return "timetz"; }
+        if(oid == NUMERIC) { return "numeric"; }
+        if(oid == UUID) { return "uuid"; }
+        if(oid == JSONB) { return "jsonb"; }
+        element : _int64 = element_of(oid);
+        if(element != 0) { return name_of(element) + "[]"; }
+        return "oid " + oid;
+    }
+
+    /** can the binary format be asked for (and read) for columns of this type? */
+    static def binary_ok(oid: _int64) : bool {
+        if(oid == BOOL || oid == BYTEA || oid == CHAR || oid == NAME || oid == INT8 || oid == INT2 || oid == INT4 || oid == TEXT || oid == OID) { return true; }
+        if(oid == JSON || oid == FLOAT4 || oid == FLOAT8 || oid == BPCHAR || oid == VARCHAR || oid == DATE || oid == TIME || oid == TIMESTAMP) { return true; }
+        if(oid == TIMESTAMPTZ || oid == TIMETZ || oid == NUMERIC || oid == UUID || oid == JSONB) { return true; }
+        element : _int64 = element_of(oid);
+        if(element != 0) { return element != INTERVAL && binary_ok(element); }
+        return false;
+    }
+
+    // ================================================================ text format
+
+    /** a value from the text format; `length` bytes of `data` from `at` */
+    static def decode_text(oid: _int64, data: _int8[], at: _int64, length: _int64) : db_value {
+        text : string = db_bytes.text_of(data, at, at + length);
+        if(oid == BOOL) {
+            if(text == "t" || text == "true") { return db_value.of_bool(true); }
+            if(text == "f" || text == "false") { return db_value.of_bool(false); }
+            throw new db_protocol_error("`" + text + "` is not a PostgreSQL bool");
+        }
+        if(oid == INT2 || oid == INT4 || oid == INT8 || oid == OID) {
+            found : _int64? = db_value.parse_whole(text);
+            if(found == null) { throw new db_protocol_error("`" + text + "` is not a whole number"); }
+            return db_value.of_whole(found!!);
+        }
+        if(oid == FLOAT4 || oid == FLOAT8) { return real_of_text(text); }
+        if(oid == NUMERIC) { return db_value.of_kind(db_value.EXACT, text); }
+        if(oid == BYTEA) { return db_value.of_bytes(bytea_of_text(text)); }
+        if(oid == DATE) { return db_value.of_kind(db_value.DATE, text); }
+        if(oid == TIME) { return db_value.of_kind(db_value.TIME, text); }
+        if(oid == TIMETZ) { return db_value.of_kind(db_value.TIME, text); }
+        if(oid == TIMESTAMP) { return db_value.of_kind(db_value.TIMESTAMP, iso_of(text, false)); }
+        if(oid == TIMESTAMPTZ) { return db_value.of_kind(db_value.TIMESTAMP_ZONE, iso_of(text, true)); }
+        if(oid == UUID) { return db_value.of_kind(db_value.UUID, text); }
+        if(oid == JSON || oid == JSONB) { return db_value.of_kind(db_value.JSON, text); }
+        if(oid == INTERVAL) { return db_value.of_kind(db_value.INTERVAL, text); }
+        element : _int64 = element_of(oid);
+        if(element != 0) { return array_of_text(element, text); }
+        return db_value.of_text(text);
+    }
+
+    private static def real_of_text(text: string) : db_value {
+        if(io_strings.is_number(text)) { return db_value.of_real(io_strings.parse_number(text)); }
+        return db_value.of_text(text);                  // NaN, Infinity, -Infinity
+    }
+
+    /** "2024-01-31 10:30:00.5+02" as "2024-01-31T10:30:00.5+02:00" (what std.time reads) */
+    static def iso_of(text: string, with_zone: bool) : string {
+        made : string = io_strings.replace_char(text, ' ', 'T');
+        if(!with_zone || made.size() < 4) { return made; }
+        // the offset: +hh, +hh:mm, +hh:mm:ss after the time
+        t : _int64 = io_strings.index_of(made, 'T');
+        if(t < 0) { return made; }
+        sign_at : _int64 = 0 - 1;
+        for(i : _int64 = made.size() - 1; i > t; i--) {
+            ch : _int64 = made.data!![i];
+            if(ch == '+' || ch == '-') { sign_at = i; break; }
+        }
+        if(sign_at < 0) { return made; }
+        zone : string = made.substring(sign_at + 1, made.size());
+        if(zone.size() == 2) { return made + ":00"; }
+        return made;
+    }
+
+    static def bytea_of_text(text: string) : _int8[] {
+        if(io_strings.starts_with(text, "\\x")) {
+            decoded : _int8[]? = hex.decode_bytes(text.substring(2, text.size()));
+            return decoded ?: new _int8[0];
+        }
+        // the old "escape" format: \\ is a backslash, \nnn an octal byte, the rest as it is
+        out := new byte_buffer();
+        raw : _int8[] = text.data ?: new _int8[0];
+        i : _int64 = 0;
+        while(i < sizeof(raw)) {
+            ch : _int64 = raw[i] & 0xFF;
+            if(ch == '\\') {
+                if(i + 1 < sizeof(raw) && raw[i + 1] == '\\') { out.put_int8('\\'); i = i + 2; continue; }
+                if(i + 3 < sizeof(raw) + 0 && is_octal(raw[i + 1]) && is_octal(raw[i + 2]) && is_octal(raw[i + 3])) {
+                    out.put_int8((raw[i + 1] - '0') * 64 + (raw[i + 2] - '0') * 8 + (raw[i + 3] - '0'));
+                    i = i + 4;
+                    continue;
+                }
+                throw new db_protocol_error("a bytea in escape format has a stray backslash");
+            }
+            out.put_int8(ch);
+            i++;
+        }
+        return out.to_array() ?: new _int8[0];
+    }
+
+    private static def is_octal(ch: _int64) : bool { return ch >= '0' && ch <= '7'; }
+
+    // ---- arrays in text: {1,2,"a b",NULL,{3}}
+
+    private static def array_of_text(element: _int64, text: string) : db_value {
+        raw : _int8[] = text.data ?: new _int8[0];
+        at : _int64 = 0;
+        if(sizeof(raw) > 0 && raw[0] == '[') {                  // `[1:3]={...}`: the bounds are not kept
+            eq : _int64 = io_strings.index_of(text, '=');
+            if(eq < 0) { throw new db_protocol_error("an array with bounds and no `=`: " + text); }
+            at = eq + 1;
+        }
+        position := new _int64[1];
+        position[0] = at;
+        made : db_value = array_group(element, raw, position, 0);
+        if(position[0] != sizeof(raw)) { throw new db_protocol_error("text after the end of an array: " + text); }
+        return made;
+    }
+
+    private static def array_group(element: _int64, raw: _int8[], position: _int64[], depth: _int64) : db_value {
+        if(depth > 6) { throw new db_protocol_error("an array nested deeper than 6 levels"); }
+        at : _int64 = position[0];
+        if(at >= sizeof(raw) || raw[at] != '{') { throw new db_protocol_error("an array does not start with `{`"); }
+        at++;
+        items := new list<db_value>();
+        if(at < sizeof(raw) && raw[at] == '}') {
+            position[0] = at + 1;
+            return db_value.of_array(items);
+        }
+        while(true) {
+            if(at >= sizeof(raw)) { throw new db_protocol_error("an array that never ends"); }
+            ch : _int64 = raw[at];
+            if(ch == '{') {
+                position[0] = at;
+                items.add(array_group(element, raw, position, depth + 1));
+                at = position[0];
+            } else if(ch == '"') {
+                at++;
+                piece := new byte_buffer();
+                closed : bool = false;
+                while(at < sizeof(raw)) {
+                    c : _int64 = raw[at] & 0xFF;
+                    if(c == '\\') {
+                        if(at + 1 >= sizeof(raw)) { throw new db_protocol_error("an array ends inside an escape"); }
+                        piece.put_int8(raw[at + 1]);
+                        at = at + 2;
+                    } else if(c == '"') {
+                        at++;
+                        closed = true;
+                        break;
+                    } else {
+                        piece.put_int8(c);
+                        at++;
+                    }
+                }
+                if(!closed) { throw new db_protocol_error("an array has a quote that is never closed"); }
+                bytes : _int8[]? = piece.to_array();
+                items.add(decode_text(element, bytes ?: new _int8[0], 0, sizeof(bytes)));
+            } else {
+                start : _int64 = at;
+                while(at < sizeof(raw) && raw[at] != ',' && raw[at] != '}') { at++; }
+                word : string = db_bytes.text_of(raw, start, at);
+                if(io_strings.to_lower(word) == "null") { items.add(db_value.nothing()); }
+                else { items.add(decode_text(element, word.data ?: new _int8[0], 0, word.size())); }
+            }
+            if(at >= sizeof(raw)) { throw new db_protocol_error("an array that never ends"); }
+            if(raw[at] == ',') { at++; continue; }
+            if(raw[at] == '}') { at++; break; }
+            throw new db_protocol_error("an array has a stray character");
+        }
+        position[0] = at;
+        return db_value.of_array(items);
+    }
+
+    // ================================================================ binary format
+
+    /** a value from the binary format; `length` bytes of `data` from `at` */
+    static def decode_binary(oid: _int64, data: _int8[], at: _int64, length: _int64) : db_value {
+        if(oid == BOOL) {
+            need(length, 1, "bool");
+            return db_value.of_bool(data[at] != 0);
+        }
+        if(oid == INT2) {
+            need(length, 2, "int2");
+            value : _int64 = db_bytes.be16(data, at);
+            return db_value.of_whole(sign16(value));
+        }
+        if(oid == INT4) {
+            need(length, 4, "int4");
+            return db_value.of_whole(db_bytes.be32_signed(data, at));
+        }
+        if(oid == OID) {
+            need(length, 4, "oid");
+            return db_value.of_whole(db_bytes.be32(data, at));
+        }
+        if(oid == INT8) {
+            need(length, 8, "int8");
+            return db_value.of_whole(be64(data, at));
+        }
+        if(oid == FLOAT8) {
+            need(length, 8, "float8");
+            return real_of_bits64(be64(data, at));
+        }
+        if(oid == FLOAT4) {
+            need(length, 4, "float4");
+            return real_of_bits32(db_bytes.be32(data, at));
+        }
+        if(oid == BYTEA) {
+            made := new _int8[length];
+            if(length > 0) { memcopy(data, made, 0, at, at + length); }
+            return db_value.of_bytes(made);
+        }
+        if(oid == TEXT || oid == VARCHAR || oid == BPCHAR || oid == NAME || oid == CHAR) {
+            return db_value.of_text(db_bytes.text_of(data, at, at + length));
+        }
+        if(oid == JSON) { return db_value.of_kind(db_value.JSON, db_bytes.text_of(data, at, at + length)); }
+        if(oid == JSONB) {
+            if(length < 1) { throw new db_protocol_error("a jsonb of no bytes"); }
+            if(data[at] != 1) { throw new db_protocol_error("a jsonb of version " + data[at] + " (only 1 is known)"); }
+            return db_value.of_kind(db_value.JSON, db_bytes.text_of(data, at + 1, at + length));
+        }
+        if(oid == UUID) {
+            need(length, 16, "uuid");
+            return db_value.of_kind(db_value.UUID, uuid_text(data, at));
+        }
+        if(oid == DATE) {
+            need(length, 4, "date");
+            return db_value.of_kind(db_value.DATE, date_text(db_bytes.be32_signed(data, at)));
+        }
+        if(oid == TIME) {
+            need(length, 8, "time");
+            return db_value.of_kind(db_value.TIME, time_text(be64(data, at)));
+        }
+        if(oid == TIMETZ) {
+            need(length, 12, "timetz");
+            west : _int64 = db_bytes.be32_signed(data, at + 8);     // seconds WEST of Greenwich
+            return db_value.of_kind(db_value.TIME, time_text(be64(data, at)) + offset_text(0 - west));
+        }
+        if(oid == TIMESTAMP) {
+            need(length, 8, "timestamp");
+            return db_value.of_kind(db_value.TIMESTAMP, timestamp_text(be64(data, at), ""));
+        }
+        if(oid == TIMESTAMPTZ) {
+            need(length, 8, "timestamptz");
+            return db_value.of_kind(db_value.TIMESTAMP_ZONE, timestamp_text(be64(data, at), "+00:00"));
+        }
+        if(oid == NUMERIC) { return db_value.of_kind(db_value.EXACT, numeric_text(data, at, length)); }
+        element : _int64 = element_of(oid);
+        if(element != 0) { return array_of_binary(element, data, at, length); }
+        throw new db_protocol_error("the binary format of " + name_of(oid) + " is not read");
+    }
+
+    private static def need(length: _int64, wanted: _int64, what: string) {
+        if(length != wanted) { throw new db_protocol_error("a " + what + " of " + length + " bytes (" + wanted + " expected)"); }
+    }
+
+    private static def sign16(value: _int64) : _int64 {
+        if(value >= 32768) { return value - 65536; }
+        return value;
+    }
+
+    static def be64(data: _int8[], at: _int64) : _int64 {
+        high : _int64 = db_bytes.be32(data, at);
+        low : _int64 = db_bytes.be32(data, at + 4);
+        // (high << 32) wraps like two's complement in a 64 bit number
+        return (high << 32) | low;
+    }
+
+    private static def real_of_bits64(bits: _int64) : db_value {
+        exponent : _int64 = (bits >> 52) & 0x7FF;
+        if(exponent == 0x7FF) {
+            mantissa : _int64 = bits & 0xFFFFFFFFFFFFF;
+            if(mantissa != 0) { return db_value.of_text("NaN"); }
+            if(bits < 0) { return db_value.of_text("-Infinity"); }
+            return db_value.of_text("Infinity");
+        }
+        buffer := new byte_buffer();
+        buffer.put_int64(bits);
+        return db_value.of_real(buffer.get_float64());
+    }
+
+    private static def real_of_bits32(bits: _int64) : db_value {
+        exponent : _int64 = (bits >> 23) & 0xFF;
+        mantissa : _int64 = bits & 0x7FFFFF;
+        negative : bool = ((bits >> 31) & 1) == 1;
+        if(exponent == 0xFF) {
+            if(mantissa != 0) { return db_value.of_text("NaN"); }
+            if(negative) { return db_value.of_text("-Infinity"); }
+            return db_value.of_text("Infinity");
+        }
+        significand : decimal = mantissa;
+        power : _int64 = exponent - 150;
+        if(exponent == 0) { power = 0 - 149; } else { significand = significand + 8388608; }
+        value : decimal = significand;
+        while(power > 0) { value = value * 2; power--; }
+        while(power < 0) { value = value / 2; power++; }
+        value = seven_digits(value);
+        if(negative) { value = 0 - value; }
+        return db_value.of_real(value);
+    }
+
+    /** a float4's value with its seven significant digits (a double that came from a float would show nine or more) */
+    static def seven_digits(value: decimal) : decimal {
+        if(value == 0) { return 0; }
+        magnitude : decimal = value;
+        shift : _int64 = 0;
+        while(magnitude >= 10) { magnitude = magnitude / 10; shift++; }
+        while(magnitude < 1) { magnitude = magnitude * 10; shift--; }
+        // magnitude * 10^6 to a whole number, then back (dividing by a power of ten is exact for the powers up to 22)
+        scaled : decimal = magnitude * 1000000;
+        rounded : decimal = (scaled + 0.5) as _int64;
+        // 10^(shift - 6)
+        exponent : _int64 = shift - 6;
+        if(exponent >= 0) {
+            factor : decimal = 1;
+            for(i : _int64 = 0; i < exponent; i++) { factor = factor * 10; }
+            return rounded * factor;
+        }
+        divisor : decimal = 1;
+        for(i : _int64 = 0; i < 0 - exponent; i++) { divisor = divisor * 10; }
+        return rounded / divisor;
+    }
+
+    static def uuid_text(data: _int8[], at: _int64) : string {
+        raw := new _int8[16];
+        memcopy(data, raw, 0, at, at + 16);
+        shown : string = hex.encode_bytes(raw);
+        return shown.substring(0, 8) + "-" + shown.substring(8, 12) + "-" + shown.substring(12, 16) + "-" + shown.substring(16, 20) + "-" + shown.substring(20, 32);
+    }
+
+    /** a date as the days since 2000-01-01 */
+    static def date_text(days: _int64) : string {
+        if(days == 2147483647) { return "infinity"; }
+        if(days == 0 - 2147483648) { return "-infinity"; }
+        epoch : _int64 = days + POSTGRES_EPOCH_DAYS;
+        if(epoch < 0 - 719162 || epoch > 2932896) { throw new db_protocol_error("a date outside the years 1 to 9999 is read as text, not binary"); }
+        return "" + date.of_epoch_day(epoch);
+    }
+
+    private static def two(number: _int64) : string {
+        if(number < 10) { return "0" + number; }
+        return "" + number;
+    }
+
+    /** a time of day from microseconds after midnight */
+    static def time_text(micros: _int64) : string {
+        if(micros < 0 || micros > MICROS_PER_DAY) { throw new db_protocol_error("a time of day of " + micros + " microseconds"); }
+        seconds : _int64 = micros / 1000000;
+        fraction : _int64 = micros - seconds * 1000000;
+        text : string = two(seconds / 3600) + ":" + two((seconds / 60) % 60) + ":" + two(seconds % 60);
+        if(fraction != 0) {
+            digits : string = "" + fraction;
+            while(digits.size() < 6) { digits = "0" + digits; }
+            end : _int64 = digits.size();
+            while(end > 1 && digits.data!![end - 1] == '0') { end--; }
+            text = text + "." + digits.substring(0, end);
+        }
+        return text;
+    }
+
+    /** a timestamp from microseconds since 2000-01-01 00:00:00, followed by `zone` */
+    static def timestamp_text(micros: _int64, zone: string) : string {
+        if(micros == 9223372036854775807) { return "infinity"; }
+        if(micros == 0 - 9223372036854775807 - 1) { return "-infinity"; }
+        days : _int64 = micros / MICROS_PER_DAY;
+        rest : _int64 = micros - days * MICROS_PER_DAY;
+        if(rest < 0) { rest = rest + MICROS_PER_DAY; days--; }
+        return date_text(days) + "T" + time_text(rest) + zone;
+    }
+
+    /** "+02:00" from seconds east of Greenwich */
+    static def offset_text(seconds_east: _int64) : string {
+        sign : string = "+";
+        value : _int64 = seconds_east;
+        if(value < 0) { sign = "-"; value = 0 - value; }
+        text : string = sign + two(value / 3600) + ":" + two((value / 60) % 60);
+        if(value % 60 != 0) { text = text + ":" + two(value % 60); }
+        return text;
+    }
+
+    /**
+     * a numeric from the binary format as the digits it is: ndigits, weight, sign, dscale (16 bits each), then ndigits
+     * base 10000 digits. 12345.678 is [1, 2345, 6780] with weight 1 and scale 3.
+     */
+    static def numeric_text(data: _int8[], at: _int64, length: _int64) : string {
+        if(length < 8) { throw new db_protocol_error("a numeric of " + length + " bytes"); }
+        count : _int64 = db_bytes.be16(data, at);
+        weight : _int64 = sign16(db_bytes.be16(data, at + 2));
+        sign : _int64 = db_bytes.be16(data, at + 4);
+        scale : _int64 = db_bytes.be16(data, at + 6);
+        if(length != 8 + count * 2) { throw new db_protocol_error("a numeric with " + count + " digits is " + length + " bytes, not " + (8 + count * 2)); }
+        if(sign == 0xC000) { return "NaN"; }
+        if(sign == 0xD000) { return "Infinity"; }
+        if(sign == 0xF000) { return "-Infinity"; }
+        if(sign != 0 && sign != 0x4000) { throw new db_protocol_error("a numeric with the sign " + sign); }
+        if(scale > 16383) { throw new db_protocol_error("a numeric with the scale " + scale); }
+        digits := new list<_int64>();
+        for(i : _int64 = 0; i < count; i++) {
+            group : _int64 = db_bytes.be16(data, at + 8 + i * 2);
+            if(group > 9999) { throw new db_protocol_error("a numeric digit of " + group); }
+            digits.add(group);
+        }
+        text : string = "";
+        // whole part: the groups 0 .. weight
+        if(weight < 0 || digits.size() == 0) { text = "0"; }
+        else {
+            for(i : _int64 = 0; i <= weight; i++) {
+                group : _int64 = 0;
+                if(i < digits.size()) { group = digits.at(i); }
+                piece : string = "" + group;
+                if(i > 0) { while(piece.size() < 4) { piece = "0" + piece; } }
+                text = text + piece;
+            }
+        }
+        if(scale > 0) {
+            fraction : string = "";
+            // the fraction starts at group weight + 1; groups before the first stored one are zeros
+            start : _int64 = weight + 1;
+            while(fraction.size() < scale) {
+                group : _int64 = 0;
+                if(start >= 0 && start < digits.size()) { group = digits.at(start); }
+                piece : string = "" + group;
+                while(piece.size() < 4) { piece = "0" + piece; }
+                fraction = fraction + piece;
+                start++;
+            }
+            text = text + "." + fraction.substring(0, scale);
+        }
+        if(sign == 0x4000) {
+            // "-0" is not written
+            if(text != "0" && !is_all_zero(text)) { text = "-" + text; }
+        }
+        return text;
+    }
+
+    private static def is_all_zero(text: string) : bool {
+        for(i : _int64 = 0; i < text.size(); i++) {
+            ch : _int64 = text.data!![i];
+            if(ch != '0' && ch != '.') { return false; }
+        }
+        return true;
+    }
+
+    private static def array_of_binary(element: _int64, data: _int8[], at: _int64, length: _int64) : db_value {
+        if(length < 12) { throw new db_protocol_error("an array of " + length + " bytes"); }
+        dimensions : _int64 = db_bytes.be32_signed(data, at);
+        wire_element : _int64 = db_bytes.be32(data, at + 8);
+        if(dimensions < 0 || dimensions > 6) { throw new db_protocol_error("an array with " + dimensions + " dimensions"); }
+        if(wire_element != element) { throw new db_protocol_error("an array of the type " + wire_element + " where " + element + " was expected"); }
+        at_end : _int64 = at + length;
+        position : _int64 = at + 12;
+        if(dimensions == 0) { return db_value.of_array(new list<db_value>()); }
+        if(position + dimensions * 8 > at_end) { throw new db_protocol_error("an array cut off in its header"); }
+        sizes := new list<_int64>();
+        total : _int64 = 1;
+        for(d : _int64 = 0; d < dimensions; d++) {
+            size : _int64 = db_bytes.be32_signed(data, position);
+            if(size < 0) { throw new db_protocol_error("an array dimension of " + size + " items"); }
+            sizes.add(size);
+            total = total * size;
+            if(total > length) { throw new db_protocol_error("an array with more items than bytes"); }
+            position = position + 8;
+        }
+        cursor := new _int64[1];
+        cursor[0] = position;
+        return array_level(element, data, cursor, at_end, sizes, 0);
+    }
+
+    private static def array_level(element: _int64, data: _int8[], cursor: _int64[], at_end: _int64, sizes: list<_int64>, level: _int64) : db_value {
+        items := new list<db_value>();
+        for(i : _int64 = 0; i < sizes.at(level); i++) {
+            if(level + 1 < sizes.size()) {
+                items.add(array_level(element, data, cursor, at_end, sizes, level + 1));
+                continue;
+            }
+            if(cursor[0] + 4 > at_end) { throw new db_protocol_error("an array cut off in its items"); }
+            size : _int64 = db_bytes.be32_signed(data, cursor[0]);
+            cursor[0] = cursor[0] + 4;
+            if(size == 0 - 1) { items.add(db_value.nothing()); continue; }
+            if(size < 0 || cursor[0] + size > at_end) { throw new db_protocol_error("an array item of " + size + " bytes past the end"); }
+            items.add(decode_binary(element, data, cursor[0], size));
+            cursor[0] = cursor[0] + size;
+        }
+        return db_value.of_array(items);
+    }
+
+    // ================================================================ values going in
+
+    /** a value as the text the server reads for a parameter */
+    static def encode_text(value: db_value) : string {
+        if(value.kind == db_value.BOOL) { if(value.whole != 0) { return "t"; } return "f"; }
+        if(value.kind == db_value.BYTES) { return "\\x" + hex.encode_bytes(value.bytes); }
+        if(value.kind == db_value.ARRAY) { return value.array_literal(); }
+        if(value.kind == db_value.REAL) {
+            // a decimal prints with up to 15 digits: all a double holds exactly
+            return io_strings.number_to_string(value.real);
+        }
+        return value.as_text();
+    }
+}

@@ -1,0 +1,580 @@
+mod std.pki;
+
+import ( std.io, std.data, std.crypto )
+
+/**
+ * AN X.509 CERTIFICATE (RFC 5280), read and checked as DER: who it is for, who made it, how long it is good, the key in it and the
+ * extensions that say what the key may be used for.
+ *
+ *      cert := x509_certificate.parse_pem(text);                    // the first CERTIFICATE block (crypto_exception for anything else)
+ *      all := x509_certificate.parse_pem_all(bundle);               // every CERTIFICATE block of a file
+ *      cert.subject().common_name();                                // "www.example.com"
+ *      cert.issuer().to_string();                                   // "CN=Example Intermediate CA,O=Example Co,C=US"
+ *      cert.dns_names();                                            // the subject alternative names that are DNS names
+ *      cert.valid_at(now);                                          // seconds since 1970
+ *      cert.is_ca();   cert.path_length();   cert.has_key_usage(x509_certificate.KEY_CERT_SIGN);
+ *      cert.verify_signature(issuer.public_key());                  // true when the issuer's key made the signature
+ *      cert.fingerprint(hash_kind.SHA256);                          // hex, as browsers show it
+ *
+ * WHAT THE READER CHECKS (a certificate that fails any of it is a certificate_exception with reason "malformed"): strict DER with
+ * nothing after the certificate; version 1, 2 or 3 (extensions only in version 3); a serial number of 1 to 20 bytes; the signature
+ * algorithm inside the certificate equal to the one outside; the two times in the one form DER allows; every extension once only
+ * and well formed (the ones listed below), a critical flag that is not written when it is false. Not checked here (the verifier
+ * does it): whether the times make sense now, whether the signature is good, whether the extensions are acceptable for the use.
+ *
+ * EXTENSIONS read: basicConstraints, keyUsage, extKeyUsage, subjectAltName, subjectKeyIdentifier, authorityKeyIdentifier,
+ * authorityInfoAccess, crlDistributionPoints, nameConstraints. Others are kept as bytes (`extensions()`, `extension(oid)`); a
+ * critical one that nobody here knows makes the verifier refuse the certificate ("critical_extension").
+ *
+ * The public key is made on the first use (`public_key()`): RSA, EC (P-256, P-384, P-521), Ed25519 and X25519 can be read; a
+ * certificate with a key of another kind still parses (names, dates, extensions are all there) and its `public_key()` throws
+ * certificate_exception("unsupported").
+ *
+ * Objects are not changed after they are made and can be shared between threads. Java: java.security.cert.X509Certificate; Go:
+ * crypto/x509.Certificate.
+ */
+class x509_certificate {
+    // key usage bits (the mask of `key_usage()`)
+    static const DIGITAL_SIGNATURE : _int64 = 1;
+    static const NON_REPUDIATION : _int64 = 2;
+    static const KEY_ENCIPHERMENT : _int64 = 4;
+    static const DATA_ENCIPHERMENT : _int64 = 8;
+    static const KEY_AGREEMENT : _int64 = 16;
+    static const KEY_CERT_SIGN : _int64 = 32;
+    static const CRL_SIGN : _int64 = 64;
+    static const ENCIPHER_ONLY : _int64 = 128;
+    static const DECIPHER_ONLY : _int64 = 256;
+
+    // extended key usages
+    static const SERVER_AUTH : string = "1.3.6.1.5.5.7.3.1";
+    static const CLIENT_AUTH : string = "1.3.6.1.5.5.7.3.2";
+    static const CODE_SIGNING : string = "1.3.6.1.5.5.7.3.3";
+    static const EMAIL_PROTECTION : string = "1.3.6.1.5.5.7.3.4";
+    static const TIME_STAMPING : string = "1.3.6.1.5.5.7.3.8";
+    static const OCSP_SIGNING : string = "1.3.6.1.5.5.7.3.9";
+    static const ANY_USAGE : string = "2.5.29.37.0";
+
+    // extension types
+    static const EXT_SUBJECT_KEY_ID : string = "2.5.29.14";
+    static const EXT_KEY_USAGE : string = "2.5.29.15";
+    static const EXT_SUBJECT_ALT_NAME : string = "2.5.29.17";
+    static const EXT_BASIC_CONSTRAINTS : string = "2.5.29.19";
+    static const EXT_NAME_CONSTRAINTS : string = "2.5.29.30";
+    static const EXT_CRL_DISTRIBUTION : string = "2.5.29.31";
+    static const EXT_CERTIFICATE_POLICIES : string = "2.5.29.32";
+    static const EXT_AUTHORITY_KEY_ID : string = "2.5.29.35";
+    static const EXT_EXTENDED_KEY_USAGE : string = "2.5.29.37";
+    static const EXT_AUTHORITY_INFO_ACCESS : string = "1.3.6.1.5.5.7.1.1";
+
+    /** the biggest certificate read (a real one has 1 to 5 KiB) */
+    static const most_size : _int64 = 1048576;
+
+    private whole : _int8[];
+    private tbs : _int8[];
+    private version_number : _int64;
+    private serial : _int8[];
+    private algorithm_oid : string;
+    private algorithm_params : _int8[]?;
+    private signature_bytes : _int8[];
+    private issuer_name : x509_name;
+    private subject_name : x509_name;
+    private starts : _int64;
+    private ends : _int64;
+    private spki : _int8[];
+    private key_cache : public_key?;
+    private all_extensions : list<x509_extension>;
+
+    private has_basic : bool = false;
+    private ca_flag : bool = false;
+    private path_limit : _int64 = 0 - 1;
+    private has_usage : bool = false;
+    private usage_mask : _int64 = 0;
+    private has_extended : bool = false;
+    private extended : list<string> = new list<string>();
+    private alt_names : list<general_name> = new list<general_name>();
+    private key_id : _int8[]? = null;
+    private authority_id : _int8[]? = null;
+    private ocsp : list<string> = new list<string>();
+    private issuers : list<string> = new list<string>();
+    private crl_points : list<string> = new list<string>();
+    private permitted : list<general_name> = new list<general_name>();
+    private excluded : list<general_name> = new list<general_name>();
+    private has_name_constraints : bool = false;
+
+    private x509_certificate(whole: _int8[], tbs: _int8[], version_number: _int64, serial: _int8[], algorithm_oid: string, algorithm_params: _int8[]?,
+                             signature_bytes: _int8[], issuer_name: x509_name, subject_name: x509_name, starts: _int64, ends: _int64, spki: _int8[],
+                             all_extensions: list<x509_extension>) {
+        self->whole = whole;
+        self->tbs = tbs;
+        self->version_number = version_number;
+        self->serial = serial;
+        self->algorithm_oid = algorithm_oid;
+        self->algorithm_params = algorithm_params;
+        self->signature_bytes = signature_bytes;
+        self->issuer_name = issuer_name;
+        self->subject_name = subject_name;
+        self->starts = starts;
+        self->ends = ends;
+        self->spki = spki;
+        self->all_extensions = all_extensions;
+    }
+
+    // ---------------------------------------------------------------- reading
+
+    /** the first CERTIFICATE block of a PEM text */
+    static def parse_pem(text: string) : x509_certificate {
+        blocks : list<pem_block> = pem_codec.blocks_with_label(text, "CERTIFICATE");
+        if(blocks.size() == 0) {
+            if(pem_codec.decode_all(text).size() == 0) { throw new certificate_exception("malformed", "no PEM block in the text"); }
+            throw new certificate_exception("malformed", "no CERTIFICATE block in the text");
+        }
+        return parse_der(blocks.at(0).bytes);
+    }
+
+    /** every CERTIFICATE block of a PEM text, in order (an empty list when there are none); one bad certificate throws */
+    static def parse_pem_all(text: string) : list<x509_certificate> {
+        made := new list<x509_certificate>();
+        blocks : list<pem_block> = pem_codec.blocks_with_label(text, "CERTIFICATE");
+        for(i : _int64 = 0; i < blocks.size(); i++) { made.add(parse_der(blocks.at(i).bytes)); }
+        return made;
+    }
+
+    /** a certificate from its DER; certificate_exception("malformed") when it is not a well formed one */
+    static def parse_der(bytes: _int8[]?) : x509_certificate {
+        if(sizeof(bytes) > most_size) { throw new certificate_exception("malformed", "a certificate larger than " + most_size + " bytes"); }
+        try {
+            return read(bytes);
+        } catch(e: certificate_exception) {
+            throw e;
+        } catch(e: crypto_exception) {
+            throw new certificate_exception("malformed", "not a certificate: " + e.get_message());
+        }
+    }
+
+    private static def read(bytes: _int8[]?) : x509_certificate {
+        outer := new der_reader(bytes);
+        top : der_reader = outer.read_sequence();
+        outer.finish();
+        whole : _int8[] = native_crypto.copy_of(bytes);
+
+        tbs_item : der_item = top.read_any();
+        if(tbs_item.tag != der.SEQUENCE) { throw new certificate_exception("malformed", "the certificate body is not a SEQUENCE"); }
+        tbs : _int8[] = der.element(der.SEQUENCE, tbs_item.content);
+        outer_alg : der_item = top.read_any();
+        if(outer_alg.tag != der.SEQUENCE) { throw new certificate_exception("malformed", "the signature algorithm is not a SEQUENCE"); }
+        sig_item : der_item = top.read_any();
+        signature : _int8[] = asn1.bit_string_of(sig_item);
+        if(asn1.unused_bits_of(sig_item) != 0) { throw new certificate_exception("malformed", "a signature that is not a whole number of bytes"); }
+        top.finish();
+
+        t := new der_reader(tbs_item.content);
+        version : _int64 = 0;
+        if(t.peek_tag() == 0xA0) {
+            v : der_reader = t.read_inside(0xA0);
+            version = asn1.small_of(v.read_any());
+            v.finish();
+            if(version == 0) { throw new certificate_exception("malformed", "a version 1 certificate that writes its version (DER omits the default)"); }
+            if(version > 2) { throw new certificate_exception("unsupported", "a certificate of version " + (version + 1)); }
+        }
+        serial : _int8[] = asn1.integer_content(t.read_any());
+        if(sizeof(serial) > 21 || (sizeof(serial) == 21 && serial[0] != 0)) { throw new certificate_exception("malformed", "a serial number of " + sizeof(serial) + " bytes (20 at most)"); }
+
+        inner_alg : der_item = t.read_any();
+        if(inner_alg.tag != der.SEQUENCE) { throw new certificate_exception("malformed", "the signature algorithm is not a SEQUENCE"); }
+        if(!crypto.same(der.element(der.SEQUENCE, inner_alg.content), der.element(der.SEQUENCE, outer_alg.content))) {
+            throw new certificate_exception("malformed", "the signature algorithm inside the certificate differs from the one outside");
+        }
+        alg : der_reader = new der_reader(inner_alg.content);
+        algorithm_oid : string = alg.read_oid();
+        algorithm_params : _int8[]? = null;
+        if(alg.has_more()) {
+            p : der_item = alg.read_any();
+            algorithm_params = der.element(p.tag, p.content);
+        }
+        alg.finish();
+
+        issuer : x509_name = x509_name.read(t);
+        validity : der_reader = t.read_sequence();
+        starts : _int64 = asn1.time_of(validity.read_any());
+        ends : _int64 = asn1.time_of(validity.read_any());
+        validity.finish();
+        subject : x509_name = x509_name.read(t);
+        spki_item : der_item = t.read_any();
+        if(spki_item.tag != der.SEQUENCE) { throw new certificate_exception("malformed", "the public key info is not a SEQUENCE"); }
+        spki : _int8[] = der.element(der.SEQUENCE, spki_item.content);
+
+        if(t.peek_tag() == 0x81) {
+            if(version < 1) { throw new certificate_exception("malformed", "an issuer unique id in a version 1 certificate"); }
+            t.read_any();
+        }
+        if(t.peek_tag() == 0x82) {
+            if(version < 1) { throw new certificate_exception("malformed", "a subject unique id in a version 1 certificate"); }
+            t.read_any();
+        }
+        extensions := new list<x509_extension>();
+        if(t.peek_tag() == 0xA3) {
+            if(version != 2) { throw new certificate_exception("malformed", "extensions in a certificate that is not version 3"); }
+            wrapper : der_reader = t.read_inside(0xA3);
+            list_reader : der_reader = wrapper.read_sequence();
+            wrapper.finish();
+            if(!list_reader.has_more()) { throw new certificate_exception("malformed", "an empty extension list"); }
+            while(list_reader.has_more()) {
+                e : der_reader = list_reader.read_sequence();
+                oid : string = e.read_oid();
+                critical : bool = false;
+                if(e.peek_tag() == der.BOOLEAN) {
+                    critical = asn1.boolean_of(e.read_any());
+                    if(!critical) { throw new certificate_exception("malformed", "a critical flag written as false (DER omits the default)"); }
+                }
+                value : _int8[] = e.read_octet_string();
+                e.finish();
+                for(k : _int64 = 0; k < extensions.size(); k++) {
+                    if(extensions.at(k).oid == oid) { throw new certificate_exception("malformed", "the extension " + oid + " twice"); }
+                }
+                extensions.add(new x509_extension(oid, critical, value));
+            }
+        }
+        t.finish();
+
+        cert := new x509_certificate(whole, tbs, version + 1, serial, algorithm_oid, algorithm_params, signature, issuer, subject, starts, ends, spki, extensions);
+        cert.read_extensions();
+        return cert;
+    }
+
+    private def read_extensions() {
+        for(i : _int64 = 0; i < all_extensions.size(); i++) {
+            e : x509_extension = all_extensions.at(i);
+            try {
+                read_extension(e);
+            } catch(x: certificate_exception) {
+                throw x;
+            } catch(x: crypto_exception) {
+                throw new certificate_exception("malformed", "the extension " + e.oid + ": " + x.get_message());
+            }
+        }
+    }
+
+    private def read_extension(e: x509_extension) {
+        r := new der_reader(e.value);
+        if(e.oid == EXT_BASIC_CONSTRAINTS) {
+            has_basic = true;
+            body : der_reader = r.read_sequence();
+            r.finish();
+            if(body.peek_tag() == der.BOOLEAN) {
+                ca_flag = asn1.boolean_of(body.read_any());
+                if(!ca_flag) { throw new certificate_exception("malformed", "cA written as false (DER omits the default)"); }
+            }
+            if(body.peek_tag() == der.INTEGER) { path_limit = asn1.small_of(body.read_any()); }
+            body.finish();
+        } else if(e.oid == EXT_KEY_USAGE) {
+            has_usage = true;
+            item : der_item = r.read_any();
+            r.finish();
+            bits : _int8[] = asn1.bit_string_of(item);
+            if(sizeof(bits) == 0) { throw new certificate_exception("malformed", "a key usage without bits"); }
+            for(k : _int64 = 0; k < 9; k++) { if(asn1.bit_set(bits, k)) { usage_mask = usage_mask | (1 << k); } }
+        } else if(e.oid == EXT_EXTENDED_KEY_USAGE) {
+            has_extended = true;
+            body : der_reader = r.read_sequence();
+            r.finish();
+            if(!body.has_more()) { throw new certificate_exception("malformed", "an empty extended key usage"); }
+            while(body.has_more()) { extended.add(body.read_oid()); }
+        } else if(e.oid == EXT_SUBJECT_ALT_NAME) {
+            body : der_reader = r.read_sequence();
+            r.finish();
+            if(!body.has_more()) { throw new certificate_exception("malformed", "an empty subject alternative name"); }
+            while(body.has_more()) {
+                name : general_name = general_name.of_item(body.read_any());
+                if(name.kind == general_name.IP && sizeof(name.data) != 4 && sizeof(name.data) != 16) { throw new certificate_exception("malformed", "an iPAddress of the wrong size in a subject alternative name"); }
+                alt_names.add(name);
+            }
+        } else if(e.oid == EXT_SUBJECT_KEY_ID) {
+            key_id = r.read_octet_string();
+            r.finish();
+        } else if(e.oid == EXT_AUTHORITY_KEY_ID) {
+            body : der_reader = r.read_sequence();
+            r.finish();
+            if(body.peek_tag() == 0x80) { authority_id = body.read(0x80); }
+        } else if(e.oid == EXT_AUTHORITY_INFO_ACCESS) {
+            body : der_reader = r.read_sequence();
+            r.finish();
+            while(body.has_more()) {
+                access : der_reader = body.read_sequence();
+                method : string = access.read_oid();
+                where : general_name = general_name.of_item(access.read_any());
+                access.finish();
+                if(where.kind == general_name.URI) {
+                    if(method == "1.3.6.1.5.5.7.48.1") { ocsp.add(where.text!!); }
+                    if(method == "1.3.6.1.5.5.7.48.2") { issuers.add(where.text!!); }
+                }
+            }
+        } else if(e.oid == EXT_CRL_DISTRIBUTION) {
+            body : der_reader = r.read_sequence();
+            r.finish();
+            while(body.has_more()) {
+                point : der_reader = body.read_sequence();
+                if(point.peek_tag() == 0xA0) {
+                    name_part : der_reader = point.read_inside(0xA0);
+                    if(name_part.peek_tag() == 0xA0) {
+                        full : der_reader = name_part.read_inside(0xA0);
+                        while(full.has_more()) {
+                            g : general_name = general_name.of_item(full.read_any());
+                            if(g.kind == general_name.URI) { crl_points.add(g.text!!); }
+                        }
+                    }
+                }
+            }
+        } else if(e.oid == EXT_NAME_CONSTRAINTS) {
+            has_name_constraints = true;
+            body : der_reader = r.read_sequence();
+            r.finish();
+            if(body.peek_tag() == 0xA0) { read_subtrees(body.read_inside(0xA0), permitted); }
+            if(body.peek_tag() == 0xA1) { read_subtrees(body.read_inside(0xA1), excluded); }
+            body.finish();
+            if(permitted.size() == 0 && excluded.size() == 0) { throw new certificate_exception("malformed", "name constraints without any subtree"); }
+        }
+    }
+
+    private static def read_subtrees(reader: der_reader, into: list<general_name>) {
+        while(reader.has_more()) {
+            tree : der_reader = reader.read_sequence();
+            subtree : general_name = general_name.of_item(tree.read_any());
+            if(tree.has_more()) { throw new certificate_exception("malformed", "a name constraint with minimum or maximum (RFC 5280 forbids them)"); }
+            if(subtree.kind == general_name.IP && sizeof(subtree.data) != 8 && sizeof(subtree.data) != 32) { throw new certificate_exception("malformed", "an IP name constraint that is not address and mask"); }
+            into.add(subtree);
+        }
+    }
+
+    // ---------------------------------------------------------------- what it says
+
+    /** the DER of the whole certificate */
+    def to_der() : _int8[] { return native_crypto.copy_of(whole); }
+
+    /** the certificate as a PEM "CERTIFICATE" block */
+    def to_pem() : string { return pem_codec.encode("CERTIFICATE", whole); }
+
+    /** are the two certificates the same bytes? */
+    def same_as(other: x509_certificate) : bool { return crypto.same(whole, other.whole); }
+
+    /** does the extension list hold an extension of this type that is marked critical? */
+    def is_critical(oid: string) : bool {
+        for(i : _int64 = 0; i < all_extensions.size(); i++) { if(all_extensions.at(i).oid == oid) { return all_extensions.at(i).critical; } }
+        return false;
+    }
+
+    /** the part the signature covers (TBSCertificate) */
+    def tbs_der() : _int8[] { return native_crypto.copy_of(tbs); }
+
+    /** 1, 2 or 3 */
+    def version() : _int64 { return version_number; }
+
+    /** the serial number as it is written (big endian, two's complement) */
+    def serial_number() : _int8[] { return native_crypto.copy_of(serial); }
+
+    /** the serial number as lowercase hex (without a leading zero byte) */
+    def serial_hex() : string {
+        n : _int64 = sizeof(serial);
+        if(n > 1 && serial[0] == 0) { return pki_util.hex_of(native_crypto.slice(serial, 1, n - 1)); }
+        return pki_util.hex_of(serial);
+    }
+
+    def issuer() : x509_name { return issuer_name; }
+    def subject() : x509_name { return subject_name; }
+
+    /** the first moment the certificate is good, in seconds since 1970 */
+    def not_before() : _int64 { return starts; }
+
+    /** the last second it is good, in seconds since 1970 */
+    def not_after() : _int64 { return ends; }
+
+    /** is `moment` (seconds since 1970) from not_before to not_after, both included? */
+    def valid_at(moment: _int64) : bool { return moment >= starts && moment <= ends; }
+
+    /** the object identifier of the signature algorithm, and its readable name */
+    def signature_algorithm() : string { return algorithm_oid; }
+    def signature_algorithm_name() : string { return x509_signatures.name_of(algorithm_oid); }
+
+    /** the signature bytes */
+    def signature() : _int8[] { return native_crypto.copy_of(signature_bytes); }
+
+    /** the SubjectPublicKeyInfo DER */
+    def public_key_der() : _int8[] { return native_crypto.copy_of(spki); }
+
+    /** the key of the certificate; certificate_exception("unsupported") for a kind we cannot read */
+    def public_key() : public_key {
+        cached : public_key? = key_cache;
+        if(cached != null) { return cached!!; }
+        try {
+            made : public_key = keys.public_key_from_der(spki);
+            key_cache = made;
+            return made;
+        } catch(e: crypto_exception) {
+            throw new certificate_exception("unsupported", "the public key of this certificate cannot be used: " + e.get_message());
+        }
+    }
+
+    /** "RSA", "EC P-256", "Ed25519" ...; the dotted algorithm identifier when we cannot read the key */
+    def public_key_algorithm() : string {
+        try { return public_key().algorithm(); } catch(e: certificate_exception) {
+            return new der_reader(spki).read_sequence().read_sequence().read_oid();
+        }
+    }
+
+    /** the fingerprint of the whole DER with a hash (hash_kind.SHA256 ...) as lowercase hex */
+    def fingerprint(kind: _int64) : string { return pki_util.hex_of(hash_kind.digest(kind, whole)); }
+
+    // ---------------------------------------------------------------- the signature
+
+    /**
+     * Did the owner of `issuer_key` make this certificate's signature? false for a wrong signature or a key of the wrong kind.
+     * certificate_exception: "weak_algorithm" for an MD5 or SHA-1 signature (unless `allow_weak`), "unsupported" for an algorithm we do
+     * not have.
+     */
+    def verify_signature(issuer_key: public_key, allow_weak: bool) : bool {
+        return x509_signatures.verify(algorithm_oid, algorithm_params, issuer_key, tbs, signature_bytes, allow_weak);
+    }
+
+    /** verify_signature with SHA-1 refused */
+    def verify_signature(issuer_key: public_key) : bool { return verify_signature(issuer_key, false); }
+
+    /** is the issuer the subject (by name)? Roots are; so are some certificates that renew a key */
+    def is_self_issued() : bool { return issuer_name.matches(subject_name); }
+
+    /** is it self-issued AND signed with its own key? */
+    def is_self_signed() : bool {
+        if(!is_self_issued()) { return false; }
+        try { return verify_signature(public_key(), true); } catch(e: certificate_exception) { return false; }
+    }
+
+    // ---------------------------------------------------------------- extensions
+
+    /** every extension, in the order they are written */
+    def extensions() : list<x509_extension> {
+        made := new list<x509_extension>();
+        for(i : _int64 = 0; i < all_extensions.size(); i++) { made.add(all_extensions.at(i)); }
+        return made;
+    }
+
+    /** the extension of this type; null when there is none */
+    def extension(oid: string) : x509_extension? {
+        for(i : _int64 = 0; i < all_extensions.size(); i++) { if(all_extensions.at(i).oid == oid) { return all_extensions.at(i); } }
+        return null;
+    }
+
+    /** does the certificate have a basicConstraints extension? */
+    def has_basic_constraints() : bool { return has_basic; }
+
+    /** basicConstraints says it is a CA */
+    def is_ca() : bool { return ca_flag; }
+
+    /** the pathLenConstraint of basicConstraints: how many CA certificates may follow below this one; -1 when there is none */
+    def path_length() : _int64 { return path_limit; }
+
+    /** does the certificate have a keyUsage extension? */
+    def has_key_usage_extension() : bool { return has_usage; }
+
+    /** the bits of keyUsage (x509_certificate.DIGITAL_SIGNATURE ...); 0 when there is none */
+    def key_usage() : _int64 { return usage_mask; }
+
+    /** is this keyUsage bit set? (a certificate without the extension allows every use: true) */
+    def has_key_usage(bit: _int64) : bool {
+        if(!has_usage) { return true; }
+        return (usage_mask & bit) != 0;
+    }
+
+    /** does the certificate have an extKeyUsage extension? */
+    def has_extended_key_usage() : bool { return has_extended; }
+
+    /** the object identifiers of extKeyUsage */
+    def extended_key_usages() : list<string> {
+        made := new list<string>();
+        for(i : _int64 = 0; i < extended.size(); i++) { made.add(extended.at(i)); }
+        return made;
+    }
+
+    /** may the key be used for this purpose (SERVER_AUTH ...)? True without the extension, and with ANY_USAGE */
+    def allows_usage(purpose: string) : bool {
+        if(!has_extended) { return true; }
+        for(i : _int64 = 0; i < extended.size(); i++) {
+            if(extended.at(i) == purpose || extended.at(i) == ANY_USAGE) { return true; }
+        }
+        return false;
+    }
+
+    /** the subject alternative names, all kinds */
+    def alternative_names() : list<general_name> {
+        made := new list<general_name>();
+        for(i : _int64 = 0; i < alt_names.size(); i++) { made.add(alt_names.at(i)); }
+        return made;
+    }
+
+    /** the DNS names among the subject alternative names, as written */
+    def dns_names() : list<string> {
+        made := new list<string>();
+        for(i : _int64 = 0; i < alt_names.size(); i++) { if(alt_names.at(i).kind == general_name.DNS) { made.add(alt_names.at(i).text!!); } }
+        return made;
+    }
+
+    /** the e-mail addresses among the subject alternative names */
+    def email_addresses() : list<string> {
+        made := new list<string>();
+        for(i : _int64 = 0; i < alt_names.size(); i++) { if(alt_names.at(i).kind == general_name.EMAIL) { made.add(alt_names.at(i).text!!); } }
+        return made;
+    }
+
+    /** the URIs among the subject alternative names */
+    def uris() : list<string> {
+        made := new list<string>();
+        for(i : _int64 = 0; i < alt_names.size(); i++) { if(alt_names.at(i).kind == general_name.URI) { made.add(alt_names.at(i).text!!); } }
+        return made;
+    }
+
+    /** the IP addresses among the subject alternative names, as text */
+    def ip_addresses() : list<string> {
+        made := new list<string>();
+        for(i : _int64 = 0; i < alt_names.size(); i++) { if(alt_names.at(i).kind == general_name.IP) { made.add(pki_ip.text_of(alt_names.at(i).data)!!); } }
+        return made;
+    }
+
+    /** the subjectKeyIdentifier bytes; null when there is none */
+    def subject_key_id() : _int8[]? { return key_id; }
+
+    /** the keyIdentifier of authorityKeyIdentifier; null when there is none */
+    def authority_key_id() : _int8[]? { return authority_id; }
+
+    /** the OCSP responder addresses of authorityInfoAccess */
+    def ocsp_urls() : list<string> { return copy_of(ocsp); }
+
+    /** where the issuer's certificate can be fetched (authorityInfoAccess, "CA Issuers") */
+    def issuer_urls() : list<string> { return copy_of(issuers); }
+
+    /** the addresses of crlDistributionPoints */
+    def crl_urls() : list<string> { return copy_of(crl_points); }
+
+    /** does it carry name constraints? */
+    def has_constraints() : bool { return has_name_constraints; }
+
+    /** the permitted subtrees of nameConstraints */
+    def permitted_subtrees() : list<general_name> { return copy_names(permitted); }
+
+    /** the excluded subtrees of nameConstraints */
+    def excluded_subtrees() : list<general_name> { return copy_names(excluded); }
+
+    private static def copy_of(items: list<string>) : list<string> {
+        made := new list<string>();
+        for(i : _int64 = 0; i < items.size(); i++) { made.add(items.at(i)); }
+        return made;
+    }
+
+    private static def copy_names(items: list<general_name>) : list<general_name> {
+        made := new list<general_name>();
+        for(i : _int64 = 0; i < items.size(); i++) { made.add(items.at(i)); }
+        return made;
+    }
+
+    /** a short description: subject, issuer, validity, serial */
+    override def to_string() : string? {
+        return "certificate [subject: " + subject_name.to_string()!! + "; issuer: " + issuer_name.to_string()!! + "; valid " + pki_util.iso_of(starts) + " to "
+            + pki_util.iso_of(ends) + "; serial " + serial_hex() + "]";
+    }
+}

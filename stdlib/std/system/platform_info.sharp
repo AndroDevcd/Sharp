@@ -44,6 +44,48 @@ class platform_info {
         return "unix";
     }
 
+    /**
+     * The platform the RUNNING VM was compiled for, as the release zips name it: "windows-x64", "linux-x64", "linux-arm64",
+     * "linux-arm32" (ARMv7 and newer, hard-float), "linux-x86", or "unknown-<os>-<cpu>" for any other. It is the VM's own answer, not
+     * the machine's: a 64-bit kernel with a 32-bit program says "linux-arm32".
+     */
+    static def platform_id() : string {
+        return build.platform_id();
+    }
+
+    /** the family of the processor the running VM was compiled for: "x86" (Intel / AMD, 32 and 64 bit), "arm", or "" for any other */
+    static def processor() : string {
+        family : _int64 = build.platform_family();
+        if(family == 1) { return "x86"; }
+        if(family == 2) { return "arm"; }
+        return "";
+    }
+
+    /** the bits of the running VM: 32 or 64 */
+    static def bits() : int {
+        return build.platform_bits();
+    }
+
+    /**
+     * What the MACHINE really is, as the system reports it (no process is started; the VM asks uname(2), or on Windows
+     * IsWow64Process2): "x86-64", "x86-32", "arm64", "arm32" or "unknown". It is not what the VM was compiled for (platform_id):
+     * a 32-bit VM on a 64-bit kernel says "arm64" here and "linux-arm32" there.
+     */
+    static def machine() : string {
+        return build.machine_id();
+    }
+
+    /** true when the VM's processor family and bit width are the machine's (false: a 32-bit VM on a 64-bit machine, or the other way round) */
+    static def vm_matches_machine() : bool {
+        id := platform_id();
+        word : string = "unknown";
+        if(id.ends_with("-x64")) { word = "x86-64"; }
+        else if(id.ends_with("-x86")) { word = "x86-32"; }
+        else if(id.ends_with("-arm64")) { word = "arm64"; }
+        else if(id.ends_with("-arm32")) { word = "arm32"; }
+        return word != "unknown" && word == machine();
+    }
+
     /** the operating system as the runtime names it: "win" or "posix" */
     static def os_id() : string {
         return build.os;

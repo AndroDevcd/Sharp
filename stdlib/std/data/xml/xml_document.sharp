@@ -1,0 +1,518 @@
+mod std.data;
+
+import ( std.io )
+
+/**
+ * An XML document read from text: the root element with everything inside it.
+ *
+ *     doc := xml_document.parse("<?xml version=\"1.0\"?><library city=\"Oslo\"><book id=\"1\"/></library>");
+ *     doc.root().attribute("city")                 // "Oslo"
+ *     doc.root().child("book").attribute("id")     // "1"
+ *
+ *     doc := xml_document.load(new file("library.xml"));
+ *
+ * See xml_element for walking the tree.
+ *
+ * WHAT IS READ
+ *   - elements, attributes (in "" or ''), text, CDATA sections, the five named entities (&lt; &gt; &amp;
+ *     &quot; &apos;) and character references (&#65; &#x41;); the text is UTF-8
+ *   - the declaration (<?xml version="1.0" encoding="UTF-8"?>) at the very start: version() and
+ *     encoding() say what it said. The encoding is not acted on: the text is read as the UTF-8 it is
+ *   - line ends: a CR LF or a lone CR in text and in attribute values is a LF; a tab or a line end in an
+ *     attribute value is read as a space (a reference, &#10;, stays what it says) - as the XML standard has it
+ *   - comments, processing instructions and the document type declaration are read past and not kept
+ *
+ * WHAT IS REFUSED, with parse_exception and the line and column ("xml: line 3, column 9: ..."):
+ *   - an end tag that is not the one expected, an element never closed, an attribute given twice,
+ *     an attribute without a value in quotes, a '<' in an attribute value, a name that is none
+ *   - more than one root element, text outside the root, no root at all
+ *   - an entity that is not one of the five: THERE ARE NO ENTITY DEFINITIONS. A document type
+ *     declaration may declare entities - they are ignored, and using one is an error. Nothing is ever
+ *     fetched from a file or a network, and no entity can grow into a huge text (the attacks known as
+ *     "billion laughs" and "external entities" have nothing to work with)
+ *   - elements nested deeper than 1000 levels
+ *
+ * The reading is one pass over the text with no recursion, and has no limit but memory: a document of
+ * megabytes is read in the time it takes to write down the elements.
+ */
+class xml_document {
+    /** how deep elements may be nested */
+    static const max_depth : _int64 = 1000;
+
+    private top : xml_element;
+    private declared_version : string = "1.0";
+    private declared_encoding : string? = null;
+
+    /** (the reader makes these) */
+    xml_document(root: xml_element, version: string, encoding: string?) {
+        top = root;
+        declared_version = version;
+        declared_encoding = encoding;
+    }
+
+    /**
+     * The document in `text`.
+     * Throws parse_exception for text that is not well formed XML (see the top of this class).
+     */
+    static def parse(text: string) : xml_document {
+        return parse(text, false);
+    }
+
+    /**
+     * The document in `text`; with `keep_white_space` the text that is nothing but white space between the
+     * elements of an element is kept too (it is dropped otherwise: the indentation of a pretty printed file).
+     */
+    static def parse(text: string, keep_white_space: bool) : xml_document {
+        reader := new xml_reader(text, keep_white_space);
+        return reader.read();
+    }
+
+    /**
+     * The document in the file `source`.
+     * Throws io_exception when the file does not exist or is a directory, parse_exception for text that is not well formed.
+     */
+    static def load(source: file) : xml_document {
+        return parse(source.read_text());
+    }
+
+    /** the root element */
+    def root() : xml_element {
+        return top;
+    }
+
+    /** the version the declaration says; "1.0" when there is no declaration */
+    def version() : string {
+        return declared_version;
+    }
+
+    /** the encoding the declaration says, or null when it says none (or there is no declaration) */
+    def encoding() : string? {
+        return declared_encoding;
+    }
+
+    /** the document as XML text with a declaration, `spaces` spaces of indentation to a level (0: all on one line) */
+    def to_xml(spaces: _int64) : string {
+        writer := new xml_writer();
+        writer.set_indent(spaces);
+        writer.declaration();
+        top.write_to(writer);
+        return writer.to_string()!!;
+    }
+
+    /** the document as XML text with a declaration, all on one line */
+    override def to_string() : string? {
+        return to_xml(0);
+    }
+}
+
+/** the reader of one XML text: where it is, the open elements, what it has found so far */
+class xml_reader {
+    private data : _int8[];
+    private size : _int64 = 0;
+    private at : _int64 = 0;
+    private keep_white : bool;
+
+    xml_reader(text: string, keep_white_space: bool) {
+        size = sizeof(text.data);
+        data = size == 0 ? new _int8[0] : text.data!!;
+        keep_white = keep_white_space;
+    }
+
+    private def fail(what: string, place: _int64) {
+        line : _int64 = 1;
+        column : _int64 = 1;
+        limit : _int64 = place < size ? place : size;
+        for(i : _int64 = 0; i < limit; i++) {
+            if(data[i] == '\n') {
+                line++;
+                column = 1;
+            } else {
+                column++;
+            }
+        }
+        throw new parse_exception("xml: line " + io_strings.int_to_string(line) + ", column " + io_strings.int_to_string(column) + ": " + what);
+    }
+
+    private static def is_space(ch: _int64) : bool {
+        return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r';
+    }
+
+    /** a character a name can start with: a letter, '_', ':' or any byte of a multi-byte character */
+    private static def starts_name(ch: _int64) : bool {
+        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_' || ch == ':' || ch < 0;
+    }
+
+    private static def in_name(ch: _int64) : bool {
+        return starts_name(ch) || (ch >= '0' && ch <= '9') || ch == '-' || ch == '.';
+    }
+
+    private def skip_spaces() {
+        while(at < size && is_space(data[at])) {
+            at++;
+        }
+    }
+
+    /** does the text have `word` at `place`? */
+    private def has_at(place: _int64, word: string) : bool {
+        n : _int64 = sizeof(word.data);
+        if(place + n > size) {
+            return false;
+        }
+        for(i : _int64 = 0; i < n; i++) {
+            if(data[place + i] != word.data[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** the place where `word` is, from `from` on; -1 when it is not there */
+    private def find_word(word: string, from: _int64) : _int64 {
+        first : _int64 = word.data[0];
+        last : _int64 = size - sizeof(word.data);
+        for(i : _int64 = from; i <= last; i++) {
+            if(data[i] == first && has_at(i, word)) {
+                return i;
+            }
+        }
+        return 0 - 1;
+    }
+
+    private def read_name() : string {
+        begin : _int64 = at;
+        if(at >= size || !starts_name(data[at])) {
+            fail("a name is expected here", at);
+        }
+        at++;
+        while(at < size && in_name(data[at])) {
+            at++;
+        }
+        return new string(data, begin, at);
+    }
+
+    /** one code point as UTF-8 */
+    private def append_code_point(buf: char_buffer, code: _int64) {
+        if(code < 128) {
+            buf.append_char(code);
+        } else if(code < 2048) {
+            buf.append_char(192 | (code >> 6));
+            buf.append_char(128 | (code & 63));
+        } else if(code < 65536) {
+            buf.append_char(224 | (code >> 12));
+            buf.append_char(128 | ((code >> 6) & 63));
+            buf.append_char(128 | (code & 63));
+        } else {
+            buf.append_char(240 | (code >> 18));
+            buf.append_char(128 | ((code >> 12) & 63));
+            buf.append_char(128 | ((code >> 6) & 63));
+            buf.append_char(128 | (code & 63));
+        }
+    }
+
+    /** the reference that starts at `place` (the '&'): written into `buf`; returns the place behind its ';' */
+    private def reference(buf: char_buffer, place: _int64) : _int64 {
+        stop : _int64 = place + 1;
+        while(stop < size && stop - place < 12 && data[stop] != ';' && data[stop] != '<' && data[stop] != '&') {
+            stop++;
+        }
+        if(stop >= size || data[stop] != ';') {
+            fail("a '&' that does not begin a reference ending in ';' (write &amp; for the character)", place);
+        }
+        body := new string(data, place + 1, stop);
+        if(body == "lt") { buf.append_char('<'); }
+        else if(body == "gt") { buf.append_char('>'); }
+        else if(body == "amp") { buf.append_char('&'); }
+        else if(body == "quot") { buf.append_char('"'); }
+        else if(body == "apos") { buf.append_char(39); }
+        else if(sizeof(body.data) > 1 && body.data[0] == '#') {
+            code : _int64 = 0;
+            digits : _int64 = 0;
+            hex : bool = body.data[1] == 'x';
+            for(i : _int64 = hex ? 2 : 1; i < sizeof(body.data); i++) {
+                ch : _int64 = body.data[i];
+                value : _int64 = 0 - 1;
+                if(ch >= '0' && ch <= '9') { value = ch - '0'; }
+                else if(hex && ch >= 'a' && ch <= 'f') { value = ch - 'a' + 10; }
+                else if(hex && ch >= 'A' && ch <= 'F') { value = ch - 'A' + 10; }
+                if(value < 0) {
+                    fail("not a character reference: &" + body + ";", place);
+                }
+                code = code * (hex ? 16 : 10) + value;
+                digits++;
+                if(code > 1114111) {
+                    fail("a character reference past the last code point: &" + body + ";", place);
+                }
+            }
+            if(digits == 0 || code == 0 || (code >= 55296 && code <= 57343)) {
+                fail("not a character that XML allows: &" + body + ";", place);
+            }
+            append_code_point(buf, code);
+        } else {
+            fail("an entity that is not defined: &" + body + "; (there are only lt, gt, amp, quot and apos)", place);
+        }
+        return stop + 1;
+    }
+
+    /**
+     * The text of data[from, to) as it means: references resolved, line ends made LF; with `in_attribute` a tab or a
+     * line end written in it becomes a space. Plain text (no '&', no CR) is cut out as it is.
+     */
+    private def decoded(from: _int64, to: _int64, in_attribute: bool) : string {
+        plain : bool = true;
+        for(i : _int64 = from; i < to; i++) {
+            ch : _int64 = data[i];
+            if(ch == '&' || ch == '\r' || (in_attribute && (ch == '\n' || ch == '\t'))) {
+                plain = false;
+                break;
+            }
+        }
+        if(plain) {
+            return new string(data, from, to);
+        }
+        buf := new char_buffer(to - from + 8);
+        i : _int64 = from;
+        while(i < to) {
+            ch : _int64 = data[i];
+            if(ch == '&') {
+                i = reference(buf, i);
+            } else if(ch == '\r') {
+                buf.append_char(in_attribute ? ' ' : '\n');
+                i++;
+                if(i < to && data[i] == '\n') { i++; }
+            } else if(in_attribute && (ch == '\n' || ch == '\t')) {
+                buf.append_char(' ');
+                i++;
+            } else {
+                buf.append_char(ch);
+                i++;
+            }
+        }
+        return buf.build();
+    }
+
+    /** the declaration "<?xml ... ?>" that starts at `at`: its pseudo attributes; `at` goes behind it */
+    private def declaration() : string[] {
+        begin : _int64 = at;
+        stop : _int64 = find_word("?>", at);
+        if(stop < 0) {
+            fail("the declaration is never closed with ?>", begin);
+        }
+        said := new string[2];
+        said[0] = "1.0";
+        at += 5;
+        while(at < stop) {
+            skip_spaces();
+            if(at >= stop) { break; }
+            key := read_name();
+            skip_spaces();
+            if(at >= stop || data[at] != '=') {
+                fail("the declaration has \"" + key + "\" without = and a value", at);
+            }
+            at++;
+            skip_spaces();
+            if(at >= stop || (data[at] != '"' && data[at] != 39)) {
+                fail("the value of \"" + key + "\" in the declaration is not in quotes", at);
+            }
+            quote : _int64 = data[at];
+            at++;
+            value_start : _int64 = at;
+            while(at < stop && data[at] != quote) { at++; }
+            if(at >= stop) {
+                fail("the value of \"" + key + "\" in the declaration is never closed", value_start);
+            }
+            value := new string(data, value_start, at);
+            at++;
+            if(key == "version") { said[0] = value; }
+            else if(key == "encoding") { said[1] = value; }
+        }
+        at = stop + 2;
+        return said;
+    }
+
+    /** "<!DOCTYPE ...>" read past (an inner part in [ ] with it); nothing in it is kept or fetched */
+    private def skip_doctype() {
+        begin : _int64 = at;
+        at += 9;
+        depth : _int64 = 0;
+        while(at < size) {
+            ch : _int64 = data[at];
+            if(ch == '[') { depth++; }
+            else if(ch == ']') { depth--; }
+            else if(ch == '"' || ch == 39) {
+                close : _int64 = ch;
+                at++;
+                while(at < size && data[at] != close) { at++; }
+            }
+            else if(ch == '<' && has_at(at, "<!--")) {
+                stop : _int64 = find_word("-->", at + 4);
+                if(stop < 0) { fail("a comment is never closed with -->", at); }
+                at = stop + 2;
+            }
+            else if(ch == '>' && depth <= 0) {
+                at++;
+                return;
+            }
+            at++;
+        }
+        fail("the document type declaration is never closed", begin);
+    }
+
+    /** the whole text: the root element and what is in it */
+    def read() : xml_document {
+        // a byte order mark
+        if(size >= 3 && (data[0] & 255) == 239 && (data[1] & 255) == 187 && (data[2] & 255) == 191) {
+            at = 3;
+        }
+        said := new string[2];
+        said[0] = "1.0";
+        if(has_at(at, "<?xml") && at + 5 < size && is_space(data[at + 5])) {
+            said = declaration();
+        }
+
+        stack := new list<xml_element>();
+        root : xml_element? = null;
+        finished : bool = false;
+
+        while(at < size) {
+            ch : _int64 = data[at];
+            if(ch != '<') {
+                // ---- text
+                begin : _int64 = at;
+                while(at < size && data[at] != '<') { at++; }
+                if(stack.size() == 0) {
+                    // before and after the root only white space may be
+                    for(i : _int64 = begin; i < at; i++) {
+                        if(!is_space(data[i])) {
+                            fail("text outside the root element", i);
+                        }
+                    }
+                } else {
+                    stack.at(stack.size() - 1).add_text(decoded(begin, at, false));
+                }
+                continue;
+            }
+            if(at + 1 >= size) {
+                fail("a '<' at the very end of the text", at);
+            }
+            following : _int64 = data[at + 1];
+            if(following == '?') {
+                stop : _int64 = find_word("?>", at + 2);
+                if(stop < 0) { fail("a processing instruction is never closed with ?>", at); }
+                at = stop + 2;
+            } else if(following == '!') {
+                if(has_at(at, "<!--")) {
+                    stop : _int64 = find_word("-->", at + 4);
+                    if(stop < 0) { fail("a comment is never closed with -->", at); }
+                    at = stop + 3;
+                } else if(has_at(at, "<![CDATA[")) {
+                    if(stack.size() == 0) { fail("a CDATA section outside the root element", at); }
+                    stop : _int64 = find_word("]]>", at + 9);
+                    if(stop < 0) { fail("a CDATA section is never closed with ]]>", at); }
+                    stack.at(stack.size() - 1).add_text(new string(data, at + 9, stop));
+                    at = stop + 3;
+                } else if(has_at(at, "<!DOCTYPE")) {
+                    if(root != null || stack.size() > 0) { fail("a document type declaration inside the document", at); }
+                    skip_doctype();
+                } else {
+                    fail("not a comment, a CDATA section or a document type declaration", at);
+                }
+            } else if(following == '/') {
+                // ---- an end tag
+                begin : _int64 = at;
+                if(stack.size() == 0) { fail("an end tag with no element open", at); }
+                at += 2;
+                closing := read_name();
+                skip_spaces();
+                if(at >= size || data[at] != '>') {
+                    fail("the end tag </" + closing + " is not closed with >", at);
+                }
+                at++;
+                innermost := stack.at(stack.size() - 1);
+                if(!io_strings.equals(innermost.name(), closing)) {
+                    fail("</" + closing + "> where </" + innermost.name() + "> was expected", begin);
+                }
+                innermost.end_element(keep_white);
+                stack.remove_at(stack.size() - 1);
+                if(stack.size() == 0) { finished = true; }
+            } else {
+                // ---- a start tag
+                begin : _int64 = at;
+                if(finished) { fail("a second root element (a document has one)", at); }
+                if(stack.size() >= xml_document.max_depth) {
+                    fail("elements nested deeper than " + io_strings.int_to_string(xml_document.max_depth) + " levels", at);
+                }
+                at++;
+                tag := read_name();
+                parent : xml_element? = null;
+                if(stack.size() > 0) {
+                    parent = stack.at(stack.size() - 1);
+                }
+                element := new xml_element(tag, parent);
+                self_closing : bool = false;
+                while(true) {
+                    had_space : bool = at < size && is_space(data[at]);
+                    skip_spaces();
+                    if(at >= size) {
+                        fail("the start tag <" + tag + " is never closed", begin);
+                    }
+                    if(data[at] == '>') {
+                        at++;
+                        break;
+                    }
+                    if(data[at] == '/') {
+                        if(at + 1 >= size || data[at + 1] != '>') { fail("a '/' in a start tag that is not followed by >", at); }
+                        at += 2;
+                        self_closing = true;
+                        break;
+                    }
+                    if(!had_space) {
+                        fail("white space is expected between the attributes of <" + tag, at);
+                    }
+                    key_at : _int64 = at;
+                    key := read_name();
+                    skip_spaces();
+                    if(at >= size || data[at] != '=') {
+                        fail("the attribute \"" + key + "\" has no = and value", at);
+                    }
+                    at++;
+                    skip_spaces();
+                    if(at >= size || (data[at] != '"' && data[at] != 39)) {
+                        fail("the value of the attribute \"" + key + "\" is not in quotes", at);
+                    }
+                    quote : _int64 = data[at];
+                    at++;
+                    value_start : _int64 = at;
+                    while(at < size && data[at] != quote) {
+                        if(data[at] == '<') { fail("a '<' in the value of the attribute \"" + key + "\" (write &lt;)", at); }
+                        at++;
+                    }
+                    if(at >= size) {
+                        fail("the value of the attribute \"" + key + "\" is never closed", value_start);
+                    }
+                    value := decoded(value_start, at, true);
+                    at++;
+                    if(!element.put_attribute(key, value)) {
+                        fail("the attribute \"" + key + "\" is given twice in <" + tag + ">", key_at);
+                    }
+                }
+                if(parent == null) {
+                    root = element;
+                } else {
+                    parent!!.add_child(element);
+                }
+                if(self_closing) {
+                    if(stack.size() == 0) { finished = true; }
+                } else {
+                    stack.add(element);
+                }
+            }
+        }
+        if(stack.size() > 0) {
+            fail("the element <" + stack.at(stack.size() - 1).name() + "> is never closed", size);
+        }
+        if(root == null) {
+            fail("there is no root element", size);
+        }
+        return new xml_document(root!!, said[0], said[1]);
+    }
+}

@@ -83,6 +83,8 @@ class analysed_program {
     main_function : sharp_function?;        // the entry point; null when there is none
     main_form : _int64 = MAIN_NONE;         // MAIN_...: which of the four forms it has
     startup_function : sharp_function?;     // platform.kernel#platform.srt_init: the VM starts here and it calls main
+    annotation_init : sharp_function?;      // platform.kernel#platform.annotation_init: filled in by the generator too (the program's annotations)
+    annotation_needs : list<sharp_declaration>?;    // what the objects of the program's annotations use (usage/usage.sharp): kept with annotation_init
     platform_class : sharp_class?;          // platform.kernel#platform: its static_init / tls_init are filled in by the generator
     required_classes : list<sharp_class>;   // the classes the VM itself makes objects of (exceptions, string, thread ...):
                                             // always emitted, whether the program names them or not

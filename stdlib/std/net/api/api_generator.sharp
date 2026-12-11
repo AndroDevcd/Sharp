@@ -1,0 +1,445 @@
+mod std.net.api;
+
+import ( std.io, std.generate )
+
+/**
+ * Writes the class for an interface with `@api` (api.sharp says what the
+ * programmer sees). The class is THIN: each function packs its arguments
+ * into a request as the annotations say, hands it to api_client, and reads
+ * the answer into the result type. Sending, interceptors, retries and the
+ * log are ordinary library code (api_client, std.net#http_service).
+ *
+ *      @GET("/users/{name}/repos")
+ *      def repos(name: string, @query("per_page") count: _int64) : list<repo>;
+ *
+ *      override def repos(name: std#string, count: _int64) : std#list<shop#repo> {
+ *          sharp_api_request := api_request("GET", "/users/{name}/repos");
+ *          sharp_api_request.path("name", name);
+ *          sharp_api_request.query("per_page", count);
+ *          sharp_api_from := new std.data#json_reader(api_send(sharp_api_request).text());
+ *          sharp_api_items := new std#list<shop#repo>();
+ *          sharp_api_from.begin_array();
+ *          while(sharp_api_from.next_item()) { sharp_api_items.add(shop#repo.read_json(sharp_api_from)); }
+ *          sharp_api_from.finish();
+ *          return sharp_api_items;
+ *      }
+ *
+ * Everything that cannot be written is an error at the interface that names
+ * the function and the parameter.
+ */
+class api_generator base generator<api> {
+    private static const JSON : string = "std.json#json";
+
+    override def write(target: declared, code: generated_code) {
+        settings := target.find<api>();
+        if(settings == null) { return; }
+        if(target.kind != "interface") {
+            code.error(target, "@api goes in front of an interface - its functions without bodies are the requests; `" + target.name + "` is a " + target.kind);
+            return;
+        }
+        if(target.type_parameters.size() > 0) {
+            code.error(target, "@api does not go on an interface with type parameters (`" + target.name + "<" + target.type_parameters.at(0) + ">`)");
+            return;
+        }
+        class_name : string = settings!!.name;
+        if(class_name == "") { class_name = target.name + "_api"; }
+
+        setup := new list<string>();
+        if(settings!!.base_url != "") { setup.add(`api_default_base_url(${generated_code.literal(settings!!.base_url)});`); }
+        for_all := target.find<headers>();
+        if(for_all != null) {
+            foreach(line in for_all!!.lines) {
+                parts := header_parts(line);
+                if(parts == null) {
+                    code.error(target, "@headers of `" + target.name + "`: `" + line + "` is not `name: value`");
+                    return;
+                }
+                setup.add(`header(${parts!![0]}, ${parts!![1]});`);
+            }
+        }
+
+        functions := new list<string>();
+        foreach(function in target.functions) {
+            if(function.is_static) { continue; }
+            written := function_written(target, function, code);
+            if(written == "") { return; }
+            functions.add(written);
+        }
+
+        code.add(`
+            /** written by std.net.api#api_generator for \`@api interface ${target.name}\`: the client that talks to the server */
+            class $class_name base std.net.api#api_client : ${target.full_name} {
+                $class_name() {
+                    ${generated_code.lines(setup)}
+                }
+
+                ${generated_code.lines(functions)}
+            }
+        `);
+    }
+
+    /** one function of the interface as a function of the client; "" when it cannot be written (said with code.error) */
+    private def function_written(target: declared, function: declared_function, code: generated_code) : string {
+        where : string = "`" + target.name + "." + function.name + "`";
+
+        // ---- which request
+        method : string = "";
+        route : string = "";
+        verbs : _int64 = 0;
+        of_get := function.find<GET>();
+        if(of_get != null) { method = "GET"; route = of_get!!.route; verbs++; }
+        of_post := function.find<POST>();
+        if(of_post != null) { method = "POST"; route = of_post!!.route; verbs++; }
+        of_put := function.find<PUT>();
+        if(of_put != null) { method = "PUT"; route = of_put!!.route; verbs++; }
+        of_patch := function.find<PATCH>();
+        if(of_patch != null) { method = "PATCH"; route = of_patch!!.route; verbs++; }
+        of_delete := function.find<DELETE>();
+        if(of_delete != null) { method = "DELETE"; route = of_delete!!.route; verbs++; }
+        of_head := function.find<HEAD>();
+        if(of_head != null) { method = "HEAD"; route = of_head!!.route; verbs++; }
+        if(verbs == 0) {
+            code.error(target, where + " does not say which request it is: put @GET(\"/route\"), @POST, @PUT, @PATCH, @DELETE or @HEAD in front of it");
+            return "";
+        }
+        if(verbs > 1) {
+            code.error(target, where + " has more than one of @GET, @POST, @PUT, @PATCH, @DELETE, @HEAD: a function is one request");
+            return "";
+        }
+        in_route : list<string> = names_in(route);
+        filled := new list<string>();
+        sends_body : bool = method == "POST" || method == "PUT" || method == "PATCH";
+
+        lines := new list<string>();
+        lines.add(`sharp_api_request := api_request("$method", ${generated_code.literal(route)});`);
+        only := function.find<headers>();
+        if(only != null) {
+            foreach(line in only!!.lines) {
+                parts := header_parts(line);
+                if(parts == null) {
+                    code.error(target, "@headers of " + where + ": `" + line + "` is not `name: value`");
+                    return "";
+                }
+                lines.add(`sharp_api_request.header(${parts!![0]}, ${parts!![1]});`);
+            }
+        }
+
+        // ---- the parameters
+        // (a form with a file in it goes out in parts, and then every field of it is a part)
+        in_parts : bool = false;
+        foreach(parameter in function.parameters) {
+            if(parameter.type.is_known && parameter.type.class_name == "std.net#upload" && !parameter.type.is_array) { in_parts = true; }
+        }
+        takes := new string_builder("");
+        has_body : bool = false;
+        has_form : bool = false;
+        foreach(parameter in function.parameters) {
+            what : string = "the parameter `" + parameter.name + "` of " + where;
+            if(!parameter.type.is_known) {
+                code.error(target, what + " has no type");
+                return "";
+            }
+            if(takes.size() > 0) { takes.append(", "); }
+            takes.append(parameter.name + ": " + parameter.type.source);
+
+            as_path := parameter.find<path>();
+            as_query := parameter.find<query>();
+            as_header := parameter.find<header>();
+            as_body : bool = parameter.has<body>();
+            as_form := parameter.find<form>();
+            said : _int64 = 0;
+            if(as_path != null) { said++; }
+            if(as_query != null) { said++; }
+            if(as_header != null) { said++; }
+            if(as_body) { said++; }
+            if(as_form != null) { said++; }
+            if(said > 1) {
+                code.error(target, what + " has more than one of @path, @query, @header, @body, @form: a parameter goes to one place");
+                return "";
+            }
+            is_upload : bool = parameter.type.class_name == "std.net#upload" && !parameter.type.is_array;
+
+            // what it is when nothing says so
+            role : string = "query";
+            named : string = parameter.name;
+            if(as_path != null) { role = "path"; if(as_path!!.name != "") { named = as_path!!.name; } }
+            else if(as_query != null) { if(as_query!!.name != "") { named = as_query!!.name; } }
+            else if(as_header != null) { role = "header"; named = as_header!!.name; }
+            else if(as_body) { role = "body"; }
+            else if(as_form != null) { role = "form"; if(as_form!!.name != "") { named = as_form!!.name; } }
+            else if(in_route.contains(parameter.name)) { role = "path"; }
+            else if(is_upload) { role = "form"; }
+            else if(sends_body && is_json_body(parameter.type)) { role = "body"; }
+
+            value : string = parameter.name;
+            if(parameter.type.is_nullable) { value = value + "!!"; }
+            line : string = "";
+            if(role == "form") {
+                if(!sends_body) {
+                    code.error(target, what + " is a field of a form, and " + where + " is a " + method + ": a form is the body of a @POST, @PUT or @PATCH");
+                    return "";
+                }
+                has_form = true;
+            }
+            if(is_upload) {
+                if(role != "form") {
+                    code.error(target, what + " is a std.net#upload - a file sent with a form - and goes as a " + role + " value: put @form in front of it");
+                    return "";
+                }
+                line = `sharp_api_request.part(${generated_code.literal(named)}, $value);`;
+            } else if(role == "form") {
+                text : string = form_value(parameter.type, value, in_parts);
+                if(text == "") {
+                    code.error(target, what + " is a field of a form and is a `" + parameter.type.source + "`: a field is text, a number, bool or an enum - or a std.net#upload, a file");
+                    return "";
+                }
+                if(in_parts) { line = `sharp_api_request.part(${generated_code.literal(named)}, $text);`; }
+                else { line = `sharp_api_request.form(${generated_code.literal(named)}, $text);`; }
+            } else if(role == "body") {
+                if(has_body) {
+                    code.error(target, where + " has two bodies (`" + parameter.name + "` is the second): a request has one");
+                    return "";
+                }
+                has_body = true;
+                line = body_written(parameter.type, value);
+                if(line == "") {
+                    code.error(target, what + " is the body and is a `" + parameter.type.source + "`: a body is a class with @json (put @json of std.json in front of the class), "
+                                       + "a list of those, text that is JSON already, or a std.data#json_value");
+                    return "";
+                }
+            } else {
+                text : string = plain_value(parameter.type, value);
+                if(text == "" || (role == "path" && parameter.type.is_bool) || (role == "header" && !parameter.type.is_text)) {
+                    wanted : string = "text, a number, bool or an enum";
+                    if(role == "path") { wanted = "text, a number or an enum"; }
+                    if(role == "header") { wanted = "text"; }
+                    hint : string = "";
+                    if(said == 0 && role == "query") { hint = " (to send it as the body, put @body in front of it)"; }
+                    code.error(target, what + " is a " + role + " value and is a `" + parameter.type.source + "`: a " + role + " value is " + wanted + hint);
+                    return "";
+                }
+                if(role == "path") {
+                    if(parameter.type.is_nullable) {
+                        code.error(target, what + " fills `{" + named + "}` of the route and may be null (`" + parameter.type.source + "`): a part of the route is always there");
+                        return "";
+                    }
+                    if(!in_route.contains(named)) {
+                        code.error(target, what + " is @path(\"" + named + "\"), and the route `" + route + "` has no `{" + named + "}`");
+                        return "";
+                    }
+                    filled.add(named);
+                }
+                line = `sharp_api_request.$role(${generated_code.literal(named)}, $text);`;
+            }
+            if(parameter.type.is_nullable) { line = `if(${parameter.name} != null) { $line }`; }
+            lines.add(line);
+        }
+        if(has_body && has_form) {
+            code.error(target, where + " sends a body and the fields of a form: a form IS the body of its request, so it is one or the other");
+            return "";
+        }
+        foreach(part in in_route) {
+            if(!filled.contains(part)) {
+                code.error(target, "the route of " + where + " has `{" + part + "}` and no parameter fills it: name a parameter `" + part + "`, or put @path(\"" + part + "\") in front of one");
+                return "";
+            }
+        }
+
+        // ---- the answer
+        result : string = "";
+        back : string = "";
+        if(function.result == null || !function.result!!.is_known) {
+            back = `api_send(sharp_api_request);`;
+        } else {
+            type : declared_type = function.result!!;
+            result = " : " + type.source;
+            back = answer_read(type);
+            if(back == "") {
+                code.error(target, where + " gives back a `" + type.source + "`: what comes back is a class with @json (put @json of std.json in front of the class), "
+                                   + "a list of those, string, std.data#json_value, std.net#http_response, or nothing");
+                return "";
+            }
+        }
+
+        written : string = `
+            override def ${function.name}(${takes.build()})$result {
+                ${generated_code.lines(lines)}
+                $back
+            }
+        `;
+        if(!function.has<async>() && !target.has<async>()) { return written; }
+
+        // ---- @async: the same request, sent by a coroutine; what comes back is waited for when it is wanted
+        later : string = function.name + "_async";
+        if(target.has_member(later)) {
+            code.error(target, where + " is @async, which writes `" + later + "` - and `" + target.name + "` has a `" + later + "` of its own");
+            return "";
+        }
+        if(result == "") {
+            return written + `
+                /** ${function.name}, sent without waiting: \`join()\` waits until it is done */
+                def $later(${takes.build()}) : std.io.coroutines#job {
+                    ${generated_code.lines(lines)}
+                    return std.io.coroutines#launch_on(std.io.coroutines#dispatchers.io(), { ->
+                        $back
+                    });
+                }
+            `;
+        }
+        gives : string = function.result!!.source;
+        return written + `
+            /** ${function.name}, sent without waiting: \`await()\` gives the answer when it is there */
+            def $later(${takes.build()}) : std.io.coroutines#deferred<$gives> {
+                ${generated_code.lines(lines)}
+                return std.io.coroutines#async<$gives>.start_on(std.io.coroutines#dispatchers.io(), { -> ($gives)
+                    $back
+                });
+            }
+        `;
+    }
+
+    // ------------------------------------------------------------------ the pieces
+
+    /** `{owner}` and `{repo}` of "/repos/{owner}/{repo}": owner, repo */
+    static def names_in(route: string) : list<string> {
+        names := new list<string>();
+        open : _int64 = 0 - 1;
+        for(i : _int64 = 0; i < route.size(); i++) {
+            ch : _int64 = route.at(i).value;
+            if(ch == '{') { open = i; }
+            else if(ch == '}' && open >= 0) {
+                if(i > open + 1) { names.add(route.substring(open + 1, i)); }
+                open = 0 - 1;
+            }
+        }
+        return names;
+    }
+
+    /** "Accept: text/json" as two literals, the name and the value; null when it is not `name: value` */
+    private def header_parts(line: string) : string[]? {
+        colon : _int64 = 0 - 1;
+        for(i : _int64 = 0; i < line.size() && colon < 0; i++) {
+            if(line.at(i).value == ':') { colon = i; }
+        }
+        if(colon <= 0) { return null; }
+        parts := new string[2];
+        parts[0] = generated_code.literal(io_strings.trim(line.substring(0, colon)));
+        parts[1] = generated_code.literal(io_strings.trim(line.substring(colon + 1, line.size())));
+        return parts;
+    }
+
+    /** the class a type names with its type arguments, as source: `shop#page<shop#user>` (the type without its `?`) */
+    static def whole_name(type: declared_type) : string {
+        if(type.is_nullable && type.source.ends_with("?")) { return type.source.substring(0, type.source.size() - 1); }
+        return type.source;
+    }
+
+    static def has_json(type: declared_type) : bool {
+        return type.has_annotation(JSON);
+    }
+
+    /** `list<x>`: x; null for anything else */
+    static def item_of(type: declared_type) : declared_type? {
+        if(type.class_name != "std#list" || type.arguments.size() != 1) { return null; }
+        return type.arguments.at(0);
+    }
+
+    /** a class with @json, or a list of them: what is a body when nothing says so */
+    static def is_json_body(type: declared_type) : bool {
+        if(has_json(type)) { return true; }
+        item := item_of(type);
+        return item != null && has_json(item!!);
+    }
+
+    /** one of the library's number classes: an object that holds a number */
+    private def is_number_class(name: string) : bool {
+        return name == "std#int" || name == "std#long" || name == "std#short" || name == "std#double" || name == "std#uint"
+            || name == "std#ulong" || name == "std#ushort" || name == "std#char" || name == "std#uchar" || name == "std#byte";
+    }
+
+    /** `value` as what request.path / query / header take; "" for a type that is none of text, number, bool, enum */
+    private def plain_value(type: declared_type, value: string) : string {
+        if(type.is_array) { return ""; }
+        if(type.is_text || type.is_number || type.is_bool) { return value; }
+        if(is_number_class(type.class_name)) { return value + ".value"; }
+        if(type.is_enum) { return value + ".to_string()"; }
+        return "";
+    }
+
+    /**
+     * `value` as the text of a form's field; "" for a type that is none of text, number, bool,
+     * enum. In parts every field is text; a plain form takes a number as it is.
+     */
+    private def form_value(type: declared_type, value: string, in_parts: bool) : string {
+        if(type.is_array) { return ""; }
+        if(type.is_text) { return value; }
+        if(type.is_bool) { return `std.net#http_text.of_bool($value)`; }
+        if(type.is_number) {
+            if(in_parts) { return `std.net#http_text.of_number($value)`; }
+            return value;
+        }
+        if(is_number_class(type.class_name)) {
+            if(in_parts) { return `std.net#http_text.of_number($value.value)`; }
+            return value + ".value";
+        }
+        if(type.is_enum) { return value + ".to_string()"; }
+        return "";
+    }
+
+    /** the statement that makes `value` the body of sharp_api_request; "" for a type that cannot be one */
+    private def body_written(type: declared_type, value: string) : string {
+        if(type.is_array) { return ""; }
+        if(has_json(type)) { return `sharp_api_request.body($value.to_json(), "application/json");`; }
+        if(type.is_text) { return `sharp_api_request.body($value, "application/json");`; }
+        if(type.class_name == "std.data#json_value") { return `sharp_api_request.body($value);`; }
+        item := item_of(type);
+        if(item != null && has_json(item!!)) {
+            return `
+                sharp_api_out := new std.data#json_output();
+                sharp_api_out.begin_array();
+                foreach(sharp_api_item in $value) {
+                    sharp_api_out.next_item();
+                    sharp_api_item.write_json(sharp_api_out);
+                }
+                sharp_api_out.end_array();
+                sharp_api_request.body(sharp_api_out.build(), "application/json");
+            `;
+        }
+        return "";
+    }
+
+    /** the statements that send sharp_api_request and give back the answer as `type`; "" for a type that cannot come back */
+    private def answer_read(type: declared_type) : string {
+        if(type.is_array) { return ""; }
+        if(type.class_name == "std.net#http_response" && !type.is_nullable) { return `return api_send_any(sharp_api_request);`; }
+        if(type.is_text && !type.is_nullable) { return `return api_send(sharp_api_request).text();`; }
+        if(type.class_name == "std.data#json_value" && !type.is_nullable) { return `return api_send(sharp_api_request).json();`; }
+        if(has_json(type)) {
+            if(type.is_nullable) {
+                // (the server's "there is no such thing" as a value)
+                return `
+                    sharp_api_answer := api_send_or_missing(sharp_api_request);
+                    if(sharp_api_answer == null) { return null; }
+                    return ${whole_name(type)}.from_json(sharp_api_answer!!.text());
+                `;
+            }
+            return `return ${whole_name(type)}.from_json(api_send(sharp_api_request).text());`;
+        }
+        item := item_of(type);
+        if(item == null || type.is_nullable || item!!.is_nullable || item!!.is_array) { return ""; }
+        read : string = "";
+        if(has_json(item!!)) { read = `${whole_name(item!!)}.read_json(sharp_api_from)`; }
+        else if(item!!.is_text) { read = `sharp_api_from.text()`; }
+        else if(item!!.is_number) { read = `sharp_api_from.number()`; }
+        else if(item!!.is_bool) { read = `sharp_api_from.flag()`; }
+        else { return ""; }
+        return `
+            sharp_api_from := new std.data#json_reader(api_send(sharp_api_request).text());
+            sharp_api_items := new ${type.source}();
+            sharp_api_from.begin_array();
+            while(sharp_api_from.next_item()) { sharp_api_items.add($read); }
+            sharp_api_from.finish();
+            return sharp_api_items;
+        `;
+    }
+}

@@ -1,6 +1,6 @@
 mod std.crypto;
 
-import ( std.c, std.io, std.data, platform )
+import ( std.c, std.io, std.data, platform, platform.kernel )
 
 /**
  * RANDOM NUMBERS NOBODY CAN GUESS
@@ -37,6 +37,8 @@ class secure_random {
         if(count < 0) { throw new illegal_argument_exception("secure_random.bytes: the count cannot be negative"); }
         made := new _int8[count];
         if(count == 0) { return made; }
+        // the VM asks the system itself, in one step (the calls below are for a VM without its native library)
+        if(native_library.is_used() && native_door.random_bytes(made) == 1) { return made; }
         if(build.is_windows()) {
             // 2: the system's preferred generator
             status : _int64 = BCryptGenRandom(0, made, count, 2);

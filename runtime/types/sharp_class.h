@@ -48,6 +48,27 @@ struct sharp_class {
 CXX11_INLINE void init_struct(sharp_class *sc);
 bool are_classes_related(sharp_class*, sharp_class*);
 
+/*
+ * "IS AN OBJECT OF THIS CLASS A THAT?" AS ONE BIT
+ *
+ * `x is shape`, a cast, a `catch` ask are_classes_related, which walks the class's chain of bases
+ * and every interface on the way. The answer for a pair of classes never changes, so it is worked
+ * out once, when the program is loaded: a table of bits, a ROW for every class asked about
+ * ("wanted") with a bit for every class an object can be of. A test is then one bit - which the
+ * machine-code compiler reads itself, without a call (jit/x64/opcode/casts_and_locks.cpp).
+ *
+ *      class_relations[wanted * class_relation_row_bytes + (of >> 3)]  bit (of & 7)
+ *
+ * The table takes classes * classes / 8 bytes (1,500 classes: 280 KB, most of it never touched).
+ * class_relations stays null for a program with so many classes that it would pass 16 MB, and
+ * everybody then asks are_classes_related as before.
+ */
+extern uint8_t *class_relations;
+extern uint32_t class_relation_row_bytes;
+
+/** Fill class_relations. Called once at startup, when the classes are loaded. */
+void build_class_relations();
+
 /** Fill in instanceNumberSlots / staticNumberSlots of every class. Called once at startup. */
 void build_number_slot_maps();
 

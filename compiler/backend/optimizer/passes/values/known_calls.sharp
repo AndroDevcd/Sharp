@@ -1,0 +1,51 @@
+mod backend.optimizer.passes.values;
+
+import (
+    std.io,
+    backend.finalizer.ir
+)
+
+/**
+ * WHO KNOWS WHAT A CALL GIVES: asked by constant propagation for a call whose arguments are all known
+ *
+ *      int_constant %7, 12
+ *      int_constant %8, 18
+ *      call %9, greatest_common_divisor(%7, %8)        ->      int_constant %9, 6
+ *
+ * Constant propagation knows the values of the arguments where the call is
+ * made; what the function then gives is not its affair. It asks here, and
+ * turns the call into the number when the answer is yes.
+ *
+ * It is an interface so that this package need not know who answers: the
+ * evaluator (backend/evaluator), which runs the function's code while
+ * compiling. With `-ncompile-time-calls` nobody is asked.
+ */
+interface known_calls {
+    /**
+     * What the function `call` calls gives for these numbers as its arguments (`count` of them, in
+     * the order of the call's arguments; argument a is reals[a] when decimals[a] is 1, else
+     * wholes[a]): 1 and the number in `out` - whole or decimal -, or 0: not known, the call
+     * stays as it is.
+     */
+    def result_of(call: ir_instruction, wholes: _int64[], reals: decimal[], decimals: _int8[], count: _int64, out: folded) : _int64;
+
+    /**
+     * A STRETCH of a function's code - a loop - run from instruction `start` with what is known
+     * of the function's slots there: holds[s] says what slot s is (VALUE_...), wholes[s] /
+     * reals[s] the number. `inside` has a 1 for every instruction of the stretch.
+     *
+     * Answers the index of the first instruction outside the stretch that the code then reaches,
+     * with wholes / reals / holds changed to what the slots hold THERE - or -1: not known,
+     * nothing may be used of the three arrays.
+     */
+    def stretch_result(code: ir_function, start: _int64, inside: _int8[], wholes: _int64[], reals: decimal[], holds: _int8[]) : _int64;
+
+    /** a math function of known numbers became its result (constant propagation says so: for -Oreport) */
+    def math_folded();
+}
+
+/** what is known of a slot (stretch_result): the numbers of SLOT_INT, SLOT_DEC and SLOT_REF, and 0 for nothing */
+const VALUE_UNKNOWN : _int64 = 0;
+const VALUE_WHOLE   : _int64 = 1;
+const VALUE_DECIMAL : _int64 = 2;
+const VALUE_OBJECT  : _int64 = 3;   // a reference: only null can be said here (the number 0)

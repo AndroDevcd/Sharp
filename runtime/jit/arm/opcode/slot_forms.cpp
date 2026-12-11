@@ -221,6 +221,12 @@ emit_result ArmGenerator::emit_slot_forms() {
             m.slot_operation_constant(operations[op - Opcode::IAND_S], slot_number(triple1), slot_number(triple2), (int64_t) raw);
             return emitted;
         }
+        case Opcode::IDIV_S: case Opcode::IMOD_S:      // fp[a] = fp[b] / <second word>, and the remainder
+            m.v_load(V0, FP, slot_number(triple2));
+            m.v_constant(V1, (int64_t) raw);
+            if(op == Opcode::IDIV_S) quotient_into_v0(); else remainder_into_v0();
+            m.v_store(V0, FP, slot_number(triple1));
+            return emitted;
         case Opcode::JLT_K: case Opcode::JGT_K: case Opcode::JLE_K: case Opcode::JGE_K:
         case Opcode::JEQ_K: case Opcode::JNE_K:
         case Opcode::DJLT_K: case Opcode::DJGT_K: case Opcode::DJLE_K: case Opcode::DJGE_K:
@@ -231,6 +237,94 @@ emit_result ArmGenerator::emit_slot_forms() {
                 m.slot_decimal_jump_if_constant(slot_number(triple1), (double) triple2, conditions[op - Opcode::DJLT_K], triple3 != 0, labels[raw]);
             else
                 m.slot_jump_if_constant(slot_number(triple1), (int64_t) triple2, conditions[op - Opcode::JLT_K], triple3 != 0, labels[raw]);
+            return emitted;
+        }
+        // ---- fp[d] = the (fp[a] - low)-th of the `count` numbers behind the instruction, or `other`.
+        //      The numbers are read where they are, in the bytecode: each is the upper 24 bits of a NOP.
+        //          V0 = fp[a] - low;  V1 = other
+        //          if(V0 < count) V1 = (the word at code + pc + 5 + V0) >> 8
+        //          fp[d] = V1
+        case Opcode::VTAB_S: {
+            if(pc + 4 >= count) return cannot_compile;
+            const Int from = (int32_t) code[pc + 1];
+            const Int low = (int32_t) code[pc + 2];
+            const Int entries = (Int) (uint32_t) code[pc + 3];
+            const Int other = (int32_t) code[pc + 4];
+            if(entries <= 0 || pc + 5 + entries > count) return cannot_compile;
+            for(Int i = 0; i < entries; i++)
+                if(GET_OP(code[pc + 5 + i]) != Opcode::NOP) return cannot_compile;
+
+            int outside = m.label();
+            m.v_load(V0, FP, slot_number(from));
+            if(low != 0) {
+                m.v_constant(V1, (int64_t) low);
+                m.v_operation(V_SUB, V0, V0, V1);
+            }
+            m.v_constant(V1, (int64_t) other);
+            m.p_constant(PB, (uintptr_t) entries);
+            m.v_jump_if_not_below(V0, PB, outside);
+            m.v_to_pointer(PA, V0);
+            m.p_constant(PB, (uintptr_t) (code + pc + 5));
+            m.item_load(V1, PB, PA, 4, true);
+            m.v_constant(V0, 8);
+            m.v_operation(V_SAR, V1, V1, V0);
+            m.bind(outside);
+            m.v_store(V1, FP, slot_number(single));
+            return emitted;
+        }
+        // ---- fp[d] = the class number of the object in fp[<second word>], -1 when it has none
+        //      (the runtime reads the header: jit_rt_class_of)
+        case Opcode::CLASSOF_S:
+            m.p_load(PA, FP, slot_object(raw));
+            m.call(reinterpret_cast<void*>(jit_rt_class_of), { Arg::pointer(PA) });
+            m.result_to_value(V0);
+            m.v_store(V0, FP, slot_number(single));
+            return emitted;
+        // ---- STRHASH: regs[a] = the hash of the text of the object in slot b; STREQ: regs[a] = 1 when the objects
+        //      of slots b and c hold the same characters. The runtime does both (the header and the characters are
+        //      read there, null and non-strings handled once).
+        case Opcode::STRHASH:
+            // (prepare_runtime_call first: it uses PA to write the instruction's address into the fiber)
+            prepare_runtime_call();
+            m.p_load(PA, FP, slot_object(dual2));
+            call_checked(reinterpret_cast<void*>(jit_rt_text_hash), { Arg::pointer(PA) });
+            m.result_to_value(V0);
+            store_register(dual1, V0);
+            return emitted;
+        case Opcode::STREQ:
+            prepare_runtime_call();
+            m.p_load(PA, FP, slot_object(triple2));
+            m.p_load(PB, FP, slot_object(triple3));
+            call_checked(reinterpret_cast<void*>(jit_rt_text_same), { Arg::pointer(PA), Arg::pointer(PB) });
+            m.result_to_value(V0);
+            store_register(triple1, V0);
+            return emitted;
+        // ---- a number looked up: on to the (fp[a] - low)-th of the `count` jumps that follow, or behind them.
+        //      The jumps are instructions, and the function's jump table (sections/dispatch.cpp) already
+        //      holds the address of every instruction: one indexed jump through it.
+        //          V0 = fp[a] - low
+        //          if(V0 >= count) goto behind             (unsigned: a number below `low` is "above" too)
+        //          goto jumpTable[pc + 3 + V0]
+        case Opcode::JTAB_S: {
+            if(pc + 2 >= count) return cannot_compile;
+            const Int entries = (Int) (uint32_t) code[pc + 2];
+            const Int behind = pc + 3 + entries;
+            if(entries <= 0 || behind >= count) return cannot_compile;
+            for(Int i = 0; i < entries; i++)
+                if(GET_OP(code[pc + 3 + i]) != Opcode::JMP) return cannot_compile;
+
+            m.v_load(V0, FP, slot_number(single));
+            if(raw != 0) {
+                m.v_constant(V1, (int64_t) raw);
+                m.v_operation(V_SUB, V0, V0, V1);
+            }
+            m.p_constant(PB, (uintptr_t) entries);
+            m.v_jump_if_not_below(V0, PB, labels[behind]);
+            m.v_to_pointer(PA, V0);
+            m.p_add(PA, PA, (int32_t) (pc + 3));
+            m.p_constant(PB, (uintptr_t) record);
+            m.p_load(PB, PB, (int32_t) offsetof(jit_compiled_function, jumpTable));
+            m.jump_through_table(PB, PA);
             return emitted;
         }
         default:

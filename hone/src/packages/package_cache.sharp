@@ -1,0 +1,122 @@
+mod hone.packages;
+
+import ( std.io, std.system, hone.hosts )
+
+/**
+ * THE CACHE: the packages the machine has downloaded, once per machine.
+ *
+ *      <cache>/github.com/<owner>/<repo>/<version>/      the repository's files, directly (no folder around them)
+ *
+ * The cache is `HONE_CACHE` when that is set, else `%LOCALAPPDATA%\Sharp\packages` (Windows) or
+ * `~/.sharp/packages` (Linux). sharpc reads the packages from it and never touches the network.
+ *
+ * A download is unpacked into a folder of its own inside the cache (`.incoming-...`) and renamed when it is
+ * whole, so a download that fails leaves nothing half there.
+ */
+class package_cache {
+    root : string;
+
+    package_cache(root: string) {
+        self->root = root;
+    }
+
+    /** where the cache is on this machine */
+    static def default_root() : string {
+        chosen := environment.value("HONE_CACHE");
+        if(chosen != null) { return chosen!!; }
+        if(platform_info.is_windows()) {
+            return environment.value_or("LOCALAPPDATA", platform_info.home_directory() + "/AppData/Local") + "/Sharp/packages";
+        }
+        return environment.value_or("HOME", platform_info.home_directory()) + "/.sharp/packages";
+    }
+
+    /** the folder a version of a package lives in (it may not be there) */
+    def folder_of(address: package_address, version: string) : string {
+        return root + "/" + address.text() + "/" + version;
+    }
+
+    def has(address: package_address, version: string) : bool {
+        return new file(folder_of(address, version)).is_directory();
+    }
+
+    /** download a version again, whatever the cache holds of it, and return its folder */
+    def download(host: package_host, address: package_address, version: string) : string {
+        file_utils.ensure_directory(root);
+        incoming : string = temp_files.new_path_in(root, ".incoming-", "");
+        try {
+            host.fetch(address, "v" + version, incoming);
+        } catch(failed: throwable) {
+            file_utils.delete_tree(incoming);
+            throw failed;
+        }
+        final : string = folder_of(address, version);
+        if(new file(final).exists()) { file_utils.delete_tree(final); }
+        file_utils.move(incoming, final);
+        return final;
+    }
+
+    /** the folder of a version: the one in the cache, or a fresh download when it is not there */
+    def ensure(host: package_host, address: package_address, version: string) : string {
+        if(has(address, version)) { return folder_of(address, version); }
+        return download(host, address, version);
+    }
+
+    /** take a version out of the cache */
+    def remove(address: package_address, version: string) {
+        file_utils.delete_tree(folder_of(address, version));
+    }
+}
+
+/**
+ * THE GITHUB TOKEN, if the person logged in (`hone login`): a file beside the cache's folder, readable by its
+ * owner only. `GITHUB_TOKEN` in the environment wins over it. It is never printed.
+ */
+class token_store {
+    /** the folder the token's file is in: the folder above the cache */
+    private folder : string;
+
+    token_store(cache_root: string) {
+        folder = path.parent(cache_root);
+        if(folder.size() == 0) { folder = "."; }
+    }
+
+    def file_path() : string {
+        return folder + "/github.token";
+    }
+
+    /** the token to use: the environment's, else the stored one, else null */
+    def current() : string? {
+        fromenv := environment.value("GITHUB_TOKEN");
+        if(fromenv != null && fromenv!!.trim().size() > 0) { return fromenv!!.trim(); }
+        return stored();
+    }
+
+    def stored() : string? {
+        f := new file(file_path());
+        if(!f.is_file()) { return null; }
+        text : string = f.read_text().trim();
+        if(text.size() == 0) { return null; }
+        return text;
+    }
+
+    def save(token: string) {
+        file_utils.ensure_directory(folder);
+        f := new file(file_path());
+        if(f.exists()) { f.remove(); }
+        f.write_text(token + "\n");
+        if(!platform_info.is_windows()) {
+            // owner only (a Windows user folder is private to its user already)
+            f.set_readable(false);
+            f.set_writable(false);
+            f.set_readable(true, true);
+            f.set_writable(true, true);
+        }
+    }
+
+    /** forget the stored token; false when there was none */
+    def forget() : bool {
+        f := new file(file_path());
+        if(!f.exists()) { return false; }
+        return f.remove();
+    }
+}

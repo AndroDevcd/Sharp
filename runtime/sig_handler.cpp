@@ -2,6 +2,8 @@
 // Created by bknun on 9/21/2022.
 //
 
+#include "interrupts/timings.h"
+#include "memory/lock_watch.h"
 #include "cffi/c_bind.h"
 #include <csignal>
 #include "sig_handler.h"
@@ -113,6 +115,8 @@ void os_signal(int signal) {
         if(!in_c.empty()) cerr << "(" << signalToString(signal) << ") " << in_c << endl;
         else cerr << "(" << signalToString(signal) << ") found, please contact the language developer with the call stack below" << endl;
     }
+    // a program built with -profile that is asked to stop still says where its time went
+    if(asked_to_stop) { timings_at_exit(); lock_watch_at_exit(); }
 
 #ifdef POSIX_
     // The process ends HERE, with _exit - not with exit().

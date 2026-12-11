@@ -1,8 +1,8 @@
 #!/bin/bash
 # THE SUITE'S ONE PROGRAM, for the scripts that build and run it. Not run on its own - they read it
 # (`source .../compiler/tests/suite_program.sh`): tests/suite_runner.sh, kindcheck.sh, codegen.sh,
-# selfhost.sh, build-scripts/internal/gc_stress.sh, arm_suite.sh, release_compilers.sh,
-# build-scripts/windows/suite.sh and the test.sh at the top of the repository.
+# selfhost.sh, gc_stress.sh, arm_suite.sh, windows_suite.sh - and, through build-scripts/steps/suite.py,
+# the release's compilers and the test.py at the top of the repository.
 #
 # The suite (tests/suite, tests/suite/README.md) is ONE project of test declarations: a TESTS
 # build,

@@ -17,7 +17,7 @@
 ---
 
 Sharp ships with the tools most projects have to piece together from third-party libraries.
-Programs compile with `sharpc` and run on the Sharp VM, on Windows and Linux.
+Programs compile with `sharpc` and run on the Sharp VM: on Windows (x86-64) and on Linux (x86-64, ARM64, ARM32 and 32-bit x86).
 
 This repository contains the compiler, the VM, the standard library, and the documentation.
 
@@ -30,28 +30,38 @@ This repository contains the compiler, the VM, the standard library, and the doc
 - **Tests without the outside world:** one line puts the disk, the clock or the network in the test's hands. The code under test doesn't change.
 - **Coverage built-in:** `-coverage` runs the tests and says which lines of your code they reached, with a report other tools can read.
 - **A profiler built-in:** `-profile` runs the program and says where its time went: functions, the call tree, a flame graph, the lines.
+- **A web API is an interface:** put `@api` in front of it and the compiler writes the client; `@server` writes the server. No reflection, no build plug-in, nothing to set up.
+- **Choices are looked up:** a `when` over numbers, enum values or texts, a chain of `is`, an `if` / `else if` ladder on one variable - the fiftieth way costs what the first does, as a C `switch`.
+- **JSON by annotation:** `@json` in front of a class gives it `to_json()` and `from_json()`, written while the program is compiled.
+- **Code generation you can write yourself:** both of those are ordinary library classes. Your library can have its own.
 - **GUI apps in about 30 lines:** `std.guikit` is ready when you are. Change the state and the screen follows.
 - **Concurrency that scales:** Coroutines and channels run thousands of tasks on just a few threads.
 - **Modern by default:** Null safety, generics, closures and type inference from line one.
+- **Packages from GitHub:** `hone install github.com/owner/repo` adds a library to your project, locked by hash. No registry, no account.
+- **Versions side by side:** `hone sharp install 0.7.0`, `hone sharp use`, `hone sharp update`: more than one Sharp on a machine, and a switch between them.
+- **A standard library with the batteries in:** cryptography, TLS and HTTPS servers, SQL drivers and a Room-style SQLite layer, compression, structured logging, time zones, images, IPC and more ([the manuals](#documentation)).
 
 ## Install
 
-Download `sharp-<version>.zip` from the [latest release](https://github.com/AndroDevcd/Sharp/releases/latest) and unpack the whole archive, then run the installer for your system:
+Download the archive for your system from the [latest release](https://github.com/AndroDevcd/Sharp/releases/latest) and unpack the whole of it, then run the installer:
 
-| System | Command |
-|---|---|
-| **Windows** | Double-click `windows\win-install.cmd` |
-| **Linux (64-bit x86)** | `bash linux/unix-install.sh` |
+| System | Archive | Command |
+|---|---|---|
+| **Windows** (x86-64) | `sharp-<version>-windows-x64.zip` | Double-click `windows\win-install.cmd` |
+| **Linux** (x86-64) | `sharp-<version>-linux-x64.tar.gz` | `tar xzf` it, then `bash linux/unix-install.sh` |
+| **Raspberry Pi**, 64-bit OS (ARM64) | `sharp-<version>-linux-arm64.tar.gz` | the same |
+| **Raspberry Pi**, 32-bit OS (ARMv7 and newer) | `sharp-<version>-linux-arm32.tar.gz` | the same |
+| **Linux**, 32-bit x86 | `sharp-<version>-linux-x86.tar.gz` | the same (interpreter only, no GUI library) |
 
-On a Raspberry Pi or any other Linux system, build the VM on the machine itself:
+A Linux archive needs glibc 2.35 or newer (Ubuntu 22.04, Raspberry Pi OS Bookworm). On any other system, build the VM on the machine itself:
 
 ```
 git clone https://github.com/AndroDevcd/Sharp.git
 cd Sharp
-bash build-scripts/linux/install_from_source.sh
+python3 build-scripts/install_from_source.py
 ```
 
-The installer doesn't need administrator rights. Once it finishes, open a new terminal so that `sharp` and `sharpc` are on your `PATH`.
+The installer doesn't need administrator rights. Once it finishes, open a new terminal so that `sharp`, `sharpc`, `sdb` and `hone` are on your `PATH`. Each version lives in its own folder, so a second install never replaces the first: `hone sharp list` shows them, `hone sharp use <version>` switches, `hone sharp update` installs the newest ([hone](doc/HONE.md)).
 
 ## Hello, world
 
@@ -153,19 +163,20 @@ Most languages make you redesign your code before you can test it: an interface 
 ```javascript
 mod app;
 
-import ( std.testing, std.io, std.net, std.time )
+import ( std.testing, std.io, std.json, std.net, std.net.api, std.time )
 
+@json
 class rate { value : decimal = 0; }
 
 // ---- the program: it reads the network, the clock and the disk. Nothing in it knows about tests.
-class exchange_rates base http_service {
-    exchange_rates() { base_url("https://api.rates.example"); }
-
-    def euro() : decimal { return GET<rate>("/latest/{code}") { path("code", "EUR"); }.value; }
+@api(base_url: "https://api.rates.example")
+interface rates {
+    @GET("/latest/{code}")
+    def latest(code: string) : rate;
 }
 
 def save_report() {
-    line := "EUR " + new exchange_rates().euro() + " at " + utc_mills();
+    line := "EUR " + new rates_api().latest("EUR").value + " at " + utc_mills();
     new file("report.txt").write_text(line);
 }
 
@@ -378,6 +389,92 @@ report: bakery/build/profile/index.html   (for other tools: callgrind.out, stack
 
 The report is one page: the functions to sort and search, each with who calls it and its source lines; the call tree; a flame graph; the lines that ran the most. Time a coroutine or a thread spent waiting is kept apart from time it ran, and instruction counts are exact. `callgrind.out` opens in KCachegrind, `stacks.folded` in speedscope. See [where the time goes](debugger/doc/sdb.md#where-the-time-goes-the-profile).
 
+### A web API is an interface
+
+Say what the server offers; the compiler writes the class that talks to it.
+
+```javascript
+mod app;
+
+import ( std.io, std.json, std.net.api )
+
+@json
+class user_info {
+    login : string = "";
+    name : string = "";
+    @key("public_repos") repos : _int64 = 0;
+}
+
+@json
+class repo {
+    name : string = "";
+    @key("stargazers_count") stars : _int64 = 0;
+}
+
+@api(base_url: "https://api.github.com")
+interface github {
+    @GET("/users/{name}")
+    def user(name: string) : user_info;
+
+    @GET("/users/{name}/repos")
+    def repos(name: string, @query("per_page") count: _int64) : list<repo>;
+}
+
+def main() {
+    client := new github_api();                 // the class the compiler wrote for the interface
+    client.add_interceptor { call ->
+        call.request.header("X-App", "tour");   // every request passes through here
+        return call.proceed();
+    };
+
+    found := client.user("octocat");
+    println("${found.name} has ${found.repos} repositories");
+    foreach(one in client.repos("octocat", 3)) { println("  ${one.name}: ${one.stars} stars"); }
+    println(found.to_json());
+}
+```
+
+```
+The Octocat has 8 repositories
+  boysenberry-repo-1: 497 stars
+  git-consortium: 640 stars
+  hello-worId: 850 stars
+{"login":"octocat","name":"The Octocat","public_repos":8}
+```
+
+That is the whole program: no dependency to add, no plug-in in the build, no converter to register.
+
+- `@GET`, `@POST`, `@PUT`, `@PATCH`, `@DELETE` say which request a function is. A parameter named like a `{part}` of the route fills it; `@query`, `@header` and `@body` say the rest.
+- What goes out as a body and what comes back is a class with `@json` - or a list of them. A class without it is an error at the interface, not a surprise when the program runs.
+- Each client is its own: `client.base_url("https://staging.example.com")` points one at another server, and `add_interceptor` adds a token, logs, retries or answers from a cache.
+- `to_json()` and `from_json()` are written while the program is compiled. Nothing is looked up when it runs, and the text is written and read in one pass.
+- A field can be text, a number, bool, an enum, a date, another class with `@json`, a list or a map of those - and the class may have type parameters: `@json class page<t> { items : list<t>; total : _int64; }`, then `def search(q: string) : page<user_info>;`.
+- A date is written as its ISO text; `@format("dd/MM/yyyy") born : date` gives the field its own pattern, for writing and for reading. A pattern that is wrong is an error while the program is compiled.
+- In a test, `test_network()` plays the server and the client is not touched ([Test code that touches the outside world](#test-code-that-touches-the-outside-world)).
+- `@async` in front of a function (or of the interface, for all of them) adds `user_async(...)`: the request goes out on a coroutine and you `await()` the answer when you want it. `user(...)` still waits.
+
+The server is the same annotations on a class with bodies:
+
+```javascript
+@server
+class github_server {
+    @GET("/users/{name}")
+    def user(name: string) : user_info? { return users.find(name); }      // null answers 404
+
+    @POST("/users") @status(201)
+    def add(wanted: user_info, @header("Authorization") token: string) : user_info {
+        if(wanted.login == "") { throw new http_error(422, "a user needs a login"); }
+        return users.add(wanted);
+    }
+}
+
+new github_server().serve(8080);
+```
+
+A value that is missing or does not fit is answered 400 before the function is called. Put `@api @server` in front of one interface and both the client (`github_api`) and the server (`github_server`, which asks an object of the interface) are written from it - the two cannot say different things.
+
+`@api` and `@json` are not built into the compiler. Each is a class in the standard library that the compiler runs while it compiles your program - a *generator* - and a library of yours can bring its own: a class below `generator<your_annotation>` is handed every class that carries the annotation and answers with Sharp source. See [std.generate](stdlib/std/generate/generate.sharp), and [std.json](stdlib/std/json/json.sharp) for a whole one.
+
 ### A GUI app in 30 lines
 
 Describe the screen once. Change the state and it updates itself.
@@ -503,6 +600,35 @@ Six programs of the [Benchmarks Game](benchmark/game), written the same plain si
 
 The full picture is in [the chart](doc/benchmarks.html) (a page to open in a browser: every test as a dot, hover for the seconds and the memory). `bash benchmark/game/run.sh` measures it again on your machine and writes its tables and chart into `benchmark/game/results`.
 
+### A web client
+
+The same client three ways - Sharp (`@api` + `@json`), Kotlin (Retrofit + OkHttp + Jackson) and JavaScript (Node's `fetch`) - against one local server with three requests shaped like GitHub's: one object, a list of thirty, a POST with a body. Call after call on one connection; the time of one call.
+
+| | Sharp `-O` | Sharp | Kotlin (JVM) | JavaScript (Node) |
+|---|---|---|---|---|
+| one object | **140 µs** | 147 µs | 184 µs | 335 µs |
+| a list of thirty | **208 µs** | 246 µs | 223 µs | 355 µs |
+| POST with a body | **165 µs** | 174 µs | 189 µs | 397 µs |
+| a whole program that makes one call of each | **14 ms** | 15 ms | 407 ms | 150 ms |
+
+One machine (Linux under WSL), 5000 calls after 3000 warm-up rounds. `bash benchmark/api/run.sh` measures it again; `benchmark/api/run_public.sh` sends a few calls from each to a public test server over HTTPS, where the three are within a few milliseconds of each other - the network is what takes the time. JSON alone, without the network, is in `benchmark/json`.
+
+### A choice between many ways
+
+A `when` over numbers, enum values or texts, a chain of `is`, an `if` / `else if` ladder - against C's `switch` (and, for texts, `strcmp` after `strcmp`: C has no `switch` there). The time of one choice in nanoseconds, on input where the processor can guess the way; "before" is the same program when every value was tried in turn.
+
+| | before | Sharp `-O` | Sharp | C (`gcc -O2`) |
+|---|---|---|---|---|
+| `when` over 40 numbers in a row | 3.3 | **1.0** | 1.2 | 0.9 |
+| `when` over 32 numbers far apart | 3.1 | **1.1** | 1.7 | 1.0 |
+| `when` over the 16 values of an enum | 4.5 | **0.9** | 1.4 | 0.8 |
+| `when` over 16 texts | 132 | **20** | 22 | 10 |
+| twelve `is` in a chain | 489 | **1.2** | 1.6 | 0.9 |
+| `if` / `else if`, 24 rungs on one variable | 1.9 | **1.0** | 1.2 | 0.8 |
+| clauses that only give a number | 1.9 | **0.6** | 1.2 | 0.6 |
+
+On input the processor cannot guess, a jump costs C about 7 ns too, and Sharp 7 - 8.5; the table of numbers stays at 0.6 for both. One machine (Linux under WSL), 25 million choices a line; `bash benchmark/when/run.sh` measures it again.
+
 ## Documentation
 
 | Resource | What you'll find |
@@ -511,10 +637,21 @@ The full picture is in [the chart](doc/benchmarks.html) (a page to open in a bro
 | [Getting Started](GETTING_STARTED.md) | Your first program, classes, generics, null safety, tests and a window |
 | [Examples](examples) | Sample programs, [GUI apps](examples/gui), and [tests and mocks](examples/testing) |
 | [Language by example](tests/suite) | The language's own tests: a small, commented file for each feature, in folders |
+| [Web APIs](stdlib/std/net/api/api.sharp) | `@api`: an interface as a web client - requests, parameters, results, interceptors, `@async` |
+| [Web servers](stdlib/std/net/api/api_server.sharp) | `@server`: a class as a web server, and one interface for both sides |
+| [JSON for classes](stdlib/std/json/json.sharp) | `@json`, `@key` and `@format`: what a field can be, and what the written functions do |
+| [Annotations and generators](compiler/doc/annotations.md) | Annotations of your own, and code the compiler writes from them (`std.generate`) |
 | [The GUI guide](doc/gui_guide.md) | Windows, screens, layout, widgets, view models, and how to test a screen |
 | [The debugger, sdb](debugger/doc/sdb.md) | Breakpoints, stepping, variables, threads and coroutines; `sdb.json`; code coverage; the profile |
 | [Calling C](compiler/doc/extern.md) | `extern` blocks: C functions and structs straight from Sharp |
 | [Change list](doc/CHANGELIST.md) | What changed in each version, and what is in development |
+| [Packages and versions: hone](doc/HONE.md) | `hone install`, the lock file, `native` blocks, logging in to GitHub, and `hone sharp` for Sharp versions |
+| [Keystone](doc/KEYSTONE.md) | A Room-style SQLite layer: entities, DAOs, queries checked while compiling, migrations |
+| [Databases](doc/SQL.md) | `std.sql`: a generic layer, a pool, SQLite, PostgreSQL and MySQL / MariaDB |
+| [Servers and networking](doc/HTTPS.md) | HTTPS servers and their limits; [middleware and extras](doc/NET_EXTRAS.md), [rate limits](doc/RATE_LIMIT.md), [IPC](doc/IPC.md) |
+| [Cryptography and certificates](doc/CRYPTO.md) | `std.crypto`; [certificates and tokens](doc/PKI.md) |
+| [More of the library](doc) | [compression](doc/COMPRESSION.md), [formats](doc/FORMATS.md), [images](doc/IMAGES.md), [logging](doc/LOGGING.md), [observability](doc/OBSERVABILITY.md), [sync](doc/SYNC.md), [time zones](doc/TIME_ZONES.md), [Unicode](doc/UNICODE.md), [I/O](doc/IO_AND_RESILIENCE.md) |
+| [Testing Sharp](doc/TESTING.md) | Which test command to run, and when: a file, a group, `check`, `nightly` |
 | [Building Sharp](build-scripts/README.md) | How to build, test and release Sharp |
 | [CLion / IntelliJ plugin](tools/clion-plugin) | Editor support for Sharp |
 
@@ -524,12 +661,13 @@ Sharp builds on Linux or WSL. Install the prerequisites, then run the build and 
 
 ```
 sudo apt install g++ rsync python3 libsdl2-dev
-bash build-scripts/build.sh
-bash test.sh
+python3 build-scripts/build.py
+python3 test.py
 ```
 
-`bash test.sh help` lists what can be tested: everything or one part (`compiler`, `library`, `vm`,
-`debugger`, `tools`, `programs`), quick or `full`.
+`python3 test.py help` lists what can be tested. For day-to-day work run `python3 test.py check`: it looks at what you
+changed and runs only the tests that can be affected (minutes, not hours). [Testing Sharp](doc/TESTING.md) says which
+command to run when, up to `nightly`, the whole thing for overnight. Every run ends with how long it took.
 
 The compiler is written in Sharp and is built by its own last good build. See [Building Sharp](build-scripts/README.md) for the full guide, including how to make a release.
 
@@ -541,13 +679,15 @@ The compiler is written in Sharp and is built by its own last good build. See [B
 | Compiler | Sharp | [`compiler`](compiler) |
 | Debugger (`sdb`) | C++ | [`debugger`](debugger): the VM's sources with the debugger compiled in |
 | Standard library | Sharp | [`stdlib`](stdlib) |
+| Package manager (`hone`) | Sharp | [`hone`](hone) |
 | GUI native layer | C++ | [`stdlib/std/guikit/platform/native`](stdlib/std/guikit/platform/native) |
 | CLion / IntelliJ plugin | Kotlin | [`tools/clion-plugin`](tools/clion-plugin) |
-| Tests | Sharp, shell | [`tests`](tests), run by [`test.sh`](test.sh) |
+| Tests | Sharp, shell | [`tests`](tests), run by [`test.py`](test.py) |
 | Examples | Sharp | [`examples`](examples) |
 | Benchmarks | many | [`benchmark`](benchmark) |
-| Build scripts | shell | [`build-scripts`](build-scripts) |
+| Build scripts | Python | [`build-scripts`](build-scripts) |
+| Documentation | Markdown | [`doc`](doc) |
 
 ## License
 
-Sharp is open source under the [Apache License 2.0](LICENSE). Code from other projects that ships with it is listed in [NOTICE](doc/NOTICE), with its terms in [THIRD_PARTY_LICENSES.txt](doc/THIRD_PARTY_LICENSES.txt).
+Sharp is open source under the [Apache License 2.0](LICENSE). Code from other projects that ships with it, and its terms, are in [THIRD_PARTY_LICENSES.txt](doc/THIRD_PARTY_LICENSES.txt).

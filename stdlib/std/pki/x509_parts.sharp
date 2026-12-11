@@ -1,0 +1,398 @@
+mod std.pki;
+
+import ( std.io, std.data, std.crypto )
+
+/**
+ * IP addresses as bytes and as text, for the certificate code: the iPAddress of a subject alternative name (4 or 16 bytes), the
+ * address a hostname check is asked about, and the textual forms a certificate builder is given.
+ *
+ *      pki_ip.parse("192.0.2.1");            // 4 bytes
+ *      pki_ip.parse("2001:db8::1");          // 16 bytes
+ *      pki_ip.text_of(bytes);                // "192.0.2.1" or the shortest IPv6 form ("2001:db8::1")
+ *
+ * parse returns null for text that is not an address (leading zeros in an IPv4 part, a part above 255, more than one "::", a
+ * group longer than 4 hex digits ...); IPv4-in-IPv6 ("::ffff:1.2.3.4") is read; a zone ("%eth0") is not.
+ */
+class pki_ip {
+    static def parse(text: string) : _int8[]? {
+        if(text.size() == 0 || text.size() > 45) { return null; }
+        if(text.contains(":")) { return parse_v6(text); }
+        return parse_v4(text);
+    }
+
+    private static def parse_v4(text: string) : _int8[]? {
+        parts : list<string> = io_strings.split(text, '.');
+        if(parts.size() != 4) { return null; }
+        made := new _int8[4];
+        for(i : _int64 = 0; i < 4; i++) {
+            part : string = parts.at(i);
+            if(part.size() < 1 || part.size() > 3) { return null; }
+            if(part.size() > 1 && part.data!![0] == 48) { return null; }
+            value : _int64 = 0;
+            for(k : _int64 = 0; k < part.size(); k++) {
+                c : _int64 = part.data!![k] & 0xFF;
+                if(c < 48 || c > 57) { return null; }
+                value = value * 10 + (c - 48);
+            }
+            if(value > 255) { return null; }
+            made[i] = value;
+        }
+        return made;
+    }
+
+    private static def parse_v6(text: string) : _int8[]? {
+        double : _int64 = pki_util.find(text, "::");
+        if(double >= 0 && text.substring(double + 2, text.size()).contains("::")) { return null; }
+        head_text : string = text;
+        tail_text : string = "";
+        has_gap : bool = double >= 0;
+        if(has_gap) {
+            head_text = text.substring(0, double);
+            tail_text = text.substring(double + 2, text.size());
+        }
+        head := new list<_int64>();
+        tail := new list<_int64>();
+        if(!groups_of(head_text, head, !has_gap)) { return null; }
+        if(has_gap && !groups_of(tail_text, tail, true)) { return null; }
+        total : _int64 = head.size() + tail.size();
+        if(has_gap) { if(total > 7) { return null; } } else { if(total != 8) { return null; } }
+        words := new _int64[8];
+        for(i : _int64 = 0; i < head.size(); i++) { words[i] = head.at(i); }
+        for(i : _int64 = 0; i < tail.size(); i++) { words[8 - tail.size() + i] = tail.at(i); }
+        made := new _int8[16];
+        for(i : _int64 = 0; i < 8; i++) { made[2 * i] = (words[i] >> 8) & 0xFF; made[2 * i + 1] = words[i] & 0xFF; }
+        return made;
+    }
+
+    /** the 16 bit groups of a text "a:b:c" into `out`; the last piece may be a dotted IPv4 address (two groups) */
+    private static def groups_of(text: string, out: list<_int64>, may_be_empty: bool) : bool {
+        if(text.size() == 0) { return true; }
+        parts : list<string> = io_strings.split(text, ':');
+        for(i : _int64 = 0; i < parts.size(); i++) {
+            part : string = parts.at(i);
+            if(part.contains(".")) {
+                if(i != parts.size() - 1) { return false; }
+                v4 : _int8[]? = parse_v4(part);
+                if(v4 == null) { return false; }
+                out.add(((v4!![0] & 0xFF) << 8) | (v4!![1] & 0xFF));
+                out.add(((v4!![2] & 0xFF) << 8) | (v4!![3] & 0xFF));
+                continue;
+            }
+            if(part.size() < 1 || part.size() > 4) { return false; }
+            value : _int64 = 0;
+            for(k : _int64 = 0; k < part.size(); k++) {
+                c : _int64 = part.data!![k] & 0xFF;
+                d : _int64 = 0;
+                if(c >= 48 && c <= 57) { d = c - 48; }
+                else if(c >= 97 && c <= 102) { d = c - 87; }
+                else if(c >= 65 && c <= 70) { d = c - 55; }
+                else { return false; }
+                value = value * 16 + d;
+            }
+            out.add(value);
+        }
+        return true;
+    }
+
+    /** the text of 4 or 16 bytes; null for another size */
+    static def text_of(bytes: _int8[]?) : string? {
+        n : _int64 = sizeof(bytes);
+        if(n == 4) {
+            return "" + (bytes!![0] & 0xFF) + "." + (bytes!![1] & 0xFF) + "." + (bytes!![2] & 0xFF) + "." + (bytes!![3] & 0xFF);
+        }
+        if(n != 16) { return null; }
+        words := new _int64[8];
+        for(i : _int64 = 0; i < 8; i++) { words[i] = ((bytes!![2 * i] & 0xFF) << 8) | (bytes!![2 * i + 1] & 0xFF); }
+        // the longest run of zero groups (at least two) becomes "::"
+        best_start : _int64 = 0 - 1;
+        best_len : _int64 = 0;
+        i : _int64 = 0;
+        while(i < 8) {
+            if(words[i] == 0) {
+                k : _int64 = i;
+                while(k < 8 && words[k] == 0) { k++; }
+                if(k - i > best_len) { best_len = k - i; best_start = i; }
+                i = k;
+            } else { i++; }
+        }
+        if(best_len < 2) { best_start = 0 - 1; }
+        out := new string_builder("");
+        i = 0;
+        while(i < 8) {
+            if(i == best_start) { out.append("::"); i = i + best_len; continue; }
+            if(out.size() > 0 && !out.build().ends_with(":")) { out.append(":"); }
+            out.append(io_strings.int_to_hex(words[i], 1));
+            i++;
+        }
+        return out.build();
+    }
+}
+
+/**
+ * One GENERAL NAME of a certificate (RFC 5280 4.2.1.6): what a subject alternative name, a name constraint or an issuer alternative
+ * name is made of. `kind` is one of the constants; the other fields are filled as the kind says.
+ *
+ *      for(name in cert.alternative_names()) { if(name.kind == general_name.DNS) { print(name.text); } }
+ *      general_name.dns("www.example.com");   general_name.ip("192.0.2.1");   general_name.email("a@example.com");
+ *
+ * Kinds: DNS, EMAIL, URI hold `text`; IP holds `data` (4 or 16 bytes; 8 or 32 in a name constraint: address and mask);
+ * DIRECTORY holds `name`; OTHER and REGISTERED hold the content in `data`.
+ */
+class general_name {
+    static const OTHER : _int64 = 0;
+    static const EMAIL : _int64 = 1;
+    static const DNS : _int64 = 2;
+    static const DIRECTORY : _int64 = 4;
+    static const URI : _int64 = 6;
+    static const IP : _int64 = 7;
+    static const REGISTERED : _int64 = 8;
+
+    kind : _int64;
+    text : string?;
+    data : _int8[]?;
+    name : x509_name?;
+
+    private general_name(kind: _int64, text: string?, data: _int8[]?, name: x509_name?) {
+        self->kind = kind;
+        self->text = text;
+        self->data = data;
+        self->name = name;
+    }
+
+    static def dns(text: string) : general_name { return new general_name(DNS, text, null, null); }
+    static def email(text: string) : general_name { return new general_name(EMAIL, text, null, null); }
+    static def uri(text: string) : general_name { return new general_name(URI, text, null, null); }
+    static def directory(name: x509_name) : general_name { return new general_name(DIRECTORY, null, null, name); }
+
+    /** an IP address from its text ("192.0.2.1", "2001:db8::1"); certificate_exception("malformed") for text that is not one */
+    static def ip(text: string) : general_name {
+        bytes : _int8[]? = pki_ip.parse(text);
+        if(bytes == null) { throw new certificate_exception("malformed", "not an IP address: " + text); }
+        return new general_name(IP, null, bytes, null);
+    }
+
+    /** an IP address constraint: the address and the mask ("10.0.0.0/8" gives 8 bytes) */
+    static def ip_range(text: string) : general_name {
+        slash : _int64 = io_strings.index_of(text, 47);
+        if(slash < 0) { throw new certificate_exception("malformed", "an address range needs a prefix length: " + text); }
+        address : _int8[]? = pki_ip.parse(text.substring(0, slash));
+        if(address == null) { throw new certificate_exception("malformed", "not an IP address: " + text); }
+        bits : _int64 = io_strings.parse_int(text.substring(slash + 1, text.size()));
+        size : _int64 = sizeof(address);
+        if(bits < 0 || bits > size * 8) { throw new certificate_exception("malformed", "prefix length out of range: " + text); }
+        both := new _int8[size * 2];
+        for(i : _int64 = 0; i < size; i++) {
+            both[i] = address!![i];
+            full : _int64 = bits - i * 8;
+            if(full >= 8) { both[size + i] = 0xFF; }
+            else if(full > 0) { both[size + i] = (0xFF << (8 - full)) & 0xFF; }
+        }
+        return new general_name(IP, null, both, null);
+    }
+
+    /** reads one general name from the element (the context tag says what it is) */
+    static def of_item(item: der_item) : general_name {
+        if((item.tag & 0xC0) != 0x80) { throw new certificate_exception("malformed", "a general name without a context tag"); }
+        kind : _int64 = item.tag & 0x1F;
+        if(kind == EMAIL || kind == DNS || kind == URI) {
+            if((item.tag & 0x20) != 0) { throw new certificate_exception("malformed", "a constructed text general name"); }
+            for(i : _int64 = 0; i < sizeof(item.content); i++) {
+                c : _int64 = item.content[i] & 0xFF;
+                if(c > 127 || c == 0) { throw new certificate_exception("malformed", "a general name that is not IA5 text"); }
+            }
+            return new general_name(kind, new string(item.content), null, null);
+        }
+        if(kind == IP) {
+            n : _int64 = sizeof(item.content);
+            if(n != 4 && n != 16 && n != 8 && n != 32) { throw new certificate_exception("malformed", "an iPAddress of " + n + " bytes"); }
+            return new general_name(IP, null, item.content, null);
+        }
+        if(kind == DIRECTORY) {
+            if(item.tag != 0xA4) { throw new certificate_exception("malformed", "a directoryName that is not explicitly tagged"); }
+            return new general_name(DIRECTORY, null, null, x509_name.from_der(item.content));
+        }
+        return new general_name(kind, null, item.content, null);
+    }
+
+    /** the DER of this name as it is written inside a general names sequence */
+    def to_der() : _int8[] {
+        if(kind == DNS || kind == EMAIL || kind == URI) { return der.element(0x80 | kind, text!!.data); }
+        if(kind == IP) { return der.element(0x80 | IP, data); }
+        if(kind == DIRECTORY) { return der.element(0xA4, name!!.to_der()); }
+        return der.element(0x80 | kind, data);
+    }
+
+    /** "DNS:www.example.com", "IP:192.0.2.1", "email:a@b", "URI:...", "DirName:CN=x" - the way OpenSSL shows them */
+    override def to_string() : string? {
+        if(kind == DNS) { return "DNS:" + text!!; }
+        if(kind == EMAIL) { return "email:" + text!!; }
+        if(kind == URI) { return "URI:" + text!!; }
+        if(kind == IP) {
+            if(sizeof(data) == 4 || sizeof(data) == 16) { return "IP:" + pki_ip.text_of(data)!!; }
+            half : _int64 = sizeof(data) / 2;
+            return "IP:" + pki_ip.text_of(native_crypto.slice(data, 0, half))!! + "/" + pki_ip.text_of(native_crypto.slice(data, half, half))!!;
+        }
+        if(kind == DIRECTORY) { return "DirName:" + name!!.to_string()!!; }
+        return "other(" + kind + ")";
+    }
+}
+
+/** An extension of a certificate as it was written: its type, whether it is critical, and the bytes of its value (DER inside). */
+class x509_extension {
+    oid : string;
+    critical : bool;
+    value : _int8[];
+
+    x509_extension(oid: string, critical: bool, value: _int8[]) {
+        self->oid = oid;
+        self->critical = critical;
+        self->value = value;
+    }
+}
+
+/** The signature algorithms of certificates: which hash and scheme an algorithm identifier names, and checking with them. */
+class x509_signatures {
+    static const RSA_MD5 : string = "1.2.840.113549.1.1.4";
+    static const RSA_SHA1 : string = "1.2.840.113549.1.1.5";
+    static const RSA_SHA256 : string = "1.2.840.113549.1.1.11";
+    static const RSA_SHA384 : string = "1.2.840.113549.1.1.12";
+    static const RSA_SHA512 : string = "1.2.840.113549.1.1.13";
+    static const RSA_SHA224 : string = "1.2.840.113549.1.1.14";
+    static const RSA_PSS : string = "1.2.840.113549.1.1.10";
+    static const MGF1 : string = "1.2.840.113549.1.1.8";
+    static const ECDSA_SHA1 : string = "1.2.840.10045.4.1";
+    static const ECDSA_SHA224 : string = "1.2.840.10045.4.3.1";
+    static const ECDSA_SHA256 : string = "1.2.840.10045.4.3.2";
+    static const ECDSA_SHA384 : string = "1.2.840.10045.4.3.3";
+    static const ECDSA_SHA512 : string = "1.2.840.10045.4.3.4";
+    static const ED25519 : string = "1.3.101.112";
+
+    /** the hash kind (hash_kind.SHA256 ...) for the object identifier of a hash; 0 when it is not one of ours */
+    static def hash_kind_of(oid: string) : _int64 {
+        if(oid == "1.3.14.3.2.26") { return hash_kind.SHA1; }
+        if(oid == "2.16.840.1.101.3.4.2.4") { return hash_kind.SHA224; }
+        if(oid == "2.16.840.1.101.3.4.2.1") { return hash_kind.SHA256; }
+        if(oid == "2.16.840.1.101.3.4.2.2") { return hash_kind.SHA384; }
+        if(oid == "2.16.840.1.101.3.4.2.3") { return hash_kind.SHA512; }
+        return 0;
+    }
+
+    /** the object identifier of a hash kind */
+    static def hash_oid_of(kind: _int64) : string {
+        if(kind == hash_kind.SHA1) { return "1.3.14.3.2.26"; }
+        if(kind == hash_kind.SHA224) { return "2.16.840.1.101.3.4.2.4"; }
+        if(kind == hash_kind.SHA256) { return "2.16.840.1.101.3.4.2.1"; }
+        if(kind == hash_kind.SHA384) { return "2.16.840.1.101.3.4.2.2"; }
+        if(kind == hash_kind.SHA512) { return "2.16.840.1.101.3.4.2.3"; }
+        throw new certificate_exception("unsupported", "no object identifier for hash kind " + kind);
+    }
+
+    /** a readable name for a signature algorithm ("sha256WithRSAEncryption", "ecdsa-with-SHA256", "Ed25519") or the dotted text */
+    static def name_of(oid: string) : string {
+        if(oid == RSA_MD5) { return "md5WithRSAEncryption"; }
+        if(oid == RSA_SHA1) { return "sha1WithRSAEncryption"; }
+        if(oid == RSA_SHA224) { return "sha224WithRSAEncryption"; }
+        if(oid == RSA_SHA256) { return "sha256WithRSAEncryption"; }
+        if(oid == RSA_SHA384) { return "sha384WithRSAEncryption"; }
+        if(oid == RSA_SHA512) { return "sha512WithRSAEncryption"; }
+        if(oid == RSA_PSS) { return "RSASSA-PSS"; }
+        if(oid == ECDSA_SHA1) { return "ecdsa-with-SHA1"; }
+        if(oid == ECDSA_SHA224) { return "ecdsa-with-SHA224"; }
+        if(oid == ECDSA_SHA256) { return "ecdsa-with-SHA256"; }
+        if(oid == ECDSA_SHA384) { return "ecdsa-with-SHA384"; }
+        if(oid == ECDSA_SHA512) { return "ecdsa-with-SHA512"; }
+        if(oid == ED25519) { return "Ed25519"; }
+        return oid;
+    }
+
+    /** is this algorithm one that must not protect anything any more (MD5, SHA-1)? */
+    static def is_weak(oid: string, params: _int8[]?) : bool {
+        if(oid == RSA_MD5 || oid == RSA_SHA1 || oid == ECDSA_SHA1) { return true; }
+        if(oid == RSA_PSS) { return pss_hash(params) == hash_kind.SHA1; }
+        return false;
+    }
+
+    /** the hash of an RSASSA-PSS parameter block (SHA-1 when the block is empty, as RFC 4055 says) */
+    static def pss_hash(params: _int8[]?) : _int64 {
+        if(sizeof(params) <= 2) { return hash_kind.SHA1; }
+        reader := new der_reader(params);
+        top : der_reader = reader.read_sequence();
+        if(top.peek_tag() == 0xA0) {
+            inner : der_reader = top.read_inside(0xA0).read_sequence();
+            kind : _int64 = hash_kind_of(inner.read_oid());
+            if(kind == 0) { throw new certificate_exception("unsupported", "an RSASSA-PSS hash we do not have"); }
+            return kind;
+        }
+        return hash_kind.SHA1;
+    }
+
+    /**
+     * Checks `signature` over `message` with the algorithm identifier (`oid` and its `params` DER, null when absent) and a key.
+     * Returns false for a wrong signature and for a key of the wrong kind for the algorithm. Throws certificate_exception:
+     * "unsupported" for an algorithm we do not have, "weak_algorithm" for MD5 and SHA-1 unless `allow_weak`.
+     */
+    static def verify(oid: string, params: _int8[]?, key: public_key, message: _int8[]?, signature: _int8[]?, allow_weak: bool) : bool {
+        if(oid == RSA_MD5) { throw new certificate_exception("weak_algorithm", "MD5 signatures are not accepted"); }
+        if(is_weak(oid, params) && !allow_weak) { throw new certificate_exception("weak_algorithm", "a signature with SHA-1 is not accepted (x509_verifier.allow_sha1 changes this)"); }
+        if(oid == RSA_SHA1 || oid == RSA_SHA224 || oid == RSA_SHA256 || oid == RSA_SHA384 || oid == RSA_SHA512) {
+            if(!(key is rsa_public_key)) { return false; }
+            kind : _int64 = hash_kind.SHA256;
+            if(oid == RSA_SHA1) { kind = hash_kind.SHA1; }
+            if(oid == RSA_SHA224) { kind = hash_kind.SHA224; }
+            if(oid == RSA_SHA384) { kind = hash_kind.SHA384; }
+            if(oid == RSA_SHA512) { kind = hash_kind.SHA512; }
+            return (key as rsa_public_key).verify_pkcs1(kind, message, signature);
+        }
+        if(oid == RSA_PSS) {
+            if(!(key is rsa_public_key)) { return false; }
+            return verify_pss(key as rsa_public_key, params, message, signature);
+        }
+        if(oid == ECDSA_SHA1 || oid == ECDSA_SHA224 || oid == ECDSA_SHA256 || oid == ECDSA_SHA384 || oid == ECDSA_SHA512) {
+            if(!(key is ec_public_key)) { return false; }
+            kind : _int64 = hash_kind.SHA256;
+            if(oid == ECDSA_SHA1) { kind = hash_kind.SHA1; }
+            if(oid == ECDSA_SHA224) { kind = hash_kind.SHA224; }
+            if(oid == ECDSA_SHA384) { kind = hash_kind.SHA384; }
+            if(oid == ECDSA_SHA512) { kind = hash_kind.SHA512; }
+            return (key as ec_public_key).verify_ecdsa(kind, message, signature);
+        }
+        if(oid == ED25519) {
+            if(!(key is ed25519_public_key)) { return false; }
+            return (key as ed25519_public_key).verify(message, signature);
+        }
+        throw new certificate_exception("unsupported", "a signature algorithm we do not have: " + oid);
+    }
+
+    private static def verify_pss(key: rsa_public_key, params: _int8[]?, message: _int8[]?, signature: _int8[]?) : bool {
+        kind : _int64 = hash_kind.SHA1;
+        salt : _int64 = 20;
+        try {
+            if(sizeof(params) > 2) {
+                top : der_reader = new der_reader(params).read_sequence();
+                if(top.peek_tag() == 0xA0) {
+                    kind = hash_kind_of(top.read_inside(0xA0).read_sequence().read_oid());
+                    if(kind == 0) { throw new certificate_exception("unsupported", "an RSASSA-PSS hash we do not have"); }
+                }
+                mask_kind : _int64 = hash_kind.SHA1;
+                if(top.peek_tag() == 0xA1) {
+                    algorithm : der_reader = top.read_inside(0xA1).read_sequence();
+                    if(algorithm.read_oid() != MGF1) { throw new certificate_exception("unsupported", "an RSASSA-PSS mask function that is not MGF1"); }
+                    mask_kind = hash_kind_of(algorithm.read_sequence().read_oid());
+                }
+                if(mask_kind != kind) { throw new certificate_exception("unsupported", "RSASSA-PSS with different hashes for the message and the mask"); }
+                if(top.peek_tag() == 0xA2) { salt = top.read_inside(0xA2).read_small_integer(); }
+                if(top.peek_tag() == 0xA3) {
+                    if(top.read_inside(0xA3).read_small_integer() != 1) { throw new certificate_exception("unsupported", "an RSASSA-PSS trailer field that is not 1"); }
+                }
+                top.finish();
+            } else if(sizeof(params) == 0) {
+                throw new certificate_exception("malformed", "an RSASSA-PSS signature without parameters");
+            }
+        } catch(e: certificate_exception) {
+            throw e;
+        } catch(e: crypto_exception) {
+            throw new certificate_exception("malformed", "RSASSA-PSS parameters: " + e.get_message());
+        }
+        return key.verify_pss(kind, message, signature, salt);
+    }
+}

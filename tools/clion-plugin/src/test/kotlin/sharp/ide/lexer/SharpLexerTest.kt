@@ -47,6 +47,37 @@ class SharpLexerTest {
     }
 
     @Test
+    fun aTextBlockRunsOverLinesAndOnlyDollarAndBacktickAreEscaped() {
+        assertEquals(
+            listOf(
+                "IDENTIFIER[t]", "OPERATOR[:=]", "STRING_TEXT[`\n  class ]", "INTERP_NAME[\$name]",
+                "STRING_TEXT[ { \"q\" \\n ]", "STRING_ESCAPE[\\\$]", "STRING_TEXT[5 ]", "STRING_ESCAPE[\\`]",
+                "STRING_TEXT[ }\n`]", "SEMICOLON[;]",
+            ),
+            kinds("t := `\n  class \$name { \"q\" \\n \\\$5 \\` }\n`;"),
+        )
+    }
+
+    @Test
+    fun theCodeInATextBlockMayRunOverLinesAndHoldABlock() {
+        assertEquals(
+            listOf(
+                "STRING_TEXT[`a ]", "INTERP_OPEN[\${]", "IDENTIFIER[x]", "OPERATOR[+]", "STRING_TEXT[`in ]", "INTERP_NAME[\$y]",
+                "STRING_TEXT[`]", "INTERP_CLOSE[}]", "STRING_TEXT[ b`]", "IDENTIFIER[after]",
+            ),
+            kinds("`a \${x +\n `in \$y`} b` after"),
+        )
+    }
+
+    @Test
+    fun aStringInsideATextBlocksCodeStillEndsOnItsLine() {
+        assertEquals(
+            listOf("STRING_TEXT[`]", "INTERP_OPEN[\${]", "STRING_TEXT[\"open]", "IDENTIFIER[next]", "INTERP_CLOSE[}]", "STRING_TEXT[`]"),
+            kinds("`\${\"open\nnext}`"),
+        )
+    }
+
+    @Test
     fun dollarForms() {
         assertEquals(
             listOf(
@@ -158,7 +189,7 @@ class SharpLexerTest {
 
     @Test
     fun aCharacterThatStartsNothingIsBad() {
-        assertEquals(listOf("IDENTIFIER[a]", "BAD_CHARACTER[`]", "BAD_CHARACTER[é]"), kinds("a ` é"))
+        assertEquals(listOf("IDENTIFIER[a]", "BAD_CHARACTER[~]", "BAD_CHARACTER[é]"), kinds("a ~ é"))
     }
 
     @Test

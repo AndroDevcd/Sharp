@@ -1,0 +1,569 @@
+mod std.net;
+
+import ( std.io, std.data, std.crypto, std.time, platform.kernel )
+
+/**
+ * TLS FOR SERVERS (what makes a server's address start with https)
+ *
+ *      context := tls_context.from_files("cert.pem", "key.pem");     // the certificate (and the ones that lead to a root) and its key
+ *      server := new tls_server(8443, context);
+ *      while(true) {
+ *          line := server.accept();                    // a tls_socket, as the client's; the handshake happens at its first read or write
+ *          line.write_text("hello\n");
+ *          line.close();
+ *      }
+ *
+ * and for the HTTP server (http_server.sharp):
+ *
+ *      web := new http_server();
+ *      web.tls(context);                               // every connection of this server is https from now on
+ *      web.serve(8443);
+ *
+ * A tls_context holds the certificates a server shows and the keys that prove they are its own. Several can be held, one per host name (SNI):
+ *
+ *      context := tls_context.from_files("example.pem", "example.key");        // the first is the default: shown to a client that names no host
+ *                                                                               // (or one this context does not know)
+ *      context.add_files("shop.example.com,*.shop.example.com", "shop.pem", "shop.key");
+ *
+ * Which certificate a client gets is chosen by the host name its first message carries (the "server name"): an exact name, or "*.domain" for any
+ * name with exactly one more part in front. The names of a certificate are said by YOU (the certificate's own list is not read), so a certificate
+ * can be used under any of them - a client that checks will refuse one that is not for the name it asked.
+ *
+ * WHAT IS SPOKEN. TLS 1.2, with ECDHE (forward secrecy) and AES-GCM or ChaCha20-Poly1305 only: no older version, no CBC, no RC4 or 3DES, no
+ * static RSA key exchange. Certificates and keys: RSA (any size BearSSL reads, up to 4096 bits) or ECDSA (P-256, P-384, P-521), the key in PEM
+ * ("PRIVATE KEY", "RSA PRIVATE KEY" or "EC PRIVATE KEY"; an ENCRYPTED key is refused - decrypt it with openssl first). ALPN says "http/1.1"
+ * unless protocols() says otherwise.
+ *
+ * WHO DOES THE ENCRYPTING. The client side of Sharp uses the operating system's TLS (tls.sharp). A server needs a certificate and a key that
+ * the system's libraries want in their own stores (SChannel on Windows has no way to take a PEM file), and OpenSSL is not on every Windows
+ * machine, so the server side uses BearSSL (MIT licence, runtime/third_party/bearssl) through the VM's native library: ONE code path on every
+ * system, constant-time. Everything else - PEM files, the choice of the certificate, the handshake's turns, timeouts, the HTTP - is Sharp.
+ *
+ * LIMITS: no TLS 1.3 (BearSSL does not have it: every client speaks 1.2 as well), no session resumption (a returning client does the whole
+ * handshake again), no client certificates, no HTTP/2, no OCSP stapling, no renegotiation. Each open connection holds about 34 KB of buffers.
+ * The VM must have its native library (tls_context throws tls_exception when it has not).
+ *
+ *      Java comparison: SSLServerSocket with a KeyStore; Go: tls.Listen with a tls.Config; Python: ssl.SSLContext.load_cert_chain.
+ */
+class tls_context {
+    /** how long (milliseconds) a client has for the whole handshake before the connection is dropped; 0: as long as it takes */
+    handshake_wait : _int64 = 10000;
+
+    private hosts : list<string> = new list<string>();                  // the names of each certificate, "a.example.com,*.example.com" ("" for the default)
+    private chains : list<tls_pem_block> = new list<tls_pem_block>();
+    private keys : list<tls_pem_block> = new list<tls_pem_block>();
+    private handles : list<_int64> = new list<_int64>();                // the VM's handle of each (certificates and key, decoded and checked)
+    private protocol_names : string = "http/1.1";
+
+    /** a context with no certificate yet: add_files / add_text give it some (the first is the default) */
+    tls_context() {
+        if(!native_library.is_used() || !tls_door.is_there()) {
+            throw new tls_exception("this VM has no native library: TLS for servers needs it (it is BearSSL, inside the VM)");
+        }
+    }
+
+    /** a context with the certificate of `chain_file` (PEM: the server's certificate first, then the ones that lead to a root) and the key of `key_file` */
+    static def from_files(chain_file: string, key_file: string) : tls_context {
+        made := new tls_context();
+        made.add_files("", chain_file, key_file);
+        return made;
+    }
+
+    /** the same from the texts of the two PEM files */
+    static def from_text(chain_pem: string, key_pem: string) : tls_context {
+        made := new tls_context();
+        made.add_text("", chain_pem, key_pem);
+        return made;
+    }
+
+    /** one more certificate, for the host names in `names` (comma between them; "*.example.com" fits any one more part); the files are PEM */
+    def add_files(names: string, chain_file: string, key_file: string) : tls_context {
+        return add_text(names, text_of(chain_file), text_of(key_file));
+    }
+
+    /**
+     * One more certificate and key (the texts of PEM files), for `names`: host names with a comma between them, "*.example.com" for every
+     * name with one more part in front of ".example.com"; "" for none (it is then only the default when it is the first). Throws tls_exception
+     * when the certificate or the key cannot be read, or when the key is not the one of the certificate.
+     */
+    def add_text(names: string, chain_pem: string, key_pem: string) : tls_context {
+        chain_blocks := tls_pem.parse(chain_pem);
+        packed := new byte_buffer();
+        count : _int64 = 0;
+        for(i : _int64 = 0; i < chain_blocks.size(); i++) {
+            if(chain_blocks.at(i).label != "CERTIFICATE") { continue; }
+            length : _int64 = sizeof(chain_blocks.at(i).bytes);
+            prefix := new _int8[4];
+            prefix[0] = ((length >> 24) & 0xFF) as _int8;
+            prefix[1] = ((length >> 16) & 0xFF) as _int8;
+            prefix[2] = ((length >> 8) & 0xFF) as _int8;
+            prefix[3] = (length & 0xFF) as _int8;
+            packed.put_bytes(prefix);
+            packed.put_bytes(chain_blocks.at(i).bytes);
+            count++;
+        }
+        if(count == 0) { throw new tls_exception("the certificate file has no certificate in it (no -----BEGIN CERTIFICATE----- block)"); }
+        key_blocks := tls_pem.parse(key_pem);
+        key : _int8[]? = null;
+        for(i : _int64 = 0; i < key_blocks.size(); i++) {
+            label : string = key_blocks.at(i).label;
+            if(label == "ENCRYPTED PRIVATE KEY") {
+                throw new tls_exception("the private key is encrypted: decrypt it first (openssl pkey -in key.pem -out plain.pem)");
+            }
+            if(label == "PRIVATE KEY" || label == "RSA PRIVATE KEY" || label == "EC PRIVATE KEY") { key = key_blocks.at(i).bytes; break; }
+        }
+        if(key == null) { throw new tls_exception("the key file has no private key in it (no -----BEGIN PRIVATE KEY----- block)"); }
+        chain : _int8[] = packed.to_array()!!;
+        handle : _int64 = made_handle(chain, key!!);
+        hosts.add(io_strings.to_lower(names));
+        chains.add(new tls_pem_block("chain", chain));
+        keys.add(new tls_pem_block("key", key!!));
+        handles.add(handle);
+        return self;
+    }
+
+    /**
+     * The names of the protocols the client may agree on (ALPN), with a comma between them: "http/1.1" unless said. A client that asks for
+     * others (h2) is simply answered with the first it has in common, or none. Applies to certificates added before and after.
+     */
+    def protocols(names: string) : tls_context {
+        protocol_names = names;
+        for(i : _int64 = 0; i < handles.size(); i++) {
+            old : _int64 = handles.at(i);
+            handles.put(i, made_handle(chains.at(i).bytes, keys.at(i).bytes));
+            tls_door.release_certificates(old);
+        }
+        return self;
+    }
+
+    /** how many certificates this context holds */
+    def size() : _int64 { return handles.size(); }
+
+    /**
+     * Which certificate (its place, counting from 0) a client that asked for `name` gets: the one whose names fit, else the first. `name`
+     * is null for a client that named no host.
+     */
+    def pick(name: string?) : _int64 {
+        if(name == null || sizeof(name!!.data) == 0) { return 0; }
+        wanted : string = io_strings.to_lower(name!!);
+        for(i : _int64 = 0; i < hosts.size(); i++) {
+            names := io_strings.split(hosts.at(i), ',');
+            for(j : _int64 = 0; j < names.size(); j++) {
+                one : string = io_strings.trim(names.at(j));
+                if(one == wanted) { return i; }
+                if(sizeof(one.data) > 2 && one.data!![0] == '*' && one.data!![1] == '.') {
+                    rest : string = io_strings.slice_from(one, 1);           // ".example.com"
+                    if(io_strings.ends_with(wanted, rest)) {
+                        front : string = io_strings.slice(wanted, 0, sizeof(wanted.data) - sizeof(rest.data));
+                        if(sizeof(front.data) > 0 && io_strings.index_of(front, '.') < 0) { return i; }
+                    }
+                }
+            }
+        }
+        return 0;
+    }
+
+    /** (for tls_socket) the VM's handle of certificate `place` */
+    def handle_at(place: _int64) : _int64 { return handles.at(place); }
+
+    /** give back what the VM holds for the certificates (connections that are open keep working) */
+    def close() {
+        for(i : _int64 = 0; i < handles.size(); i++) { tls_door.release_certificates(handles.at(i)); }
+        handles.clear();
+        hosts.clear();
+        chains.clear();
+        keys.clear();
+    }
+
+    private def made_handle(chain: _int8[], key: _int8[]) : _int64 {
+        list_of_names : _int8[]? = null;
+        if(sizeof(protocol_names.data) > 0) { list_of_names = protocol_names.data; }
+        handle : _int64 = tls_door.certificates(chain, key, list_of_names);
+        if(handle == 0 - 2) { throw new tls_exception("the certificate cannot be read (is it an X.509 certificate in PEM form?)"); }
+        if(handle == 0 - 3) { throw new tls_exception("the private key cannot be read, or it is of a kind this does not do (RSA, ECDSA P-256 / P-384 / P-521 do)"); }
+        if(handle == 0 - 4) { throw new tls_exception("the private key does not belong to the certificate (the first certificate of the file must be the server's own)"); }
+        if(handle <= 0) { throw new tls_exception("TLS could not take the certificate (error " + handle + ")"); }
+        return handle;
+    }
+
+    private static def text_of(path: string) : string {
+        found := new file(path);
+        if(!found.exists()) { throw new tls_exception("no such file: " + path); }
+        return found.read_text();
+    }
+}
+
+/** one block of a PEM file: its label (the words after BEGIN) and the bytes it holds */
+class tls_pem_block {
+    label : string;
+    bytes : _int8[];
+
+    tls_pem_block(label: string, bytes: _int8[]) {
+        self->label = label;
+        self->bytes = bytes;
+    }
+}
+
+/** PEM: bytes as Base64 between "-----BEGIN LABEL-----" and "-----END LABEL-----" lines (RFC 7468) */
+class tls_pem {
+    /** every block of the text, in order; text between the blocks is skipped. A legacy encrypted block (Proc-Type: ENCRYPTED) is refused. */
+    static def parse(text: string) : list<tls_pem_block> {
+        found := new list<tls_pem_block>();
+        lines := io_strings.split_lines(text);
+        label : string? = null;
+        body := new char_buffer();
+        for(i : _int64 = 0; i < lines.size(); i++) {
+            line : string = io_strings.trim(lines.at(i));
+            if(io_strings.starts_with(line, "-----BEGIN ") && io_strings.ends_with(line, "-----") && sizeof(line.data) > 16) {
+                label = io_strings.slice(line, 11, sizeof(line.data) - 5);
+                body = new char_buffer();
+            } else if(io_strings.starts_with(line, "-----END ")) {
+                if(label != null) {
+                    decoded : _int8[]? = null;
+                    try {
+                        decoded = base64.decode_bytes(body.build());
+                    } catch(bad: parse_exception) {
+                        throw new tls_exception("a " + label!! + " block of the PEM file is not Base64: " + bad.get_message());
+                    }
+                    if(decoded == null) { throw new tls_exception("a " + label!! + " block of the PEM file is empty"); }
+                    found.add(new tls_pem_block(label!!, decoded!!));
+                }
+                label = null;
+            } else if(label != null && sizeof(line.data) > 0) {
+                if(io_strings.contains(line, ":")) {
+                    if(io_strings.starts_with(line, "Proc-Type") && io_strings.contains(line, "ENCRYPTED")) {
+                        throw new tls_exception("the private key is encrypted: decrypt it first (openssl pkey -in key.pem -out plain.pem)");
+                    }
+                    continue;       // another header of the block
+                }
+                body.append(line);
+            }
+        }
+        return found;
+    }
+}
+
+/** the first message of a TLS client (the ClientHello), read for the one thing the server has to know before it answers: which host the client asked for */
+class tls_hello {
+    /**
+     * The host name (the "server name" extension, SNI) in a ClientHello that is in `data` (`count` bytes: a whole first record); null when the
+     * message has none or is not one. Every length is checked against the bytes there are.
+     */
+    static def server_name(data: _int8[], count: _int64) : string? {
+        // record: type 22, version (2), length (2); handshake: type 1, length (3), version (2), random (32), session id, cipher suites, compression, extensions
+        if(count < 5 || data[0] != 22) { return null; }
+        at : _int64 = 5;
+        if(at + 4 > count || data[at] != 1) { return null; }
+        at = at + 4 + 2 + 32;
+        if(at + 1 > count) { return null; }
+        at = at + 1 + (data[at] & 0xFF);                                    // session id
+        if(at + 2 > count) { return null; }
+        at = at + 2 + (((data[at] & 0xFF) << 8) | (data[at + 1] & 0xFF));   // cipher suites
+        if(at + 1 > count) { return null; }
+        at = at + 1 + (data[at] & 0xFF);                                    // compression methods
+        if(at + 2 > count) { return null; }
+        extensions_end : _int64 = at + 2 + (((data[at] & 0xFF) << 8) | (data[at + 1] & 0xFF));
+        at = at + 2;
+        if(extensions_end > count) { extensions_end = count; }
+        while(at + 4 <= extensions_end) {
+            kind : _int64 = ((data[at] & 0xFF) << 8) | (data[at + 1] & 0xFF);
+            size : _int64 = ((data[at + 2] & 0xFF) << 8) | (data[at + 3] & 0xFF);
+            at = at + 4;
+            if(at + size > extensions_end) { return null; }
+            if(kind == 0) {
+                // server_name: list length (2), then entries: type (1; 0 is a host name), length (2), name
+                inner : _int64 = at + 2;
+                if(size < 5 || data[inner] != 0) { return null; }
+                length : _int64 = ((data[inner + 1] & 0xFF) << 8) | (data[inner + 2] & 0xFF);
+                if(inner + 3 + length > at + size || length == 0) { return null; }
+                return new string(data, inner + 3, inner + 3 + length);
+            }
+            at = at + size;
+        }
+        return null;
+    }
+}
+
+/**
+ * The server's end of one TLS connection: what tls_socket holds when it was made by tls_socket.accept. It reads and writes the socket, hands the
+ * bytes to the VM's TLS engine (BearSSL, a state machine that touches no socket) and takes what the engine wants sent.
+ */
+class tls_server_connection : connection {
+    private wire : tcp_socket;
+    private context : tls_context;
+    private session : _int64 = 0;
+    private pending : _int8[]?;             // bytes that arrived and the engine has not taken yet
+    private open : bool = true;
+    private done : bool = false;            // the handshake is over
+    private ended : bool = false;           // the other side has closed
+    private patience : _int64 = 0;          // the timeout of reads and writes
+    private host_asked : string = "";
+    private protocol_agreed : string = "";
+    private version_agreed : _int64 = 0;
+    private chosen : _int64 = 0;
+
+    tls_server_connection(wire: tcp_socket, context: tls_context) {
+        self->wire = wire;
+        self->context = context;
+    }
+
+    def set_timeout(milliseconds: _int64) {
+        patience = milliseconds < 0 ? 0 : milliseconds;
+        wire.set_timeout(patience);
+    }
+
+    /** the host name the client asked for (SNI); "" for none. Known after the handshake. */
+    def host_asked_for() : string { return host_asked; }
+    /** the protocol agreed on (ALPN); "" for none */
+    def protocol() : string { return protocol_agreed; }
+    /** the TLS version, as 0x0303 for 1.2 */
+    def version() : _int64 { return version_agreed; }
+    /** which certificate of the context was shown (its place) */
+    def certificate_shown() : _int64 { return chosen; }
+
+    private static def ticks() : _int64 { return nano_time().value as _int64; }
+
+    // ================================================================ the handshake
+
+    /** do the handshake if it is not done; throws tls_exception when the client does not speak TLS, or does not agree, and socket_timeout when it takes too long */
+    def handshake() {
+        if(done) { return; }
+        if(!open) { throw new socket_exception("the socket is closed"); }
+        limit : _int64 = context.handshake_wait > 0 ? ticks() + context.handshake_wait * 1000000 : 0;
+        try {
+            begin(limit);
+        } catch(problem: throwable) {
+            drop();
+            throw problem;
+        }
+        wire.set_timeout(patience);
+    }
+
+    private def begin(limit: _int64) {
+        // the first record is the client's hello: read whole, to see which host it asks for
+        first := first_record(limit);
+        chosen = context.pick(tls_hello.server_name(first, sizeof(first)));
+        session = tls_door.session(context.handle_at(chosen), secure_random.bytes(32));
+        if(session <= 0) { throw new tls_exception("TLS could not make a session (out of memory)"); }
+        pending = first;
+        while(true) {
+            r := step(null, 0);
+            status : _int64[] = r.status;
+            if(status[4] == 1) {
+                if((status[0] & 1) != 0) { throw new tls_exception(failure(status[3], "the client ended the handshake")); }
+                version_agreed = status[5];
+                host_asked = tls_door.text_of(session, 1);
+                protocol_agreed = tls_door.text_of(session, 2);
+                done = true;
+                return;
+            }
+            if((status[0] & 1) != 0) { throw new tls_exception(failure(status[3], "the handshake failed")); }
+            if(status[1] == 0 && r.to_send == null) { more_from_wire(limit); }
+        }
+    }
+
+    /** the first TLS record, whole; null is never returned: a client that closes first or sends what is not TLS is an exception */
+    private def first_record(limit: _int64) : _int8[] {
+        have := new byte_buffer();
+        while(true) {
+            if(have.size() >= 1) {
+                bytes : _int8[] = have.to_array()!!;
+                if(bytes[0] != 22) {
+                    // a browser that was pointed at http://...: tell it, in words it shows
+                    if(bytes[0] >= 'A' && bytes[0] <= 'Z') { refuse_plain_http(); throw new tls_exception("the client spoke plain HTTP to a TLS port"); }
+                    throw new tls_exception("the client did not start with a TLS handshake");
+                }
+                if(have.size() >= 5) {
+                    length : _int64 = ((bytes[3] & 0xFF) << 8) | (bytes[4] & 0xFF);
+                    if(length > 18432) { throw new tls_exception("the client's first TLS record is larger than TLS allows"); }
+                    if(have.size() >= 5 + length) { return bytes; }
+                }
+            }
+            part := read_wire(limit);
+            if(sizeof(part) == 0) { throw new tls_exception("the client closed the connection before the handshake"); }
+            have.put_bytes(part);
+        }
+        return new _int8[0];
+    }
+
+    private def refuse_plain_http() {
+        said : string = "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain\r\nContent-Length: 49\r\nConnection: close\r\n\r\nthis port speaks https: use https:// in the address";
+        try { wire.write(said.data!!, sizeof(said.data)); } catch(gone: throwable) { }
+    }
+
+    /** read from the wire within what is left of `limit` (0: no limit) and the connection's own timeout */
+    private def read_wire(limit: _int64) : _int8[] {
+        if(limit > 0) {
+            left : _int64 = (limit - ticks()) / 1000000;
+            if(left <= 0) { throw new socket_timeout("the TLS handshake took longer than " + context.handshake_wait + " ms"); }
+            if(patience > 0 && patience < left) { left = patience; }
+            wire.set_timeout(left);
+        }
+        return wire.read(16384);
+    }
+
+    private def more_from_wire(limit: _int64) {
+        part := read_wire(limit);
+        if(sizeof(part) == 0) { throw new tls_exception("the client closed the connection during the handshake"); }
+        add_pending(part);
+    }
+
+    private def add_pending(part: _int8[]) {
+        if(pending == null || sizeof(pending!!) == 0) { pending = part; return; }
+        if(sizeof(pending!!) + sizeof(part) > 131072) { throw new tls_exception("the client sent more than TLS can use without an answer"); }
+        joined := new _int8[sizeof(pending!!) + sizeof(part)];
+        memcopy(pending!!, joined, 0, 0, sizeof(pending!!));
+        memcopy(part, joined, sizeof(pending!!), 0, sizeof(part));
+        pending = joined;
+    }
+
+    /** one round with the engine: what arrived and what is to be sent in, what it wants sent out (sent here) and what it received back */
+    private def step(plain: _int8[]?, most: _int64) : tls_pumped {
+        r := tls_door.pump(session, plain, pending, most);
+        took : _int64 = r.status[1];
+        if(took > 0 && pending != null) {
+            if(took >= sizeof(pending!!)) { pending = null; }
+            else { pending = copy(pending!!, took, sizeof(pending!!)); }
+        }
+        if(r.to_send != null) { wire.write(r.to_send!!, sizeof(r.to_send!!)); }
+        return r;
+    }
+
+    /** BearSSL's error number in words */
+    private static def failure(code: _int64, start: string) : string {
+        if(code >= 256) { return start + ": it sent the alert " + alert_name(code - 256) + " (" + (code - 256) + ")"; }
+        if(code == 0) { return start; }
+        said : string = "error " + code;
+        if(code == 3) { said = "the client's TLS version is not supported (TLS 1.2 is needed)"; }
+        else if(code == 4) { said = "the client's version is not one this server speaks"; }
+        else if(code == 7) { said = "a record was changed on the way (bad MAC)"; }
+        else if(code == 9 || code == 10 || code == 14) { said = "the client sent a message that does not fit the handshake"; }
+        else if(code == 16) { said = "the client has no cipher suite this server uses (ECDHE with AES-GCM or ChaCha20-Poly1305)"; }
+        else if(code == 21) { said = "the server name of the client is not valid"; }
+        else if(code == 24) { said = "the client's Finished message is wrong"; }
+        else if(code == 26) { said = "the client offers no signature algorithm this server's key can use"; }
+        else if(code == 31) { said = "the connection failed"; }
+        return start + ": " + said;
+    }
+
+    private static def alert_name(number: _int64) : string {
+        if(number == 0) { return "close_notify"; }
+        if(number == 10) { return "unexpected_message"; }
+        if(number == 20) { return "bad_record_mac"; }
+        if(number == 40) { return "handshake_failure"; }
+        if(number == 42) { return "bad_certificate"; }
+        if(number == 43) { return "unsupported_certificate"; }
+        if(number == 44) { return "certificate_revoked"; }
+        if(number == 45) { return "certificate_expired"; }
+        if(number == 46) { return "certificate_unknown"; }
+        if(number == 47) { return "illegal_parameter"; }
+        if(number == 48) { return "unknown_ca"; }
+        if(number == 70) { return "protocol_version"; }
+        if(number == 80) { return "internal_error"; }
+        if(number == 112) { return "unrecognized_name"; }
+        return "alert";
+    }
+
+    // ================================================================ reading and writing
+
+    override def read(most: _int64) : _int8[] {
+        if(!open) { throw new socket_exception("the socket is closed"); }
+        if(most < 1) { return new _int8[0]; }
+        handshake();
+        if(ended) { return new _int8[0]; }
+        if(most > 16384) { most = 16384; }
+        while(true) {
+            r := step(null, most);
+            status : _int64[] = r.status;
+            if(r.received != null) { return r.received!!; }
+            if((status[0] & 1) != 0) {
+                if(status[3] != 0) { throw new socket_exception("the read failed: " + failure(status[3], "TLS")); }
+                ended = true;                           // the client said goodbye
+                return new _int8[0];
+            }
+            if(status[1] > 0) { continue; }             // it took bytes: more may follow without waiting
+            part := wire.read(16384);
+            if(sizeof(part) == 0) { ended = true; return new _int8[0]; }
+            add_pending(part);
+        }
+        return new _int8[0];
+    }
+
+    override def write(data: _int8[], count: _int64) : _int64 {
+        if(!open) { throw new socket_exception("the socket is closed"); }
+        if(count > sizeof(data)) { count = sizeof(data); }
+        if(count <= 0) { return 0; }
+        handshake();
+        sent : _int64 = 0;
+        while(sent < count) {
+            size : _int64 = count - sent;
+            if(size > 65536) { size = 65536; }
+            piece : _int8[] = data;
+            if(sent > 0 || size < sizeof(data)) { piece = copy(data, sent, sent + size)!!; }
+            offered : _int64 = 0;
+            while(offered < size) {
+                rest : _int8[] = piece;
+                if(offered > 0) { rest = copy(piece, offered, size)!!; }
+                r := step(rest, 0);
+                status : _int64[] = r.status;
+                if((status[0] & 1) != 0) { throw new socket_exception("the write failed: " + failure(status[3], "TLS")); }
+                offered = offered + status[2];
+                if(status[2] == 0 && r.to_send == null) { throw new socket_exception("the write failed: TLS took nothing"); }
+            }
+            sent = sent + size;
+        }
+        return sent;
+    }
+
+    override def close() {
+        if(!open) { return; }
+        open = false;
+        if(session != 0 && done) {
+            try {
+                tls_door.close(session);
+                step(null, 0);                          // the goodbye, sent
+            } catch(gone: throwable) {
+                // (the other side may be gone already: nobody to tell)
+            }
+        }
+        drop();
+        wire.close();
+    }
+
+    private def drop() {
+        if(session != 0) { tls_door.release_session(session); session = 0; }
+    }
+}
+
+/**
+ * A server that listens on a port and hands out encrypted connections: accept() gives a tls_socket whose handshake is done when it is first read
+ * or written (so a client that connects and says nothing does not hold the one that accepts).
+ */
+class tls_server {
+    private listener : tcp_server;
+    private context : tls_context;
+
+    /** listen on `port` (0: any free one - port() says which) with the certificates of `context` */
+    tls_server(port: _int64, context: tls_context) {
+        listener = new tcp_server(port);
+        self->context = context;
+    }
+
+    /** ... for this machine only (127.0.0.1) when `local_only` */
+    tls_server(port: _int64, context: tls_context, local_only: bool) {
+        listener = new tcp_server(port, local_only);
+        self->context = context;
+    }
+
+    def port() : _int64 { return listener.port(); }
+
+    /** wait for a client and return the connection to it; throws socket_exception when the server is closed */
+    def accept() : tls_socket {
+        return tls_socket.accept(listener.accept(), context);
+    }
+
+    def is_open() : bool { return listener.is_open(); }
+
+    /** stop listening (connections handed out stay open) */
+    def close() { listener.close(); }
+}

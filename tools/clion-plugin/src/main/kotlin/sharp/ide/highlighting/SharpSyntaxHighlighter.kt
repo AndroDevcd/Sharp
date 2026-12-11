@@ -32,6 +32,7 @@ class SharpSyntaxHighlighter : SyntaxHighlighterBase() {
             SharpTokenKinds.TESTING_WORD to SharpColors.TESTING_WORD,
             SharpTokenKinds.C_TYPE to SharpColors.C_TYPE,
             SharpTokenKinds.CONTEXT_KEYWORD to SharpColors.CONTEXT_KEYWORD,
+            SharpTokenKinds.ANNOTATION_NAME to SharpColors.ANNOTATION,
             SharpTokenKinds.IDENTIFIER to SharpColors.IDENTIFIER,
             SharpTokenKinds.INTEGER to SharpColors.NUMBER,
             SharpTokenKinds.DECIMAL to SharpColors.NUMBER,

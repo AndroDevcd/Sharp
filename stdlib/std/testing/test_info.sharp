@@ -1,0 +1,272 @@
+mod std.testing;
+
+import ( std.reflect )
+
+/**
+ * THE RUNNING TEST - what `current_test()` gives: the test's name, where it
+ * is written, and the annotations in front of it.
+ *
+ *      annotation slow on test
+ *      annotation issue(number: _int64) on test
+ *
+ *      tests "import" {
+ *          before_each {
+ *              if(current_test().has<slow>() && small_machine()) { skip_test("too slow here"); }
+ *          }
+ *
+ *          @slow @issue(412)
+ *          test "a large file" {
+ *              here := current_test();
+ *              note("issue", here.find<issue>()!!.number);       // 412
+ *              note(here.file + ", line " + here.line);
+ *          }
+ *      }
+ *
+ * The annotations are read, put on and taken off with the words std.reflect
+ * has for a class, a field and a function:
+ *
+ *      has<t>()            is there one of the annotation t
+ *      find<t>()           that one, or null
+ *      annotations()       all of them, in the order they were put on
+ *      annotate(note)      put one on while the program runs; an illegal_state_exception
+ *                          when one of its kind is there with other values, or when
+ *                          the annotation does not go on a test
+ *      remove<t>()         take the one of t off; false when there was none
+ *
+ * An annotation that carries others (`@slow @flaky(2) annotation slow_network
+ * on test`) brings them: the test has all three, and loses all three when
+ * `slow_network` is taken off (std.reflect, annotation.sharp).
+ *
+ * An annotation goes on a test when it is declared `on test`, or with no
+ * `on` at all. One put on while the program runs is that test's for this
+ * run - or that group's, until it closes:
+ *
+ *      before_each {
+ *          if(cores() < 4) { current_test().annotate(new flaky(2)); }    // flaky on a small machine only
+ *      }
+ *
+ * A GROUP takes the same annotations (`@slow tests "import" { }`), and
+ * `current_group()` reads them. They are the group's alone: a test in an
+ * annotated group does not have the annotation, as a field does not have its
+ * class's. Code that cares about the group asks the group:
+ *
+ *      before_each {
+ *          if(current_group().has<slow>() && small_machine()) { skip_test("too slow here"); }
+ *      }
+ *
+ * (What an annotation of a group MEANS for its tests is up to whoever reads
+ * it. This library reads one that way: `@flaky` on a group makes every test
+ * in it a flaky test - flaky.sharp.)
+ *
+ * ANY TEST, ANY GROUP - not only the running one. A tests build knows every
+ * group and every test whose name is written out before the first one runs,
+ * and they are found by name, one step at a time, the way reflect.of<user>()
+ * leads to field("name"):
+ *
+ *      find_group("shop.import")               a group by its FULL name: every group around
+ *                                              it written out (no shorter form, as -test-only takes)
+ *          .find_test("a large file")          a test of it: the sentence exactly as written
+ *          .find_group("csv")                  a group directly inside it, by its own name
+ *          .tests()   .groups()                all of them, in the order they are declared
+ *          .parent()                           the group around it
+ *
+ * Each answers null when there is none. What is found is the same object
+ * current_test() / current_group() give when it runs, so an annotation put
+ * on beforehand is there when the test starts:
+ *
+ *      before_all {
+ *          if(cores() < 4) { find_group("shop.import")!!.find_test("a large file")!!.annotate(new flaky(2)); }
+ *      }
+ *
+ * A test whose name is made as the program runs (`test "adds $n"` in a loop)
+ * is known from the moment it is reached, not before.
+ *
+ * `current_test()` works inside a test and in what runs for one test - the
+ * before_each and after_each blocks around it, a step given to
+ * test_run.at_end_of_test. Anywhere else it throws an
+ * illegal_state_exception: no test is running.
+ *
+ *      (JUnit: TestInfo; pytest: request.node and its markers.)
+ */
+stable class test_info {
+    /** the test's name, as it is written: "a large file" */
+    name : string;
+    /** the group it is in, with the groups around that one: "shop.import" */
+    group : string;
+    /** the file it is written in, as a failure's trace names it; "" for a test a library's own word made as the program ran */
+    file : string;
+    /** the line of its name in that file; -1 where `file` is "" */
+    line : _int64;
+
+    private notes : list<annotation>;
+
+    test_info(name: string, group: string, file: string, line: _int64, notes: list<annotation>) {
+        self->name = name;
+        self->group = group;
+        self->file = file;
+        self->line = line;
+        self->notes = notes;
+    }
+
+    /** the name a failure is listed by, and `-test-only` takes: "shop.import > a large file" */
+    def full_name() : string {
+        return group + " > " + name;
+    }
+
+    /** is there an annotation t on it? */
+    def has<t>() : bool { return find<t>() != null; }
+
+    /** its annotation t, or null */
+    def find<t>() : t? {
+        return annotation_lists.find_among<t>(notes);
+    }
+
+    /** all its annotations: the ones put on, in that order, then what they carry */
+    def annotations() : list<annotation> {
+        return annotation_lists.spread(notes);
+    }
+
+    /**
+     * Put an annotation on it while the program runs - after a look at the
+     * machine, say: `if(cores() < 4) { current_test().annotate(new slow()); }`.
+     * @throws illegal_state_exception  it has that annotation with other values (with the same
+     *         values nothing changes), or the annotation does not go on a test (its `on`)
+     */
+    def annotate(note: annotation) {
+        if(!note.goes_on(annotation.on_test)) {
+            throw new illegal_state_exception("the annotation `" + reflect_vm.text(1, reflect_vm.class_of(note)[1], 0)
+                                              + "` does not go on a test: it cannot be put on " + what());
+        }
+        lock(notes) {
+            if(annotation_lists.fits(notes, note, what())) { notes.add(note); }
+        }
+    }
+
+    /**
+     * Take its annotation t off, with what that one carries; false when there was none.
+     * @throws illegal_state_exception  t is there because another one carries it: that one is what is taken off
+     */
+    def remove<t>() : bool {
+        lock(notes) {
+            return annotation_lists.take_from<t>(notes);
+        }
+        return false;
+    }
+
+    private def what() : string {
+        return "the test `" + full_name() + "`";
+    }
+}
+
+/**
+ * A GROUP OF TESTS - what `current_group()` gives: the group that is open
+ * (the one the running test is in), where it is written, the annotations in
+ * front of it, and the group around it.
+ */
+stable class group_info {
+    /** the group's own name: "import" */
+    name : string;
+    /** the file it is written in, as a failure's trace names it; "" for a group a library's own word made as the program ran */
+    file : string;
+    /** the line of its name in that file; -1 where `file` is "" */
+    line : _int64;
+
+    private full : string;
+    private notes : list<annotation>;
+    private own_tests : list<test_info> = new list<test_info>();
+
+    group_info(name: string, full: string, file: string, line: _int64, notes: list<annotation>) {
+        self->name = name;
+        self->full = full;
+        self->file = file;
+        self->line = line;
+        self->notes = notes;
+    }
+
+    /** its name with the groups around it, as `-test-only` takes it: "shop.import" */
+    def full_name() : string {
+        return full;
+    }
+
+    /** the group it is in; null for a group at the top */
+    def parent() : group_info? {
+        for(i : _int64 = full.size() - 1; i >= 0; i--) {
+            if(full.at(i).value == '.') { return test_run.find_group(full.substring(0, i)); }
+        }
+        return null;
+    }
+
+    /** the test of this group with exactly this name - the sentence as it is written, spaces and all - or null */
+    def find_test(name: string) : test_info? {
+        for(i : _int64 = 0; i < own_tests.size(); i++) {
+            if(own_tests.at(i).name == name) { return own_tests.at(i); }
+        }
+        return null;
+    }
+
+    /** the group directly inside this one with this name (its own: "basket", not "shop.basket"), or null */
+    def find_group(name: string) : group_info? {
+        return test_run.find_group(full + "." + name);
+    }
+
+    /** its tests, in the order they are declared (the tests of the groups inside it are theirs) */
+    def tests() : list<test_info> {
+        found := new list<test_info>();
+        for(i : _int64 = 0; i < own_tests.size(); i++) { found.add(own_tests.at(i)); }
+        return found;
+    }
+
+    /** the groups directly inside it, in the order they are declared */
+    def groups() : list<group_info> {
+        return test_run.groups_inside(full);
+    }
+
+    /** (for test_run: a test of this group there is - one that was declared, or one just reached) */
+    def know_test(test: test_info) {
+        own_tests.add(test);
+    }
+
+    /** is there an annotation t on it? (on this group itself: not on the groups around it) */
+    def has<t>() : bool { return find<t>() != null; }
+
+    /** its annotation t, or null */
+    def find<t>() : t? {
+        return annotation_lists.find_among<t>(notes);
+    }
+
+    /** all its annotations: the ones put on, in that order, then what they carry */
+    def annotations() : list<annotation> {
+        return annotation_lists.spread(notes);
+    }
+
+    /**
+     * Put an annotation on it while the program runs - after a look at the
+     * machine, say: `if(cores() < 4) { current_test().annotate(new slow()); }`.
+     * @throws illegal_state_exception  it has that annotation with other values (with the same
+     *         values nothing changes), or the annotation does not go on a test (its `on`)
+     */
+    def annotate(note: annotation) {
+        if(!note.goes_on(annotation.on_test)) {
+            throw new illegal_state_exception("the annotation `" + reflect_vm.text(1, reflect_vm.class_of(note)[1], 0)
+                                              + "` does not go on a test: it cannot be put on " + what());
+        }
+        lock(notes) {
+            if(annotation_lists.fits(notes, note, what())) { notes.add(note); }
+        }
+    }
+
+    /**
+     * Take its annotation t off, with what that one carries; false when there was none.
+     * @throws illegal_state_exception  t is there because another one carries it: that one is what is taken off
+     */
+    def remove<t>() : bool {
+        lock(notes) {
+            return annotation_lists.take_from<t>(notes);
+        }
+        return false;
+    }
+
+    private def what() : string {
+        return "the group `" + full + "`";
+    }
+}

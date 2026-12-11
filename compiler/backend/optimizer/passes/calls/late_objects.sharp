@@ -1,0 +1,268 @@
+mod backend.optimizer.passes.calls;
+
+import (
+    std.io,
+    backend.types.declarations,
+    backend.finalizer.ir,
+    backend.finalizer.layout,
+    backend.optimizer.analysis
+)
+
+/**
+ * LATE OBJECTS: an object that leaves the function only on some ways is made only on those
+ * (part of the optimization `object-variables`)
+ *
+ *      found := new match(start, length);
+ *      if(found.length > longest) {
+ *          longest = found.length;
+ *          if(longest > limit) { results.add(found); }         // the one way it leaves
+ *      }
+ *
+ * Box elimination keeps `found`: it is handed to `results.add`, so somebody
+ * else may hold it. But only on that one way. Everywhere else the object is
+ * read and forgotten - it could be plain variables. So it is: its fields are
+ * slots from the start, and where it leaves, the object is made THEN, from
+ * the slots, and handed over:
+ *
+ *      copy %9, %1 ; copy %10, %2                  the fields of `found`, as slots
+ *      ...
+ *      new_object %11, match                       only on the way that keeps it:
+ *      set_field  %11.start, %9                    the object, made from them
+ *      set_field  %11.length, %10
+ *      call       -, list.add(%4, %11)
+ *
+ * A round that does not keep it makes no object. (HotSpot's Graal compiler
+ * calls this partial escape analysis.)
+ *
+ * WHAT IS CHECKED for the object a `new_object` puts into slot %b - the value,
+ * as in box_elimination.sharp: every use is reached by this `new_object` alone -
+ *
+ *  - every use is a field read or write through it, or one of the ways out:
+ *    stored as a value (a field, a static, an element), an argument of a
+ *    call, returned, thrown, copied to another slot;
+ *  - AFTER A WAY OUT THE FUNCTION NEVER LOOKS AT IT AGAIN: from there, on
+ *    every way, %b is written before it is read. So the object is whole when
+ *    it is made - nothing is stored into it later that the slots would miss -
+ *    and nobody can tell that it was made late: the only references to it
+ *    that ever exist come from that one way out;
+ *  - at least one way out is in another straight run of code than the
+ *    `new_object` (an object that leaves right where it is made gains
+ *    nothing - and the objects this pass makes itself are such).
+ *
+ * Why it is the same program: until a way out, no one but this function can
+ * reach the object, so slots are as good as fields. At the way out the
+ * object is made with exactly what the fields hold. Afterwards this function
+ * does not touch it, so whatever others do with it is theirs alone.
+ *
+ * Not for a function with a `try`. One object a call: the instructions move.
+ */
+def make_objects_late(analyses: function_analyses, parameters: _int64) : _int64 {
+    code := analyses.code;
+    if(code.tries.size() > 0) { return 0; }
+    done : _int64 = 0;
+    again : _int64 = 1;
+    while(again == 1 && done < 64) {
+        again = 0;
+        graph := analyses.graph();
+        count : _int64 = code.instructions.size();
+        uses := new number_list();
+        found := new number_list();
+        for(i : _int64 = 0; i < count && again == 0; i++) {
+            made := code.instructions.at(i);
+            if(made.kind != IR_NEW_OBJECT || made.target < parameters || made.declaration == null) { continue; }
+            slot : _int64 = made.target;
+            uses.count = 0;
+            if(!uses_of_object(code, graph, i, slot, uses)) { continue; }
+            // ---- every use: through it, or a way out it is never looked at after
+            ways_out : _int64 = 0;
+            elsewhere : _int64 = 0;
+            fits : _int64 = 1;
+            for(u : _int64 = 0; u < uses.count && fits == 1; u++) {
+                at : _int64 = uses.at(u);
+                user := code.instructions.at(at);
+                found.count = 0;
+                if(!reaching_definitions(code, graph, at, slot, found) || found.count != 1 || found.at(0) != i) { fits = 0; continue; }
+                if(is_through_object(user, slot)) { continue; }
+                if(!is_way_out(user, slot) || read_again(code, graph, at, slot)) { fits = 0; continue; }
+                ways_out++;
+                if(graph.block_of[at] != graph.block_of[i]) { elsewhere = 1; }
+            }
+            if(fits == 0 || ways_out == 0 || elsewhere == 0) { continue; }
+            make_late(code, i, slot, uses);
+            analyses.changed();
+            done++;
+            again = 1;
+        }
+    }
+    return done;
+}
+
+/** is the instruction a field read or write THROUGH the object in `slot` (and nothing else of it)? */
+def is_through_object(made: ir_instruction, slot: _int64) : _int64 {
+    if(made.kind == IR_GET_FIELD) { return made.first == slot; }
+    if(made.kind == IR_SET_FIELD) { return made.first == slot && made.second != slot; }
+    return 0;
+}
+
+/** does the instruction let the object in `slot` leave - in one place, by a way this file knows? */
+def is_way_out(made: ir_instruction, slot: _int64) : _int64 {
+    kind : _int64 = made.kind;
+    if(kind == IR_SET_FIELD) { return made.second == slot && made.first != slot; }
+    if(kind == IR_SET_STATIC || kind == IR_RETURN_VALUE || kind == IR_THROW) { return 1; }
+    if(kind == IR_COPY) { return made.first == slot && made.target != slot; }
+    if(kind == IR_SET_ELEMENT) { return made.detail == slot && made.first != slot && made.second != slot; }
+    if(kind == IR_CALL && made.arguments != null && made.target != slot) {
+        times : _int64 = 0;
+        for(a : _int64 = 0; a < made.arguments!!.count; a++) { if(made.arguments!!.at(a) == slot) { times++; } }
+        return times == 1;
+    }
+    return 0;
+}
+
+/**
+ * Every instruction that reads `slot` while it holds the object `new_object` at `made_at` put
+ * there - from there on every way, until the slot is written again - added to `uses` (each
+ * once). 0 when the walk met something it cannot follow.
+ */
+def uses_of_object(code: ir_function, graph: flow_graph, made_at: _int64, slot: _int64, uses: number_list) : _int64 {
+    seen := new _int64[graph.blocks + 1];
+    waiting := new number_list();
+    block : _int64 = graph.block_of[made_at];
+    start : _int64 = made_at + 1;
+    more : _int64 = 1;
+    while(more == 1) {
+        overwritten : _int64 = 0;
+        for(i : _int64 = start; i < graph.ends[block] && overwritten == 0; i++) {
+            made := code.instructions.at(i);
+            if(reads_slot(made, slot)) {
+                known : _int64 = 0;
+                for(k : _int64 = 0; k < uses.count; k++) { if(uses.at(k) == i) { known = 1; } }
+                if(known == 0) { uses.add(i); }
+            }
+            if(slot_written(made) == slot) { overwritten = 1; }
+        }
+        if(overwritten == 0) {
+            for(k : _int64 = 0; k < graph.successor_count(block); k++) {
+                next : _int64 = graph.successor(block, k);
+                if(next >= 0 && seen[next] == 0) { seen[next] = 1; waiting.add(next); }
+            }
+        }
+        if(waiting.count == 0) {
+            more = 0;
+        } else {
+            block = waiting.pop_last();
+            start = graph.starts[block];
+        }
+    }
+    return uses.count > 0;
+}
+
+/** after instruction `from`: can `slot` be read before it is written again, on any way? */
+def read_again(code: ir_function, graph: flow_graph, from: _int64, slot: _int64) : _int64 {
+    seen := new _int64[graph.blocks + 1];
+    waiting := new number_list();
+    block : _int64 = graph.block_of[from];
+    start : _int64 = from + 1;
+    // (the instruction itself may write the slot - `p = keep(p)` - : then nothing after it reads the object)
+    if(slot_written(code.instructions.at(from)) == slot) { return 0; }
+    more : _int64 = 1;
+    while(more == 1) {
+        overwritten : _int64 = 0;
+        for(i : _int64 = start; i < graph.ends[block] && overwritten == 0; i++) {
+            made := code.instructions.at(i);
+            if(reads_slot(made, slot)) { return 1; }
+            if(slot_written(made) == slot) { overwritten = 1; }
+        }
+        if(overwritten == 0) {
+            for(k : _int64 = 0; k < graph.successor_count(block); k++) {
+                next : _int64 = graph.successor(block, k);
+                if(next >= 0 && seen[next] == 0) { seen[next] = 1; waiting.add(next); }
+            }
+        }
+        if(waiting.count == 0) {
+            more = 0;
+        } else {
+            block = waiting.pop_last();
+            start = graph.starts[block];
+        }
+    }
+    return 0;
+}
+
+/**
+ * The object made at `made_at` in `slot` becomes a slot for each field; where it leaves
+ * (the uses that are no field read or write) it is made, from those slots.
+ */
+def make_late(code: ir_function, made_at: _int64, slot: _int64, uses: number_list) {
+    of_class : sharp_declaration = code.instructions.at(made_at).declaration!!;
+    is_use := new _int8[code.instructions.size() + 1];
+    for(u : _int64 = 0; u < uses.count; u++) { is_use[uses.at(u)] = 1; }
+    // ---- the fields the function stores or reads through it
+    fields := new list<sharp_declaration>();
+    slots := new number_list();
+    total : _int64 = code.instructions.size();
+    for(i : _int64 = 0; i < total; i++) {
+        made := code.instructions.at(i);
+        if(is_use[i] == 0 || !is_through_object(made, slot) || made.declaration == null) { continue; }
+        if(place_of_field(fields, made.declaration!!) < 0) {
+            fields.add(made.declaration!!);
+            slots.add(code.slot_kinds.count);
+            code.slot_kinds.add(kind_of_field(made.declaration!!));
+        }
+    }
+    after := new list<ir_instruction>();
+    for(i : _int64 = 0; i < total; i++) {
+        made := code.instructions.at(i);
+        if(i == made_at) {
+            for(f : _int64 = 0; f < slots.count; f++) { after.add(start_value(code, slots.at(f))); }
+            continue;
+        }
+        if(is_use[i] == 0) {
+            after.add(made);
+            continue;
+        }
+        if(is_through_object(made, slot)) {
+            field_slot : _int64 = slots.at(place_of_field(fields, made.declaration!!));
+            if(made.kind == IR_SET_FIELD) {
+                narrowing : _int64 = made.number;
+                made.kind = IR_COPY;
+                made.target = field_slot;
+                made.first = made.second;
+                made.second = 0 - 1;
+                made.number = narrowing;
+            } else {
+                made.kind = IR_COPY;
+                made.first = field_slot;
+                made.number = NARROW_NONE;
+            }
+            made.declaration = null;
+            after.add(made);
+            continue;
+        }
+        // ---- a way out: the object, made now from its slots
+        late : _int64 = code.slot_kinds.count;
+        code.slot_kinds.add(SLOT_REF);
+        new_one := new ir_instruction(IR_NEW_OBJECT);
+        new_one.target = late;
+        new_one.declaration = of_class;
+        after.add(new_one);
+        for(f : _int64 = 0; f < slots.count; f++) {
+            store := new ir_instruction(IR_SET_FIELD);
+            store.first = late;
+            store.second = slots.at(f);
+            store.declaration = fields.at(f);
+            store.number = NARROW_NONE;
+            after.add(store);
+        }
+        if(made.kind == IR_SET_FIELD || made.kind == IR_SET_STATIC) { made.second = late; }
+        else if(made.kind == IR_RETURN_VALUE || made.kind == IR_THROW || made.kind == IR_COPY) { made.first = late; }
+        else if(made.kind == IR_SET_ELEMENT) { made.detail = late; }
+        else if(made.kind == IR_CALL) {
+            for(a : _int64 = 0; a < made.arguments!!.count; a++) {
+                if(made.arguments!!.at(a) == slot) { made.arguments!!.replace(a, late); }
+            }
+        }
+        after.add(made);
+    }
+    code.instructions = after;
+}

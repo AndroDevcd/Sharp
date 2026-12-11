@@ -1,0 +1,384 @@
+mod std.data;
+
+import ( std.io, std.math )
+
+/**
+ * Writes MessagePack (https://msgpack.org), value after value, into a growing byte array.
+ *
+ *     w := new msgpack_writer();
+ *     w.write_map_header(2);
+ *     w.write_string("name").write_string("Ada");
+ *     w.write_string("tags").write_array_header(2).write_string("a").write_string("b");
+ *     bytes := w.to_bytes();                       // 82 a4 6e 61 6d 65 a3 41 64 61 ...
+ *
+ *     w.write_value(doc);                          // a whole json_value: arrays, objects, numbers, strings ...
+ *
+ * Every number is written in the smallest form that holds it: a whole number as a fixint, uint8 .. uint64
+ * (when it is not negative) or int8 .. int64; a float as float64 (write_float32() asks for the short form).
+ * Texts are str (the shortest of fixstr, str8, str16, str32), bytes are bin, a collection starts with its
+ * header (write_array_header(n) / write_map_header(n)) and is followed by exactly n values (n pairs), which the
+ * caller writes - the writer does not count. ext values and timestamps have their own calls.
+ *
+ * The writer checks what it writes: a text must be valid UTF-8 (MessagePack says str is UTF-8; switch it off
+ * with set_validate_utf8(false) for texts that hold other bytes), a length has to fit 32 bits, write_value()
+ * stops at nesting deeper than set_max_depth() (512 by default) and writes NaN and infinity as the floats they are.
+ *
+ * write_value() maps a json_value like this: null is nil, a boolean is a bool, a number that is whole and fits 64
+ * bits is an int (the unsigned form above 2^63 is not used: such a number is a float64), any other number is a
+ * float64, a string is str, an array is an array, an object is a map with str keys.
+ *
+ * Java's analogue is MessageBufferPacker of msgpack-java, Python's is msgpack.Packer. A writer object can be
+ * used again after reset(). Not thread safe.
+ */
+class msgpack_writer {
+    private data : _int8[] = new _int8[256];
+    private count : _int64 = 0;
+    private scratch : byte_buffer = new byte_buffer();
+    private validate_utf8 : bool = true;
+    private max_depth : _int64 = 512;
+    private depth : _int64 = 0;
+
+    /** an empty writer */
+    msgpack_writer() {
+    }
+
+    /** `value` as MessagePack bytes (a json_value: see write_value() for how it is mapped) */
+    static def encode(value: json_value) : _int8[] {
+        w := new msgpack_writer();
+        w.write_value(value);
+        return w.to_bytes();
+    }
+
+    /** true (the default): a text that is written has to be valid UTF-8; false: any bytes pass. Returns this writer. */
+    def set_validate_utf8(enabled: bool) : msgpack_writer {
+        validate_utf8 = enabled;
+        return self;
+    }
+
+    /** the deepest nesting write_value() follows (512 by default). Returns this writer. */
+    def set_max_depth(levels: _int64) : msgpack_writer {
+        if(levels < 1) {
+            throw new illegal_argument_exception("set_max_depth: at least 1");
+        }
+        max_depth = levels;
+        return self;
+    }
+
+    /** the bytes written so far, as a new array */
+    def to_bytes() : _int8[] {
+        result := new _int8[count];
+        if(count > 0) {
+            memcopy(data, result, 0, 0, count);
+        }
+        return result;
+    }
+
+    /** how many bytes have been written */
+    def size() : _int64 {
+        return count;
+    }
+
+    /** forget everything written, to write something new */
+    def reset() {
+        count = 0;
+        depth = 0;
+    }
+
+    private def reserve(extra: _int64) {
+        needed : _int64 = count + extra;
+        if(needed > sizeof(data)) {
+            bigger : _int64 = sizeof(data) * 2;
+            if(bigger < needed) {
+                bigger = needed;
+            }
+            grown := new _int8[bigger];
+            if(count > 0) {
+                memcopy(data, grown, 0, 0, count);
+            }
+            data = grown;
+        }
+    }
+
+    private def put(b: _int64) {
+        if(count >= sizeof(data)) {
+            reserve(1);
+        }
+        v : _int64 = b & 255;
+        if(v > 127) {
+            v = v - 256;
+        }
+        data[count++] = v;
+    }
+
+    /** `value` as `width` bytes, most significant first */
+    private def put_big(value: _int64, width: _int64) {
+        reserve(width);
+        for(i : _int64 = width - 1; i >= 0; i--) {
+            put((value >> (i * 8)) & 255);
+        }
+    }
+
+    private def put_bytes(bytes: _int8[], from: _int64, to: _int64) {
+        length : _int64 = to - from;
+        if(length > 0) {
+            reserve(length);
+            memcopy(bytes, data, count, from, to);
+            count += length;
+        }
+    }
+
+    /** nil */
+    def write_nil() : msgpack_writer {
+        put(0xc0);
+        return self;
+    }
+
+    /** true or false */
+    def write_bool(value: bool) : msgpack_writer {
+        if(value) {
+            put(0xc3);
+        } else {
+            put(0xc2);
+        }
+        return self;
+    }
+
+    /** a whole number, in the smallest of the integer forms (fixint, uint8-64, int8-64) that holds it */
+    def write_int(value: _int64) : msgpack_writer {
+        if(value >= 0) {
+            if(value <= 127) {
+                put(value);
+            } else if(value <= 255) {
+                put(0xcc);
+                put(value);
+            } else if(value <= 65535) {
+                put(0xcd);
+                put_big(value, 2);
+            } else if(value <= 4294967295) {
+                put(0xce);
+                put_big(value, 4);
+            } else {
+                put(0xcf);
+                put_big(value, 8);
+            }
+        } else {
+            if(value >= 0 - 32) {
+                put(value);
+            } else if(value >= 0 - 128) {
+                put(0xd0);
+                put(value);
+            } else if(value >= 0 - 32768) {
+                put(0xd1);
+                put_big(value, 2);
+            } else if(value >= 0 - 2147483648) {
+                put(0xd2);
+                put_big(value, 4);
+            } else {
+                put(0xd3);
+                put_big(value, 8);
+            }
+        }
+        return self;
+    }
+
+    /**
+     * A number: an integer form when it is whole and fits 64 bits (as write_int), else a float64. A whole number
+     * of 2^63 or more is written as a float64.
+     */
+    def write_number(value: decimal) : msgpack_writer {
+        if(value == floor(value) && value >= 0 - 9223372036854775808.0 && value < 9223372036854775808.0) {
+            if(value == 0) {
+                return write_int(0);
+            }
+            whole : _int64 = value;
+            return write_int(whole);
+        }
+        return write_float64(value);
+    }
+
+    /** a float64 (every number is exact) */
+    def write_float64(value: decimal) : msgpack_writer {
+        put(0xcb);
+        scratch.clear();
+        scratch.put_float64(value);
+        reserve(8);
+        for(i : _int64 = 0; i < 8; i++) {
+            put(scratch.byte_at(i));
+        }
+        return self;
+    }
+
+    /** a float32: the number rounded to the nearest float32 (it may become infinite when it is too large) */
+    def write_float32(value: decimal) : msgpack_writer {
+        put(0xca);
+        put_big(msgpack_floats.bits_of_float32(value), 4);
+        return self;
+    }
+
+    private def header(fix_base: _int64, fix_max: _int64, tag16: _int64, tag32: _int64, length: _int64) {
+        if(length < 0 || length > 4294967295) {
+            throw new msgpack_exception("msgpack: a length of " + io_strings.int_to_string(length) + " does not fit 32 bits");
+        }
+        if(length <= fix_max) {
+            put(fix_base + length);
+        } else if(length <= 65535) {
+            put(tag16);
+            put_big(length, 2);
+        } else {
+            put(tag32);
+            put_big(length, 4);
+        }
+    }
+
+    /** a text as str; throws msgpack_exception when it is not valid UTF-8 (see set_validate_utf8) */
+    def write_string(text: string) : msgpack_writer {
+        bytes : _int8[] = text.data!!;
+        length : _int64 = sizeof(bytes);
+        if(validate_utf8) {
+            bad := format_text.invalid_utf8_at(bytes, length);
+            if(bad >= 0) {
+                throw new msgpack_exception("msgpack: the text is not valid UTF-8 (byte " + io_strings.int_to_string(bad) + ")");
+            }
+        }
+        if(length <= 31) {
+            put(0xa0 + length);
+        } else if(length <= 255) {
+            put(0xd9);
+            put(length);
+        } else if(length <= 65535) {
+            put(0xda);
+            put_big(length, 2);
+        } else {
+            if(length > 4294967295) {
+                throw new msgpack_exception("msgpack: a text of " + io_strings.int_to_string(length) + " bytes does not fit 32 bits");
+            }
+            put(0xdb);
+            put_big(length, 4);
+        }
+        put_bytes(bytes, 0, length);
+        return self;
+    }
+
+    /** bytes as bin */
+    def write_binary(bytes: _int8[]) : msgpack_writer {
+        return write_binary_range(bytes, 0, sizeof(bytes));
+    }
+
+    /** bytes[from] .. bytes[to - 1] as bin */
+    def write_binary_range(bytes: _int8[], from: _int64, to: _int64) : msgpack_writer {
+        if(from < 0 || to < from || to > sizeof(bytes)) {
+            throw new illegal_argument_exception("write_binary_range: the range is outside the array");
+        }
+        length : _int64 = to - from;
+        if(length <= 255) {
+            put(0xc4);
+            put(length);
+        } else if(length <= 65535) {
+            put(0xc5);
+            put_big(length, 2);
+        } else {
+            if(length > 4294967295) {
+                throw new msgpack_exception("msgpack: " + io_strings.int_to_string(length) + " bytes do not fit 32 bits");
+            }
+            put(0xc6);
+            put_big(length, 4);
+        }
+        put_bytes(bytes, from, to);
+        return self;
+    }
+
+    /** the start of an array of `length` values, which the caller writes next */
+    def write_array_header(length: _int64) : msgpack_writer {
+        header(0x90, 15, 0xdc, 0xdd, length);
+        return self;
+    }
+
+    /** the start of a map of `length` pairs (a key, then its value), which the caller writes next */
+    def write_map_header(length: _int64) : msgpack_writer {
+        header(0x80, 15, 0xde, 0xdf, length);
+        return self;
+    }
+
+    /** an extension value: fixext for 1, 2, 4, 8 and 16 bytes, ext8 / ext16 / ext32 for other sizes */
+    def write_ext(extension: msgpack_ext) : msgpack_writer {
+        length : _int64 = sizeof(extension.data);
+        if(length == 1) { put(0xd4); }
+        else if(length == 2) { put(0xd5); }
+        else if(length == 4) { put(0xd6); }
+        else if(length == 8) { put(0xd7); }
+        else if(length == 16) { put(0xd8); }
+        else if(length <= 255) {
+            put(0xc7);
+            put(length);
+        } else if(length <= 65535) {
+            put(0xc8);
+            put_big(length, 2);
+        } else {
+            if(length > 4294967295) {
+                throw new msgpack_exception("msgpack: " + io_strings.int_to_string(length) + " bytes do not fit 32 bits");
+            }
+            put(0xc9);
+            put_big(length, 4);
+        }
+        put(extension.type);
+        put_bytes(extension.data, 0, length);
+        return self;
+    }
+
+    /** a timestamp (ext type -1), in the smallest of the 4, 8 and 12 byte forms */
+    def write_timestamp(stamp: msgpack_timestamp) : msgpack_writer {
+        seconds : _int64 = stamp.seconds;
+        nanos : _int64 = stamp.nanos;
+        if(seconds >= 0 && seconds < 17179869184) {
+            if(nanos == 0 && seconds <= 4294967295) {
+                put(0xd6);
+                put(0xff);
+                put_big(seconds, 4);
+            } else {
+                put(0xd7);
+                put(0xff);
+                put_big((nanos << 34) | seconds, 8);
+            }
+        } else {
+            put(0xc7);
+            put(12);
+            put(0xff);
+            put_big(nanos, 4);
+            put_big(seconds, 8);
+        }
+        return self;
+    }
+
+    /** a whole json_value (see the class comment for the mapping) */
+    def write_value(value: json_value) : msgpack_writer {
+        depth++;
+        if(depth > max_depth) {
+            depth = 0;
+            throw new msgpack_exception("msgpack: the value is nested deeper than " + io_strings.int_to_string(max_depth) + " levels");
+        }
+        if(value.is_null()) {
+            put(0xc0);
+        } else if(value.is_bool()) {
+            write_bool(value.as_bool());
+        } else if(value.is_number()) {
+            write_number(value.as_number());
+        } else if(value.is_string()) {
+            write_string(value.as_string());
+        } else if(value.is_array()) {
+            total : _int64 = value.size();
+            write_array_header(total);
+            for(i : _int64 = 0; i < total; i++) {
+                write_value(value.at(i));
+            }
+        } else {
+            total : _int64 = value.size();
+            write_map_header(total);
+            for(i : _int64 = 0; i < total; i++) {
+                write_string(value.shared_key_at(i));
+                write_value(value.value_at(i));
+            }
+        }
+        depth--;
+        return self;
+    }
+}

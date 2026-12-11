@@ -1,0 +1,376 @@
+mod suite.library.net.api_server_more;
+
+import ( std.testing, std.io, std.json, std.net, std.net.api, std.data )
+
+/**
+ * std.net.api, what a real service needs next to its routes:
+ *
+ *      @server("/api/v1")              a prefix in front of every route
+ *      @guard, @guards                 a function asked before a route's own: may it run? Named, or a lambda
+ *      @form                           the fields of a web form, and the files sent with it
+ *      @required, @min, @max ...       rules of a @json class: a body that breaks one is 400
+ *
+ * The servers run inside this program on this machine's own address (any
+ * free port) and are asked by the HTTP client of the same library.
+ */
+
+enum shirt { small, large }
+
+@json
+class new_order {
+    @required @max_length(12) title : string = "";
+    @min(1) @max(99) count : _int64 = 1;
+    @min_length(1) items : list<string> = new list<string>();
+    @min(0.5) weight : decimal? = null;
+    @key("ordered_by") @required who : string? = null;
+}
+
+@json
+class order_made {
+    number : _int64 = 0;
+    said : string = "";
+}
+
+@json
+class saved {
+    text : string = "";
+}
+
+class visits {
+    static orders : _int64 = 0;
+    static guards : string = "";
+}
+
+@server("/api/v1")
+@guard(known)
+class shop_server {
+    /** every route: the request says who it is */
+    static def known(asked: http_exchange) : bool {
+        visits.guards = visits.guards + "k";
+        return asked.header("X-Who") != null;                     // false, and nothing answered: 403
+    }
+
+    /** some routes: an admin, or the guard answers itself */
+    static def is_admin(asked: http_exchange) : bool {
+        visits.guards = visits.guards + "a";
+        if(asked.header("X-Role") != "admin") {
+            asked.status(401).text("admins only");
+            return false;
+        }
+        return true;
+    }
+
+    static def never(asked: http_exchange) : bool {
+        visits.guards = visits.guards + "n";
+        throw new http_error(418, "the guard threw");
+    }
+
+    @GET("/ping")
+    def ping() : string { return "pong"; }
+
+    @POST("/orders") @status(201)
+    def order(wanted: new_order) : order_made {
+        visits.orders++;
+        made := new order_made();
+        made.number = visits.orders;
+        made.said = wanted.title + " x" + wanted.count + " " + wanted.items.size() + " " + (wanted.who ?: "-");
+        return made;
+    }
+
+    @DELETE("/orders/{id}") @guard(is_admin)
+    def remove(id: _int64) : string { return "removed " + id; }
+
+    @GET("/audit") @guards({ is_admin, never })
+    def audit() : string { return "audit"; }
+
+    @GET("/twice") @guards({ known, is_admin })
+    def twice() : string { return "twice"; }
+
+    @GET("/local") @guard({ asked -> asked.header("X-Door") == "side" })
+    def side_door() : string { return "local"; }
+
+    @GET("/both") @guards({ shop_server.is_admin, { asked -> asked.query("ok") == "yes" } })
+    def both() : string { return "both"; }
+
+    @POST("/profile")
+    def profile(@form name: string, @form("years") age: _int64, @form kind: shirt, @form nick: string?, @form shown: bool) : saved {
+        answer := new saved();
+        answer.text = name + "|" + age + "|" + kind.to_string() + "|" + (nick ?: "-") + "|" + shown;
+        return answer;
+    }
+
+    @POST("/photo")
+    def photo(@form caption: string, @form("photo") picture: upload, extra: upload?) : saved {
+        answer := new saved();
+        answer.text = caption + "|" + picture.name + "|" + picture.type + "|" + picture.size() + "|" + picture.text() + "|" + (extra == null);
+        return answer;
+    }
+}
+
+// ---- one interface, both sides: a form with a file from the written client to the written server
+@api @server("/v2")
+interface gallery {
+    @POST("/pictures")
+    def add(@form title: string, @form stars: _int64, @form picture: upload) : saved;
+
+    @POST("/notes")
+    def note(@form text: string, @form loud: bool) : saved;
+
+    @GET("/secret") @guard(gallery_allowed)
+    def secret() : saved;
+}
+
+class my_gallery : gallery {
+    override def add(title: string, stars: _int64, picture: upload) : saved {
+        answer := new saved();
+        answer.text = title + "|" + stars + "|" + picture.name + "|" + picture.type + "|" + picture.text();
+        return answer;
+    }
+    override def note(text: string, loud: bool) : saved {
+        answer := new saved();
+        answer.text = text + "|" + loud;
+        return answer;
+    }
+    override def secret() : saved {
+        answer := new saved();
+        answer.text = "the secret";
+        return answer;
+    }
+}
+
+/** the guard of an interface's route: a function in reach (every function OF the interface is a request) */
+def gallery_allowed(asked: http_exchange) : bool { return asked.header("X-Key") == "open"; }
+
+def as_json(text: string) : (http_request)() {
+    return { asked: http_request -> asked.header("X-Who", "ann"); asked.body(text, "application/json"); };
+}
+
+tests "suite.library.net.api_server_more" {
+    served : shop_server?;
+    root : string = "";
+    before_each {
+        visits.orders = 0;
+        visits.guards = "";
+        served = new shop_server();
+        served!!.host().server().show_errors = false;
+        root = "http://127.0.0.1:" + served!!.host().start(0, true) + "/api/v1";
+    }
+    after_each {
+        served!!.stop();
+        http.use(new http_client());                // (no kept connection to the server that stopped)
+    }
+
+    // ---------------------------------------------------------------- the prefix
+    test "@server(\"/api/v1\") stands in front of every route" {
+        expect(http.GET(root + "/ping") { it.header("X-Who", "ann"); }.text()).should_be("pong");
+        bare : string = root.substring(0, root.size() - "/api/v1".size());
+        expect(http.GET(bare + "/ping") { it.header("X-Who", "ann"); }.status).should_be(404);
+    }
+
+    // ---------------------------------------------------------------- guards
+    test "a guard of the class is asked for every route: false without an answer is 403" {
+        refused := http.GET(root + "/ping");
+        expect(refused.status).should_be(403);
+        expect(refused.json().string_or("error", "")).should_be("not allowed (known)");
+        expect(http.GET(root + "/ping") { it.header("X-Who", "ann"); }.status).should_be(200);
+        expect(visits.guards).should_be("kk");
+    }
+    test "a route's own guard is asked after the class's; one that answers itself keeps its answer" {
+        refused := http.DELETE(root + "/orders/7") { it.header("X-Who", "ann"); };
+        expect(refused.status).should_be(401);
+        expect(refused.text()).should_be("admins only");
+        allowed := http.DELETE(root + "/orders/7") { it.header("X-Who", "ann"); it.header("X-Role", "admin"); };
+        expect(allowed.text()).should_be("removed 7");
+        expect(visits.guards).should_be("kaka");
+    }
+    test "the first guard that says false stops the rest, and the route" {
+        visits.guards = "";
+        expect(http.DELETE(root + "/orders/7").status).should_be(403);
+        expect(visits.guards).should_be("k");                    // is_admin was never asked
+    }
+    test "a guard is asked before anything of the request is read" {
+        // /orders/x would be 400 (x is no number): the guard turns it away first
+        expect(http.DELETE(root + "/orders/x") { it.header("X-Who", "ann"); }.status).should_be(401);
+    }
+    test "@guards: several, in their order; a guard that throws http_error answers with it" {
+        thrown := http.GET(root + "/audit") { it.header("X-Who", "ann"); it.header("X-Role", "admin"); };
+        expect(thrown.status).should_be(418);
+        expect(visits.guards).should_be("kan");
+    }
+    test "a guard written as a lambda, right in the annotation" {
+        expect(http.GET(root + "/local") { it.header("X-Who", "ann"); }.status).should_be(403);
+        expect(http.GET(root + "/local") { it.header("X-Who", "ann"); it.header("X-Door", "side"); }.text()).should_be("local");
+    }
+    test "a named function and a lambda together, in their order" {
+        expect(http.GET(root + "/both?ok=yes") { it.header("X-Who", "ann"); }.status).should_be(401);        // is_admin answered
+        expect(http.GET(root + "/both?ok=no") { it.header("X-Who", "ann"); it.header("X-Role", "admin"); }.status).should_be(403);
+        expect(http.GET(root + "/both?ok=yes") { it.header("X-Who", "ann"); it.header("X-Role", "admin"); }.text()).should_be("both");
+    }
+    test "a guard named for the class and for the route is asked once" {
+        expect(http.GET(root + "/twice") { it.header("X-Who", "ann"); it.header("X-Role", "admin"); }.text()).should_be("twice");
+        expect(visits.guards).should_be("ka");
+    }
+
+    // ---------------------------------------------------------------- rules of a @json body
+    test "a body that keeps every rule reaches the route" {
+        made := http.POST(root + "/orders", as_json("{\"title\":\"tea\",\"count\":2,\"items\":[\"a\",\"b\"],\"ordered_by\":\"ann\"}"));
+        expect(made.status).should_be(201);
+        expect(made.json().string_or("said", "")).should_be("tea x2 2 ann");
+    }
+    test "@required: the text must have the field, and not as null" {
+        missing := http.POST(root + "/orders", as_json("{\"count\":2,\"items\":[\"a\"],\"ordered_by\":\"ann\"}"));
+        expect(missing.status).should_be(400);
+        expect(missing.json().string_or("error", "")).should_be("the body does not fit: `title` is required: the text does not have it, or has it as null");
+        as_null := http.POST(root + "/orders", as_json("{\"title\":\"tea\",\"items\":[\"a\"],\"ordered_by\":null}"));
+        expect(as_null.json().string_or("error", "")).should_be("the body does not fit: `ordered_by` is required: the text does not have it, or has it as null");
+        expect(visits.orders).should_be(0);                     // the route never ran
+    }
+    test "@min and @max of a number" {
+        low := http.POST(root + "/orders", as_json("{\"title\":\"tea\",\"count\":0,\"items\":[\"a\"],\"ordered_by\":\"ann\"}"));
+        expect(low.status).should_be(400);
+        expect(low.json().string_or("error", "")).should_be("the body does not fit: `count` must be at least 1: it is 0");
+        high := http.POST(root + "/orders", as_json("{\"title\":\"tea\",\"count\":120,\"items\":[\"a\"],\"ordered_by\":\"ann\"}"));
+        expect(high.json().string_or("error", "")).should_be("the body does not fit: `count` must be at most 99: it is 120");
+        expect(http.POST(root + "/orders", as_json("{\"title\":\"tea\",\"count\":1,\"items\":[\"a\"],\"ordered_by\":\"ann\"}")).status).should_be(201);
+        expect(http.POST(root + "/orders", as_json("{\"title\":\"tea\",\"count\":99,\"items\":[\"a\"],\"ordered_by\":\"ann\"}")).status).should_be(201);
+    }
+    test "@min_length and @max_length of a text and of a list" {
+        long := http.POST(root + "/orders", as_json("{\"title\":\"a title too long\",\"items\":[\"a\"],\"ordered_by\":\"ann\"}"));
+        expect(long.json().string_or("error", "")).should_be("the body does not fit: `title` must have at most 12 characters: it has 16");
+        empty := http.POST(root + "/orders", as_json("{\"title\":\"tea\",\"items\":[],\"ordered_by\":\"ann\"}"));
+        expect(empty.json().string_or("error", "")).should_be("the body does not fit: `items` must have at least 1 entries: it has 0");
+        // a field the text leaves out is measured as the constructor left it: no items is too few
+        expect(http.POST(root + "/orders", as_json("{\"title\":\"tea\",\"ordered_by\":\"ann\"}")).status).should_be(400);
+    }
+    test "a field that may be null is measured only when it is not" {
+        expect(http.POST(root + "/orders", as_json("{\"title\":\"tea\",\"items\":[\"a\"],\"ordered_by\":\"ann\",\"weight\":null}")).status).should_be(201);
+        light := http.POST(root + "/orders", as_json("{\"title\":\"tea\",\"items\":[\"a\"],\"ordered_by\":\"ann\",\"weight\":0.25}"));
+        expect(light.status).should_be(400);
+        expect(http.POST(root + "/orders", as_json("{\"title\":\"tea\",\"items\":[\"a\"],\"ordered_by\":\"ann\",\"weight\":0.5}")).status).should_be(201);
+    }
+    test "the rules without a server: from_json throws, validate() checks an object made by hand" {
+        raised : string = "";
+        try {
+            new_order.from_json("{\"title\":\"tea\",\"count\":500,\"items\":[\"a\"],\"ordered_by\":\"ann\"}");
+        } catch(bad: json_exception) {
+            raised = bad.get_message();
+        }
+        expect(raised).should_be("`count` must be at most 99: it is 500");
+
+        by_hand := new new_order();
+        by_hand.title = "tea";
+        by_hand.items.add("a");
+        by_hand.validate();                                     // nothing is wrong: @required is about the text
+        by_hand.count = 0;
+        raised = "";
+        try { by_hand.validate(); } catch(bad: json_exception) { raised = bad.get_message(); }
+        expect(raised).should_be("`count` must be at least 1: it is 0");
+    }
+
+    // ---------------------------------------------------------------- a web form
+    test "@form: the fields of a form sent as name=value" {
+        sent := http.POST(root + "/profile") {
+            it.header("X-Who", "ann");
+            it.form("name", "Ada King"); it.form("years", 36); it.form("kind", "large"); it.form("shown", "true");
+        };
+        expect(sent.status).should_be(200);
+        expect(sent.json().string_or("text", "")).should_be("Ada King|36|large|-|true");
+        with_nick := http.POST(root + "/profile") {
+            it.header("X-Who", "ann");
+            it.form("name", "a&b=c+d"); it.form("years", 1); it.form("kind", "small"); it.form("nick", "ace"); it.form("shown", "false");
+        };
+        expect(with_nick.json().string_or("text", "")).should_be("a&b=c+d|1|small|ace|false");
+    }
+    test "a field that is missing, no number, no value of the enum: 400, and it says which" {
+        missing := http.POST(root + "/profile") { it.header("X-Who", "ann"); it.form("years", 36); it.form("kind", "large"); it.form("shown", "true"); };
+        expect(missing.status).should_be(400);
+        expect(missing.json().string_or("error", "")).should_be("the form has no field `name`");
+        wrong := http.POST(root + "/profile") { it.header("X-Who", "ann"); it.form("name", "a"); it.form("years", "many"); it.form("kind", "large"); it.form("shown", "true"); };
+        expect(wrong.json().string_or("error", "")).should_be("`years` is `many`, which is not a number");
+        odd := http.POST(root + "/profile") { it.header("X-Who", "ann"); it.form("name", "a"); it.form("years", 1); it.form("kind", "huge"); it.form("shown", "true"); };
+        expect(odd.json().string_or("error", "")).should_be("`kind` is `huge`, which is none of small, large");
+        // a request that carries no form at all has no fields
+        expect(http.POST(root + "/profile") { it.header("X-Who", "ann"); it.body("{}", "application/json"); }.status).should_be(400);
+    }
+    test "the same fields in a form sent in parts" {
+        sent := http.POST(root + "/profile") {
+            it.header("X-Who", "ann");
+            it.part("name", "Ada"); it.part("years", "36"); it.part("kind", "small"); it.part("shown", "false");
+        };
+        expect(sent.json().string_or("text", "")).should_be("Ada|36|small|-|false");
+    }
+    test "an upload: the file that came with the form, its name, what it is, its bytes" {
+        sent := http.POST(root + "/photo") {
+            it.header("X-Who", "ann");
+            it.part("caption", "me");
+            it.part("photo", new upload("me.png", "image/png", "not really a picture".data));
+        };
+        expect(sent.status).should_be(200);
+        expect(sent.json().string_or("text", "")).should_be("me|me.png|image/png|20|not really a picture|true");
+    }
+    test "bytes of any kind come through as they were sent, a line of dashes among them" {
+        bytes := new _int8[300];
+        for(i : _int64 = 0; i < 300; i++) { bytes[i] = i; }     // every byte value, and the first ones again
+        tricky : string = "line one\r\n--not the edge\r\n\r\nline four";
+        own := new http_server();
+        own.POST("/echo") {
+            first := it.upload("raw")!!;
+            second := it.upload("text")!!;
+            same : bool = first.size() == 300;
+            for(i : _int64 = 0; i < first.size() && same; i++) { if(first.data[i] != bytes[i]) { same = false; } }
+            it.text("" + same + "|" + (second.text() == "line one\r\n--not the edge\r\n\r\nline four") + "|" + (it.form("after") ?: "-") + "|" + it.whole_form().size());
+        };
+        at : string = "http://127.0.0.1:" + own.start(0, true);
+        answer := http.POST(at + "/echo") {
+            it.part("raw", new upload("all.bin", "application/octet-stream", bytes));
+            it.part("text", new upload("t.txt", "text/plain", tricky.data));
+            it.part("after", "still here");
+        };
+        expect(answer.text()).should_be("true|true|still here|3");
+        own.stop();
+    }
+    test "an upload that is missing: 400; one that may be null is null" {
+        missing := http.POST(root + "/photo") { it.header("X-Who", "ann"); it.part("caption", "me"); };
+        expect(missing.status).should_be(400);
+        expect(missing.json().string_or("error", "")).should_be("the form has no file `photo`");
+        both := http.POST(root + "/photo") {
+            it.header("X-Who", "ann");
+            it.part("caption", "two");
+            it.part("photo", new upload("a.txt", "text/plain", "A".data));
+            it.part("extra", new upload("b.txt", "text/plain", "B".data));
+        };
+        expect(both.json().string_or("text", "")).should_be("two|a.txt|text/plain|1|A|false");
+    }
+    test "a form in parts that cannot be read: 400" {
+        broken := http.POST(root + "/photo") { it.header("X-Who", "ann"); it.body("--edge\r\nno end", "multipart/form-data; boundary=edge"); };
+        expect(broken.status).should_be(400);
+        no_edge := http.POST(root + "/photo") { it.header("X-Who", "ann"); it.body("x", "multipart/form-data"); };
+        expect(no_edge.status).should_be(400);
+    }
+    test "upload.safe_name: the sender's word for the file, made fit for a file here" {
+        expect(new upload("me.png", "", null).safe_name()).should_be("me.png");
+        expect(new upload("../../etc/passwd", "", null).safe_name()).should_be("passwd");
+        expect(new upload("C:\\Users\\me\\my photo (1).png", "", null).safe_name()).should_be("my_photo__1_.png");
+        expect(new upload("..", "", null).safe_name()).should_be("upload");
+        expect(new upload("", "", null).safe_name()).should_be("upload");
+    }
+
+    // ---------------------------------------------------------------- one interface, both sides
+    test "one interface: the written client sends a form with a file, the written server reads it" {
+        behind := new gallery_server(new my_gallery());
+        behind.server().show_errors = false;
+        client := new gallery_api();
+        client.base_url("http://127.0.0.1:" + behind.start(0, true) + "/v2");
+        expect(client.add("sunset", 5, new upload("sun.jpg", "image/jpeg", "pixels".data)).text).should_be("sunset|5|sun.jpg|image/jpeg|pixels");
+        expect(client.note("hello there", true).text).should_be("hello there|true");
+        behind.stop();
+    }
+    test "the guard of an interface's route is a function in reach" {
+        behind := new gallery_server(new my_gallery());
+        behind.server().show_errors = false;
+        at : string = "http://127.0.0.1:" + behind.start(0, true) + "/v2";
+        expect(http.GET(at + "/secret").status).should_be(403);
+        expect(http.GET(at + "/secret") { it.header("X-Key", "open"); }.json().string_or("text", "")).should_be("the secret");
+        behind.stop();
+    }
+}

@@ -1,0 +1,77 @@
+mod std.time;
+
+/**
+ * One change of offset in a zone's history: at one moment the clocks jump from `offset_before` to `offset_after`.
+ * The analogue of java.time.zone.ZoneOffsetTransition.
+ *
+ *     t := zone_id.of("America/New_York").rules().next_transition(instant.parse("2024-01-01T00:00:00Z"));
+ *     t.is_gap()                  // true: at 02:00 the clocks jump to 03:00
+ *     t.date_time_before()        // 2024-03-10T02:00  (the local time just before)
+ *     t.date_time_after()         // 2024-03-10T03:00
+ *     t.duration().seconds()      // 3600
+ *     t.to_string()               // "Transition[Gap at 2024-03-10T02:00:00-05:00 to -04:00]"
+ *
+ * A GAP (offset_after is larger: spring forward) makes the local times from date_time_before() up to
+ * date_time_after() not exist. An OVERLAP (offset_after is smaller: fall back) makes the local times from
+ * date_time_after() up to date_time_before() happen twice.
+ *
+ * A transition is immutable. It knows only the moment and the two offsets.
+ */
+class zone_offset_transition {
+    private at : _int64;
+    private before : zone_offset;
+    private later : zone_offset;
+
+    zone_offset_transition(epoch_second: _int64, offset_before: zone_offset, offset_after: zone_offset) {
+        at = epoch_second;
+        before = offset_before;
+        later = offset_after;
+    }
+
+    /** the moment of the change, in seconds since 1970-01-01T00:00:00Z */
+    def epoch_second() : decimal { return at; }
+
+    /** the moment of the change */
+    def instant() : instant { return instant.of_epoch_second(at); }
+
+    /** the offset up to the moment (excluded) */
+    def offset_before() : zone_offset { return before; }
+
+    /** the offset from the moment on */
+    def offset_after() : zone_offset { return later; }
+
+    /** true when the clocks jump forward: some local times do not exist */
+    def is_gap() : bool { return later.total_seconds() > before.total_seconds(); }
+
+    /** true when the clocks go back: some local times happen twice */
+    def is_overlap() : bool { return later.total_seconds() < before.total_seconds(); }
+
+    /** the length of the jump, always positive: one hour for most zones, 30 minutes on Lord Howe Island */
+    def duration() : duration {
+        return duration.of_seconds(time_math.abs(later.total_seconds() - before.total_seconds()));
+    }
+
+    /** the local date and time just BEFORE the change: the wall clock shows it at the moment, in the old offset */
+    def date_time_before() : date_time { return date_time.of_epoch_second(at, 0, before); }
+
+    /** the local date and time just AFTER the change: the wall clock shows it from the moment on, in the new offset */
+    def date_time_after() : date_time { return date_time.of_epoch_second(at, 0, later); }
+
+    def operator==(other: zone_offset_transition) : bool {
+        return at == other.at && before == other.before && later == other.later;
+    }
+
+    def operator!=(other: zone_offset_transition) : bool {
+        return !operator==(other);
+    }
+
+    override def hash_code() : _int64 {
+        return at * 31 + before.hash_code() * 7 + later.hash_code();
+    }
+
+    override def to_string() : string? {
+        kind : string = "Overlap";
+        if(is_gap()) { kind = "Gap"; }
+        return "Transition[" + kind + " at " + date_time_before().at_offset(before).to_string() + " to " + later.to_string() + "]";
+    }
+}

@@ -59,6 +59,9 @@ A test's body is ordinary code: `expect`, `mock<T>()`, `given`, `verify`, `subje
 
 A declaration ends with its `}`, like a class: a `;` after it is E0119.
 
+A `test` and a group may have annotations in front of them (`@flaky test "x" { }`, `@slow tests
+"import" { }`): those declared `on test`, or with no `on`. The set-up blocks take none (E0123).
+
 ## 3. Names
 
 * **A group's name** is one word of letters, digits and `_` (digits may come first). Inside a
@@ -162,6 +165,7 @@ away. The targets are looked up in std.testing directly, never through the file'
 |---|---|
 | `tests "g" { B }` in a group | `test_run.group("g", "<file>", <line>, { B })` |
 | `test "t" { B }` in a group or loop | `test_run.one("t", "<file>", <line>, { B })` |
+| `@flaky(3) test "t" { B }` | `test_run.annotated(new flaky(3)); test_run.one("t", "<file>", <line>, { B })`, in one block: an annotation in front of a test (doc/annotations.md) is handed to the library just before the test, which reads it back with `current_test()`. A group's the same way, before its `group` / `open`: `current_group()` |
 | `before_each { B }` | `test_run.add_before({ B })` (`add_after`, `add_before_all`, `add_after_all`) |
 | `tests "ui" { B }` at the top | the function `tests@ui`: `test_run.open("ui", f, l); test_run.lines({ B });` |
 | `tests "ui.login" { B }` at the top | the function `tests@ui.login`: `test_run.open("login", f, l); test_run.lines({ B });` |

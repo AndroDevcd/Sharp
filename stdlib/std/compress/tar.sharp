@@ -1,0 +1,539 @@
+mod std.compress;
+
+import ( std.io, std.util, platform.kernel )
+
+/**
+ * TAR: the archive format of Unix (ustar, pax, GNU long names), read and written as a stream
+ *
+ *      // read
+ *      foreach(item in tar.read(bytes)) { println(item.entry.name + " " + sizeof(item.content)); }
+ *      tar.extract(bytes, "/tmp/out");                     // into a folder, with every protection on
+ *      tar.extract_gzip(new file("src.tar.gz"), "/tmp/out");
+ *
+ *      // write
+ *      writer := new tar_writer();
+ *      archive := compress_bytes.join(writer.add_file("hello.txt", "hi".data!!), writer.finish());
+ *      tar.pack_gzip(new file("project"), new file("project.tar.gz"));
+ *
+ * A tar archive is a series of 512-byte blocks: a header (name, size, type, mode, owner, time) and then the bytes of the
+ * file, padded to a whole block; two empty blocks end it. Tar does not compress: `.tar.gz`, `.tar.zst`, `.tar.bz2` are a tar
+ * inside one of the formats of std.compress (`tar.read_compressed` finds out which by the first bytes).
+ *
+ * WHAT IS UNDERSTOOD. Reading: V7, ustar (with the `prefix` field), GNU (`L` / `K` long names, base-256 numbers), pax
+ * (`x` / `g` headers: path, linkpath, size, mtime, uid, gid, uname, gname; the rest is kept in `entry.pax`), regular files,
+ * directories, symbolic and hard links, devices and fifos (as entries; see below what extraction does with them). Not
+ * understood and refused with a tar_exception: sparse files (GNU `S` and `GNU.sparse` records) and multi-volume archives.
+ * Writing: ustar when the entry fits it, else pax (`path`, `linkpath`, `size`, `mtime`, `uid`, `gid`, `uname`, `gname` as
+ * extended headers) - or GNU long names after `use_gnu_names()`.
+ *
+ * STREAMING. `tar_reader.feed(piece)` takes bytes as they come and returns events (an entry begins, a piece of its data, an
+ * entry ends); nothing is kept but the header being read, so a 100 GB archive goes through in constant memory.
+ * `tar_writer` is the same the other way: each call returns the bytes to append.
+ *
+ * WHAT IS GUARDED (the archive is the attacker's)
+ *
+ *   - extraction refuses names that leave the target folder (a `..` component, an absolute path, a drive letter, a
+ *     backslash) with tar_unsafe_exception - the "zip slip" attack - and nothing is written before the check;
+ *   - symbolic links, hard links, devices and fifos are refused as well (tar_unsafe_exception); `skip_special()` skips them
+ *     silently instead. A link could point out of the folder and a later entry write through it, so links are never created;
+ *   - limits (tar_limits): entries, the size of an entry, the size of everything, the length of a path, the size of a pax /
+ *     long-name header; exceeding one throws compress_limit_exception before the data is read, not after;
+ *   - every number of a header is checked (the header checksum, octal digits, sizes that do not fit), damage throws tar_exception.
+ *
+ *      Java comparison: Apache Commons Compress TarArchiveInputStream / OutputStream; Python: tarfile; Go: archive/tar.
+ */
+class tar_exception base compress_exception {
+    public tar_exception(message : string?) -> base(message) {}
+}
+
+/** a name or a kind of entry that extraction refuses because it could write outside the target folder or make something other than a file */
+class tar_unsafe_exception base tar_exception {
+    public tar_unsafe_exception(message : string?) -> base(message) {}
+}
+
+/** what one entry of an archive is: a header, as read or as written */
+class tar_entry {
+    static const FILE : _int64 = 0;
+    static const HARD_LINK : _int64 = 1;
+    static const SYMLINK : _int64 = 2;
+    static const CHARACTER_DEVICE : _int64 = 3;
+    static const BLOCK_DEVICE : _int64 = 4;
+    static const DIRECTORY : _int64 = 5;
+    static const FIFO : _int64 = 6;
+    static const OTHER : _int64 = 7;
+
+    /** the path inside the archive, with `/` as separator (a folder ends without one) */
+    name : string = "";
+    /** FILE, DIRECTORY, SYMLINK, HARD_LINK, CHARACTER_DEVICE, BLOCK_DEVICE, FIFO or OTHER */
+    kind : _int64 = FILE;
+    /** the permission bits (0644 is 420, 0755 is 493) */
+    mode : _int64 = 420;
+    /** the number of bytes of content (0 for everything but files) */
+    size : _int64 = 0;
+    /** the time of the last change, seconds since 1970 */
+    mtime : _int64 = 0;
+    uid : _int64 = 0;
+    gid : _int64 = 0;
+    uname : string = "";
+    gname : string = "";
+    /** where a link points */
+    link_name : string = "";
+    device_major : _int64 = 0;
+    device_minor : _int64 = 0;
+    /** the pax records that apply to this entry and that the library does not use itself (`comment`, `SCHILY.xattr.*`, ...) */
+    pax := new hash_map<string, string>();
+
+    tar_entry() {}
+
+    /** an entry for a file of `size` bytes */
+    tar_entry(name: string, size: _int64) {
+        self->name = name;
+        self->size = size;
+    }
+
+    static def directory(name: string) : tar_entry {
+        e := new tar_entry(name, 0);
+        e.kind = DIRECTORY;
+        e.mode = 493;
+        return e;
+    }
+
+    static def symlink(name: string, target: string) : tar_entry {
+        e := new tar_entry(name, 0);
+        e.kind = SYMLINK;
+        e.mode = 511;
+        e.link_name = target;
+        return e;
+    }
+
+    def is_file() : bool { return kind == FILE; }
+    def is_directory() : bool { return kind == DIRECTORY; }
+    def is_symlink() : bool { return kind == SYMLINK; }
+    def is_link() : bool { return kind == SYMLINK || kind == HARD_LINK; }
+
+    def with_mode(permissions: _int64) : self { mode = permissions; return self; }
+    def with_time(seconds: _int64) : self { mtime = seconds; return self; }
+    def with_owner(user: _int64, group: _int64) : self { uid = user; gid = group; return self; }
+    def with_names(user: string, group: string) : self { uname = user; gname = group; return self; }
+}
+
+/** an entry with its whole content (what tar.read gives) */
+class tar_item {
+    entry : tar_entry;
+    content : _int8[];
+
+    tar_item(entry: tar_entry, content: _int8[]) {
+        self->entry = entry;
+        self->content = content;
+    }
+}
+
+/** the limits of a read or an extraction; exceeding one throws compress_limit_exception */
+class tar_limits {
+    /** the most entries in an archive: 1,000,000 */
+    entries : _int64 = 1000000;
+    /** the most bytes in one entry: 8 GiB */
+    entry_size : _int64 = 8589934592;
+    /** the most bytes in all entries together: 64 GiB */
+    total_size : _int64 = 68719476736;
+    /** the longest path of an entry in bytes: 4096 */
+    path_length : _int64 = 4096;
+    /** the most bytes of one pax or long-name header: 1 MiB */
+    header_size : _int64 = 1048576;
+
+    def max_entries(n: _int64) : self { entries = n; return self; }
+    def max_entry_size(n: _int64) : self { entry_size = n; return self; }
+    def max_total_size(n: _int64) : self { total_size = n; return self; }
+    def max_path_length(n: _int64) : self { path_length = n; return self; }
+    def max_header_size(n: _int64) : self { header_size = n; return self; }
+}
+
+/** one thing the reader saw: an entry begins (ENTRY), a piece of its content (DATA), its content is complete (ENTRY_END), the archive ends (ARCHIVE_END) */
+class tar_event {
+    static const ENTRY : _int64 = 0;
+    static const DATA : _int64 = 1;
+    static const ENTRY_END : _int64 = 2;
+    static const ARCHIVE_END : _int64 = 3;
+
+    kind : _int64;
+    entry : tar_entry?;
+    data : _int8[]?;
+
+    tar_event(kind: _int64, entry: tar_entry?, data: _int8[]?) {
+        self->kind = kind;
+        self->entry = entry;
+        self->data = data;
+    }
+}
+
+/** the numbers and texts of a 512-byte header, and the checks on them */
+class tar_blocks {
+    static const SIZE : _int64 = 512;
+
+    /** a text field: the bytes up to the first 0 */
+    static def text(block: _int8[], from: _int64, length: _int64) : string {
+        stop : _int64 = from;
+        while(stop < from + length && block[stop] != 0) { stop++; }
+        if(stop == from) { return ""; }
+        return new string(block, from, stop);
+    }
+
+    /** a number field: octal digits (spaces and 0 bytes around them) or, with the top bit of the first byte set, base 256 */
+    static def number(block: _int8[], from: _int64, length: _int64, what: string) : _int64 {
+        if((block[from] & 0x80) != 0) {
+            value : _int64 = block[from] & 0x7F;
+            for(i : _int64 = 1; i < length; i++) {
+                if(value > 0x007FFFFFFFFFFFFF) { throw new tar_exception("the tar header is damaged: " + what + " is too large"); }
+                value = (value << 8) | (block[from + i] & 0xFF);
+            }
+            return value;
+        }
+        at : _int64 = from;
+        stop : _int64 = from + length;
+        while(at < stop && (block[at] == 32 || block[at] == 0)) { at++; }
+        value : _int64 = 0;
+        digits : _int64 = 0;
+        while(at < stop && block[at] >= 48 && block[at] <= 55) {
+            value = value * 8 + (block[at] - 48);
+            digits++;
+            at++;
+            if(digits > 22) { throw new tar_exception("the tar header is damaged: " + what + " is too large"); }
+        }
+        while(at < stop && (block[at] == 32 || block[at] == 0)) { at++; }
+        if(at < stop) { throw new tar_exception("the tar header is damaged: " + what + " is not a number"); }
+        return value;
+    }
+
+    /** are all 512 bytes zero */
+    static def is_zero(block: _int8[]) : bool {
+        for(i : _int64 = 0; i < sizeof(block); i++) { if(block[i] != 0) { return false; } }
+        return true;
+    }
+
+    /** the checksum of a header: the sum of its bytes with the checksum field read as spaces (as unsigned bytes; signed too, which old tars wrote) */
+    static def checksums(block: _int8[]) : _int64[] {
+        unsigned : _int64 = 0;
+        signed : _int64 = 0;
+        for(i : _int64 = 0; i < 512; i++) {
+            b : _int64 = block[i];
+            if(i >= 148 && i < 156) { b = 32; }
+            unsigned = unsigned + (b & 0xFF);
+            signed = signed + b;
+        }
+        return new _int64[] { unsigned, signed };
+    }
+}
+
+/**
+ * TAR READING IN PIECES
+ *
+ *      reader := new tar_reader();
+ *      foreach(piece in pieces) {
+ *          foreach(event in reader.feed(piece)) {
+ *              if(event.kind == tar_event.ENTRY) { println(event.entry!!.name); }
+ *          }
+ *      }
+ *      reader.finish();                                    // throws when the archive was cut off
+ *
+ * Pax and GNU extension headers are folded into the entry that follows: an event never shows an `x`, `g`, `L` or `K` header.
+ */
+class tar_reader {
+    private limits_value := new tar_limits();
+
+    private static const HEADER : _int64 = 0;
+    private static const EXTENSION : _int64 = 1;       // the content of a pax / long-name header is being collected
+    private static const CONTENT : _int64 = 2;
+    private static const PADDING : _int64 = 3;
+    private static const ENDED : _int64 = 4;
+
+    private state : _int64 = HEADER;
+    private source : _int8[] = new _int8[0];
+    private at : _int64 = 0;
+    private remaining : _int64 = 0;
+    private padding : _int64 = 0;
+    private extension_kind : _int64 = 0;               // the type character of the extension header being collected
+    private extension : _int8[] = new _int8[0];
+    private extension_have : _int64 = 0;
+    private zero_blocks : _int64 = 0;
+    private entries : _int64 = 0;
+    private total : _int64 = 0;
+    private current : tar_entry? = null;
+    private local_pax := new hash_map<string, string>();
+    private global_pax := new hash_map<string, string>();
+    private long_name : string? = null;
+    private long_link : string? = null;
+    private total_in : _int64 = 0;
+
+    def limits(value: tar_limits) : self { limits_value = value; return self; }
+
+    /** bytes held that belong to nothing (after the end of the archive) */
+    def bytes_in() : _int64 { return total_in; }
+
+    /** has the end of the archive been seen */
+    def is_done() : bool { return state == ENDED; }
+
+    /** how many entries were seen */
+    def entry_count() : _int64 { return entries; }
+
+    /** hand on more bytes; the events they complete */
+    def feed(data: _int8[]?) : list<tar_event> {
+        events := new list<tar_event>();
+        d : _int8[] = compress_bytes.or_empty(data);
+        n : _int64 = sizeof(d);
+        if(n > 0) {
+            total_in = total_in + n;
+            if(state == ENDED) { return events; }
+            if(at >= sizeof(source)) { source = d; at = 0; }
+            else { source = compress_bytes.join(compress_bytes.slice(source, at, sizeof(source)), d); at = 0; }
+        }
+        advance(events);
+        return events;
+    }
+
+    /** the data has ended: the events that remain (the end of the archive when it had no end marker); throws tar_exception when it was cut off */
+    def finish() : list<tar_event> {
+        events := new list<tar_event>();
+        advance(events);
+        if(state == ENDED) { return events; }
+        have : _int64 = sizeof(source) - at;
+        if(state == CONTENT || state == EXTENSION) { throw new tar_exception("the tar data ends in the middle of an entry"); }
+        if(state == PADDING && padding > 0) { throw new tar_exception("the tar data ends in the middle (the padding after an entry is cut off)"); }
+        if(state == HEADER && have > 0 && !(have < 512 && all_zero(have))) { throw new tar_exception("the tar data ends in the middle of a header"); }
+        if(long_name != null || long_link != null) { throw new tar_exception("the tar data ends after a long-name header, before the entry it belongs to"); }
+        state = ENDED;
+        events.add(new tar_event(tar_event.ARCHIVE_END, null, null));
+        return events;
+    }
+
+    private def all_zero(have: _int64) : bool {
+        for(i : _int64 = 0; i < have; i++) { if(source[at + i] != 0) { return false; } }
+        return true;
+    }
+
+    private def advance(events: list<tar_event>) {
+        while(true) {
+            have : _int64 = sizeof(source) - at;
+            if(state == HEADER) {
+                if(have < 512) { return; }
+                block : _int8[] = compress_bytes.slice(source, at, at + 512);
+                at = at + 512;
+                if(tar_blocks.is_zero(block)) {
+                    zero_blocks++;
+                    if(zero_blocks >= 2) {
+                        state = ENDED;
+                        events.add(new tar_event(tar_event.ARCHIVE_END, null, null));
+                        return;
+                    }
+                    continue;
+                }
+                zero_blocks = 0;
+                read_header(block, events);
+            } else if(state == EXTENSION) {
+                take : _int64 = remaining < have ? remaining : have;
+                if(take > 0) {
+                    memcopy(source, extension, extension_have, at, at + take);
+                    extension_have = extension_have + take;
+                    remaining = remaining - take;
+                    at = at + take;
+                }
+                if(remaining > 0) { return; }
+                finish_extension();
+                state = PADDING;
+            } else if(state == CONTENT) {
+                if(have <= 0) { return; }
+                take : _int64 = remaining < have ? remaining : have;
+                piece : _int8[] = compress_bytes.slice(source, at, at + take);
+                at = at + take;
+                remaining = remaining - take;
+                events.add(new tar_event(tar_event.DATA, current, piece));
+                if(remaining == 0) {
+                    events.add(new tar_event(tar_event.ENTRY_END, current, null));
+                    current = null;
+                    state = PADDING;
+                }
+            } else if(state == PADDING) {
+                take : _int64 = padding < have ? padding : have;
+                at = at + take;
+                padding = padding - take;
+                if(padding > 0) { return; }
+                state = HEADER;
+            } else {
+                return;
+            }
+        }
+    }
+
+    /** the header block `block`: an extension header (collected) or an entry (begun) */
+    private def read_header(block: _int8[], events: list<tar_event>) {
+        sums : _int64[] = tar_blocks.checksums(block);
+        wanted : _int64 = 0;
+        try {
+            wanted = tar_blocks.number(block, 148, 8, "the checksum");
+        } catch(bad: tar_exception) {
+            throw new tar_exception("the tar header is damaged: its checksum does not fit (is this a tar archive?)");
+        }
+        if(wanted != sums[0] && wanted != sums[1]) { throw new tar_exception("the tar header is damaged: its checksum does not fit (is this a tar archive?)"); }
+        type_char : _int64 = block[156] & 0xFF;
+        size : _int64 = tar_blocks.number(block, 124, 12, "the size");
+        if(size < 0) { throw new tar_exception("the tar header is damaged: a negative size"); }
+
+        if(type_char == 120 || type_char == 103 || type_char == 76 || type_char == 75) {       // x g L K
+            if(size > limits_value.header_size) {
+                throw new compress_limit_exception("a tar extension header of " + size + " bytes is more than the limit of " + limits_value.header_size);
+            }
+            extension_kind = type_char;
+            extension = new _int8[size];
+            extension_have = 0;
+            remaining = size;
+            padding = (512 - size % 512) % 512;
+            state = EXTENSION;
+            if(size == 0) { finish_extension(); state = PADDING; }
+            return;
+        }
+        if(type_char == 83) { throw new tar_exception("sparse files (GNU type S) are not supported"); }
+        if(type_char == 77) { throw new tar_exception("multi-volume archives are not supported"); }
+
+        e := new tar_entry();
+        posix : bool = block[257] == 117 && block[258] == 115 && block[259] == 116 && block[260] == 97 && block[261] == 114 && block[262] == 0;
+        name : string = tar_blocks.text(block, 0, 100);
+        if(posix) {
+            prefix : string = tar_blocks.text(block, 345, 155);
+            if(sizeof(prefix.data) > 0) { name = prefix + "/" + name; }
+        }
+        e.name = name;
+        e.mode = tar_blocks.number(block, 100, 8, "the mode") & 0xFFF;
+        e.uid = tar_blocks.number(block, 108, 8, "the owner");
+        e.gid = tar_blocks.number(block, 116, 8, "the group");
+        e.size = size;
+        e.mtime = tar_blocks.number(block, 136, 12, "the time");
+        e.link_name = tar_blocks.text(block, 157, 100);
+        if(posix || (block[257] == 117 && block[258] == 115)) {
+            e.uname = tar_blocks.text(block, 265, 32);
+            e.gname = tar_blocks.text(block, 297, 32);
+            if(type_char == 51 || type_char == 52) {
+                e.device_major = tar_blocks.number(block, 329, 8, "the device number");
+                e.device_minor = tar_blocks.number(block, 337, 8, "the device number");
+            }
+        }
+        if(type_char == 0 || type_char == 48 || type_char == 55) { e.kind = tar_entry.FILE; }
+        else if(type_char == 49) { e.kind = tar_entry.HARD_LINK; }
+        else if(type_char == 50) { e.kind = tar_entry.SYMLINK; }
+        else if(type_char == 51) { e.kind = tar_entry.CHARACTER_DEVICE; }
+        else if(type_char == 52) { e.kind = tar_entry.BLOCK_DEVICE; }
+        else if(type_char == 53) { e.kind = tar_entry.DIRECTORY; }
+        else if(type_char == 54) { e.kind = tar_entry.FIFO; }
+        else { e.kind = tar_entry.OTHER; }
+
+        apply_extensions(e);
+        if(e.kind == tar_entry.FILE && sizeof(e.name.data) > 0 && e.name.data!![sizeof(e.name.data) - 1] == 47) { e.kind = tar_entry.DIRECTORY; }
+        if(e.kind == tar_entry.DIRECTORY && sizeof(e.name.data) > 1 && e.name.data!![sizeof(e.name.data) - 1] == 47) {
+            e.name = e.name.substring(0, sizeof(e.name.data) - 1);
+        }
+        if(sizeof(e.name.data) > limits_value.path_length) {
+            throw new compress_limit_exception("a tar entry with a path of " + sizeof(e.name.data) + " bytes is more than the limit of " + limits_value.path_length);
+        }
+        if(e.kind != tar_entry.FILE) { e.size = 0; }
+        entries++;
+        if(entries > limits_value.entries) { throw new compress_limit_exception("the archive has more than " + limits_value.entries + " entries, the limit set for it"); }
+        if(e.size > limits_value.entry_size) {
+            throw new compress_limit_exception("the entry `" + e.name + "` says it has " + e.size + " bytes, more than the limit of " + limits_value.entry_size);
+        }
+        total = total + e.size;
+        if(total > limits_value.total_size) { throw new compress_limit_exception("the archive holds more than " + limits_value.total_size + " bytes, the limit set for it"); }
+
+        current = e;
+        events.add(new tar_event(tar_event.ENTRY, e, null));
+        remaining = e.size;
+        padding = (512 - e.size % 512) % 512;
+        if(remaining == 0) {
+            events.add(new tar_event(tar_event.ENTRY_END, e, null));
+            current = null;
+            state = PADDING;
+        } else {
+            state = CONTENT;
+        }
+    }
+
+    /** an extension header's content is all here */
+    private def finish_extension() {
+        if(extension_kind == 76 || extension_kind == 75) {
+            stop : _int64 = 0;
+            while(stop < sizeof(extension) && extension[stop] != 0) { stop++; }
+            text : string = stop == 0 ? "" : new string(extension, 0, stop);
+            if(extension_kind == 76) { long_name = text; } else { long_link = text; }
+        } else {
+            records : hash_map<string, string> = extension_kind == 103 ? global_pax : local_pax;
+            read_pax(records);
+        }
+        extension = new _int8[0];
+    }
+
+    /** "<length> <key>=<value>\n" records */
+    private def read_pax(records: hash_map<string, string>) {
+        at_byte : _int64 = 0;
+        n : _int64 = sizeof(extension);
+        while(at_byte < n) {
+            length : _int64 = 0;
+            digits : _int64 = 0;
+            while(at_byte < n && extension[at_byte] >= 48 && extension[at_byte] <= 57) {
+                length = length * 10 + (extension[at_byte] - 48);
+                at_byte++;
+                digits++;
+                if(digits > 9) { throw new tar_exception("the pax header is damaged: a record length that is too long"); }
+            }
+            if(digits == 0 || at_byte >= n || extension[at_byte] != 32) { throw new tar_exception("the pax header is damaged: a record does not begin with its length"); }
+            start : _int64 = at_byte + 1;
+            record_end : _int64 = at_byte - digits + length;
+            if(record_end > n || record_end < start + 2 || extension[record_end - 1] != 10) { throw new tar_exception("the pax header is damaged: a record of the wrong length"); }
+            equals : _int64 = start;
+            while(equals < record_end - 1 && extension[equals] != 61) { equals++; }
+            if(equals >= record_end - 1) { throw new tar_exception("the pax header is damaged: a record without `=`"); }
+            key : string = new string(extension, start, equals);
+            value : string = equals + 1 >= record_end - 1 ? "" : new string(extension, equals + 1, record_end - 1);
+            records.put(key, value);
+            at_byte = record_end;
+        }
+    }
+
+    /** the long names and pax records that were read ahead of this entry go into it (and are used up) */
+    private def apply_extensions(e: tar_entry) {
+        if(long_name != null) { e.name = long_name!!; long_name = null; }
+        if(long_link != null) { e.link_name = long_link!!; long_link = null; }
+        apply_records(e, global_pax);
+        apply_records(e, local_pax);
+        local_pax = new hash_map<string, string>();
+    }
+
+    private def apply_records(e: tar_entry, records: hash_map<string, string>) {
+        foreach(key in records.keys()) {
+            value : string = records.at(key)!!;
+            if(key == "path") { e.name = value; }
+            else if(key == "linkpath") { e.link_name = value; }
+            else if(key == "size") { e.size = whole_number(value, key); }
+            else if(key == "uid") { e.uid = whole_number(value, key); }
+            else if(key == "gid") { e.gid = whole_number(value, key); }
+            else if(key == "uname") { e.uname = value; }
+            else if(key == "gname") { e.gname = value; }
+            else if(key == "mtime") {
+                dot : _int64 = value.index_of(".");
+                e.mtime = whole_number(dot >= 0 ? value.substring(0, dot) : value, key);
+            }
+            else if(key.starts_with("GNU.sparse")) { throw new tar_exception("sparse files (GNU.sparse records) are not supported"); }
+            else if(key == "comment" || key == "atime" || key == "ctime" || key == "charset" || key == "hdrcharset") { }
+            else { e.pax.put(key, value); }
+        }
+    }
+
+    private def whole_number(text: string, key: string) : _int64 {
+        bytes : _int8[] = text.data!!;
+        if(sizeof(bytes) == 0 || sizeof(bytes) > 18) { throw new tar_exception("the pax record `" + key + "` is not a number that fits"); }
+        value : _int64 = 0;
+        negative : bool = false;
+        for(i : _int64 = 0; i < sizeof(bytes); i++) {
+            if(i == 0 && bytes[i] == 45) { negative = true; continue; }
+            if(bytes[i] < 48 || bytes[i] > 57) { throw new tar_exception("the pax record `" + key + "` is not a number"); }
+            value = value * 10 + (bytes[i] - 48);
+        }
+        return negative ? 0 - value : value;
+    }
+}

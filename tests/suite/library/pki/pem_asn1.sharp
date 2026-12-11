@@ -1,0 +1,393 @@
+mod suite.library.pki.pem_asn1;
+
+import ( std.testing, std.io, std.data, std.crypto, std.pki )
+
+/**
+ * std.pki: PEM (strict and lenient, bundles, encrypted refused) and the ASN.1 values and tree reader on top of std.crypto's DER.
+ */
+
+def from_hex(text: string) : _int8[] {
+    if(text.size() == 0) { return new _int8[0]; }
+    return hex.decode_bytes(text)!!;
+}
+
+def to_hex(data: _int8[]?) : string { return hex.encode_bytes(data); }
+
+def item(tag: _int64, text: string) : der_item { return new der_item(tag, from_hex(text)); }
+
+def text_item(tag: _int64, text: string) : der_item { return new der_item(tag, text.data!!); }
+
+def time_reads(tag: _int64, text: string) : bool {
+    try {
+        asn1.time_of(text_item(tag, text));
+        return true;
+    } catch(e: crypto_exception) {
+        return false;
+    }
+}
+
+def string_reads(tag: _int64, text: string) : bool {
+    try {
+        asn1.string_of(item(tag, text));
+        return true;
+    } catch(e: crypto_exception) {
+        return false;
+    }
+}
+
+def tree_reads(text: string) : bool {
+    try {
+        asn1_tree.parse(from_hex(text));
+        return true;
+    } catch(e: crypto_exception) {
+        return false;
+    }
+}
+
+def pem_reads(text: string, strict: bool) : bool {
+    try {
+        pem_codec.decode_all(text, strict);
+        return true;
+    } catch(e: pem_exception) {
+        return false;
+    }
+}
+
+def nested(levels: _int64) : _int8[] {
+    inner : _int8[] = der.null_value();
+    for(i : _int64 = 0; i < levels; i++) { inner = der.sequence(inner); }
+    return inner;
+}
+
+def counting(count: _int64) : _int8[] {
+    data := new _int8[count];
+    for(i : _int64 = 0; i < count; i++) { data[i] = i; }
+    return data;
+}
+
+tests "suite.library.pki.pem_asn1" {
+    // ---------------------------------------------------------------- PEM
+    tests "pem" {
+        test "encode writes 64 characters per line and ends every line" {
+            text : string = pem_codec.encode("TEST", counting(100));
+            lines : list<string> = io_strings.split(text, '\n');
+            expect(lines.at(0)).should_be("-----BEGIN TEST-----");
+            expect(lines.at(1).size()).should_be(64);
+            expect(lines.at(2).size()).should_be(64);
+            expect(lines.at(3).size()).should_be(8);
+            expect(lines.at(4)).should_be("-----END TEST-----");
+            expect(lines.at(5)).should_be("");
+            expect(lines.size()).should_be(6);
+        }
+        test "encode of nothing is two lines" {
+            expect(pem_codec.encode("EMPTY", null)).should_be("-----BEGIN EMPTY-----\n-----END EMPTY-----\n");
+        }
+        test "round trip at every length from 0 to 200" {
+            for(n : _int64 = 0; n <= 200; n++) {
+                data : _int8[] = counting(n);
+                blocks : list<pem_block> = pem_codec.decode_all(pem_codec.encode("X", data), true);
+                expect(blocks.size()).should_be(1);
+                expect(to_hex(blocks.at(0).bytes)).should_be(to_hex(data));
+            }
+        }
+        test "another line width" {
+            text : string = pem_codec.encode("W", counting(30), 16);
+            expect(io_strings.split(text, '\n').at(1).size()).should_be(16);
+            expect(to_hex(pem_codec.decode_all(text).at(0).bytes)).should_be(to_hex(counting(30)));
+        }
+        test "a bad line width or label is refused" {
+            expect_throws<illegal_argument_exception>() { pem_codec.encode("X", counting(3), 2); };
+            expect_throws<pem_exception>() { pem_codec.encode("-X", counting(3)); };
+            expect_throws<pem_exception>() { pem_codec.encode("", counting(3)); };
+            expect_throws<pem_exception>() { pem_codec.encode("A\nB", counting(3)); };
+        }
+        test "several blocks in one text, with explanatory text between them" {
+            bundle : string = "Certificate chain of the example\n" + pem_codec.encode("CERTIFICATE", counting(10)) + "\nsome words\n" + pem_codec.encode("PUBLIC KEY", counting(20)) + "trailer";
+            blocks : list<pem_block> = pem_codec.decode_all(bundle);
+            expect(blocks.size()).should_be(2);
+            expect(blocks.at(0).label).should_be("CERTIFICATE");
+            expect(blocks.at(1).label).should_be("PUBLIC KEY");
+            expect(to_hex(blocks.at(1).bytes)).should_be(to_hex(counting(20)));
+        }
+        test "no block at all is an empty list" {
+            expect(pem_codec.decode_all("hello").size()).should_be(0);
+            expect(pem_codec.decode_all("").size()).should_be(0);
+        }
+        test "windows line ends and spaces in the body are fine when lenient" {
+            text : string = io_strings.replace_text(pem_codec.encode("T", counting(50)), "\n", "\r\n");
+            expect(to_hex(pem_codec.decode_all(text).at(0).bytes)).should_be(to_hex(counting(50)));
+            spaced : string = io_strings.replace_text(pem_codec.encode("T", counting(50)), "A", "A ");
+            expect(to_hex(pem_codec.decode_all(spaced).at(0).bytes)).should_be(to_hex(counting(50)));
+        }
+        test "missing padding is fine when lenient and refused when strict" {
+            text : string = "-----BEGIN T-----\nAQI\n-----END T-----\n";
+            expect(to_hex(pem_codec.decode_all(text).at(0).bytes)).should_be("0102");
+            expect_false(pem_reads(text, true));
+            expect_true(pem_reads("-----BEGIN T-----\nAQI=\n-----END T-----\n", true));
+        }
+        test "decode_one wants exactly one block with the label" {
+            text : string = pem_codec.encode("CERTIFICATE", counting(5));
+            expect(to_hex(pem_codec.decode_one(text, "CERTIFICATE"))).should_be("0001020304");
+            expect_throws<pem_exception>() { pem_codec.decode_one(text, "PUBLIC KEY"); };
+            expect_throws<pem_exception>() { pem_codec.decode_one(text + text, "CERTIFICATE"); };
+            expect_throws<pem_exception>() { pem_codec.decode_one("nothing", "CERTIFICATE"); };
+        }
+        test "blocks_with_label skips the other labels" {
+            text : string = pem_codec.encode("CERTIFICATE", counting(5)) + pem_codec.encode("PRIVATE KEY", counting(6)) + pem_codec.encode("CERTIFICATE", counting(7));
+            list : list<pem_block> = pem_codec.blocks_with_label(text, "CERTIFICATE");
+            expect(list.size()).should_be(2);
+            expect(sizeof(list.at(1).bytes)).should_be(7);
+        }
+        test "a block without its end line, with another end label or with a second BEGIN is refused" {
+            expect_throws<pem_exception>() { pem_codec.decode_all("-----BEGIN T-----\nAQI=\n"); };
+            expect_throws<pem_exception>() { pem_codec.decode_all("-----BEGIN T-----\nAQI=\n-----END U-----\n"); };
+            expect_throws<pem_exception>() { pem_codec.decode_all("-----BEGIN T-----\nAQI=\n-----BEGIN U-----\nAQI=\n-----END U-----\n"); };
+        }
+        test "a body that is not Base64 is refused" {
+            expect_throws<pem_exception>() { pem_codec.decode_all("-----BEGIN T-----\nAQ*=\n-----END T-----\n"); };
+            expect_throws<pem_exception>() { pem_codec.decode_all("-----BEGIN T-----\nAQ=I\n-----END T-----\n"); };
+            expect_throws<pem_exception>() { pem_codec.decode_all("-----BEGIN T-----\nA\n-----END T-----\n"); };
+            expect_throws<pem_exception>() { pem_codec.decode_all("-----BEGIN T-----\nAQJ=\n-----END T-----\n"); };
+            expect_throws<pem_exception>() { pem_codec.decode_all("-----BEGIN T-----\nAQ-_\n-----END T-----\n"); };
+        }
+        test "old style encrypted PEM is refused with a clear message" {
+            text : string = "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0123456789ABCDEF0123456789ABCDEF\n\nAQI=\n-----END RSA PRIVATE KEY-----\n";
+            caught : string = "";
+            try { pem_codec.decode_all(text); } catch(e: pem_exception) { caught = e.get_message(); }
+            expect_true(caught.contains("encrypted"));
+            expect_true(caught.contains("openssl"));
+        }
+        test "an ENCRYPTED PRIVATE KEY block is refused" {
+            text : string = pem_codec.encode("ENCRYPTED PRIVATE KEY", counting(8));
+            expect_throws<pem_exception>() { pem_codec.decode_all(text); };
+            expect_throws<pem_exception>() { pem_codec.decode_all(text, true); };
+        }
+        test "any other header is refused" {
+            expect_throws<pem_exception>() { pem_codec.decode_all("-----BEGIN T-----\nFoo: bar\n\nAQI=\n-----END T-----\n"); };
+        }
+        test "strict refuses text outside the blocks, spaces around the lines and wrong line lengths" {
+            good : string = pem_codec.encode("T", counting(100));
+            expect_true(pem_reads(good, true));
+            expect_true(pem_reads(good + "\n\n" + good, true));
+            expect_false(pem_reads("hello\n" + good, true));
+            expect_false(pem_reads(good + "trailing", true));
+            expect_false(pem_reads(" " + good, true));
+            expect_false(pem_reads(io_strings.replace_text(good, "-----END T-----", "-----END T----- "), true));
+            expect_false(pem_reads(pem_codec.encode("T", counting(100), 32), true));
+            expect_true(pem_reads(pem_codec.encode("T", counting(100), 32), false));
+        }
+        test "strict refuses a blank line inside a block and a short line in the middle" {
+            expect_false(pem_reads("-----BEGIN T-----\nAQI=\n\nAQI=\n-----END T-----\n", true));
+            expect_false(pem_reads("-----BEGIN T-----\nAQI=\nAQI=\n-----END T-----\n", true));
+        }
+        test "an empty block decodes to no bytes" {
+            blocks : list<pem_block> = pem_codec.decode_all("-----BEGIN EMPTY-----\n-----END EMPTY-----\n", true);
+            expect(blocks.size()).should_be(1);
+            expect(sizeof(blocks.at(0).bytes)).should_be(0);
+        }
+        test "a huge number of blocks is refused" {
+            one : string = "-----BEGIN T-----\nAQI=\n-----END T-----\n";
+            builder := new string_builder("");
+            for(i : _int64 = 0; i < 10001; i++) { builder.append(one); }
+            expect_throws<pem_exception>() { pem_codec.decode_all(builder.build()); };
+        }
+        test "a very long body decodes" {
+            data : _int8[] = counting(100000);
+            blocks : list<pem_block> = pem_codec.decode_all(pem_codec.encode("BIG", data), true);
+            expect(sizeof(blocks.at(0).bytes)).should_be(100000);
+            expect(blocks.at(0).bytes[99999]).should_be(data[99999]);
+        }
+    }
+
+    // ---------------------------------------------------------------- ASN.1 values
+    tests "asn1" {
+        test "booleans: 00 and FF only" {
+            expect_true(asn1.boolean_of(item(1, "ff")));
+            expect_false(asn1.boolean_of(item(1, "00")));
+            expect_throws<crypto_exception>() { asn1.boolean_of(item(1, "01")); };
+            expect_throws<crypto_exception>() { asn1.boolean_of(item(1, "")); };
+            expect_throws<crypto_exception>() { asn1.boolean_of(item(1, "ffff")); };
+            expect(to_hex(asn1.boolean(true))).should_be("0101ff");
+            expect(to_hex(asn1.boolean(false))).should_be("010100");
+        }
+        test "signed integers are written in the shortest two's complement" {
+            expect(to_hex(asn1.integer_signed(0))).should_be("020100");
+            expect(to_hex(asn1.integer_signed(127))).should_be("02017f");
+            expect(to_hex(asn1.integer_signed(128))).should_be("02020080");
+            expect(to_hex(asn1.integer_signed(0 - 1))).should_be("0201ff");
+            expect(to_hex(asn1.integer_signed(0 - 128))).should_be("020180");
+            expect(to_hex(asn1.integer_signed(0 - 129))).should_be("0202ff7f");
+            expect(to_hex(asn1.integer_signed(0 - 256))).should_be("0202ff00");
+        }
+        test "integer_content refuses integers that are written too long" {
+            expect(to_hex(asn1.integer_content(item(2, "00ff")))).should_be("00ff");
+            expect(to_hex(asn1.integer_content(item(2, "ff7f")))).should_be("ff7f");
+            expect_throws<crypto_exception>() { asn1.integer_content(item(2, "0001")); };
+            expect_throws<crypto_exception>() { asn1.integer_content(item(2, "ff80")); };
+            expect_throws<crypto_exception>() { asn1.integer_content(item(2, "")); };
+        }
+        test "small_of reads small positive numbers and refuses the rest" {
+            expect(asn1.small_of(item(2, "00"))).should_be(0);
+            expect(asn1.small_of(item(2, "010203"))).should_be(66051);
+            expect_throws<crypto_exception>() { asn1.small_of(item(2, "ff")); };
+            expect_throws<crypto_exception>() { asn1.small_of(item(2, "ffffffffffffffffff")); };
+            expect_throws<crypto_exception>() { asn1.small_of(item(2, "00000001")); };
+        }
+        test "bit strings with unused bits" {
+            expect(to_hex(asn1.bit_string_of(item(3, "05a0")))).should_be("a0");
+            expect(asn1.unused_bits_of(item(3, "05a0"))).should_be(5);
+            expect(to_hex(asn1.bit_string_bits(from_hex("a0"), 5))).should_be("030205a0");
+            expect_throws<crypto_exception>() { asn1.bit_string_of(item(3, "05a1")); };
+            expect_throws<crypto_exception>() { asn1.bit_string_of(item(3, "08")); };
+            expect_throws<crypto_exception>() { asn1.bit_string_of(item(3, "01")); };
+            expect_throws<crypto_exception>() { asn1.bit_string_of(item(3, "")); };
+            expect_throws<crypto_exception>() { asn1.bit_string_bits(from_hex("ff"), 3); };
+        }
+        test "bit_set counts from the top bit of the first byte" {
+            bits : _int8[] = from_hex("8040");
+            expect_true(asn1.bit_set(bits, 0));
+            expect_false(asn1.bit_set(bits, 1));
+            expect_true(asn1.bit_set(bits, 9));
+            expect_false(asn1.bit_set(bits, 40));
+        }
+        test "UTCTime: the century rule at 49 and 50" {
+            expect(asn1.time_of(text_item(0x17, "491231235959Z"))).should_be(2524607999);
+            expect(asn1.time_of(text_item(0x17, "500101000000Z"))).should_be(0 - 631152000);
+            expect(asn1.time_of(text_item(0x17, "700101000000Z"))).should_be(0);
+            expect(asn1.time_of(text_item(0x17, "260101000000Z"))).should_be(1767225600);
+        }
+        test "GeneralizedTime" {
+            expect(asn1.time_of(text_item(0x18, "20380119031408Z"))).should_be(2147483648);
+            expect(asn1.time_of(text_item(0x18, "19700101000000Z"))).should_be(0);
+            expect(asn1.time_of(text_item(0x18, "99991231235959Z"))).should_be(253402300799);
+        }
+        test "leap days: 2024 has one, 2100 does not" {
+            expect_true(time_reads(0x18, "20240229000000Z"));
+            expect_false(time_reads(0x18, "20230229000000Z"));
+            expect_false(time_reads(0x18, "21000229000000Z"));
+            expect_true(time_reads(0x18, "20000229000000Z"));
+        }
+        test "times that are not in the one DER form are refused" {
+            expect_false(time_reads(0x17, "2601010000Z"));
+            expect_false(time_reads(0x17, "260101000000+0100"));
+            expect_false(time_reads(0x17, "260101000000"));
+            expect_false(time_reads(0x17, "2601010000000Z"));
+            expect_false(time_reads(0x18, "20260101000000.5Z"));
+            expect_false(time_reads(0x18, "2026010100000Z"));
+            expect_false(time_reads(0x18, "20261301000000Z"));
+            expect_false(time_reads(0x18, "20260132000000Z"));
+            expect_false(time_reads(0x18, "20260101240000Z"));
+            expect_false(time_reads(0x18, "20260101006000Z"));
+            expect_false(time_reads(0x18, "20260101000060Z"));
+            expect_false(time_reads(0x18, "2026010a000000Z"));
+            expect_false(time_reads(0x18, ""));
+            expect_false(time_reads(0x04, "20260101000000Z"));
+        }
+        test "times are written as UTCTime for 1950 to 2049 and GeneralizedTime otherwise" {
+            expect(new string(asn1.utc_or_generalized(0)).substring(2, 15)).should_be("700101000000Z");
+            expect(asn1.utc_or_generalized(0)[0]).should_be(0x17);
+            expect(asn1.utc_or_generalized(2524607999)[0]).should_be(0x17);
+            expect(asn1.utc_or_generalized(2524608000)[0]).should_be(0x18);
+            expect(asn1.utc_or_generalized(0 - 631152001)[0]).should_be(0x18);
+            expect(asn1.utc_or_generalized(0 - 631152000)[0]).should_be(0x17);
+        }
+        test "written times read back, including negative seconds and far years" {
+            values := new _int64[] { 0, 1, 86399, 86400, 1767225600, 2524607999, 2524608000, 253402300799, 0 - 1, 0 - 86400, 0 - 631152000, 0 - 631152001, 0 - 2000000000 };
+            for(i : _int64 = 0; i < sizeof(values); i++) {
+                made : _int8[] = asn1.utc_or_generalized(values[i]);
+                reader := new der_reader(made);
+                expect(asn1.time_of(reader.read_any())).should_be(values[i]);
+            }
+        }
+        test "calendar helpers agree with known dates" {
+            expect(pki_util.days_from_civil(1970, 1, 1)).should_be(0);
+            expect(pki_util.days_from_civil(2000, 3, 1)).should_be(11017);
+            expect(pki_util.iso_of(1767225600)).should_be("2026-01-01T00:00:00Z");
+            expect(pki_util.iso_of(0 - 1)).should_be("1969-12-31T23:59:59Z");
+            expect(pki_util.iso_of(951782400)).should_be("2000-02-29T00:00:00Z");
+        }
+        test "string types: UTF8, Printable, IA5" {
+            expect(asn1.string_of(text_item(0x0C, "héllo"))).should_be("héllo");
+            expect(asn1.string_of(text_item(0x13, "Example Co."))).should_be("Example Co.");
+            expect(asn1.string_of(text_item(0x16, "a@b.example"))).should_be("a@b.example");
+        }
+        test "string types: a character the type does not have is refused" {
+            expect_false(string_reads(0x13, "40"));
+            expect_false(string_reads(0x13, "2a"));
+            expect_false(string_reads(0x16, "e9"));
+            expect_false(string_reads(0x0C, "ff"));
+            expect_false(string_reads(0x0C, "c080"));
+            expect_false(string_reads(0x0C, "eda080"));
+            expect_false(string_reads(0x0C, "c3"));
+            expect_false(string_reads(0x12, "4142"));
+            expect_true(string_reads(0x12, "31322033"));
+            expect_false(string_reads(0x1A, "0a"));
+            expect_false(string_reads(0x04, "41"));
+        }
+        test "string types: Teletex is read as Latin-1" {
+            expect(asn1.string_of(item(0x14, "41e9"))).should_be("Aé");
+        }
+        test "string types: BMPString is UTF-16 big endian, with surrogate pairs" {
+            expect(asn1.string_of(item(0x1E, "00480069"))).should_be("Hi");
+            expect(asn1.string_of(item(0x1E, "00e9"))).should_be("é");
+            expect(to_hex(asn1.string_of(item(0x1E, "d83dde00")).data)).should_be("f09f9880");
+            expect_false(string_reads(0x1E, "004800"));
+            expect_false(string_reads(0x1E, "d83d0041"));
+            expect_false(string_reads(0x1E, "de00"));
+            expect_false(string_reads(0x1E, "d83d"));
+        }
+        test "string types: UniversalString is UTF-32 big endian" {
+            expect(asn1.string_of(item(0x1C, "00000041000000e9"))).should_be("Aé");
+            expect_false(string_reads(0x1C, "00110000"));
+            expect_false(string_reads(0x1C, "0000d800"));
+            expect_false(string_reads(0x1C, "000041"));
+        }
+        test "name_string chooses Printable when it can" {
+            expect(asn1.name_string("Example Co")[0]).should_be(0x13);
+            expect(asn1.name_string("Exämple")[0]).should_be(0x0C);
+            expect(asn1.name_string("a@b")[0]).should_be(0x0C);
+            expect_throws<crypto_exception>() { asn1.printable_string("a@b"); };
+            expect_throws<crypto_exception>() { asn1.ia5_string("é"); };
+        }
+    }
+
+    // ---------------------------------------------------------------- the tree reader
+    tests "tree" {
+        test "an RSA algorithm identifier as a tree" {
+            tree : asn1_node = asn1_tree.parse(from_hex("300d06092a864886f70d0101010500"));
+            expect(tree.children.size()).should_be(2);
+            expect(tree.to_string()).should_be("SEQUENCE\n  OBJECT 1.2.840.113549.1.1.1\n  NULL \n");
+        }
+        test "strings and context tags show their content" {
+            tree : asn1_node = asn1_tree.parse(der.sequence(native_crypto.join(der.utf8_string("hi"), der.context(3, true, der.integer(5)))));
+            expect(tree.to_string()).should_be("SEQUENCE\n  UTF8String hi\n  [3]\n    INTEGER 05\n");
+        }
+        test "nesting up to the limit reads, one more is refused" {
+            expect_true(tree_reads(to_hex(nested(31))));
+            expect_true(tree_reads(to_hex(nested(32))));
+            expect_false(tree_reads(to_hex(nested(40))));
+            expect_false(tree_reads(to_hex(nested(1500))));
+        }
+        test "indefinite lengths, long forms that are too long, truncation and trailing bytes are refused" {
+            expect_false(tree_reads("30800000"));
+            expect_false(tree_reads("3081050500000000"));
+            expect_false(tree_reads("30820005050000000000".substring(0, 6) + "0000"));
+            expect_false(tree_reads("3005020101"));
+            expect_false(tree_reads("0500ff"));
+            expect_false(tree_reads(""));
+            expect_false(tree_reads("30"));
+            expect_false(tree_reads("3084ffffffff00"));
+        }
+        test "a NULL with content and a BOOLEAN that is not 00 or FF are refused" {
+            expect_false(tree_reads("050100"));
+            expect_false(tree_reads("010101"));
+            expect_true(tree_reads("0101ff"));
+        }
+        test "a sequence holding bytes that are not elements is refused" {
+            expect_false(tree_reads("3003020101".substring(0, 4) + "ff0000"));
+        }
+        test "a tag above 30 is refused" {
+            expect_false(tree_reads("1f2000"));
+        }
+    }
+}

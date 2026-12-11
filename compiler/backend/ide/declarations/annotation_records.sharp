@@ -1,0 +1,90 @@
+mod backend.ide.declarations;
+
+import (
+    std.io,
+    frontend.syntax.tree,
+    backend.ide.files,
+    backend.ide.output,
+    backend.ide.positions,
+    backend.ide.types,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system,
+    backend.compiler.context
+)
+
+/**
+ * AN `annotation` DECLARATION, FOR THE EDITOR (doc/ide.md 4.6, doc/annotations.md)
+ *
+ *      annotation route(path: string, method: string = "GET") on function
+ *
+ *      { "id": "app#route", "name": "route", "kind": "annotation", "flags": "public",
+ *        "file": 4, "node": 31, "at": [11, 16, 3, 12],
+ *        "places": 4,
+ *        "params": [ { "name": "path",   "type": 3, "node": 33, "at": [...] },
+ *                    { "name": "method", "type": 3, "node": 35, "at": [...], "default": "\"GET\"" } ] }
+ *
+ * To the compiler an annotation is a class it wrote itself, in a unit of its
+ * own (backend/annotations/annotation_classes.sharp). The editor must not see
+ * that: nobody wrote that class and it has no file. So in the place of the
+ * class's record stands this one, with the place of the DECLARATION:
+ *
+ *      file, node, at  the `annotation` declaration, at its name
+ *      places          where it may go: 1 a class, 2 a field, 4 a function, added up; 0 everywhere
+ *      params          its values in order: the name, the type as written (a type id), the place
+ *                      of the name and, when it has one, the default as it is written
+ *
+ * This is what completion after `@` lists, what hover on `@route` shows, what
+ * the names shown in front of the values of `@route("/a", "POST")` are read
+ * from, and where go-to-definition of `@route` lands (the use: bodies/
+ * annotation_uses.sharp).
+ */
+
+/** is this class the class of an `annotation` declaration (whose record write_annotation writes)? */
+def is_annotation_record(declared: sharp_class) : _int64 {
+    return declared.annotation_info != null;
+}
+
+def write_annotation(w: json_writer, job: declaration_job, declared: sharp_class) {
+    info : object = declared.annotation_info!!;
+    declaration := info as annotation_declaration;
+    file := job.files.of_unit(declaration.unit);
+    where : place = file.place_of_node(declaration.node);
+    p : parse_state = declaration.unit.parsed!!;
+    tree : syntax_tree = p.tree;
+
+    w.begin_object();
+    w.key(KEY_ID);  w.text(declared.full_name());
+    w.key(KEY_NAME);  w.text(declared.name);
+    w.key(KEY_KIND);  w.text("annotation");
+    w.key(KEY_FLAGS);  w.text("public");
+    w.key(KEY_FILE);  w.number(file.index);
+    w.key(KEY_NODE);  w.number(declaration.node);
+    w.key(KEY_AT);  w.quad(where.from, where.to, where.line, where.column);
+    w.key(KEY_PLACES);  w.number(declaration.places);
+
+    w.key(KEY_PARAMS);
+    w.begin_array();
+    for(i : _int64 = 0; i < declaration.values.size(); i++) {
+        value := declaration.values.at(i);
+        at : place = file.place_of_node(value.node);
+        w.line();
+        w.begin_object();
+        w.key(KEY_NAME);  w.text(value.name);
+        // the type as the class has it for the field of the same name: the same text, already looked up
+        id : _int64 = 0 - 1;
+        for(j : _int64 = 0; j < declared.fields.size(); j++) {
+            if(declared.fields.at(j).name == value.name) { id = written_type_id(job.types, declared.fields.at(j).type); }
+        }
+        if(id >= 0) { w.key(KEY_TYPE);  w.number(id); }
+        w.key(KEY_NODE);  w.number(value.node);
+        w.key(KEY_AT);  w.quad(at.from, at.to, at.line, at.column);
+        if(value.default_node >= 0) {
+            w.key(KEY_DEFAULT);
+            w.text(new string(p.source, p.start_of(first_token_of(tree, value.default_node)), p.end_of(last_token_of(tree, value.default_node))));
+        }
+        w.end_object();
+    }
+    w.end_array();
+    w.end_object();
+}

@@ -258,15 +258,16 @@ refused threads_zeros    "option \`-j\`" src/hello.sharp -L "$LIBRARY" -j 00
 refused errlmt_huge      "above 100000" src/hello.sharp -L "$LIBRARY" -errlmt 99999999999999999999
 refused target_unknown   "the platforms are \`alpha\`" src/hello.sharp -L "$LIBRARY" -target bad
 exits_with empty_argument 1 "" src/hello.sharp -L "$LIBRARY"
-#     ... and options that compete: one of -run / -coverage / -profile, -watch with -run only, none of the runs
-#     with an option that writes no program, -coverage-build not with -coverage, -args only with a run
+#     ... and options that compete: -run or -coverage, -profile not with -coverage (it goes with -run), -watch not
+#     with -coverage, none of them with an option that writes no program, -coverage-build not with -coverage,
+#     -args only with a run
 refused run_and_coverage   "\`-run\` and \`-coverage\` were given together" src/hello.sharp -L "$LIBRARY" -run -coverage
-refused run_and_profile    "\`-run\` and \`-profile\` were given together" src/hello.sharp -L "$LIBRARY" -profile -run
-refused coverage_and_profile "\`-coverage\` and \`-profile\` were given together" src/hello.sharp -L "$LIBRARY" -coverage-min 50 -profile-out there
+refused coverage_and_profile "\`-profile\` and \`-coverage\` were given together" src/hello.sharp -L "$LIBRARY" -coverage -profile
+refused coverage_and_profile_all "\`-profile\` and \`-coverage\` were given together" src/hello.sharp -L "$LIBRARY" -profile all -coverage-min 50
 refused watch_and_coverage "\`-watch\` and \`-coverage\` were given together" src/hello.sharp -L "$LIBRARY" -watch -coverage
-refused watch_and_profile  "\`-watch\` and \`-profile\` were given together" src/hello.sharp -L "$LIBRARY" -profile -watch
 refused only_compile_and_run "\`-c\` writes no program" src/hello.sharp -L "$LIBRARY" -c -run
 refused only_compile_and_profile "\`-c\` writes no program" src/hello.sharp -L "$LIBRARY" -profile -c
+refused only_compile_and_profile_all "\`-c\` writes no program" src/hello.sharp -L "$LIBRARY" -c -profile all
 refused tree_and_run       "\`-parsetree\` writes no program" src/hello.sharp -L "$LIBRARY" -parsetree -run
 refused build_and_coverage "\`-coverage-build\` and \`-coverage\` were given together" src/hello.sharp -L "$LIBRARY" -coverage-build -coverage
 refused arguments_no_run   "\`-args\` was given without" src/hello.sharp -L "$LIBRARY" -args "one two"
@@ -277,8 +278,105 @@ builds_and_prints starter_library "sum 123" -installed-stdlib "$LIBRARY" src/pro
 builds_and_prints starter_library_second "sum 123" -installed-stdlib "no such folder" src/prog.sharp -j 1 -L "my lib" -stdlib "$LIBRARY"
 compile lost_value.txt -installed-stdlib "$LIBRARY" src/prog.sharp -L "my lib" -run -args
 if grep -q "option \`-args\` needs the arguments of the program after it, and nothing follows" lost_value.txt; then pass; else fail "lost_value" "the message is not about -args:" "$(head -2 lost_value.txt)"; fi
-compile lost_folder.txt -installed-stdlib "$LIBRARY" src/prog.sharp -L "my lib" -profile-out
-if grep -q "option \`-profile-out\` needs .* after it, and nothing follows" lost_folder.txt; then pass; else fail "lost_folder" "the message is not about -profile-out:" "$(head -2 lost_folder.txt)"; fi
+compile lost_folder.txt -installed-stdlib "$LIBRARY" src/prog.sharp -L "my lib" -cache
+if grep -q "option \`-cache\` needs .* after it, and nothing follows" lost_folder.txt; then pass; else fail "lost_folder" "the message is not about -cache:" "$(head -2 lost_folder.txt)"; fi
+#     ... plain `-profile` times every function, and `-profile marked` only what `@profile` marks (hello has none:
+#     nothing is timed, and no table is written)
+compile profile_plain.txt src/hello.sharp -L "$LIBRARY" -o profile_plain.exe -profile
+if [ -f profile_plain.exe ] && "$SHARP" profile_plain.exe 2>&1 | grep -q "main#main"; then pass
+else fail "profile_plain" "plain -profile did not time every function:" "$(grep -m1 -A3 "error" profile_plain.txt | head -4)"; fi
+compile profile_marked.txt src/hello.sharp -L "$LIBRARY" -o profile_marked.exe -profile marked
+if [ -f profile_marked.exe ] && ! "$SHARP" profile_marked.exe 2>&1 | grep -q "own: the time spent in it"; then pass
+else fail "profile_marked" "-profile marked timed a program without any @profile:" "$(grep -m1 -A3 "error" profile_marked.txt | head -4)"; fi
+#     ... `-profile locks` and `-profile marked,locks` are taken (and not for a file); `locks` alone times no function
+for words in locks marked,locks locks,marked; do
+    tag=$(echo "$words" | tr ',' '_')
+    compile profile_$tag.txt -profile $words src/hello.sharp -L "$LIBRARY" -o profile_$tag.exe
+    if [ -f profile_$tag.exe ] && ! "$SHARP" profile_$tag.exe 2>&1 | grep -q "own: the time spent in it"; then pass
+    else fail "profile_$tag" "-profile $words was not taken, or timed a function:" "$(grep -m1 -A3 "error" profile_$tag.txt | head -4)"; fi
+done
+#     ... `-profile all` wherever it stands on the line: every function is timed, and `all` is not taken for a file
+for place in first middle last; do
+    case $place in
+        first)  compile profile_all_$place.txt -profile all src/hello.sharp -L "$LIBRARY" -o profile_all_$place.exe ;;
+        middle) compile profile_all_$place.txt src/hello.sharp -profile all -L "$LIBRARY" -o profile_all_$place.exe ;;
+        last)   compile profile_all_$place.txt src/hello.sharp -L "$LIBRARY" -o profile_all_$place.exe -profile all ;;
+    esac
+    if [ -f profile_all_$place.exe ] && "$SHARP" profile_all_$place.exe 2>&1 | grep -q "own: the time spent in it"; then pass
+    else fail "profile_all_$place" "the program did not write where its time went:" "$(grep -m1 -A3 "error" profile_all_$place.txt | head -4)"; fi
+done
+#     ... the locks (runtime/memory/lock_watch.h): three threads share one lock and the table counts every entry; two threads
+#     that take two locks in opposite order are named as a deadlock, with where each waits, and again when the program ends
+printf 'mod main;
+import ( std.io )
+class box { n : decimal = 0; }
+first := new box();
+second := new box();
+def counts(args: object[]) : int {
+    for(i : decimal = 0; i < 30; i++) { lock(first) { thread.sleep(1); first.n++; } }
+    return 0;
+}
+def one_way(args: object[]) : int { lock(first) { thread.sleep(150); lock(second) { first.n++; } } return 0; }
+def other_way(args: object[]) : int { lock(second) { thread.sleep(150); lock(first) { second.n++; } } return 0; }
+def main(args: string[]) {
+    none := new object[0];
+    if(sizeof(args) > 0 && args[0] == "deadlock") {
+        a := new thread("a", one_way); b := new thread("b", other_way);
+        a.start(none); b.start(none);
+        thread.sleep(1200);
+        println("gave up");
+        exit(0);
+    }
+    a := new thread("a", counts); b := new thread("b", counts); c := new thread("c", counts);
+    a.start(none); b.start(none); c.start(none);
+    while(!a.is_exited() || !b.is_exited() || !c.is_exited()) { thread.yield(); }
+    println("count " + first.n);
+}
+' > src/locks.sharp
+for words in "" all locks marked,locks; do
+    tag=$(echo "x$words" | tr ',' '_')
+    if [ -z "$words" ]; then given="-profile"; else given="-profile $words"; fi
+    compile locks_$tag.txt src/locks.sharp -L "$LIBRARY" -o locks_$tag.exe $given
+    counted=$("$SHARP" locks_$tag.exe 2>&1)
+    if echo "$counted" | grep -q "count 90" && echo "$counted" | grep -q "^locks: .*block(s) entered" && echo "$counted" | grep -Eq "^ +90 +[0-9]+ .*main#.*counts, line"; then pass
+    else fail "locks_table_$tag" "$given: the table of the locks is wrong or missing:" "$(echo "$counted" | grep -v '^Executed\|^vm exiting' | head -5 | tr '\n' '|')"; fi
+    told=$("$SHARP" locks_$tag.exe deadlock 2>&1)
+    if echo "$told" | grep -q "^deadlock: 2 fiber(s) wait for each other" && echo "$told" | grep -q "^still waiting for a lock when the program ended:" && echo "$told" | grep -q "waits at main#.*one_way, line"; then pass
+    else fail "locks_deadlock_$tag" "$given: the deadlock was not reported:" "$(echo "$told" | grep -v '^Executed\|^vm exiting' | head -5 | tr '\n' '|')"; fi
+done
+#     ... without the locks in the build (`marked`, no -profile) nothing about locks is written
+for given in "-profile marked" ""; do
+    tag=$(echo "x$given" | tr -d ' -')
+    compile locks_off_$tag.txt src/locks.sharp -L "$LIBRARY" -o locks_off_$tag.exe $given
+    quiet=$("$SHARP" locks_off_$tag.exe deadlock 2>&1)
+    if echo "$quiet" | grep -q "gave up" && ! echo "$quiet" | grep -q "deadlock:\|^locks:"; then pass
+    else fail "locks_off_$tag" "a build that does not watch the locks wrote about them:" "$(echo "$quiet" | head -3 | tr '\n' '|')"; fi
+done
+#     ... and a program built with -profile writes its table as a FILE too when SHARP_PROFILE_FILE names one
+#     (what the CLion plugin's Sharp Profile panel reads): the heading, and a row with the function's file and line
+rm -f profile_table.tsv
+SHARP_PROFILE_FILE="$PWD/profile_table.tsv" "$SHARP" profile_all_first.exe > /dev/null 2>&1
+if [ "$(head -1 profile_table.tsv 2>/dev/null)" = "$(printf 'sharp-profile	1')" ] && grep -q "hello.sharp	main#main$" profile_table.tsv    && [ "$(grep "main#main$" profile_table.tsv | cut -f5)" -gt 0 ]; then pass
+else fail "profile_file" "the profile file is not as the panel reads it:" "$(head -3 profile_table.tsv 2>&1)"; fi
+"$SHARP" profile_all_first.exe > /dev/null 2>&1; rm -f no_table.tsv
+compile plain_build.txt src/hello.sharp -L "$LIBRARY" -o plain_build.exe
+SHARP_PROFILE_FILE="$PWD/no_table.tsv" "$SHARP" plain_build.exe > /dev/null 2>&1
+if [ ! -e no_table.tsv ]; then pass; else fail "profile_file_plain" "a program built without -profile wrote a profile file"; fi
+#     ... one name in two IMPORTED modules (E0520): a call that fits both is refused whatever the order of the
+#     imports, `module#name(...)` says which, a function that fits better is simply called, and the file's own
+#     module wins over what it imports
+mkdir -p src/two
+printf 'mod first;\ndef nearest(x: decimal) : decimal { return 111; }\ndef widest(x: decimal) : decimal { return 1; }\n' > src/two/first.sharp
+printf 'mod second;\ndef nearest(x: decimal) : decimal { return 222; }\ndef widest(x: string) : decimal { return 2; }\n' > src/two/second.sharp
+printf 'mod main;\nimport ( std.io, std.io.console, first, second )\ndef main() { println("" + nearest(2.5)); }\n' > src/two/plain.sharp
+printf 'mod main;\nimport ( std.io, std.io.console, second, first )\ndef main() { println("" + nearest(2.5)); }\n' > src/two/turned.sharp
+printf 'mod main;\nimport ( std.io, std.io.console, first, second )\ndef main() { println("" + first#nearest(2.5) + " " + second#nearest(2.5) + " " + widest(4) + " " + widest("four")); }\n' > src/two/named.sharp
+printf 'mod main;\nimport ( std.io, std.io.console, first, second )\ndef nearest(x: decimal) : decimal { return 333; }\ndef main() { println("" + nearest(2.5)); }\n' > src/two/own.sharp
+refused same_name_two_imports "E0520" src/two/first.sharp src/two/second.sharp src/two/plain.sharp -L "$LIBRARY"
+if grep -q "first#nearest(...)\` or \`second#nearest(...)" same_name_two_imports.txt; then pass; else fail "same_name_help" "the help does not name both modules:" "$(grep -m1 help same_name_two_imports.txt)"; fi
+refused same_name_imports_turned "E0520" src/two/first.sharp src/two/second.sharp src/two/turned.sharp -L "$LIBRARY"
+builds_and_prints same_name_module_said "111 222 1 2" src/two/first.sharp src/two/second.sharp src/two/named.sharp -L "$LIBRARY"
+builds_and_prints same_name_own_module "333" src/two/first.sharp src/two/second.sharp src/two/own.sharp -L "$LIBRARY"
 # 15. the runtime hands an empty argument to the program as "" (it died with SIGSEGV before main)
 printf 'mod main;\ndef main(args: string[]) { foreach(a in args) { print("[" + a + "]"); } println(""); }\n' > src/args.sharp
 compile args.txt src/args.sharp -j 1 -L "$LIBRARY" -o args.exe
@@ -979,6 +1077,43 @@ if grep -q "Unhandled exception on thread Main (most recent call last):" uncaugh
 else fail "uncaught" "an exception nobody caught is not written cleanly:" "$(cat uncaught_run.txt | head -8)"; fi
 grep -q "ok    after them" unexpected_run.txt && grep -q "2 failed, 1 passed" unexpected_run.txt && pass \
     || fail "unexpected_goes_on" "the tests after an exception did not run:" "$(tail -4 unexpected_run.txt)"
+
+# ---- A BYTE ORDER MARK in front of a file (EF BB BF: what some editors and PowerShell's `Set-Content -Encoding
+# utf8` write) is no part of the program; an error in such a file is still shown at its own line and column
+printf '\xef\xbb\xbfmod main;\nimport ( std.io )\ndef main() { println("with a mark"); }\n' > src/marked.sharp
+compile marked.txt src/marked.sharp -j 1 -stdlib "$LIBRARY" -o marked.exe
+[ "$("$SHARP" marked.exe 2>&1)" = "with a mark" ] && pass || fail "byte_order_mark" "a file that begins with a byte order mark did not compile and run:" "$(grep -A3 '^error' marked.txt | head -5)"
+printf '\xef\xbb\xbfmod main;\ndef main() { missing_here(); }\n' > src/marked_wrong.sharp
+compile marked_wrong.txt src/marked_wrong.sharp -j 1 -stdlib "$LIBRARY" -o marked_wrong.exe
+grep -q "marked_wrong.sharp:2:14" marked_wrong.txt && pass || fail "byte_order_mark_place" "an error behind a byte order mark is not at 2:14:" "$(grep -A2 '^error' marked_wrong.txt | head -4)"
+
+# ---- A BUILD THAT FAILS removes the executable an earlier build left (it is no longer what the source says, and
+# `sharp` would run it without a word), and says so; `-c`, which writes nothing, removes nothing
+printf 'mod main;\nimport ( std.io )\ndef main() { println("first"); }\n' > src/earlier.sharp
+compile earlier.txt src/earlier.sharp -j 1 -stdlib "$LIBRARY" -o earlier.exe
+printf 'mod main;\nimport ( std.io )\ndef main() { println(not_there); }\n' > src/earlier.sharp
+compile earlier_again.txt src/earlier.sharp -j 1 -stdlib "$LIBRARY" -o earlier.exe
+if [ ! -e earlier.exe ] && grep -q "note: the build failed, so the executable of an earlier build was removed" earlier_again.txt; then pass
+else fail "failed_build_removes_output" "the executable of the earlier build is still there, or nothing was said:" "$(tail -3 earlier_again.txt)"; fi
+printf 'mod main;\nimport ( std.io )\ndef main() { println("first"); }\n' > src/checked.sharp
+compile checked.txt src/checked.sharp -j 1 -stdlib "$LIBRARY" -o checked.exe
+printf 'mod main;\ndef main() { println(not_there); }\n' > src/checked.sharp
+compile checked_again.txt src/checked.sharp -j 1 -stdlib "$LIBRARY" -c -o checked.exe
+[ -e checked.exe ] && ! grep -q "was removed" checked_again.txt && pass || fail "check_only_removes_nothing" "-c removed an executable:" "$(tail -3 checked_again.txt)"
+
+# exit(n) ends the program with n, plain and with -O (the VM read the start function's first slot as the program's result,
+# and under -O that slot can hold another variable: runtime/multitasking/thread/thread_controller.cpp, shutdown_thread)
+printf 'mod main;
+import ( std.io )
+def main(args: string[]) : int { println("bye"); exit(3); return 0; }
+' > src/leaves.sharp
+for flag in "" "-O"; do
+    tag=$(echo "x$flag" | tr -d '-')
+    compile leaves_$tag.txt src/leaves.sharp -j 1 -L "$LIBRARY" $flag -o leaves_$tag.exe
+    "$SHARP" leaves_$tag.exe > leaves_$tag.out 2>&1; code=$?
+    if [ "$code" = 3 ] && grep -q "^bye" leaves_$tag.out; then pass
+    else fail "exit_code_$tag" "exit(3) ended the program with $code (flag '$flag'):" "$(tail -3 leaves_$tag.txt)"; fi
+done
 
 echo "driver tests: $passed passed, $failed failed   (work folder: $WORK)"
 [ "$failed" -eq 0 ]

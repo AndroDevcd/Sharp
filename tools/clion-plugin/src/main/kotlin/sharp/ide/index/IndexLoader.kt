@@ -137,6 +137,19 @@ object IndexLoader {
             base = c.get("base")?.asInt?.let { r.types.typeOf(it) },
             interfaces = ints(c, "interfaces").mapNotNull { r.types.typeOf(it) },
         )
+        if (info.isAnnotation) {
+            info.annotationPlaces = c.get("places")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
+            for (p in array(c, "params")) {
+                val o = p.asJsonObject
+                info.annotationValues.add(
+                    AnnotationValueInfo(
+                        o.get("name")?.asString ?: "?",
+                        o.get("type")?.takeIf { it.isJsonPrimitive }?.asInt?.let { r.types.typeOf(it) },
+                        o.get("default")?.takeIf { it.isJsonPrimitive }?.asString,
+                    ),
+                )
+            }
+        }
         r.classes.putIfAbsent(info.id, info)
         r.register(info)
         info.typeParameters.forEach(r::register)

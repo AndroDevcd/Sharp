@@ -114,7 +114,9 @@ def kinds_fit(code: ir_function, made: ir_instruction) : _int64 {
         return holds(code, made.first, SLOT_REF) && holds(code, made.second, SLOT_INT)
                && holds(code, made.detail, kind_of_element(made.number));
     }
-    if(kind == IR_JUMP_IF || kind == IR_JUMP_UNLESS) { return holds(code, made.first, SLOT_INT); }
+    if(kind == IR_JUMP_IF || kind == IR_JUMP_UNLESS || kind == IR_JUMP_TABLE) { return holds(code, made.first, SLOT_INT); }
+    if(kind == IR_VALUE_TABLE) { return holds(code, made.target, SLOT_INT) && holds(code, made.first, SLOT_INT); }
+    if(kind == IR_CLASS_OF || kind == IR_IDENTITY) { return holds(code, made.target, SLOT_INT) && holds(code, made.first, SLOT_REF); }
     if(kind == IR_CALL) { return call_fits(code, made); }
     if(kind == IR_CALL_VALUE) { return holds(code, made.first, SLOT_REF); }
     if(kind == IR_RETURN_VALUE) { return known(code, made.first); }

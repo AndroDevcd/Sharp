@@ -1,0 +1,87 @@
+mod suite.jit.type_tests_in_machine_code;
+
+import ( std.testing, std.io )
+
+/**
+ * `is` and casts in loops long enough for the machine-code compiler to take
+ * them over. There the answer is read from the object's header and a table
+ * of bits made when the program is loaded (runtime/types/sharp_class.h) -
+ * no call - and it must be the answer the interpreter gives: for a class
+ * below a class, an interface (and an interface of an interface), null, a
+ * text, an array of numbers, an array of objects.
+ */
+
+interface named { def name() : string; }
+interface titled : named { def title() : string; }
+class shape { }
+class circle base shape { }
+class ring base circle { }
+class square base shape : named { override def name() : string { return "square"; } }
+class book : titled {
+    override def name() : string { return "book"; }
+    override def title() : string { return "a title"; }
+}
+
+/** one bit for each test that holds for the thing */
+def what_it_is(thing: object?) : _int64 {
+    bits : _int64 = 0;
+    if(thing is shape) { bits += 1; }
+    if(thing is circle) { bits += 2; }
+    if(thing is ring) { bits += 4; }
+    if(thing is named) { bits += 8; }
+    if(thing is titled) { bits += 16; }
+    if(thing is string) { bits += 32; }
+    if(thing is _int64[]) { bits += 64; }
+    if(thing is _int8[]) { bits += 128; }
+    return bits;
+}
+
+def as_shapes(things: object[], rounds: _int64) : _int64 {
+    counted : _int64 = 0;
+    for(round : _int64 = 0; round < rounds; round++) {
+        for(i : _int64 = 0; i < sizeof(things); i++) {
+            one := things[i] as shape;
+            if(one is circle) { counted += 2; } else { counted += 1; }
+        }
+    }
+    return counted;
+}
+
+def refused_casts(thing: object, rounds: _int64) : _int64 {
+    refused : _int64 = 0;
+    for(round : _int64 = 0; round < rounds; round++) {
+        try {
+            one := thing as ring;
+        } catch(wrong: class_cast_exception) {
+            refused++;
+        }
+    }
+    return refused;
+}
+
+tests "suite.jit.type_tests_in_machine_code" {
+    test "is: every kind of thing, the same answer after many rounds" {
+        bytes := new _int8[2];
+        numbers := new _int64[2];
+        for(round : _int64 = 0; round < 20000; round++) {
+            expect(what_it_is(new shape())).should_be(1);
+            expect(what_it_is(new circle())).should_be(3);
+            expect(what_it_is(new ring())).should_be(7);
+            expect(what_it_is(new square())).should_be(9);
+            expect(what_it_is(new book())).should_be(24);
+            expect(what_it_is("text")).should_be(32);
+            expect(what_it_is(numbers)).should_be(64);
+            expect(what_it_is(bytes)).should_be(128);
+            expect(what_it_is(null)).should_be(0);
+        }
+    }
+    test "casts that are right, in a loop" {
+        things := new object[] { new shape(), new circle(), new ring(), new square() };
+        expect(as_shapes(things, 30000)).should_be(30000 * 6);
+    }
+    test "a cast that is wrong still throws, every time" {
+        expect(refused_casts(new circle(), 5000)).should_be(5000);
+        expect(refused_casts("text", 5000)).should_be(5000);
+        expect(refused_casts(new ring(), 5000)).should_be(0);
+    }
+}

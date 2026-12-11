@@ -1,0 +1,360 @@
+mod std.keystone;
+
+import ( std, std.io, std.data )
+
+/** a column as the file has it (`pragma table_info`) */
+class live_column {
+    name : string = "";
+    sql_type : string = "";
+    not_null : bool = false;
+    default_value : string? = null;
+    key_place : _int64 = 0;
+}
+
+/** an index as the file has it (`pragma index_list` and `index_info`) */
+class live_index {
+    name : string = "";
+    unique : bool = false;
+    columns : list<string> = new list<string>();
+}
+
+/** a foreign key as the file has it (`pragma foreign_key_list`) */
+class live_foreign_key {
+    parent : string = "";
+    columns : list<string> = new list<string>();
+    parent_columns : list<string> = new list<string>();
+    on_delete : string = "";
+    on_update : string = "";
+}
+
+/** what the file really holds, read with SQLite's own pragmas */
+class live_schema {
+    static def has_table(db: sqlite, name: string) : bool {
+        return db.sql("select count(*) from sqlite_master where type = 'table' and name = ?").with(name).first_row()!!.whole_at(0) > 0;
+    }
+
+    static def columns_of(db: sqlite, table: string) : list<live_column> {
+        found := new list<live_column>();
+        rows := db.sql("pragma table_info(" + quoted_name(table) + ")").rows();
+        for(i : _int64 = 0; i < rows.size(); i++) {
+            row := rows.at(i);
+            made := new live_column();
+            made.name = row.text("name");
+            made.sql_type = io_strings.to_upper(io_strings.trim(row.text("type")));
+            made.not_null = row.whole("notnull") != 0;
+            if(!row.is_null("dflt_value")) { made.default_value = row.text("dflt_value"); }
+            made.key_place = row.whole("pk");
+            found.add(made);
+        }
+        return found;
+    }
+
+    static def column_named(columns: list<live_column>, name: string) : live_column? {
+        for(i : _int64 = 0; i < columns.size(); i++) {
+            if(columns.at(i).name == name) { return columns.at(i); }
+        }
+        return null;
+    }
+
+    /** the indices made by `create index` (not the ones SQLite makes for a unique or primary key) */
+    static def indices_of(db: sqlite, table: string) : list<live_index> {
+        found := new list<live_index>();
+        rows := db.sql("pragma index_list(" + quoted_name(table) + ")").rows();
+        for(i : _int64 = 0; i < rows.size(); i++) {
+            row := rows.at(i);
+            if(row.text("origin") != "c") { continue; }
+            made := new live_index();
+            made.name = row.text("name");
+            made.unique = row.whole("unique") != 0;
+            parts := db.sql("pragma index_info(" + quoted_name(made.name) + ")").rows();
+            for(k : _int64 = 0; k < parts.size(); k++) { made.columns.add(parts.at(k).text("name")); }
+            found.add(made);
+        }
+        return found;
+    }
+
+    static def foreign_keys_of(db: sqlite, table: string) : list<live_foreign_key> {
+        found := new list<live_foreign_key>();
+        rows := db.sql("pragma foreign_key_list(" + quoted_name(table) + ")").rows();
+        current : live_foreign_key? = null;
+        last : _int64 = 0 - 1;
+        for(i : _int64 = 0; i < rows.size(); i++) {
+            row := rows.at(i);
+            id : _int64 = row.whole("id");
+            if(current == null || id != last) {
+                current = new live_foreign_key();
+                current!!.parent = row.text("table");
+                current!!.on_delete = io_strings.to_upper(row.text("on_delete"));
+                current!!.on_update = io_strings.to_upper(row.text("on_update"));
+                found.add(current!!);
+                last = id;
+            }
+            current!!.columns.add(row.text("from"));
+            current!!.parent_columns.add(row.text("to"));
+        }
+        return found;
+    }
+}
+
+/**
+ * IS THE FILE THE SCHEMA THE ENTITIES DESCRIBE? The same comparison Room makes after a migration: what
+ * SQLite says of each column (the type it was declared with, NOT NULL, its place in the key), of each
+ * index and each foreign key. A default is compared only when the entity declares one; `(0)` and `0`
+ * are the same default. More in the file than in the shapes is not a difference - a column that was kept
+ * - unless it would stop an insert (NOT NULL, no default).
+ */
+class keystone_checks {
+    /** what is not as the shapes say (empty: it is) */
+    static def differences(db: sqlite, shape: schema_shape) : list<string> {
+        found := new list<string>();
+        for(i : _int64 = 0; i < shape.tables.size(); i++) {
+            table := shape.tables.at(i);
+            if(!live_schema.has_table(db, table.name)) {
+                found.add("table `" + table.name + "` is missing");
+                continue;
+            }
+            check_columns(db, table, found);
+            check_indices(db, table, found);
+            check_foreign_keys(db, table, found);
+        }
+        return found;
+    }
+
+    private static def check_columns(db: sqlite, table: table_shape, found: list<string>) {
+        live := live_schema.columns_of(db, table.name);
+        for(i : _int64 = 0; i < table.columns.size(); i++) {
+            want := table.columns.at(i);
+            have : live_column? = live_schema.column_named(live, want.name);
+            if(have == null) {
+                found.add("table `" + table.name + "` has no column `" + want.name + "`");
+                continue;
+            }
+            if(have!!.sql_type != io_strings.to_upper(want.sql_type)) {
+                found.add("column `" + table.name + "`.`" + want.name + "` is " + have!!.sql_type + ", the entity says " + want.sql_type);
+            }
+            if(have!!.not_null != want.not_null) {
+                found.add("column `" + table.name + "`.`" + want.name + "` is " + words(have!!.not_null, "NOT NULL", "nullable") + ", the entity says " + words(want.not_null, "NOT NULL", "nullable"));
+            }
+            if(have!!.key_place != want.key_place) {
+                found.add("column `" + table.name + "`.`" + want.name + "` is in the primary key at place " + have!!.key_place + ", the entity says " + want.key_place);
+            }
+            if(want.default_value != null) {
+                if(have!!.default_value == null || plain_default(have!!.default_value!!) != plain_default(want.default_value!!)) {
+                    found.add("column `" + table.name + "`.`" + want.name + "` has the default " + (have!!.default_value ?: "(none)") + ", the entity says " + want.default_value!!);
+                }
+            }
+        }
+        for(i : _int64 = 0; i < live.size(); i++) {
+            extra := live.at(i);
+            if(table.column_named(extra.name) != null) { continue; }
+            if(extra.not_null && extra.default_value == null && extra.key_place == 0) {
+                found.add("column `" + table.name + "`.`" + extra.name + "` is in the file and not in the entity, and it is NOT NULL without a default: "
+                          + "an insert would fail. Remove it in a migration step, or use `drop_removed: true`.");
+            }
+        }
+    }
+
+    private static def check_indices(db: sqlite, table: table_shape, found: list<string>) {
+        live := live_schema.indices_of(db, table.name);
+        for(i : _int64 = 0; i < table.indices.size(); i++) {
+            want := table.indices.at(i);
+            have : live_index? = null;
+            for(k : _int64 = 0; k < live.size(); k++) { if(live.at(k).name == want.name) { have = live.at(k); } }
+            if(have == null) { found.add("table `" + table.name + "` has no index `" + want.name + "`"); continue; }
+            if(have!!.unique != want.unique || io_strings.join(have!!.columns, ",") != io_strings.join(want.columns, ",")) {
+                found.add("index `" + want.name + "` of `" + table.name + "` is not what the entity says");
+            }
+        }
+    }
+
+    private static def check_foreign_keys(db: sqlite, table: table_shape, found: list<string>) {
+        live := live_schema.foreign_keys_of(db, table.name);
+        for(i : _int64 = 0; i < table.foreign_keys.size(); i++) {
+            want := table.foreign_keys.at(i);
+            matched : bool = false;
+            for(k : _int64 = 0; k < live.size(); k++) {
+                have := live.at(k);
+                if(have.parent == want.parent && io_strings.join(have.columns, ",") == io_strings.join(want.columns, ",")
+                   && io_strings.join(have.parent_columns, ",") == io_strings.join(want.parent_columns, ",")
+                   && have.on_delete == want.on_delete && have.on_update == want.on_update) { matched = true; }
+            }
+            if(!matched) { found.add("table `" + table.name + "` has no foreign key to `" + want.parent + "` as the entity says"); }
+        }
+        for(k : _int64 = 0; k < live.size(); k++) {
+            have := live.at(k);
+            wanted : bool = false;
+            for(i : _int64 = 0; i < table.foreign_keys.size(); i++) {
+                if(table.foreign_keys.at(i).parent == have.parent && io_strings.join(table.foreign_keys.at(i).columns, ",") == io_strings.join(have.columns, ",")) { wanted = true; }
+            }
+            if(!wanted) { found.add("table `" + table.name + "` has a foreign key to `" + have.parent + "` that the entity does not say"); }
+        }
+    }
+
+    private static def words(flag: bool, yes: string, no: string) : string {
+        if(flag) { return yes; }
+        return no;
+    }
+
+    /** a default without the brackets and quotes around it, so `(0)` and `0` agree */
+    static def plain_default(text: string) : string {
+        shown : string = io_strings.trim(text);
+        while(io_strings.starts_with(shown, "(") && io_strings.ends_with(shown, ")") && io_strings.length(shown) > 2) {
+            shown = io_strings.trim(io_strings.slice(shown, 1, io_strings.length(shown) - 1));
+        }
+        return shown;
+    }
+}
+
+/**
+ * THE AUTOMATIC MIGRATION: from the file as it is to the shapes, in the ways that lose nothing.
+ *
+ *      a new table                        made (a renamed one: `renamed_from`, renamed)
+ *      a new column                       added - it must be nullable or have a default
+ *      a column that changed its name     renamed (`@column(renamed_from: "old")`)
+ *      a column made nullable, a changed default, a changed foreign key
+ *                                         the table is rebuilt: copied into a new one, the old dropped
+ *      an index                           made, dropped or remade
+ *      a column or a table that the entities no longer have
+ *                                         kept; removed with `drop_removed: true` (a column by a rebuild)
+ *
+ * What would lose or break data - a column that becomes NOT NULL, another type, another key - is an
+ * error that says so, and says to write a `@migrate` step.
+ */
+class keystone_diff {
+    static def apply(db: sqlite, shape: schema_shape, drop_removed: bool) {
+        // 1. names that changed, so that what follows finds the table and the columns
+        for(i : _int64 = 0; i < shape.tables.size(); i++) {
+            table := shape.tables.at(i);
+            if(table.renamed_from != null && !live_schema.has_table(db, table.name) && live_schema.has_table(db, table.renamed_from!!)) {
+                db.run("alter table " + quoted_name(table.renamed_from!!) + " rename to " + quoted_name(table.name));
+            }
+        }
+        // 2. each table
+        for(i : _int64 = 0; i < shape.tables.size(); i++) {
+            table := shape.tables.at(i);
+            if(!live_schema.has_table(db, table.name)) {
+                db.run(table.create_sql());
+                continue;
+            }
+            change_table(db, table, drop_removed);
+        }
+        // 3. indices, now that the columns are there
+        for(i : _int64 = 0; i < shape.tables.size(); i++) { change_indices(db, shape.tables.at(i)); }
+        // 4. tables that are not described any more
+        if(drop_removed) {
+            names := db.sql("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name != '" + keystone_opening.MASTER + "'").rows();
+            for(i : _int64 = 0; i < names.size(); i++) {
+                name : string = names.at(i).text_at(0);
+                if(shape.table_named(name) == null) { db.run("drop table " + quoted_name(name)); }
+            }
+        }
+    }
+
+    private static def change_table(db: sqlite, table: table_shape, drop_removed: bool) {
+        live := live_schema.columns_of(db, table.name);
+        // renamed columns first
+        for(i : _int64 = 0; i < table.columns.size(); i++) {
+            want := table.columns.at(i);
+            if(want.renamed_from != null && live_schema.column_named(live, want.name) == null && live_schema.column_named(live, want.renamed_from!!) != null) {
+                db.run("alter table " + quoted_name(table.name) + " rename column " + quoted_name(want.renamed_from!!) + " to " + quoted_name(want.name));
+                live = live_schema.columns_of(db, table.name);
+            }
+        }
+        rebuild : bool = false;
+        for(i : _int64 = 0; i < table.columns.size(); i++) {
+            want := table.columns.at(i);
+            have : live_column? = live_schema.column_named(live, want.name);
+            if(have == null) {
+                if(want.not_null && want.default_value == null && want.key_place == 0) {
+                    throw new keystone_exception("the new column `" + table.name + "`.`" + want.name + "` is NOT NULL and has no default, so the rows that are there have nothing to hold: "
+                        + "give the field a default value (`@column(default: \"0\")`) or make it nullable - or write a @migrate step");
+                }
+                if(want.key_place != 0) {
+                    throw new keystone_exception("the new column `" + table.name + "`.`" + want.name + "` is part of the primary key: a key cannot be added by an automatic migration. Write a @migrate step.");
+                }
+                continue;
+            }
+            if(have!!.sql_type != io_strings.to_upper(want.sql_type)) {
+                throw new keystone_exception("the column `" + table.name + "`.`" + want.name + "` changed its type from " + have!!.sql_type + " to " + want.sql_type + ": an automatic migration does not convert values. Write a @migrate step.");
+            }
+            if(have!!.key_place != want.key_place) {
+                throw new keystone_exception("the primary key of `" + table.name + "` changed: an automatic migration does not rebuild a key. Write a @migrate step.");
+            }
+            if(want.not_null && !have!!.not_null) {
+                throw new keystone_exception("the column `" + table.name + "`.`" + want.name + "` became NOT NULL, and rows that are there may hold nothing in it. Write a @migrate step that fills them (update ... where ... is null) and rebuilds the table.");
+            }
+            if(have!!.not_null != want.not_null) { rebuild = true; }
+            if(want.default_value != null && (have!!.default_value == null || keystone_checks.plain_default(have!!.default_value!!) != keystone_checks.plain_default(want.default_value!!))) { rebuild = true; }
+        }
+        // removed columns: kept when they cannot hurt, else the entities and the file cannot live together
+        for(i : _int64 = 0; i < live.size(); i++) {
+            extra := live.at(i);
+            if(table.column_named(extra.name) != null) { continue; }
+            if(drop_removed) { rebuild = true; }
+            else if(extra.not_null && extra.default_value == null && extra.key_place == 0) {
+                throw new keystone_exception("the column `" + table.name + "`.`" + extra.name + "` is not in the entity any more, and it is NOT NULL without a default: kept, it would stop every insert. "
+                    + "Use `drop_removed: true` on @keystone, or write a @migrate step.");
+            }
+        }
+        if(!rebuild && !same_foreign_keys(db, table)) { rebuild = true; }
+        if(rebuild) {
+            rebuild_table(db, table, live);
+        } else {
+            for(i : _int64 = 0; i < table.columns.size(); i++) {
+                want := table.columns.at(i);
+                if(live_schema.column_named(live, want.name) == null) {
+                    db.run("alter table " + quoted_name(table.name) + " add column " + want.definition(false));
+                }
+            }
+        }
+    }
+
+    private static def same_foreign_keys(db: sqlite, table: table_shape) : bool {
+        live := live_schema.foreign_keys_of(db, table.name);
+        if(live.size() != table.foreign_keys.size()) { return false; }
+        for(i : _int64 = 0; i < table.foreign_keys.size(); i++) {
+            want := table.foreign_keys.at(i);
+            found : bool = false;
+            for(k : _int64 = 0; k < live.size(); k++) {
+                have := live.at(k);
+                if(have.parent == want.parent && io_strings.join(have.columns, ",") == io_strings.join(want.columns, ",")
+                   && io_strings.join(have.parent_columns, ",") == io_strings.join(want.parent_columns, ",")
+                   && have.on_delete == want.on_delete && have.on_update == want.on_update) { found = true; }
+            }
+            if(!found) { return false; }
+        }
+        return true;
+    }
+
+    /** a new table of the shape, the rows copied over (the columns both have), the old one dropped, the new one given the name */
+    private static def rebuild_table(db: sqlite, table: table_shape, live: list<live_column>) {
+        fresh : string = "_new_" + table.name;
+        if(live_schema.has_table(db, fresh)) { throw new keystone_exception("the table name `" + fresh + "` is used by Keystone while it rebuilds `" + table.name + "`: rename or drop that table"); }
+        made := new table_shape(fresh);
+        made.columns = table.columns;
+        made.foreign_keys = table.foreign_keys;
+        db.run(made.create_sql());
+        names := new list<string>();
+        for(i : _int64 = 0; i < table.columns.size(); i++) {
+            if(live_schema.column_named(live, table.columns.at(i).name) != null) { names.add(quoted_name(table.columns.at(i).name)); }
+        }
+        if(names.size() > 0) {
+            list : string = io_strings.join(names, ", ");
+            db.run("insert into " + quoted_name(fresh) + " (" + list + ") select " + list + " from " + quoted_name(table.name));
+        }
+        db.run("drop table " + quoted_name(table.name));
+        db.run("alter table " + quoted_name(fresh) + " rename to " + quoted_name(table.name));
+    }
+
+    private static def change_indices(db: sqlite, table: table_shape) {
+        live := live_schema.indices_of(db, table.name);
+        for(k : _int64 = 0; k < live.size(); k++) {
+            have := live.at(k);
+            want : index_shape? = table.index_named(have.name);
+            if(want == null || want!!.unique != have.unique || io_strings.join(want!!.columns, ",") != io_strings.join(have.columns, ",")) {
+                db.run("drop index if exists " + quoted_name(have.name));
+            }
+        }
+        for(i : _int64 = 0; i < table.indices.size(); i++) { db.run(table.indices.at(i).create_sql(table.name)); }
+    }
+}

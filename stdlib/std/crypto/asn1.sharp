@@ -1,0 +1,364 @@
+mod std.crypto;
+
+import ( std.io, std.data, platform.kernel )
+
+/**
+ * DER: the binary form of ASN.1 that keys, certificates and signatures are written in (X.690). Writing and reading, for what the
+ * key formats of std.crypto and the certificate and token code on top of them need: integers, octet strings, bit strings, object
+ * identifiers, null, sequences, sets, UTF-8 strings and tagged ("context") values.
+ *
+ *      // writing: every function gives the bytes of one element
+ *      spki := der.sequence(native_crypto.join(
+ *                  der.sequence(native_crypto.join(der.oid("1.3.101.112"), new _int8[0])),
+ *                  der.bit_string(public_bytes)));
+ *
+ *      // reading: strict DER (shortest lengths, no indefinite lengths, minimal integers); anything else is a crypto_exception
+ *      top := new der_reader(bytes).read_sequence();
+ *      algorithm := top.read_sequence();
+ *      oid := algorithm.read_oid();                     // "1.3.101.112"
+ *      key := top.read_bit_string();
+ *      top.finish();                                    // throws when bytes are left over
+ *
+ * Reading never trusts a length: it must fit in what is left of the data, and the nesting is the caller's (each read_sequence is a
+ * new reader over the bytes of that element). Not a general ASN.1 library: no BER, no tags above 30, no times (a certificate
+ * reader builds on this and adds what it needs).
+ */
+class der {
+    static const BOOLEAN : _int64 = 0x01;
+    static const INTEGER : _int64 = 0x02;
+    static const BIT_STRING : _int64 = 0x03;
+    static const OCTET_STRING : _int64 = 0x04;
+    static const NULL : _int64 = 0x05;
+    static const OBJECT_IDENTIFIER : _int64 = 0x06;
+    static const UTF8_STRING : _int64 = 0x0C;
+    static const PRINTABLE_STRING : _int64 = 0x13;
+    static const IA5_STRING : _int64 = 0x16;
+    static const UTC_TIME : _int64 = 0x17;
+    static const GENERALIZED_TIME : _int64 = 0x18;
+    static const SEQUENCE : _int64 = 0x30;
+    static const SET : _int64 = 0x31;
+
+    /** one element: the tag byte, the length and the content */
+    static def element(tag: _int64, content: _int8[]?) : _int8[] {
+        n : _int64 = sizeof(content);
+        count : _int64 = 0;
+        if(n >= 128) {
+            count = 1;
+            rest : _int64 = n >> 8;
+            while(rest > 0) { count++; rest = rest >> 8; }
+        }
+        made := new _int8[2 + count + n];
+        made[0] = tag;
+        if(count == 0) {
+            made[1] = n;
+        } else {
+            made[1] = 0x80 | count;
+            for(i : _int64 = 0; i < count; i++) { made[2 + count - 1 - i] = (n >> (8 * i)) & 0xFF; }
+        }
+        for(i : _int64 = 0; i < n; i++) { made[2 + count + i] = content!![i]; }
+        return made;
+    }
+
+    static def sequence(content: _int8[]?) : _int8[] { return element(SEQUENCE, content); }
+    static def set_of(content: _int8[]?) : _int8[] { return element(SET, content); }
+    static def octet_string(content: _int8[]?) : _int8[] { return element(OCTET_STRING, content); }
+    static def null_value() : _int8[] { return new _int8[] { 5, 0 }; }
+    static def utf8_string(text: string) : _int8[] { return element(UTF8_STRING, text.data); }
+
+    /** a bit string of whole bytes (no unused bits) */
+    static def bit_string(content: _int8[]?) : _int8[] {
+        body := new _int8[sizeof(content) + 1];
+        for(i : _int64 = 0; i < sizeof(content); i++) { body[i + 1] = content!![i]; }
+        return element(BIT_STRING, body);
+    }
+
+    /** a number that is not negative, from its big-endian bytes (leading zeros are dropped, a zero byte is put in front when the top bit is set) */
+    static def integer_bytes(magnitude: _int8[]?) : _int8[] {
+        first : _int64 = 0;
+        n : _int64 = sizeof(magnitude);
+        while(first < n - 1 && magnitude!![first] == 0) { first++; }
+        if(n == 0) { return new _int8[] { 2, 1, 0 }; }
+        pad : _int64 = 0;
+        if((magnitude!![first] & 0x80) != 0) { pad = 1; }
+        body := new _int8[n - first + pad];
+        for(i : _int64 = first; i < n; i++) { body[i - first + pad] = magnitude!![i]; }
+        return element(INTEGER, body);
+    }
+
+    /** a small number that is not negative */
+    static def integer(value: _int64) : _int8[] {
+        if(value < 0) { throw new crypto_exception("der.integer writes numbers that are not negative"); }
+        size : _int64 = 1;
+        rest : _int64 = value >> 8;
+        while(rest > 0) { size++; rest = rest >> 8; }
+        raw := new _int8[size];
+        for(i : _int64 = 0; i < size; i++) { raw[size - 1 - i] = (value >> (8 * i)) & 0xFF; }
+        return integer_bytes(raw);
+    }
+
+    /** an object identifier from its dotted text, like "1.2.840.113549.1.1.1" */
+    static def oid(dotted: string) : _int8[] {
+        arcs : list<string> = io_strings.split(dotted, '.');
+        if(arcs.size() < 2) { throw new crypto_exception("not an object identifier: " + dotted); }
+        numbers := new _int64[arcs.size()];
+        for(i : _int64 = 0; i < arcs.size(); i++) {
+            text : string = arcs.at(i);
+            if(!argon2.all_digits(text) || text.size() > 15) { throw new crypto_exception("not an object identifier: " + dotted); }
+            numbers[i] = io_strings.parse_int(text);
+        }
+        if(numbers[0] > 2 || (numbers[0] < 2 && numbers[1] > 39)) { throw new crypto_exception("not an object identifier: " + dotted); }
+        body := new _int8[arcs.size() * 9];
+        used : _int64 = 0;
+        for(i : _int64 = 1; i < arcs.size(); i++) {
+            value : _int64 = numbers[i];
+            if(i == 1) { value = numbers[0] * 40 + numbers[1]; }
+            // base 128, the high bit set on all but the last byte
+            groups : _int64 = 1;
+            rest : _int64 = value >> 7;
+            while(rest > 0) { groups++; rest = rest >> 7; }
+            for(g : _int64 = 0; g < groups; g++) {
+                part : _int64 = (value >> (7 * (groups - 1 - g))) & 0x7F;
+                if(g < groups - 1) { part = part | 0x80; }
+                body[used] = part;
+                used++;
+            }
+        }
+        return element(OBJECT_IDENTIFIER, native_crypto.slice(body, 0, used));
+    }
+
+    /** a value with a context tag `number` (0 to 30): `constructed` for [0] EXPLICIT and the like, false for an implicit primitive */
+    static def context(number: _int64, constructed: bool, content: _int8[]?) : _int8[] {
+        tag : _int64 = 0x80 | number;
+        if(constructed) { tag = tag | 0x20; }
+        return element(tag, content);
+    }
+}
+
+/** One element read by der_reader: its tag byte and its content bytes. */
+class der_item {
+    tag : _int64;
+    content : _int8[];
+
+    der_item(tag: _int64, content: _int8[]) {
+        self->tag = tag;
+        self->content = content;
+    }
+}
+
+/**
+ * Reads DER (see class der): element after element from an array, in order.
+ * Every read function throws a crypto_exception ("der: ...") for data that is cut short or not DER; none ever reads outside the
+ * bytes given.
+ */
+class der_reader {
+    private data : _int8[];
+    private at : _int64;
+    private end : _int64;
+
+    /** a reader over all the bytes */
+    der_reader(data: _int8[]?) {
+        self->data = native_crypto.copy_of(data);
+        at = 0;
+        end = sizeof(self->data);
+    }
+
+    /** a reader over the content of the sequence that `bytes` is (nothing may follow it): the start of every key and signature */
+    static def top(bytes: _int8[]?) : der_reader {
+        outer := new der_reader(bytes);
+        inner : der_reader = outer.read_sequence();
+        outer.finish();
+        return inner;
+    }
+
+    /** are there more elements? */
+    def has_more() : bool { return at < end; }
+
+    /** how many bytes are left */
+    def remaining() : _int64 { return end - at; }
+
+    /** the tag byte of the next element, without reading it; -1 when there are no more */
+    def peek_tag() : _int64 {
+        if(at >= end) { return 0 - 1; }
+        return data[at] & 0xFF;
+    }
+
+    /** the next element, whatever it is */
+    def read_any() : der_item {
+        if(at + 2 > end) { throw new crypto_exception("der: the data ends where an element should begin"); }
+        tag : _int64 = data[at] & 0xFF;
+        if((tag & 0x1F) == 0x1F) { throw new crypto_exception("der: tags above 30 are not supported"); }
+        first : _int64 = data[at + 1] & 0xFF;
+        position : _int64 = at + 2;
+        length : _int64 = first;
+        if(first >= 128) {
+            count : _int64 = first & 0x7F;
+            if(count == 0) { throw new crypto_exception("der: indefinite lengths are not DER"); }
+            if(count > 4) { throw new crypto_exception("der: an element longer than 4 GiB"); }
+            if(position + count > end) { throw new crypto_exception("der: the data ends inside a length"); }
+            length = 0;
+            for(i : _int64 = 0; i < count; i++) { length = (length << 8) | (data[position + i] & 0xFF); }
+            if(length < 128 || (data[position] & 0xFF) == 0) { throw new crypto_exception("der: a length written longer than it needs to be"); }
+            position = position + count;
+        }
+        if(length > end - position) { throw new crypto_exception("der: an element is longer than the data that is left"); }
+        content := new _int8[length];
+        for(i : _int64 = 0; i < length; i++) { content[i] = data[position + i]; }
+        at = position + length;
+        return new der_item(tag, content);
+    }
+
+    /** the content of the next element, which must have this tag */
+    def read(tag: _int64) : _int8[] {
+        item : der_item = read_any();
+        if(item.tag != tag) { throw new crypto_exception("der: expected tag " + tag + " and found " + item.tag); }
+        return item.content;
+    }
+
+    /** a reader over the content of the next element, which must be a sequence */
+    def read_sequence() : der_reader { return new der_reader(read(der.SEQUENCE)); }
+
+    /** a reader over the content of the next element, which must have this tag (an explicit context tag, a set) */
+    def read_inside(tag: _int64) : der_reader { return new der_reader(read(tag)); }
+
+    /** the bytes of a non-negative integer, without the zero byte that DER puts in front when the top bit is set */
+    def read_integer() : _int8[] {
+        body : _int8[] = read(der.INTEGER);
+        n : _int64 = sizeof(body);
+        if(n == 0) { throw new crypto_exception("der: an integer without bytes"); }
+        if((body[0] & 0x80) != 0) { throw new crypto_exception("der: a negative integer where a positive one is needed"); }
+        if(n > 1 && body[0] == 0 && (body[1] & 0x80) == 0) { throw new crypto_exception("der: an integer written longer than it needs to be"); }
+        if(n > 1 && body[0] == 0) { return native_crypto.slice(body, 1, n - 1); }
+        return body;
+    }
+
+    /** a small integer (at most 2^53) */
+    def read_small_integer() : _int64 {
+        magnitude : _int8[] = read_integer();
+        if(sizeof(magnitude) > 7) { throw new crypto_exception("der: an integer too big for a number"); }
+        value : _int64 = 0;
+        for(i : _int64 = 0; i < sizeof(magnitude); i++) { value = (value << 8) | (magnitude[i] & 0xFF); }
+        return value;
+    }
+
+    def read_octet_string() : _int8[] { return read(der.OCTET_STRING); }
+
+    /** the bytes of a bit string that has whole bytes (no unused bits) */
+    def read_bit_string() : _int8[] {
+        body : _int8[] = read(der.BIT_STRING);
+        if(sizeof(body) < 1 || body[0] != 0) { throw new crypto_exception("der: a bit string that is not a whole number of bytes"); }
+        return native_crypto.slice(body, 1, sizeof(body) - 1);
+    }
+
+    /** the dotted text of an object identifier */
+    def read_oid() : string {
+        body : _int8[] = read(der.OBJECT_IDENTIFIER);
+        n : _int64 = sizeof(body);
+        if(n < 1) { throw new crypto_exception("der: an empty object identifier"); }
+        text : string = "";
+        value : _int64 = 0;
+        parts : _int64 = 0;
+        for(i : _int64 = 0; i < n; i++) {
+            b : _int64 = body[i] & 0xFF;
+            if(value == 0 && b == 0x80) { throw new crypto_exception("der: an object identifier arc written longer than it needs to be"); }
+            if(value > 0x3FFFFFFFFFFFF) { throw new crypto_exception("der: an object identifier arc that is too big"); }
+            value = (value << 7) | (b & 0x7F);
+            if((b & 0x80) == 0) {
+                if(parts == 0) {
+                    first : _int64 = value / 40;
+                    if(first > 2) { first = 2; }
+                    text = "" + first + "." + (value - first * 40);
+                } else {
+                    text = text + "." + value;
+                }
+                parts++;
+                value = 0;
+            }
+        }
+        if(value != 0 || (body[n - 1] & 0x80) != 0) { throw new crypto_exception("der: an object identifier that ends in the middle of an arc"); }
+        return text;
+    }
+
+    /** throws when there are bytes left that were not read */
+    def finish() {
+        if(at != end) { throw new crypto_exception("der: " + (end - at) + " bytes left after the last element"); }
+    }
+}
+
+/** One block of a PEM text: the label ("PUBLIC KEY", "CERTIFICATE") and the bytes. */
+class pem_block {
+    label : string;
+    bytes : _int8[];
+
+    pem_block(label: string, bytes: _int8[]) {
+        self->label = label;
+        self->bytes = bytes;
+    }
+}
+
+/**
+ * PEM (RFC 7468): DER in Base64 between "-----BEGIN label-----" and "-----END label-----" lines, the text form of keys and
+ * certificates.
+ *
+ *      text := pem.encode("PUBLIC KEY", der_bytes);          // lines of 64 characters, "\n" ends
+ *      block := pem.decode(text);                            // the first block: block.label, block.bytes; null when there is none
+ *      all := pem.decode_all(bundle);                        // every block of a file with several (a certificate chain)
+ *
+ * Text before, between and after blocks is skipped (explanatory text in bundles). A block with a bad Base64 body or with
+ * a different label at the end is a crypto_exception. Headers inside a block ("Proc-Type: 4,ENCRYPTED", the old OpenSSL way of
+ * encrypting a key) are not supported: the exception says so.
+ */
+class pem {
+    /** the PEM text of `bytes` with this label, ending in a line break */
+    static def encode(label: string, bytes: _int8[]?) : string {
+        body : string = base64.encode_bytes(bytes);
+        text : string = "-----BEGIN " + label + "-----\n";
+        at : _int64 = 0;
+        while(at < body.size()) {
+            stop : _int64 = at + 64;
+            if(stop > body.size()) { stop = body.size(); }
+            text = text + body.substring(at, stop) + "\n";
+            at = stop;
+        }
+        return text + "-----END " + label + "-----\n";
+    }
+
+    /** the first block of the text; null when there is none */
+    static def decode(text: string) : pem_block? {
+        all : list<pem_block> = decode_all(text);
+        if(all.size() == 0) { return null; }
+        return all.at(0);
+    }
+
+    /** every block of the text, in order */
+    static def decode_all(text: string) : list<pem_block> {
+        found := new list<pem_block>();
+        lines : list<string> = io_strings.split(io_strings.replace_text(text, "\r", ""), '\n');
+        i : _int64 = 0;
+        while(i < lines.size()) {
+            line : string = io_strings.trim(lines.at(i));
+            i++;
+            if(!line.starts_with("-----BEGIN ") || !line.ends_with("-----") || line.size() < 17) { continue; }
+            label : string = line.substring(11, line.size() - 5);
+            body : string = "";
+            closed : bool = false;
+            while(i < lines.size() && !closed) {
+                inner : string = io_strings.trim(lines.at(i));
+                i++;
+                if(inner.starts_with("-----END ")) {
+                    if(inner != "-----END " + label + "-----") { throw new crypto_exception("pem: the block " + label + " ends with another label: " + inner); }
+                    closed = true;
+                } else if(inner.contains(":")) {
+                    throw new crypto_exception("pem: headers inside a block (encrypted old-style keys) are not supported");
+                } else {
+                    body = body + inner;
+                }
+            }
+            if(!closed) { throw new crypto_exception("pem: the block " + label + " has no end line"); }
+            if(!base64.is_valid(body)) { throw new crypto_exception("pem: the body of the block " + label + " is not Base64"); }
+            bytes : _int8[]? = base64.decode_bytes(body);
+            if(bytes == null) { throw new crypto_exception("pem: the body of the block " + label + " is not Base64"); }
+            found.add(new pem_block(label, bytes!!));
+        }
+        return found;
+    }
+}

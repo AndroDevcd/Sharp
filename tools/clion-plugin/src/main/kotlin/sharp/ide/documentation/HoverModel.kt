@@ -131,6 +131,7 @@ object HoverModel {
 
     /** `public class circle<T> base shape : printable, other` */
     private fun classDefinition(c: ClassInfo): String {
+        if (c.isAnnotation) return c.annotationText()
         val sb = StringBuilder()
         shownFlags(c.flags).let { if (it.isNotEmpty()) sb.append(it).append(' ') }
         sb.append(c.kind).append(' ').append(c.name)

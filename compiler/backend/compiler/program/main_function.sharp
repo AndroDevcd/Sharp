@@ -88,6 +88,8 @@ def find_main_function(session: analysis_session, analysed: analysed_program) {
             if(function.name != "main" || function.owner != null || function.extends != null) { continue; }
             // `def main() { }` written twice is "declared twice" (E0331): that is the one mistake
             if(function.declared_twice == 1) { continue; }
+            // (the build was told which module has the entry: a `main` anywhere else is an ordinary function)
+            if(prog.main_module != "" && function.module.name != prog.main_module) { continue; }
             // a `main` anywhere else - in the tests folder, or a library's - is an ordinary function there
             side : _int64 = prog.side_of(function.unit.file);
             if(side != SIDE_PROGRAM) {

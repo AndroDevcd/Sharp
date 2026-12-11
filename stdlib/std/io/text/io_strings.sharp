@@ -88,25 +88,8 @@ class io_strings {
         return 0 - 1;
     }
 
-    /**
-     * The position where `needle` first occurs in `s` at or after `from`,
-     * or -1 when it does not occur. An empty needle is found at `from`
-     * (as long as from is not past the end).
-     */
-    static def index_of_text(s: string, needle: string, from: _int64) : _int64 {
-        text : _int8[]? = s.data;
-        wanted : _int8[]? = needle.data;
-        first : _int64 = from;
-        found : _int64 = 0;
-        asm {
-            pushl [text]
-            pushl [wanted]
-            loadl ecx, [first]
-            int 0x72
-            smovr2 [found], ebx
-        }
-        return found;
-    }
+// (index_of_text: platform/kernel/text/io_strings.sharp)
+
 
     /** true when `needle` occurs somewhere in `s` (an empty needle always does) */
     static def contains(s: string, needle: string) : bool {
@@ -149,26 +132,8 @@ class io_strings {
         return true;
     }
 
-    /** true when the two strings have the same characters (null equals only null; "" equals "") */
-    static def equals(a: string, b: string) : bool {
-        // (two tests for null instead of "are they the same object": equal when both are null)
-        if((a as object) == null) {
-            return (b as object) == null;
-        }
-        if((b as object) == null) {
-            return false;
-        }
-        left : _int8[]? = a.data;
-        right : _int8[]? = b.data;
-        same : _int64 = 0;
-        asm {
-            pushl [left]
-            pushl [right]
-            int 0x70
-            smovr2 [same], ecx
-        }
-        return same != 0;
-    }
+// (equals: platform/kernel/text/io_strings.sharp)
+
 
     /** true when the two strings are the same apart from the case of the letters A-Z */
     static def equals_ignore_case(a: string, b: string) : bool {
@@ -570,45 +535,8 @@ class io_strings {
         return true;
     }
 
-    /**
-     * The value of a whole number written in decimal (see is_int for the
-     * accepted form). Throws number_format_exception for anything else,
-     * including "" and text with spaces around the number.
-     */
-    static def parse_int(s: string) : decimal {
-        // the VM reads it (runtime interrupts/text_numbers.cpp): 1 it is a whole number, 2 one of
-        // more than 18 digits (counted below, in decimals), 0 it is none
-        characters : _int8[]? = s.data;
-        whole : _int64 = 0;
-        kind : _int64 = 0;
-        asm {
-            pushl [characters]
-            int 0x6f
-            smovr2 [whole], ebx
-            smovr2 [kind], ecx
-        }
-        if(kind == 1) { return whole; }
-        if(kind == 0) {
-            throw new number_format_exception("not a whole number: \"" + s + "\"");
-        }
-        n : _int64 = sizeof(s.data);
-        i : _int64 = 0;
-        negative : bool = false;
-        if(s.data[0] == '-') {
-            negative = true;
-            i = 1;
-        } else if(s.data[0] == '+') {
-            i = 1;
-        }
-        value : decimal = 0;
-        for(; i < n; i++) {
-            value = value * 10 + (s.data[i] - '0');
-        }
-        if(negative) {
-            return 0 - value;
-        }
-        return value;
-    }
+// (parse_int: platform/kernel/text/io_strings.sharp)
+
 
     /**
      * True when `s` is a decimal number: an optional sign, digits with an
@@ -687,38 +615,8 @@ class io_strings {
     /* searches and copies bytes in blocks, far faster than a loop here)   */
     /* ------------------------------------------------------------------ */
 
-    /** where the character `ch` first is at or after `from`, or -1 */
-    private static def find_char(characters: _int8[]?, ch: _int64, from: _int64) : _int64 {
-        text : _int8[]? = characters;
-        wanted : _int64 = ch;
-        first : _int64 = from;
-        up_to : _int64 = 0 - 1;         // (to the end)
-        found : _int64 = 0;
-        asm {
-            pushl [text]
-            loadl ebx, [wanted]
-            loadl ecx, [first]
-            loadl egx, [up_to]
-            int 0x71
-            smovr2 [found], ebx
-        }
-        return found;
-    }
+// (find_char, in_case: platform/kernel/text/io_strings.sharp)
 
-    /** a new string: the characters with A-Z as a-z (`upper` 0) or a-z as A-Z (1) */
-    private static def in_case(characters: _int8[]?, upper: _int64) : string {
-        text : _int8[]? = characters;
-        which : _int64 = upper;
-        made : string? = null;
-        asm {
-            pushl [text]
-            loadl ecx, [which]
-            int 0x74
-            movl [made]
-            popObj
-        }
-        return made!!;
-    }
 
     /* ------------------------------------------------------------------ */
     /* the shell                                                           */

@@ -1,0 +1,31 @@
+mod notes;
+
+import ( std.io )
+
+/**
+ * Annotations, for tests/ide.sh: what the editor is told about a declaration and about each use
+ * (tests/ide/check.py, case_annotations).
+ */
+
+enum level { low, high }
+
+annotation ignore on field
+annotation json(name: string = "", optional: bool = false)
+annotation route(path: string, method: string = "GET", at: level = level.low) on function, class
+
+@route("/users")
+class user {
+    @json("user_name")
+    name : string = "";
+
+    @json(optional: true) @ignore
+    nickname : string = "";
+
+    @notes#route("/find", "POST", level.high)
+    def find() : string { return name; }
+}
+
+def main() {
+    someone := new user();
+    println(someone.find());
+}

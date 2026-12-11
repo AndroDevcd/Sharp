@@ -1,0 +1,516 @@
+mod std.cache;
+
+import ( std.time, std.util, std.io.coroutines.sync )
+
+/**
+ * A CACHE: values kept so that they need not be made again (java: Caffeine / Guava's Cache, go: groupcache + ttlcache,
+ * python: cachetools). Least recently used entries go first when it is full; entries can expire; a value that is
+ * missing can be LOADED by a function and loaded ONCE however many threads ask at the same moment.
+ *
+ *      users := new cache<string, user>(10000)                      // at most 10000 entries
+ *          .expire_after_write(60000)                               // an entry lives a minute
+ *          .on_evict({ key: string, value: user, why: string -> log_gone(key, why); });
+ *
+ *      found := users.at("ann");                                    // user? - null when it is not there (or has expired)
+ *      users.put("ann", ann);
+ *      ann := users.load("ann", { key: string -> database.find_user(key); });     // there, or made - once for all threads
+ *
+ * LRU: every `at`, `put` and `load` makes the entry the most recently used; when `max_entries` (or the weight limit)
+ * is passed the least recently used go. `peek`, `contains_key` and `keys` do not count as use.
+ *
+ * LIMITS. `new cache<k,v>(max_entries)` limits the number (0: no limit). `max_weight(limit, weigher)` limits the SUM of
+ * weights, `weigher` giving each value's (a byte size, say); an entry heavier than the limit by itself is not stored
+ * (evicted at once with the reason "too_heavy"). Both limits may be set.
+ *
+ * EXPIRY. `expire_after_write(ms)`: an entry is gone `ms` after it was written. `expire_after_access(ms)`: gone when not
+ * used for `ms`. `put(key, value, ttl_ms)` gives ONE entry its own lifetime (instead of expire_after_write). An expired
+ * entry is not returned, and is removed when it is met, by `purge_expired()`, or in passing every 256 writes - so the
+ * memory of expired entries that nobody asks for is freed at the latest then, not at the second they expire.
+ * Time comes from a `clock` (std.time): `use_clock(manual_clock)` lets a test move it.
+ *
+ * SINGLE FLIGHT. `load(key, loader)`: when the key is missing, ONE caller runs `loader(key)` - outside the cache's lock,
+ * so other keys are served meanwhile - and every other caller of the same key waits for that result. When the loader throws,
+ * every waiting caller gets the same exception, nothing is cached (a failure is not remembered: the next call tries again).
+ * A loader must not call `load` for its own key (it would wait for itself).
+ *
+ * EVICTION CALLBACK. `on_evict(f)` is told `(key, value, reason)` for every entry that leaves: "size", "weight",
+ * "expired", "removed" (remove), "replaced" (put over an existing key), "cleared" (clear), "too_heavy". It runs on the thread
+ * that caused it, AFTER the cache's lock is released - so it may use the cache - but if it throws, the exception goes to
+ * that caller.
+ *
+ * STATS: `stats()` is a snapshot of hits, misses, loads, load failures, evictions, expirations and writes; `hit_rate()`.
+ *
+ * THREAD SAFE: every call takes the cache's lock for a short time (a few field changes; no user code runs inside it
+ * except the weigher). Values are shared, not copied: keep them immutable, or lock them yourself.
+ *
+ * Keys follow hash_map: equal keys must have equal hash_code() (texts and numbers do). Values may be objects or plain
+ * numbers. Not a distributed cache; no persistence.
+ */
+class cache<k, v> {
+    private entries := new hash_map<k, cache_node<k, v>>();
+    private flights := new hash_map<k, cache_flight<v>>();
+    private newest : cache_node<k, v>? = null;
+    private oldest : cache_node<k, v>? = null;
+
+    private limit_entries : _int64;
+    private limit_weight : _int64 = 0;
+    private weigher : (v)(_int64)? = null;
+    private write_ttl : _int64 = 0;
+    private idle_ttl : _int64 = 0;
+    private gone : (k, v, string)()? = null;
+    private time_source : clock = system_clock.instance;
+    private total_weight : _int64 = 0;
+    private writes_since_purge : _int64 = 0;
+
+    // counters (inside the lock)
+    private hit_count : _int64 = 0;
+    private miss_count : _int64 = 0;
+    private load_count : _int64 = 0;
+    private load_failure_count : _int64 = 0;
+    private eviction_count : _int64 = 0;
+    private expiration_count : _int64 = 0;
+    private write_count : _int64 = 0;
+
+    /** a cache of at most `max_entries` entries (0: no limit by number) */
+    cache(max_entries: _int64) {
+        if(max_entries < 0) { throw new illegal_argument_exception("cache: a negative size"); }
+        limit_entries = max_entries;
+    }
+
+    // ================================================================ settings
+
+    /** also limit the sum of the values' weights (see the class notes) */
+    def max_weight(limit: _int64, weigh: (v)(_int64)) : self {
+        if(limit < 1) { throw new illegal_argument_exception("cache: the weight limit is at least 1"); }
+        limit_weight = limit;
+        weigher = weigh;
+        return self;
+    }
+
+    /** entries expire this many milliseconds after they are written (0: never) */
+    def expire_after_write(milliseconds: _int64) : self { write_ttl = milliseconds; return self; }
+
+    /** entries expire when not used for this many milliseconds (0: never) */
+    def expire_after_access(milliseconds: _int64) : self { idle_ttl = milliseconds; return self; }
+
+    /** told (key, value, reason) of every entry that leaves */
+    def on_evict(callback: (k, v, string)()) : self { gone = callback; return self; }
+
+    /** another clock (a test's manual_clock) */
+    def use_clock(source: clock) : self { time_source = source; return self; }
+
+    // ================================================================ reading
+
+    private def now_ms() : _int64 { return time_source.now().to_epoch_milli() as _int64; }
+
+    /** true when the entry is past its time (call inside the lock) */
+    private def is_expired(node: cache_node<k, v>, now: _int64) : bool {
+        if(node.expires_at > 0 && now >= node.expires_at) { return true; }
+        if(idle_ttl > 0 && now >= node.idle_deadline) { return true; }
+        return false;
+    }
+
+    /** the value, and the entry becomes the most recently used; null when there is none (or it has expired) */
+    def at(key: k) : v? {
+        events := new list<cache_event<k, v>>();
+        found : v? = null;
+        lock(self) {
+            node : cache_node<k, v>? = look_up(key, events);
+            if(node == null) {
+                miss_count++;
+            } else {
+                hit_count++;
+                found = node!!.value;
+            }
+        }
+        announce(events);
+        return found;
+    }
+
+    /** like `at`, but not counted as a use and not in the stats */
+    def peek(key: k) : v? {
+        found : v? = null;
+        lock(self) {
+            node : cache_node<k, v>? = entries.at(key);
+            if(node != null && !is_expired(node!!, now_ms())) { found = node!!.value; }
+        }
+        return found;
+    }
+
+    /** is there a live entry for the key? (not a use) */
+    def contains_key(key: k) : bool {
+        found : bool = false;
+        lock(self) {
+            node : cache_node<k, v>? = entries.at(key);
+            found = node != null && !is_expired(node!!, now_ms());
+        }
+        return found;
+    }
+
+    /** the live entry for `key`, made the most recent (call inside the lock); an expired one is removed and told */
+    private def look_up(key: k, events: list<cache_event<k, v>>) : cache_node<k, v>? {
+        node : cache_node<k, v>? = entries.at(key);
+        if(node == null) { return null; }
+        now : _int64 = now_ms();
+        if(is_expired(node!!, now)) {
+            remove_node(node!!);
+            expiration_count++;
+            events.add(new cache_event<k, v>(node!!.key, node!!.value, "expired"));
+            return null;
+        }
+        if(idle_ttl > 0) { node!!.idle_deadline = now + idle_ttl; }
+        make_newest(node!!);
+        return node;
+    }
+
+    // ================================================================ writing
+
+    /** store the value (replacing one) as the most recently used; it lives as long as expire_after_write says */
+    def put(key: k, value: v) {
+        put(key, value, 0);
+    }
+
+    /** store the value with a lifetime of its own, `ttl_ms` milliseconds (0: as expire_after_write says) */
+    def put(key: k, value: v, ttl_ms: _int64) {
+        events := new list<cache_event<k, v>>();
+        lock(self) { store(key, value, ttl_ms, events); }
+        announce(events);
+    }
+
+    /** the real put (inside the lock) */
+    private def store(key: k, value: v, ttl_ms: _int64, events: list<cache_event<k, v>>) {
+        now : _int64 = now_ms();
+        write_count++;
+        weight : _int64 = 1;
+        if(weigher != null) {
+            weight = weigher!!(value);
+            if(weight < 0) { weight = 0; }
+        }
+        old : cache_node<k, v>? = entries.at(key);
+        if(old != null) {
+            remove_node(old!!);
+            events.add(new cache_event<k, v>(old!!.key, old!!.value, "replaced"));
+        }
+        if(limit_weight > 0 && weight > limit_weight) {
+            eviction_count++;
+            events.add(new cache_event<k, v>(key, value, "too_heavy"));
+            return;
+        }
+        node := new cache_node<k, v>(key, value, weight);
+        life : _int64 = ttl_ms;
+        if(life <= 0) { life = write_ttl; }
+        if(life > 0) { node.expires_at = now + life; }
+        if(idle_ttl > 0) { node.idle_deadline = now + idle_ttl; }
+        entries.put(key, node);
+        total_weight = total_weight + weight;
+        make_newest(node);
+        shrink_to_limits(events);
+        writes_since_purge++;
+        if(writes_since_purge >= 256) {
+            writes_since_purge = 0;
+            purge_inside(now, events);
+        }
+    }
+
+    private def shrink_to_limits(events: list<cache_event<k, v>>) {
+        while(oldest != null && ((limit_entries > 0 && entries.size() > limit_entries) || (limit_weight > 0 && total_weight > limit_weight))) {
+            victim : cache_node<k, v> = oldest!!;
+            reason : string = "size";
+            if(!(limit_entries > 0 && entries.size() > limit_entries)) { reason = "weight"; }
+            remove_node(victim);
+            eviction_count++;
+            events.add(new cache_event<k, v>(victim.key, victim.value, reason));
+        }
+    }
+
+    private def purge_inside(now: _int64, events: list<cache_event<k, v>>) : _int64 {
+        if(write_ttl <= 0 && idle_ttl <= 0 && !has_own_lifetimes()) { return 0; }
+        removed : _int64 = 0;
+        expired := new list<cache_node<k, v>>();
+        walker : cache_node<k, v>? = newest;
+        while(walker != null) {
+            if(is_expired(walker!!, now)) { expired.add(walker!!); }
+            walker = walker!!.after;
+        }
+        foreach(node in expired) {
+            remove_node(node);
+            expiration_count++;
+            events.add(new cache_event<k, v>(node.key, node.value, "expired"));
+            removed++;
+        }
+        return removed;
+    }
+
+    private def has_own_lifetimes() : bool {
+        walker : cache_node<k, v>? = newest;
+        while(walker != null) {
+            if(walker!!.expires_at > 0) { return true; }
+            walker = walker!!.after;
+        }
+        return false;
+    }
+
+    /** remove all the expired entries now; how many */
+    def purge_expired() : _int64 {
+        events := new list<cache_event<k, v>>();
+        removed : _int64 = 0;
+        lock(self) { removed = purge_inside(now_ms(), events); }
+        announce(events);
+        return removed;
+    }
+
+    /** remove the entry; false when there was none (an expired one is removed and told as "expired", and counts as none) */
+    def remove(key: k) : bool {
+        events := new list<cache_event<k, v>>();
+        removed : bool = false;
+        lock(self) {
+            node : cache_node<k, v>? = entries.at(key);
+            if(node != null) {
+                remove_node(node!!);
+                if(is_expired(node!!, now_ms())) {
+                    expiration_count++;
+                    events.add(new cache_event<k, v>(node!!.key, node!!.value, "expired"));
+                } else {
+                    removed = true;
+                    events.add(new cache_event<k, v>(node!!.key, node!!.value, "removed"));
+                }
+            }
+        }
+        announce(events);
+        return removed;
+    }
+
+    /** remove every entry (the callback is told "cleared" for each) */
+    def clear() {
+        events := new list<cache_event<k, v>>();
+        lock(self) {
+            walker : cache_node<k, v>? = newest;
+            while(walker != null) {
+                events.add(new cache_event<k, v>(walker!!.key, walker!!.value, "cleared"));
+                walker = walker!!.after;
+            }
+            entries = new hash_map<k, cache_node<k, v>>();
+            newest = null;
+            oldest = null;
+            total_weight = 0;
+        }
+        announce(events);
+    }
+
+    // ================================================================ loading
+
+    /**
+     * The value for `key`: the cache's, or - when there is none - the one `loader(key)` makes, which is stored. One caller
+     * loads; the others that ask for the same key meanwhile wait for it (see the class notes).
+     */
+    def load(key: k, loader: (k)(v)) : v {
+        events := new list<cache_event<k, v>>();
+        found : v? = null;
+        have : bool = false;
+        flight : cache_flight<v>? = null;
+        leader : bool = false;
+        lock(self) {
+            node : cache_node<k, v>? = look_up(key, events);
+            if(node != null) {
+                hit_count++;
+                found = node!!.value;
+                have = true;
+            } else {
+                miss_count++;
+                flight = flights.at(key);
+                if(flight == null) {
+                    flight = new cache_flight<v>();
+                    flights.put(key, flight!!);
+                    leader = true;
+                } else {
+                    flight!!.waiters++;
+                }
+            }
+        }
+        announce(events);
+        if(have) { return found!!; }
+
+        if(!leader) {
+            flight!!.gate.acquire();
+            if(flight!!.error != null) { throw flight!!.error!!; }
+            return flight!!.result!!;
+        }
+
+        made : v? = null;
+        problem : throwable? = null;
+        try {
+            made = loader(key);
+        } catch(e: throwable) {
+            problem = e;
+        }
+        after := new list<cache_event<k, v>>();
+        waiting : _int64 = 0;
+        lock(self) {
+            flights.remove(key);
+            load_count++;
+            if(problem != null) {
+                load_failure_count++;
+                flight!!.error = problem;
+            } else {
+                flight!!.result = made;
+                store(key, made!!, 0, after);
+            }
+            flight!!.done = true;
+            waiting = flight!!.waiters;
+        }
+        for(i : _int64 = 0; i < waiting; i++) { flight!!.gate.release(); }
+        announce(after);
+        if(problem != null) { throw problem!!; }
+        return made!!;
+    }
+
+    // ================================================================ looking
+
+    /** how many entries there are (expired ones that were not met yet included) */
+    def size() : _int64 {
+        n : _int64 = 0;
+        lock(self) { n = entries.size(); }
+        return n;
+    }
+
+    /** the sum of the weights of the entries (each is 1 without a weigher) */
+    def weight() : _int64 {
+        w : _int64 = 0;
+        lock(self) { w = total_weight; }
+        return w;
+    }
+
+    /** the keys, most recently used first (a snapshot; not a use) */
+    def keys() : list<k> {
+        result := new list<k>();
+        lock(self) {
+            walker : cache_node<k, v>? = newest;
+            while(walker != null) {
+                result.add(walker!!.key);
+                walker = walker!!.after;
+            }
+        }
+        return result;
+    }
+
+    /** a snapshot of the counters */
+    def stats() : cache_stats {
+        snapshot : cache_stats? = null;
+        lock(self) {
+            snapshot = new cache_stats(hit_count, miss_count, load_count, load_failure_count, eviction_count, expiration_count, write_count);
+        }
+        return snapshot!!;
+    }
+
+    // ================================================================ the list (inside the lock)
+
+    private def remove_node(node: cache_node<k, v>) {
+        entries.remove(node.key);
+        total_weight = total_weight - node.weight;
+        unlink(node);
+    }
+
+    private def unlink(node: cache_node<k, v>) {
+        before : cache_node<k, v>? = node.before;
+        after : cache_node<k, v>? = node.after;
+        if(before != null) { before!!.after = after; } else if(newest == node) { newest = after; }
+        if(after != null) { after!!.before = before; } else if(oldest == node) { oldest = before; }
+        node.before = null;
+        node.after = null;
+    }
+
+    private def make_newest(node: cache_node<k, v>) {
+        if(newest == node) { return; }
+        if(node.before != null || node.after != null || oldest == node) { unlink(node); }
+        node.after = newest;
+        node.before = null;
+        if(newest != null) { newest!!.before = node; }
+        newest = node;
+        if(oldest == null) { oldest = node; }
+    }
+
+    private def announce(events: list<cache_event<k, v>>) {
+        if(gone == null) { return; }
+        callback : (k, v, string)() = gone!!;
+        foreach(event in events) { callback(event.key, event.value, event.reason); }
+    }
+}
+
+/** one entry of a cache, in the list of use (newest to oldest) */
+class cache_node<k, v> {
+    key : k;
+    value : v;
+    weight : _int64;
+    /** when it expires, ms since 1970; 0: not by time of writing */
+    expires_at : _int64 = 0;
+    /** when it expires if not used again */
+    idle_deadline : _int64 = 0;
+    /** the neighbour that was used more recently */
+    before : cache_node<k, v>? = null;
+    /** the neighbour that was used less recently */
+    after : cache_node<k, v>? = null;
+
+    cache_node(key: k, value: v, weight: _int64) {
+        self->key = key;
+        self->value = value;
+        self->weight = weight;
+    }
+}
+
+/** something that left a cache, told to the callback after the lock is free */
+class cache_event<k, v> {
+    key : k;
+    value : v;
+    reason : string;
+
+    cache_event(key: k, value: v, reason: string) {
+        self->key = key;
+        self->value = value;
+        self->reason = reason;
+    }
+}
+
+/** a load in progress that other callers of the same key wait for */
+class cache_flight<v> {
+    done : bool = false;
+    result : v? = null;
+    error : throwable? = null;
+    waiters : _int64 = 0;
+    gate := new semaphore(0);
+}
+
+/** the counters of a cache at one moment */
+class cache_stats {
+    hits : _int64;
+    misses : _int64;
+    /** loader runs (one per key however many callers waited) */
+    loads : _int64;
+    load_failures : _int64;
+    /** entries removed for size, weight or being too heavy (not by time, not by remove) */
+    evictions : _int64;
+    /** entries removed because they expired */
+    expirations : _int64;
+    writes : _int64;
+
+    cache_stats(hits: _int64, misses: _int64, loads: _int64, load_failures: _int64, evictions: _int64, expirations: _int64, writes: _int64) {
+        self->hits = hits;
+        self->misses = misses;
+        self->loads = loads;
+        self->load_failures = load_failures;
+        self->evictions = evictions;
+        self->expirations = expirations;
+        self->writes = writes;
+    }
+
+    /** hits / (hits + misses), 0 when nothing was asked */
+    def hit_rate() : decimal {
+        total : decimal = hits + misses;
+        if(total == 0) { return 0; }
+        return hits / total;
+    }
+
+    override def to_string() : string? {
+        return "hits " + hits + ", misses " + misses + ", loads " + loads + " (" + load_failures + " failed), evictions " + evictions
+             + ", expirations " + expirations + ", writes " + writes;
+    }
+}

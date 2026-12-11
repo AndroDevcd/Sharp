@@ -9,7 +9,8 @@ import (
     backend.optimizer.passes.removal,
     backend.optimizer.passes.control,
     backend.optimizer.passes.calls,
-    backend.optimizer.passes.registers
+    backend.optimizer.passes.registers,
+    backend.evaluator
 )
 
 /**
@@ -112,6 +113,7 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         code : ir_function = made.ir!!;
         report.functions++;
         report.before = report.before + code.instructions.size();
+        if(code.left_alone == 1) { report.unoptimized++; continue; }
         if(!can_be_optimized(code)) { report.with_asm++; continue; }
         if(code.instructions.size() > MAX_OPTIMIZED_INSTRUCTIONS) { report.too_large++; continue; }
         chosen.add(made);
@@ -126,6 +128,13 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         report.count("math-instructions", roots, 0);
     }
     passes := new local_passes(settings);
+    // a call with every argument known is run while compiling (backend/evaluator): constant
+    // propagation asks, in every round of the local passes from here on
+    evaluator : call_evaluator? = null;
+    if(settings.runs("compile-time-calls")) {
+        evaluator = new call_evaluator(layout);
+        passes.calls = evaluator;
+    }
     changed := new number_list();
     kept := new list<function_analyses>();       // per chosen function: its analyses, as the last pass left them
     for(i : _int64 = 0; i < chosen.size(); i++) {
@@ -236,6 +245,115 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
             run_local_passes(analyses, passes, report);     // box elimination takes the object out of the twin
             show_trace(passes, twin.ir!!, "native-returns (the twin)");
             changed.add(1);
+        }
+    }
+
+    // ---- across functions: a function called with some arguments known gets a copy made for them,
+    // when that makes it smaller (specialised_copies.sharp; part of compile-time-calls). After
+    // inlining: what is still a call is a function too large to copy in. A copy that came out
+    // small is then taken into its callers after all.
+    if(evaluator != null) {
+        started : _int64 = now();
+        copies := make_specialised_copies(layout, chosen, passes);
+        report.took("specialised-copies", started);
+        report.count("specialised-copies", copies.sites, copies.saved);
+        report.specialised_copies = "" + copies.sites + " call(s) go to " + copies.copies.size() + " cop(ies) of functions made for the arguments that are known ("
+                                    + copies.trials + " tried), together " + copies.saved + " instruction(s) smaller than the functions they are copies of; "
+                                    + copies.blocks + " of the calls hand over a block of code that is written into the copy";
+        choices := new inline_choices(layout);
+        for(k : _int64 = 0; k < copies.copies.size(); k++) {
+            report.functions++;
+            chosen.add(copies.copies.at(k));
+            kept.add(copies.analyses.at(k));
+            show_trace(passes, copies.copies.at(k).ir!!, "specialised-copies (the copy)");
+            changed.add(1);
+            // a copy with a block written into it: the calls of the block are calls by name now, and
+            // the block's own code is copied in where it is small
+            if(settings.runs("closure-elimination") && eliminate_closure_calls(copies.analyses.at(k), layout) > 0) {
+                run_local_passes(copies.analyses.at(k), passes, report);
+                if(settings.runs("inline-calls") && inline_calls(copies.copies.at(k), choices) > 0) {
+                    copies.analyses.at(k).changed();
+                    run_local_passes(copies.analyses.at(k), passes, report);
+                }
+            }
+        }
+        for(k : _int64 = 0; k < copies.callers.count; k++) {
+            at : _int64 = copies.callers.at(k);
+            kept.at(at).changed();
+            changed.replace(at, 1);
+            if(!settings.runs("inline-calls")) { continue; }
+            if(inline_calls(chosen.at(at), choices) > 0) {
+                kept.at(at).changed();
+                run_local_passes(kept.at(at), passes, report);
+            }
+        }
+    }
+
+    // ---- an object made only to be handed to a function that reads its fields: the call hands over
+    // the fields, to a copy of the function that takes them, and the object is box elimination's
+    // (field_arguments.sharp; part of object-variables). After inlining: what is still a call stays one.
+    if(passes.object_variables == 1) {
+        started : _int64 = now();
+        handed := hand_over_fields(layout, chosen, kept);
+        report.took("field-arguments", started);
+        report.count("field-arguments", handed.sites, 0);
+        for(k : _int64 = 0; k < handed.copies.size(); k++) {
+            copy_made := handed.copies.at(k);
+            report.functions++;
+            chosen.add(copy_made);
+            analyses := new function_analyses(copy_made.ir!!);
+            analyses.parameters = (1 - copy_made.is_static) + copy_made.parameter_count();
+            kept.add(analyses);
+            run_local_passes(analyses, passes, report);
+            show_trace(passes, copy_made.ir!!, "field-arguments (the copy)");
+            changed.add(1);
+        }
+        for(k : _int64 = 0; k < handed.callers.count; k++) {
+            at : _int64 = handed.callers.at(k);
+            show_trace(passes, chosen.at(at).ir!!, "field-arguments");
+            run_local_passes(kept.at(at), passes, report);
+            changed.replace(at, 1);
+        }
+        report.field_arguments = "" + handed.sites + " object(s) are handed to a function as their fields, to " + handed.copies.size() + " cop(ies) of functions that take them";
+    }
+
+    // ---- a call with every argument known that gives an object becomes "make that object", and one
+    // that is handed a text its result (known_objects.sharp; part of compile-time-calls). In rounds:
+    // the value passes behind a round make more arguments plain (`"total " + count(...)` once the
+    // count is a number), and what one call gave is what the next is handed.
+    if(evaluator != null) {
+        for(round : _int64 = 0; round < MAX_ROUNDS; round++) {
+            started : _int64 = now();
+            before : _int64 = evaluator!!.objects_worked_out + evaluator!!.texts_worked_out + evaluator!!.text_facts;
+            with_objects := make_known_objects(layout, chosen, kept, evaluator!!);
+            report.took("known-objects", started);
+            report.count("known-objects", evaluator!!.objects_worked_out + evaluator!!.texts_worked_out + evaluator!!.text_facts - before, 0);
+            if(with_objects.count == 0) { break; }
+            for(k : _int64 = 0; k < with_objects.count; k++) {
+                at : _int64 = with_objects.at(k);
+                show_trace(passes, chosen.at(at).ir!!, "known-objects");
+                run_local_passes(kept.at(at), passes, report);
+                changed.replace(at, 1);
+            }
+        }
+    }
+
+    // ---- a loop whose every input is known is run while compiling and becomes what it leaves behind
+    // (passes/values/loop_fragments.sharp; part of compile-time-calls). After the copies: a copy
+    // made for known arguments is where such loops appear. One loop a call, until there is none.
+    if(evaluator != null) {
+        for(i : _int64 = 0; i < chosen.size(); i++) {
+            for(round : _int64 = 0; round < MAX_ROUNDS; round++) {
+                started : _int64 = now();
+                replaced : _int64 = evaluate_loops(kept.at(i), evaluator!!);
+                report.took("loop-fragments", started);
+                if(replaced == 0) { break; }
+                evaluator!!.stretches_worked_out = evaluator!!.stretches_worked_out + 1;
+                report.count("loop-fragments", replaced, 0);
+                show_trace(passes, chosen.at(i).ir!!, "loop-fragments");
+                run_local_passes(kept.at(i), passes, report);
+                changed.replace(i, 1);
+            }
         }
     }
 
@@ -472,6 +590,13 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     for(i : _int64 = 0; i < changed.count; i++) {
         if(changed.at(i) == 1) { report.changed++; }
     }
+    if(evaluator != null) {
+        tally := report.tally("compile-time-calls");
+        tally.changes = evaluator!!.worked_out;
+        tally.runs = evaluator!!.asked;
+        tally.nanoseconds = evaluator!!.nanoseconds;
+        report.compile_time_calls = evaluator!!.report_text();
+    }
     return report;
 }
 
@@ -503,6 +628,8 @@ class local_passes {
     numbers : _int64 = 0;           // copy propagation of numbers (-ncopy-propagation)
     references : _int64 = 0;        // ... and of references (-nobject-copies)
     immediates : _int64 = 0;        // -nimmediates
+    calls : known_calls?;           // who knows what a call with known arguments gives (-ncompile-time-calls: nobody)
+    object_variables : _int64 = 0;  // -nobject-variables
     trace : string;                 // -Otrace: the function shown after each pass that changed it
 
     local_passes(settings: optimizer_settings) {
@@ -523,6 +650,7 @@ class local_passes {
         references = settings.runs("object-copies");
         on[PASS_COPIES] = numbers == 1 || references == 1;
         immediates = settings.runs("immediates");
+        object_variables = settings.runs("object-variables");
     }
 }
 
@@ -574,8 +702,18 @@ def show_trace(passes: local_passes, code: ir_function, pass: string) {
 def run_local_pass(pass: _int64, analyses: function_analyses, passes: local_passes) : _int64 {
     if(pass == PASS_COPIES) { return propagate_copies(analyses, passes.numbers, passes.references); }
     if(pass == PASS_CASTS) { return eliminate_known_casts(analyses); }
-    if(pass == PASS_BOXES) { return eliminate_boxes(analyses, analyses.parameters); }
-    if(pass == PASS_CONSTANTS) { return propagate_constants(analyses, passes.immediates); }
+    if(pass == PASS_BOXES) {
+        // box elimination, then the objects it turns down because a reference is copied (object_variables.sharp),
+        // then, for the objects that stay, the stores into them that are overwritten at once
+        gone : _int64 = eliminate_boxes(analyses, analyses.parameters);
+        if(passes.object_variables == 1) {
+            gone = gone + replace_object_variables(analyses, analyses.parameters);
+            gone = gone + make_objects_late(analyses, analyses.parameters);
+            gone = gone + remove_dead_field_stores(analyses);
+        }
+        return gone;
+    }
+    if(pass == PASS_CONSTANTS) { return propagate_constants(analyses, passes.immediates, passes.calls); }
     if(pass == PASS_COALESCING) { return coalesce_copies(analyses); }
     if(pass == PASS_DEAD_STORES) { return remove_dead_stores(analyses); }
     if(pass == PASS_DEAD_CODE) { return remove_dead_code(analyses); }

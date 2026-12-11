@@ -1,0 +1,443 @@
+mod suite.library.sql.mysql;
+
+import ( std.testing, std.io, std.net, std.sql, std.crypto, std.data, std.time )
+
+/**
+ * THE MYSQL DRIVER of std.sql, known answers: the scrambles computed with Python's hashlib, the packets and values written
+ * out from the documented formats, and the handshake byte for byte over a canned wire. (mysql_server.sharp has the
+ * conversations with the fake server.) Nothing here talks to a real MySQL or MariaDB.
+ */
+
+def bytes_of_hex(text: string) : _int8[] {
+    return hex.decode_bytes(text)!!;
+}
+
+def my_column_of(type: _int64, flags: _int64, charset: _int64) : my_column {
+    made := new my_column();
+    made.name = "c";
+    made.type = type;
+    made.flags = flags;
+    made.charset = charset;
+    return made;
+}
+
+def scramble_bytes() : _int8[] {
+    made := new _int8[20];
+    for(i : _int64 = 0; i < 20; i++) { made[i] = i + 1; }
+    return made;
+}
+
+/** a wire that plays back what a server says and keeps what the client writes */
+class canned_wire : connection {
+    private pieces : list<string>;
+    private at : _int64 = 0;
+    written := new byte_buffer();
+
+    canned_wire(pieces: list<string>) {
+        self->pieces = pieces;
+    }
+
+    override def read(most: _int64) : _int8[] {
+        if(at >= pieces.size()) { return new _int8[0]; }
+        piece := pieces.at(at);
+        at++;
+        if(piece.size() == 0) { return new _int8[0]; }
+        return bytes_of_hex(piece);
+    }
+
+    override def write(data: _int8[], count: _int64) : _int64 {
+        written.put_bytes(copy(data, 0, count));
+        return count;
+    }
+
+    override def close() { }
+}
+
+def pieces_of(first: string, second: string) : list<string> {
+    made := new list<string>();
+    made.add(first);
+    if(second.size() > 0) { made.add(second); }
+    return made;
+}
+
+def one_piece(first: string) : list<string> { return pieces_of(first, ""); }
+
+def my_settings() : db_settings {
+    return new db_settings().for_driver("mysql").as_user("app", "secret").on_database("shop").with_tls(db_settings.TLS_DISABLE);
+}
+
+def greeting_hex() : string {
+    return "4f0000000a382e302e33362d66616b650063000000010203040506070800fff7ff0200ff001500000000000000000000090a0b0c0d0e0f1011121314006d7973716c5f6e61746976655f70617373776f726400";
+}
+
+def ok_hex() : string { return "0700000200000002000000"; }
+
+tests "suite.library.sql.mysql" {
+    tests "known_answers" {
+        test "mysql_native_password: SHA1(pw) xor SHA1(scramble + SHA1(SHA1(pw)))" {
+            expect(hex.encode_bytes(mysql_protocol.native_token("secret", scramble_bytes()))).should_be("b32bb3a583e1340c0a1108d58b1be49781ad8c2f");
+        }
+
+        test "caching_sha2_password: SHA256(pw) xor SHA256(SHA256(SHA256(pw)) + scramble)" {
+            expect(hex.encode_bytes(mysql_protocol.sha2_token("secret", scramble_bytes()))).should_be("746ebe205d56a0707acb3e796e834e0dd7b1d61743b26bd5202c7a623230c7c9");
+        }
+
+        test "an empty password sends nothing, with both methods" {
+            expect(sizeof(mysql_protocol.native_token("", scramble_bytes()))).should_be(0);
+            expect(sizeof(mysql_protocol.sha2_token("", scramble_bytes()))).should_be(0);
+        }
+
+        test "length-encoded integers have four sizes" {
+            b := new byte_buffer();
+            mysql_protocol.put_lenenc(b, 250);
+            expect(hex.encode_bytes(b.to_array())).should_be("fa");
+            b = new byte_buffer();
+            mysql_protocol.put_lenenc(b, 251);
+            expect(hex.encode_bytes(b.to_array())).should_be("fcfb00");
+            b = new byte_buffer();
+            mysql_protocol.put_lenenc(b, 65535);
+            expect(hex.encode_bytes(b.to_array())).should_be("fcffff");
+            b = new byte_buffer();
+            mysql_protocol.put_lenenc(b, 65536);
+            expect(hex.encode_bytes(b.to_array())).should_be("fd000001");
+            b = new byte_buffer();
+            mysql_protocol.put_lenenc(b, 16777216);
+            expect(hex.encode_bytes(b.to_array())).should_be("fe0000000100000000");
+        }
+
+        test "length-encoded integers read back, NULL is -1, 0xFF is no length" {
+            expect(new my_reader(bytes_of_hex("fa")).lenenc()).should_be(250);
+            expect(new my_reader(bytes_of_hex("fcfb00")).lenenc()).should_be(251);
+            expect(new my_reader(bytes_of_hex("fd000001")).lenenc()).should_be(65536);
+            expect(new my_reader(bytes_of_hex("fe0000000100000000")).lenenc()).should_be(16777216);
+            expect(new my_reader(bytes_of_hex("fb")).lenenc()).should_be(0 - 1);
+            expect_throws<db_protocol_error>() { new my_reader(bytes_of_hex("ff")).lenenc(); };
+            expect_throws<db_protocol_error>() { new my_reader(bytes_of_hex("fc01")).lenenc(); };
+            expect_throws<db_protocol_error>() { new my_reader(bytes_of_hex("feffffffffffffffff")).lenenc(); };
+        }
+
+        test "a length-encoded text is checked against what is left before anything is allocated" {
+            expect(new my_reader(bytes_of_hex("03616263")).lenenc_text()!!).should_be("abc");
+            expect_true(new my_reader(bytes_of_hex("fb")).lenenc_text() == null);
+            expect_throws<db_protocol_error>() { new my_reader(bytes_of_hex("0561")).lenenc_text(); };
+            expect_throws<db_protocol_error>() { new my_reader(bytes_of_hex("fe00000000ffffff7f")).lenenc_bytes(); };
+        }
+
+        test "a 64 bit number read as unsigned" {
+            expect(mysql_protocol.unsigned_text(0 - 1)).should_be("18446744073709551615");
+            expect(mysql_protocol.unsigned_text(0 - 9223372036854775807 - 1)).should_be("9223372036854775808");
+            expect(mysql_protocol.unsigned_text(5)).should_be("5");
+            expect(mysql_protocol.unsigned_text(0)).should_be("0");
+            expect(mysql_protocol.unsigned_text(0 - 6)).should_be("18446744073709551610");
+        }
+
+        test "an error packet has its number, its SQLSTATE and its message" {
+            b := new byte_buffer();
+            b.put_int8(0xFF);
+            b.put_int8(0x26);
+            b.put_int8(0x04);
+            b.put_int8('#');
+            b.put_string("23000");
+            b.put_string("Duplicate entry 'a' for key 'u'");
+            problem := mysql_protocol.error_of(b.to_array()!!);
+            expect(problem.code).should_be(1062);
+            expect(problem.sqlstate).should_be("23000");
+            expect(problem.server_message).should_be("Duplicate entry 'a' for key 'u'");
+            expect_true(problem.is_unique_violation());
+            expect(problem.get_message()).should_contain("MySQL error 1062");
+        }
+
+        test "an error packet of an old server has no SQLSTATE" {
+            b := new byte_buffer();
+            b.put_int8(0xFF);
+            b.put_int8(0x15);
+            b.put_int8(0x04);
+            b.put_string("Access denied");
+            problem := mysql_protocol.error_of(b.to_array()!!);
+            expect(problem.code).should_be(1045);
+            expect(problem.sqlstate).should_be("HY000");
+            expect(problem.server_message).should_be("Access denied");
+        }
+
+        test "a deadlock and a lock wait timeout are retryable by their numbers" {
+            deadlock := new db_error("x");
+            deadlock.code = 1213;
+            expect_true(deadlock.is_deadlock());
+            expect_true(deadlock.is_retryable());
+            wait := new db_error("x");
+            wait.code = 1205;
+            expect_true(wait.is_retryable());
+            expect_false(wait.is_deadlock());
+        }
+
+        test "a column definition is read field by field" {
+            b := new byte_buffer();
+            for(i : _int64 = 0; i < 4; i++) { b.put_int8(3); b.put_string(i == 0 ? "def" : "abc"); }
+            b.put_int8(5); b.put_string("price");
+            b.put_int8(5); b.put_string("price");
+            b.put_int8(0x0c);
+            mysql_protocol.put_le(b, 63, 2);
+            mysql_protocol.put_le(b, 11, 4);
+            b.put_int8(246);
+            mysql_protocol.put_le(b, 0x20, 2);
+            b.put_int8(2);
+            mysql_protocol.put_le(b, 0, 2);
+            all := b.to_array()!!;
+            column := mysql_protocol.column_of(all);
+            expect(column.name).should_be("price");
+            expect(column.type).should_be(246);
+            expect(column.charset).should_be(63);
+            expect(column.length).should_be(11);
+            expect(column.decimals).should_be(2);
+            expect_true(column.is_unsigned());
+            expect_true(column.is_binary());
+            expect_throws<db_protocol_error>() { mysql_protocol.column_of(copy(all, 0, 25)!!); };
+        }
+
+        test "an EOF packet is 0xFE and shorter than 9 bytes" {
+            expect_true(mysql_protocol.is_eof(bytes_of_hex("fe00000200")));
+            expect_false(mysql_protocol.is_eof(bytes_of_hex("fe0000020000000000")));
+            expect_false(mysql_protocol.is_eof(bytes_of_hex("00")));
+        }
+    }
+
+    tests "text_values" {
+        test "whole numbers, signed and unsigned, and a BIGINT UNSIGNED past 2^63 as digits" {
+            expect(mysql_protocol.decode_text(my_column_of(3, 0, 63), "-42".data!!, 0, 3).as_whole()).should_be(0 - 42);
+            expect(mysql_protocol.decode_text(my_column_of(1, 0x20, 63), "255".data!!, 0, 3).as_whole()).should_be(255);
+            big := mysql_protocol.decode_text(my_column_of(8, 0x20, 63), "18446744073709551615".data!!, 0, 20);
+            expect(big.kind).should_be(db_value.EXACT);
+            expect(big.as_text()).should_be("18446744073709551615");
+            expect_throws<db_protocol_error>() { mysql_protocol.decode_text(my_column_of(3, 0, 63), "x".data!!, 0, 1); };
+            expect_throws<db_protocol_error>() { mysql_protocol.decode_text(my_column_of(8, 0, 63), "18446744073709551615".data!!, 0, 20); };
+        }
+
+        test "floating point, decimal text" {
+            expect(mysql_protocol.decode_text(my_column_of(5, 0, 63), "2.5".data!!, 0, 3).as_number()).should_be(2.5);
+            expect(mysql_protocol.decode_text(my_column_of(4, 0, 63), "-1e-3".data!!, 0, 5).as_number()).should_be(0 - 0.001);
+            expect(mysql_protocol.decode_text(my_column_of(246, 0, 63), "123456789012345678901.50".data!!, 0, 24).as_text()).should_be("123456789012345678901.50");
+            expect_throws<db_protocol_error>() { mysql_protocol.decode_text(my_column_of(5, 0, 63), "abc".data!!, 0, 3); };
+        }
+
+        test "text columns are text, binary columns are bytes" {
+            expect(mysql_protocol.decode_text(my_column_of(253, 0, 45), "héllo".data!!, 0, 6).as_text()).should_be("héllo");
+            b := mysql_protocol.decode_text(my_column_of(252, 0x80, 63), "ab".data!!, 0, 2);
+            expect(b.kind).should_be(db_value.BYTES);
+            expect(hex.encode_bytes(b.as_bytes())).should_be("6162");
+            expect(mysql_protocol.decode_text(my_column_of(252, 0, 45), "long text".data!!, 0, 9).kind).should_be(db_value.TEXT);
+        }
+
+        test "dates, times and timestamps" {
+            expect(mysql_protocol.decode_text(my_column_of(10, 0, 63), "2024-01-31".data!!, 0, 10).kind).should_be(db_value.DATE);
+            expect(mysql_protocol.decode_text(my_column_of(12, 0, 63), "2024-01-31 10:30:00.5".data!!, 0, 21).as_text()).should_be("2024-01-31T10:30:00.5");
+            expect(mysql_protocol.decode_text(my_column_of(7, 0, 63), "2024-01-31 10:30:00".data!!, 0, 19).kind).should_be(db_value.TIMESTAMP);
+            expect(mysql_protocol.decode_text(my_column_of(11, 0, 63), "-838:59:59".data!!, 0, 10).as_text()).should_be("-838:59:59");
+            expect(mysql_protocol.decode_text(my_column_of(13, 0x20, 63), "2024".data!!, 0, 4).as_whole()).should_be(2024);
+            expect(mysql_protocol.decode_text(my_column_of(10, 0, 63), "0000-00-00".data!!, 0, 10).as_text()).should_be("0000-00-00");
+        }
+
+        test "BIT, JSON, ENUM" {
+            expect(mysql_protocol.decode_text(my_column_of(16, 0x20, 63), bytes_of_hex("0102"), 0, 2).as_whole()).should_be(258);
+            expect(mysql_protocol.decode_text(my_column_of(245, 0, 45), "{\"a\":1}".data!!, 0, 7).kind).should_be(db_value.JSON);
+            expect(mysql_protocol.decode_text(my_column_of(247, 0, 45), "red".data!!, 0, 3).as_text()).should_be("red");
+        }
+    }
+
+    tests "binary_values" {
+        test "integers of each width, signed and unsigned" {
+            expect(mysql_protocol.decode_binary(my_column_of(1, 0, 63), new my_reader(bytes_of_hex("fb"))).as_whole()).should_be(0 - 5);
+            expect(mysql_protocol.decode_binary(my_column_of(1, 0x20, 63), new my_reader(bytes_of_hex("fb"))).as_whole()).should_be(251);
+            expect(mysql_protocol.decode_binary(my_column_of(2, 0, 63), new my_reader(bytes_of_hex("feff"))).as_whole()).should_be(0 - 2);
+            expect(mysql_protocol.decode_binary(my_column_of(2, 0x20, 63), new my_reader(bytes_of_hex("ffff"))).as_whole()).should_be(65535);
+            expect(mysql_protocol.decode_binary(my_column_of(3, 0, 63), new my_reader(bytes_of_hex("6079feff"))).as_whole()).should_be(0 - 100000);
+            expect(mysql_protocol.decode_binary(my_column_of(3, 0x20, 63), new my_reader(bytes_of_hex("00286bee"))).as_whole()).should_be(4000000000);
+            expect(mysql_protocol.decode_binary(my_column_of(9, 0, 63), new my_reader(bytes_of_hex("ffffff00"))).as_whole()).should_be(16777215);
+            expect(mysql_protocol.decode_binary(my_column_of(8, 0, 63), new my_reader(bytes_of_hex("fbffffffffffffff"))).as_whole()).should_be(0 - 5);
+            expect(mysql_protocol.decode_binary(my_column_of(13, 0x20, 63), new my_reader(bytes_of_hex("e807"))).as_whole()).should_be(2024);
+        }
+
+        test "BIGINT UNSIGNED past 2^63 comes as its digits" {
+            v := mysql_protocol.decode_binary(my_column_of(8, 0x20, 63), new my_reader(bytes_of_hex("ffffffffffffffff")));
+            expect(v.kind).should_be(db_value.EXACT);
+            expect(v.as_text()).should_be("18446744073709551615");
+            expect_true(mysql_protocol.decode_binary(my_column_of(8, 0, 63), new my_reader(bytes_of_hex("ffffffffffffffff"))).as_whole() == 0 - 1);
+        }
+
+        test "double and float" {
+            expect(mysql_protocol.decode_binary(my_column_of(5, 0, 63), new my_reader(bytes_of_hex("0000000000000440"))).as_number()).should_be(2.5);
+            expect(mysql_protocol.decode_binary(my_column_of(4, 0, 63), new my_reader(bytes_of_hex("cdcccc3d"))).as_number()).should_be(0.1);
+            expect(mysql_protocol.decode_binary(my_column_of(4, 0, 63), new my_reader(bytes_of_hex("008045c1"))).as_number()).should_be(0 - 12.34375);
+        }
+
+        test "dates and timestamps with their optional parts" {
+            expect(mysql_protocol.decode_binary(my_column_of(12, 0, 63), new my_reader(bytes_of_hex("0be807011f0a1e0020a10700"))).as_text()).should_be("2024-01-31T10:30:00.5");
+            expect(mysql_protocol.decode_binary(my_column_of(12, 0, 63), new my_reader(bytes_of_hex("07e807011f0a1e05"))).as_text()).should_be("2024-01-31T10:30:05");
+            expect(mysql_protocol.decode_binary(my_column_of(12, 0, 63), new my_reader(bytes_of_hex("04e807011f"))).as_text()).should_be("2024-01-31T00:00:00");
+            expect(mysql_protocol.decode_binary(my_column_of(12, 0, 63), new my_reader(bytes_of_hex("00"))).as_text()).should_be("0000-00-00T00:00:00");
+            d := mysql_protocol.decode_binary(my_column_of(10, 0, 63), new my_reader(bytes_of_hex("04e807011f")));
+            expect(d.kind).should_be(db_value.DATE);
+            expect(d.as_text()).should_be("2024-01-31");
+            expect(mysql_protocol.decode_binary(my_column_of(7, 0, 63), new my_reader(bytes_of_hex("0be807011f0a1e0020a10700"))).kind).should_be(db_value.TIMESTAMP);
+        }
+
+        test "a date of an odd length is a protocol error" {
+            expect_throws<db_protocol_error>() { mysql_protocol.decode_binary(my_column_of(12, 0, 63), new my_reader(bytes_of_hex("05e807011f0a"))); };
+            expect_throws<db_protocol_error>() { mysql_protocol.decode_binary(my_column_of(12, 0, 63), new my_reader(bytes_of_hex("0be807"))); };
+        }
+
+        test "times with a sign, days and microseconds" {
+            expect(mysql_protocol.decode_binary(my_column_of(11, 0, 63), new my_reader(bytes_of_hex("0c010100000002030490d00300"))).as_text()).should_be("-26:03:04.25");
+            expect(mysql_protocol.decode_binary(my_column_of(11, 0, 63), new my_reader(bytes_of_hex("0800000000000c1e0f"))).as_text()).should_be("12:30:15");
+            expect(mysql_protocol.decode_binary(my_column_of(11, 0, 63), new my_reader(bytes_of_hex("00"))).as_text()).should_be("00:00:00");
+        }
+
+        test "strings are length-encoded: text, bytes, decimal, json" {
+            expect(mysql_protocol.decode_binary(my_column_of(253, 0, 45), new my_reader(bytes_of_hex("03616263"))).as_text()).should_be("abc");
+            expect(mysql_protocol.decode_binary(my_column_of(253, 0, 45), new my_reader(bytes_of_hex("00"))).as_text()).should_be("");
+            expect(hex.encode_bytes(mysql_protocol.decode_binary(my_column_of(252, 0x80, 63), new my_reader(bytes_of_hex("0300ff10"))).as_bytes())).should_be("00ff10");
+            expect(sizeof(mysql_protocol.decode_binary(my_column_of(252, 0x80, 63), new my_reader(bytes_of_hex("00"))).as_bytes())).should_be(0);
+            expect(mysql_protocol.decode_binary(my_column_of(246, 0, 63), new my_reader(bytes_of_hex("0631322e333435"))).as_text()).should_be("12.345");
+            expect_throws<db_protocol_error>() { mysql_protocol.decode_binary(my_column_of(253, 0, 45), new my_reader(bytes_of_hex("0561"))); };
+            expect_throws<db_protocol_error>() { mysql_protocol.decode_binary(my_column_of(3, 0, 63), new my_reader(bytes_of_hex("0102"))); };
+        }
+    }
+
+    tests "handshake" {
+        test "the greeting and the answer, byte for byte" {
+            wire := new canned_wire(pieces_of(greeting_hex(), ok_hex()));
+            c := mysql_connection.over(wire, my_settings());
+            expect(c.server_version()).should_be("8.0.36-fake");
+            expect(c.connection_id()).should_be(99);
+            expect_true(c.is_open());
+            expect(hex.encode_bytes(wire.written.to_array())).should_be("540000010da22e00000000012d00000000000000000000000000000000000000000000006170700014b32bb3a583e1340c0a1108d58b1be49781ad8c2f73686f70006d7973716c5f6e61746976655f70617373776f726400");
+        }
+
+        test "a server that greets with an error (too many connections) is that error" {
+            greeting := new byte_buffer();
+            greeting.put_int8(0xFF);
+            greeting.put_int8(0x10);
+            greeting.put_int8(0x04);
+            greeting.put_string("Too many connections");
+            packet := new byte_buffer();
+            mysql_protocol.put_le(packet, greeting.size(), 3);
+            packet.put_int8(0);
+            packet.put_buffer(greeting);
+            try {
+                mysql_connection.over(new canned_wire(one_piece(hex.encode_bytes(packet.to_array()))), my_settings());
+                expect(false, "should throw");
+            } catch(problem: db_error) {
+                expect(problem.code).should_be(1040);
+                expect(problem.server_message).should_be("Too many connections");
+            }
+        }
+
+        test "a greeting of another protocol version is refused" {
+            greeting := new byte_buffer();
+            greeting.put_int8(9);
+            greeting.put_string("3.23.0");
+            greeting.put_int8(0);
+            packet := new byte_buffer();
+            mysql_protocol.put_le(packet, greeting.size(), 3);
+            packet.put_int8(0);
+            packet.put_buffer(greeting);
+            expect_throws<db_protocol_error>() { mysql_connection.over(new canned_wire(one_piece(hex.encode_bytes(packet.to_array()))), my_settings()); };
+        }
+
+        test "a greeting that stops in the middle is a lost connection or a protocol error, never a hang" {
+            expect_throws<db_error>() { mysql_connection.over(new canned_wire(one_piece("1000000a382e302e3336")), my_settings()); };
+            expect_throws<db_error>() { mysql_connection.over(new canned_wire(new list<string>()), my_settings()); };
+        }
+
+        test "a packet with the wrong sequence number is refused" {
+            expect_throws<db_protocol_error>() { mysql_connection.over(new canned_wire(pieces_of(greeting_hex(), "070000090000000200000000")), my_settings()); };
+        }
+
+        test "an empty packet is refused" {
+            expect_throws<db_protocol_error>() { mysql_connection.over(new canned_wire(pieces_of(greeting_hex(), "00000002")), my_settings()); };
+        }
+    }
+
+    tests "big_packets" {
+        test "a payload of 0xFFFFFF bytes is sent as a full packet and an empty one" {
+            wire := new canned_wire(pieces_of(greeting_hex(), ok_hex()));
+            c := mysql_connection.over(wire, my_settings());
+            before : _int64 = wire.written.size();
+            payload := new _int8[16777215];
+            payload[0] = 7;
+            c.write_packet(payload);
+            all := wire.written.to_array()!!;
+            expect(sizeof(all) - before).should_be(4 + 16777215 + 4);
+            expect(hex.encode_bytes(copy(all, before, before + 5))).should_be("ffffff0307");
+            expect(hex.encode_bytes(copy(all, sizeof(all) - 4, sizeof(all)))).should_be("00000004");
+        }
+
+        test "a payload of 0xFFFFFF + 3 bytes is two packets" {
+            wire := new canned_wire(pieces_of(greeting_hex(), ok_hex()));
+            c := mysql_connection.over(wire, my_settings());
+            before : _int64 = wire.written.size();
+            c.write_packet(new _int8[16777218]);
+            all := wire.written.to_array()!!;
+            expect(sizeof(all) - before).should_be(4 + 16777215 + 4 + 3);
+            expect(hex.encode_bytes(copy(all, sizeof(all) - 7, sizeof(all) - 3))).should_be("03000004");
+        }
+
+        test "a packet of 0xFFFFFF bytes followed by a short one is read as one" {
+            first := new chunk_wire();
+            first.add(bytes_of_hex(greeting_hex()));
+            first.add(bytes_of_hex(ok_hex()));
+            c := mysql_connection.over(first, my_settings());
+            long := new byte_buffer(16777300);
+            long.put_int8(0xFF); long.put_int8(0xFF); long.put_int8(0xFF); long.put_int8(3);
+            long.put_bytes(new _int8[16777215]);
+            long.put_int8(5); long.put_int8(0); long.put_int8(0); long.put_int8(4);
+            long.put_bytes(bytes_of_hex("0102030405"));
+            first.add(long.to_array()!!);
+            body := c.read_packet();
+            expect(sizeof(body)).should_be(16777215 + 5);
+            expect(body[16777215 + 4]).should_be(5);
+        }
+
+        test "an assembled packet over the limit is refused before it is read" {
+            first := new chunk_wire();
+            first.add(bytes_of_hex(greeting_hex()));
+            first.add(bytes_of_hex(ok_hex()));
+            c := mysql_connection.over(first, my_settings().with_option("max_message_bytes", "1000"));
+            header := new byte_buffer();
+            header.put_int8(0xFF); header.put_int8(0xFF); header.put_int8(0xFF); header.put_int8(3);
+            first.add(header.to_array()!!);
+            expect_throws<db_protocol_error>() { c.read_packet(); };
+            expect_false(c.is_open());
+        }
+    }
+}
+
+/** a wire that serves the chunks it is given, as many bytes at a time as are asked for */
+class byte_chunk {
+    data : _int8[];
+    at : _int64 = 0;
+
+    byte_chunk(data: _int8[]) { self->data = data; }
+}
+
+class chunk_wire : connection {
+    private chunks := new list<byte_chunk>();
+    private current : _int64 = 0;
+    written := new byte_buffer();
+
+    def add(data: _int8[]) { chunks.add(new byte_chunk(data)); }
+
+    override def read(most: _int64) : _int8[] {
+        while(current < chunks.size() && chunks.at(current).at >= sizeof(chunks.at(current).data)) { current++; }
+        if(current >= chunks.size()) { return new _int8[0]; }
+        chunk := chunks.at(current);
+        take : _int64 = sizeof(chunk.data) - chunk.at;
+        if(take > most) { take = most; }
+        made := new _int8[take];
+        memcopy(chunk.data, made, 0, chunk.at, chunk.at + take);
+        chunk.at = chunk.at + take;
+        return made;
+    }
+
+    override def write(data: _int8[], count: _int64) : _int64 { written.put_bytes(copy(data, 0, count)); return count; }
+    override def close() { }
+}

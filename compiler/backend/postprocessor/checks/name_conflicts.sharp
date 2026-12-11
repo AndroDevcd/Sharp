@@ -102,6 +102,9 @@ def check_conflicts_in(names: scope, problems: list<diagnostic>) {
             // an alias and a class are both TYPES: two types with one name are E0302 already
             // (declare.sharp, D43) - the warning would say the same thing a second time
             if(first_group >= 3 && group >= 3) { continue; }
+            // `enum x { values }`: the function values() every enum has is the compiler's, and with
+            // `( )` behind the name it is the one meant (backend/written/enums)
+            if(first.unit.names_anything == 1 || other.unit.names_anything == 1) { continue; }
 
             problems.add(error_at_node("W1001", "`" + other.name + "` is the name of " + a_or_an(declaration_kind_name(other.kind))
                                        + " and of " + a_or_an(declaration_kind_name(first.kind)), other.unit, other.node)

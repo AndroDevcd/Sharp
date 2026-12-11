@@ -1,0 +1,54 @@
+mod suite.library.generate.classes_kit;
+
+import ( std.io, std.generate, std.reflect )
+
+/**
+ * A generator that reads the CLASSES written in annotations (std.generate, declared.class_of /
+ * classes_of): `@schema(entities: { ... })` on a class names the classes it is made of, and
+ * `@links_to(...)` on a field names the class it points to. The generator is handed each class as it
+ * is handed the classes it writes for - fields with their types and annotations, functions - and writes
+ * `describe_schema()`, which says all of it.
+ */
+
+/** a class made of other classes */
+annotation schema(version: _int64, entities: class_info[]) on class
+
+/** a field that points to a class */
+annotation links_to(target: class_info) on field
+
+/** a field with a column name of its own */
+annotation named(text: string) on field
+
+class schema_generator base generator<schema> {
+    override def write(target: declared, code: generated_code) {
+        said := new list<string>();
+        foreach(entity in target.classes_of<schema>("entities")) {
+            said.add(entity.kind + " " + entity.full_name + " (" + entity.fields.size() + " fields, " + entity.functions.size() + " functions)");
+            foreach(field in entity.fields) {
+                line : string = "  " + field.name + " : " + field.type.source;
+                renamed := field.find<named>();
+                if(renamed != null) { line = line + " as " + renamed!!.text; }
+                pointed := field.class_of<links_to>("target");
+                if(pointed != null) {
+                    line = line + " -> " + pointed!!.full_name + " [";
+                    foreach(inner in pointed!!.fields) { line = line + inner.name + " "; }
+                    line = line + "]";
+                }
+                said.add(line);
+            }
+        }
+        none := target.class_of<schema>("nothing");
+        said.add("no such value: " + (none == null));
+        adds := new list<string>();
+        foreach(line in said) { adds.add("said.append(" + generated_code.literal(line) + ").append_char(10);"); }
+        code.add(`
+            mutate ${target.name} {
+                static def describe_schema() : std#string {
+                    said := new std#string_builder("");
+                    ${generated_code.lines(adds)}
+                    return said.build();
+                }
+            }
+        `);
+    }
+}

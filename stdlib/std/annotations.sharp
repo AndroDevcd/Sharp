@@ -1,0 +1,75 @@
+mod std;
+
+/**
+ * THE ANNOTATIONS THE COMPILER ACTS ON
+ *
+ * Five annotations the compiler itself reads (compiler: backend/annotations/
+ * library_annotations.sharp). They are ordinary annotations otherwise: a
+ * program can ask for them through std.reflect like for any other
+ * (`function.find<deprecated>()?.reason`).
+ *
+ *      @deprecated("use full_name()")
+ *      def display_name() : string { return name; }
+ *
+ *          every use of it is a warning (W1050) that gives the reason. The
+ *          program compiles and runs as before. No warning inside what is
+ *          deprecated itself, or inside the class a deprecated member is in.
+ *
+ *      @suppress("W1036")
+ *      def load(name: string) { ... }
+ *
+ *          that warning is not given inside the class or function it stands
+ *          in front of. Several codes go in the one text: "W1034 W1036".
+ *
+ *      @keep
+ *      def all_users() : string { ... }
+ *
+ *          it stays in the executable although nothing in the program uses
+ *          it - for what is only ever found at run time, by its annotation
+ *          or by its name. On a class: the whole class.
+ *
+ *      @profile("reading")
+ *      def read_request() : string { ... }
+ *
+ *          in a program built with `sharpc -profile` it is timed: how often
+ *          it ran and how long, in the table the program writes when it
+ *          ends (std.time: `timings`). On a class: every function of it.
+ *          On a field: its getter and its setter. The name is what it is
+ *          counted under - several with one name are counted together;
+ *          without one, each function under its own. `-profile` times
+ *          everything, marked or not. `@profile(skip: true)` takes what it
+ *          marks OUT of the table in both: its time is in no row, and the
+ *          shares are of what is left. Without -profile it does nothing.
+ *
+ *      @unoptimized("startup: the optimizer lost the exit code")
+ *      def srt_init() { ... }
+ *
+ *          in a build with -O the optimizer leaves it exactly as written:
+ *          no pass changes it, nothing is copied into it, it is not copied
+ *          into its callers, no specialised copy or twin is made of it, and
+ *          a call of it is never worked out while compiling. A call of it is
+ *          still a call. On a class: every function written in it, lambdas
+ *          included (not the functions of a subclass); on a field, its getter and
+ *          its setter. The reason is for the
+ *          reader. Without -O it does nothing; the VM's JIT is not affected.
+ *          `inline def` and `@unoptimized` contradict each other: the
+ *          `inline` is ignored and W1052 says so.
+ *
+ * None of them changes the code of what it stands in front of (`@profile`: in a
+ * build without -profile; `@unoptimized`: in a build without -O).
+ */
+
+/** marks a class, a field or a function that should no longer be used; `reason` says what to use instead */
+annotation deprecated(reason: string = "")
+
+/** silences warnings, named by their codes, inside a class or a function */
+annotation suppress(warning: string) on class, function
+
+/** keeps a class, a field or a function in the executable although nothing uses it */
+annotation keep
+
+/** times a function, the functions of a class, or the getter and setter of a field in a program built with -profile; `skip`: its time is taken out of the table */
+annotation profile(name: string = "", skip: bool = false) on class, field, function
+
+/** in a build with -O the optimizer leaves a function, every function of a class, or the getter and setter of a field, exactly as written; `reason` is for the reader */
+annotation unoptimized(reason: string = "") on class, field, function

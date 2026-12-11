@@ -126,7 +126,7 @@ void ArmGenerator::pick_local_homes() {
             case Opcode::CALL: case Opcode::CALLD: case Opcode::INVOKE_DELEGATE: case Opcode::INT:
             case Opcode::NEWCLASS: case Opcode::NEWARRAY: case Opcode::NEWOBJARRAY: case Opcode::NEWCLASSARRAY:
             case Opcode::NEWSTRING: case Opcode::CAST: case Opcode::VARCAST: case Opcode::IS:
-            case Opcode::MOD: case Opcode::IMOD: case Opcode::WDIV:
+            case Opcode::MOD: case Opcode::IMOD: case Opcode::WDIV: case Opcode::STRHASH: case Opcode::STREQ:
                 reloads += now;
                 break;
             // a number written through sp or the fiber's stack at a place the instruction names
@@ -166,10 +166,17 @@ void ArmGenerator::pick_local_homes() {
             case Opcode::IAND_S: case Opcode::IOR_S: case Opcode::IXOR_S: case Opcode::ISHL_S: case Opcode::ISHR_S:
                 use(GET_Ba(word), 1); use(GET_Bb(word), 1);
                 break;
+            case Opcode::IDIV_S: case Opcode::IMOD_S:
+                use(GET_Ba(word), 1); use(GET_Bb(word), 1);
+                reloads += now;
+                break;
             case Opcode::JLT_K: case Opcode::JGT_K: case Opcode::JLE_K: case Opcode::JGE_K:
             case Opcode::JEQ_K: case Opcode::JNE_K:
                 use(GET_Ba(word), 1);
                 break;
+            case Opcode::JTAB_S: use(GET_Da(word), 1); break;
+            case Opcode::CLASSOF_S: use(GET_Da(word), 1); break;
+            case Opcode::VTAB_S: use(GET_Da(word), 1); if(at + 1 < count) use((int32_t) code[at + 1], 1); break;
             case Opcode::DJLT_K: case Opcode::DJGT_K: case Opcode::DJLE_K: case Opcode::DJGE_K:
             case Opcode::DJEQ_K: case Opcode::DJNE_K:
                 use(GET_Ba(word), 2);

@@ -1,0 +1,1105 @@
+mod suite.library.time.zones;
+
+import ( std.testing, std.time, std.io )
+
+/**
+ * Time zones: zone_id, zone_rules, zone_offset_transition and zoned_date_time, checked against facts about real
+ * places (the daylight saving changes of New York, Europe, Australia, the oddities of Lord Howe Island, Nepal, Samoa,
+ * Brazil), the far future (the POSIX rule behind the last transition), the 1800s, arithmetic across a change of offset,
+ * text in and out, and mistakes. The big comparison with Python's zoneinfo is in zones_oracle.sharp.
+ */
+
+def zone(id: string): zone_id {
+    return zone_id.of(id);
+}
+
+def at_utc(text: string): instant {
+    return instant.parse(text);
+}
+
+/** text of a zoned value */
+def text(value: zoned_date_time): string {
+    return value.to_string()!!;
+}
+
+/** a zoned value from a local ISO date-time in a zone, resolved like `of` */
+def zoned(iso: string, id: string): zoned_date_time {
+    return zoned_date_time.of(date_time.parse(iso), zone(id));
+}
+
+/** the offset in force at a moment given as ISO text, as text */
+def offset_in(id: string, utc_text: string): string {
+    return zone(id).rules().offset_at(at_utc(utc_text)).to_string()!!;
+}
+
+class number_box {
+    public value : decimal = 0;
+}
+
+def count_offsets(args: object[]) : int {
+    box := args[0] as number_box;
+    rules : zone_rules = zone_id.of("Europe/Paris").rules();
+    summer : instant = instant.parse("2024-07-01T12:00:00Z");
+    winter : instant = instant.parse("2024-01-01T12:00:00Z");
+    ok : decimal = 0;
+    for(i : decimal = 0; i < 300; i++) {
+        if(rules.offset_at(summer).total_seconds() == 7200 && rules.offset_at(winter).total_seconds() == 3600) {
+            ok++;
+        }
+        other : zone_rules = zone_id.of("Asia/Tokyo").rules();
+        if(other.offset_at(summer).total_seconds() == 32400) {
+            ok++;
+        }
+    }
+    box.value = ok;
+    return 0;
+}
+
+tests "suite.library.time.zones" {
+
+    tests "the_database" {
+        test "the release is named" { expect(zone_database.release()).should_be("2026f"); }
+        test "about six hundred names" { expect_true(zone_id.available_ids().size() > 500); }
+        test "the names are sorted" {
+            names : list<string> = zone_id.available_ids();
+            sorted : bool = true;
+            for(i : _int64 = 1; i < names.size(); i++) {
+                if(zone_database.compare_text(names.at(i - 1), names.at(i)) >= 0) { sorted = false; }
+            }
+            expect_true(sorted);
+        }
+        test "Europe/Paris and UTC are in it" {
+            names : list<string> = zone_id.available_ids();
+            expect_true(names.contains("Europe/Paris"));
+            expect_true(names.contains("UTC"));
+            expect_true(names.contains("Pacific/Apia"));
+        }
+        test "has_zone is exact" {
+            expect_true(zone_database.has_zone("Asia/Kolkata"));
+            expect_false(zone_database.has_zone("asia/kolkata"));
+            expect_false(zone_database.has_zone(""));
+        }
+        test "an old link name works like the new name" {
+            expect(offset_in("Asia/Calcutta", "2024-01-01T00:00:00Z")).should_be("+05:30");
+            expect(offset_in("US/Eastern", "2024-07-01T00:00:00Z")).should_be("-04:00");
+        }
+        test "the same zone twice shares its rules" {
+            expect(offset_in("Europe/Berlin", "2024-07-01T00:00:00Z")).should_be("+02:00");
+        }
+    }
+
+    tests "zone_id" {
+        test "a region" {
+            z : zone_id = zone("Europe/Paris");
+            expect(z.id()).should_be("Europe/Paris");
+            expect_true(z.is_region());
+            expect(z.to_string()!!).should_be("Europe/Paris");
+        }
+        test "Z is an offset zone" {
+            z : zone_id = zone("Z");
+            expect(z.id()).should_be("Z");
+            expect_false(z.is_region());
+            expect(z.rules().offset_at(at_utc("2024-01-01T00:00:00Z")).total_seconds()).should_be(0);
+        }
+        test "an offset is a zone" {
+            z : zone_id = zone("+05:30");
+            expect(z.id()).should_be("+05:30");
+            expect_false(z.is_region());
+            expect(z.rules().offset_at(at_utc("2024-01-01T00:00:00Z")).total_seconds()).should_be(19800);
+        }
+        test "an offset in short form is normalised" { expect(zone("-0530").id()).should_be("-05:30"); }
+        test "UTC+2 is normalised" { expect(zone("UTC+2").id()).should_be("UTC+02:00"); }
+        test "GMT-05:30" {
+            z : zone_id = zone("GMT-05:30");
+            expect(z.id()).should_be("GMT-05:30");
+            expect(z.rules().offset_at(at_utc("2024-06-01T00:00:00Z")).total_seconds()).should_be(0 - 19800);
+        }
+        test "UT+1" { expect(zone("UT+1").id()).should_be("UT+01:00"); }
+        test "UTC itself is the database zone" {
+            expect_true(zone("UTC").is_region());
+            expect(zone_id.utc().id()).should_be("UTC");
+        }
+        test "UTC+0 is UTC" {
+            expect(zone("UTC+0").rules().offset_at(at_utc("2024-06-01T00:00:00Z")).total_seconds()).should_be(0);
+        }
+        test "equal ids are equal" {
+            expect_true(zone("Europe/Paris") == zone("Europe/Paris"));
+            expect_true(zone("Europe/Paris") != zone("Europe/Berlin"));
+            expect(zone("Europe/Paris").hash_code()).should_be(zone("Europe/Paris").hash_code());
+        }
+        test "Etc/GMT+5 is five hours WEST (the old sign rule of the database)" {
+            expect(offset_in("Etc/GMT+5", "2024-07-01T00:00:00Z")).should_be("-05:00");
+        }
+        test "an unknown id throws" { expect_throws<date_time_exception>() { zone_id.of("Mars/Olympus_Mons"); }; }
+        test "an empty id throws" { expect_throws<date_time_exception>() { zone_id.of(""); }; }
+        test "case matters" { expect_throws<date_time_exception>() { zone_id.of("europe/paris"); }; }
+        test "a bad offset throws" { expect_throws<date_time_exception>() { zone_id.of("+25:00"); }; }
+        test "UTC+ without an offset throws" { expect_throws<date_time_exception>() { zone_id.of("UTC+"); }; }
+        test "text after an id throws" { expect_throws<date_time_exception>() { zone_id.of("Europe/Paris "); }; }
+        test "is_valid says it without throwing" {
+            expect_true(zone_id.is_valid("Europe/Paris"));
+            expect_true(zone_id.is_valid("+01:00"));
+            expect_false(zone_id.is_valid("Nowhere/Land"));
+        }
+        test "windows: W. Europe Standard Time" { expect(zone_id.of_windows_name("W. Europe Standard Time").id()).should_be("Europe/Berlin"); }
+        test "windows: Pacific Standard Time" { expect(zone_id.of_windows_name("Pacific Standard Time").id()).should_be("America/Los_Angeles"); }
+        test "windows: India Standard Time" { expect(offset_in(zone_id.of_windows_name("India Standard Time").id(), "2024-01-01T00:00:00Z")).should_be("+05:30"); }
+        test "windows: Central Standard Time" { expect(zone_id.of_windows_name("Central Standard Time").id()).should_be("America/Chicago"); }
+        test "windows: Tokyo Standard Time" { expect(zone_id.of_windows_name("Tokyo Standard Time").id()).should_be("Asia/Tokyo"); }
+        test "a windows name that does not exist throws" { expect_throws<date_time_exception>() { zone_id.of_windows_name("Nowhere Standard Time"); }; }
+        test "windows_zone gives null for an unknown name" { expect_true(zone_database.windows_zone("Nowhere Standard Time") == null); }
+        test "every Windows name of the table maps to a known zone" {
+            // the table's own zones must exist in the database
+            first_failure : string = "";
+            for(i : _int64 = 0; i < sizeof(windows_names()); i++) {
+                mapped : string? = zone_database.windows_zone(windows_names()[i]);
+                if(mapped == null || !zone_database.has_zone(mapped!!)) { first_failure = windows_names()[i]; }
+            }
+            expect(first_failure).should_be("");
+        }
+        test "the system zone is a zone" {
+            z : zone_id = zone_id.system_default();
+            expect_true(z.id().size() > 0);
+            expect_true(z == zone_id.system_default());
+        }
+        test "the system zone agrees with the system clock offset now" {
+            ok : bool = false;
+            for(attempt : _int64 = 0; attempt < 3; attempt++) {
+                if(zone_id.system_default().rules().offset_at(instant.now()) == zone_offset.system_default()) { ok = true; }
+            }
+            expect_true(ok);
+        }
+    }
+
+    tests "offsets_and_daylight_saving" {
+        test "New York: winter -05:00, summer -04:00" {
+            expect(offset_in("America/New_York", "2024-01-15T12:00:00Z")).should_be("-05:00");
+            expect(offset_in("America/New_York", "2024-07-15T12:00:00Z")).should_be("-04:00");
+        }
+        test "New York: the spring change is at 07:00 UTC on 2024-03-10" {
+            expect(offset_in("America/New_York", "2024-03-10T06:59:59Z")).should_be("-05:00");
+            expect(offset_in("America/New_York", "2024-03-10T07:00:00Z")).should_be("-04:00");
+        }
+        test "New York: the autumn change is at 06:00 UTC on 2024-11-03" {
+            expect(offset_in("America/New_York", "2024-11-03T05:59:59Z")).should_be("-04:00");
+            expect(offset_in("America/New_York", "2024-11-03T06:00:00Z")).should_be("-05:00");
+        }
+        test "Los Angeles and Chicago" {
+            expect(offset_in("America/Los_Angeles", "2024-07-01T00:00:00Z")).should_be("-07:00");
+            expect(offset_in("America/Chicago", "2024-01-01T00:00:00Z")).should_be("-06:00");
+        }
+        test "London: GMT in winter, BST in summer" {
+            expect(offset_in("Europe/London", "2024-01-01T00:00:00Z")).should_be("Z");
+            expect(offset_in("Europe/London", "2024-07-01T00:00:00Z")).should_be("+01:00");
+        }
+        test "London: spring change at 01:00 UTC on 2024-03-31, autumn change at 01:00 UTC on 2024-10-27" {
+            expect(offset_in("Europe/London", "2024-03-31T00:59:59Z")).should_be("Z");
+            expect(offset_in("Europe/London", "2024-03-31T01:00:00Z")).should_be("+01:00");
+            expect(offset_in("Europe/London", "2024-10-27T00:59:59Z")).should_be("+01:00");
+            expect(offset_in("Europe/London", "2024-10-27T01:00:00Z")).should_be("Z");
+        }
+        test "Paris and Berlin change at the same moment" {
+            expect(offset_in("Europe/Paris", "2024-03-31T00:59:59Z")).should_be("+01:00");
+            expect(offset_in("Europe/Paris", "2024-03-31T01:00:00Z")).should_be("+02:00");
+            expect(offset_in("Europe/Berlin", "2024-10-27T00:59:59Z")).should_be("+02:00");
+            expect(offset_in("Europe/Berlin", "2024-10-27T01:00:00Z")).should_be("+01:00");
+        }
+        test "Sydney is ahead in January, and the change is in October and April" {
+            expect(offset_in("Australia/Sydney", "2024-01-15T00:00:00Z")).should_be("+11:00");
+            expect(offset_in("Australia/Sydney", "2024-07-15T00:00:00Z")).should_be("+10:00");
+            expect(offset_in("Australia/Sydney", "2024-10-05T15:59:59Z")).should_be("+10:00");
+            expect(offset_in("Australia/Sydney", "2024-10-05T16:00:00Z")).should_be("+11:00");
+            expect(offset_in("Australia/Sydney", "2024-04-06T15:59:59Z")).should_be("+11:00");
+            expect(offset_in("Australia/Sydney", "2024-04-06T16:00:00Z")).should_be("+10:00");
+        }
+        test "Lord Howe: +10:30 in winter and +11:00 in summer (a 30 minute change)" {
+            expect(offset_in("Australia/Lord_Howe", "2024-07-03T00:00:00Z")).should_be("+10:30");
+            expect(offset_in("Australia/Lord_Howe", "2024-01-03T00:00:00Z")).should_be("+11:00");
+        }
+        test "Lord Howe: the change is 30 minutes" {
+            t : zone_offset_transition? = zone("Australia/Lord_Howe").rules().next_transition(at_utc("2024-07-03T00:00:00Z"));
+            expect_true(t != null);
+            expect(t!!.duration().seconds()).should_be(1800);
+            expect_true(t!!.is_gap());
+            expect(t!!.instant().to_string()!!).should_be("2024-10-05T15:30:00Z");
+        }
+        test "Lord Howe: daylight saving is 30 minutes" {
+            expect(zone("Australia/Lord_Howe").rules().daylight_saving(at_utc("2024-01-03T00:00:00Z")).seconds()).should_be(1800);
+            expect(zone("Australia/Lord_Howe").rules().standard_offset(at_utc("2024-01-03T00:00:00Z")).total_seconds()).should_be(37800);
+        }
+        test "Kolkata is +05:30 and has no daylight saving" {
+            expect(offset_in("Asia/Kolkata", "2024-01-01T00:00:00Z")).should_be("+05:30");
+            expect(offset_in("Asia/Kolkata", "2024-07-01T00:00:00Z")).should_be("+05:30");
+            expect(zone("Asia/Kolkata").rules().abbreviation_at(at_utc("2024-07-01T00:00:00Z"))).should_be("IST");
+        }
+        test "Kathmandu is +05:45" {
+            expect(offset_in("Asia/Kathmandu", "2024-07-01T00:00:00Z")).should_be("+05:45");
+            expect(zone("Asia/Kathmandu").rules().abbreviation_at(at_utc("2024-07-01T00:00:00Z"))).should_be("+0545");
+        }
+        test "Chatham is +12:45 / +13:45" {
+            expect(offset_in("Pacific/Chatham", "2024-07-01T00:00:00Z")).should_be("+12:45");
+            expect(offset_in("Pacific/Chatham", "2024-01-01T00:00:00Z")).should_be("+13:45");
+        }
+        test "Kiritimati is +14:00" { expect(offset_in("Pacific/Kiritimati", "2024-07-01T00:00:00Z")).should_be("+14:00"); }
+        test "Samoa skipped a day: 2011-12-30 did not exist" {
+            expect(offset_in("Pacific/Apia", "2011-12-30T09:59:59Z")).should_be("-10:00");
+            expect(offset_in("Pacific/Apia", "2011-12-30T10:00:00Z")).should_be("+14:00");
+        }
+        test "Samoa: the local day that was skipped" {
+            value : zoned_date_time = zoned("2011-12-30T12:00:00", "Pacific/Apia");
+            expect(text(value)).should_be("2011-12-31T12:00:00+14:00[Pacific/Apia]");
+        }
+        test "Samoa: the day before and the day after" {
+            expect(text(zoned("2011-12-29T23:59:59", "Pacific/Apia"))).should_be("2011-12-29T23:59:59-10:00[Pacific/Apia]");
+            expect(text(zoned("2011-12-31T00:00:00", "Pacific/Apia"))).should_be("2011-12-31T00:00:00+14:00[Pacific/Apia]");
+        }
+        test "Sao Paulo: no daylight saving any more (abolished in 2019)" {
+            expect(offset_in("America/Sao_Paulo", "2023-11-14T00:00:00Z")).should_be("-03:00");
+            expect(offset_in("America/Sao_Paulo", "2023-01-14T00:00:00Z")).should_be("-03:00");
+            expect(offset_in("America/Sao_Paulo", "2100-01-01T00:00:00Z")).should_be("-03:00");
+            expect_true(zone("America/Sao_Paulo").rules().next_transition(at_utc("2020-01-01T00:00:00Z")) == null);
+        }
+        test "Sao Paulo: it did have it in 2018" {
+            expect(offset_in("America/Sao_Paulo", "2018-12-01T00:00:00Z")).should_be("-02:00");
+            expect(offset_in("America/Sao_Paulo", "2018-06-01T00:00:00Z")).should_be("-03:00");
+        }
+        test "Moscow has been +03:00 since 2014" {
+            expect(offset_in("Europe/Moscow", "2024-07-01T00:00:00Z")).should_be("+03:00");
+            expect(offset_in("Europe/Moscow", "2024-01-01T00:00:00Z")).should_be("+03:00");
+            expect(offset_in("Europe/Moscow", "2012-07-01T00:00:00Z")).should_be("+04:00");
+        }
+        test "Tokyo +09:00 all year" {
+            expect(offset_in("Asia/Tokyo", "2024-01-01T00:00:00Z")).should_be("+09:00");
+            expect(offset_in("Asia/Tokyo", "2024-07-01T00:00:00Z")).should_be("+09:00");
+        }
+        test "Honolulu -10:00 all year" {
+            expect(offset_in("Pacific/Honolulu", "2024-07-01T00:00:00Z")).should_be("-10:00");
+        }
+        test "Dublin: summer time is daylight saving (+01:00), winter is GMT" {
+            r : zone_rules = zone("Europe/Dublin").rules();
+            expect_true(r.is_daylight_saving(at_utc("2024-07-01T00:00:00Z")));
+            expect_false(r.is_daylight_saving(at_utc("2024-01-01T00:00:00Z")));
+            expect(r.abbreviation_at(at_utc("2024-07-01T00:00:00Z"))).should_be("IST");
+            expect(r.abbreviation_at(at_utc("2024-01-01T00:00:00Z"))).should_be("GMT");
+        }
+        test "abbreviations: EST / EDT / PST / PDT / CET / CEST" {
+            expect(zone("America/New_York").rules().abbreviation_at(at_utc("2024-01-01T12:00:00Z"))).should_be("EST");
+            expect(zone("America/New_York").rules().abbreviation_at(at_utc("2024-07-01T12:00:00Z"))).should_be("EDT");
+            expect(zone("America/Los_Angeles").rules().abbreviation_at(at_utc("2024-01-01T12:00:00Z"))).should_be("PST");
+            expect(zone("America/Los_Angeles").rules().abbreviation_at(at_utc("2024-07-01T12:00:00Z"))).should_be("PDT");
+            expect(zone("Europe/Paris").rules().abbreviation_at(at_utc("2024-01-01T12:00:00Z"))).should_be("CET");
+            expect(zone("Europe/Paris").rules().abbreviation_at(at_utc("2024-07-01T12:00:00Z"))).should_be("CEST");
+        }
+        test "numeric abbreviations where the database has no letters" {
+            expect(zone("America/Sao_Paulo").rules().abbreviation_at(at_utc("2024-01-01T12:00:00Z"))).should_be("-03");
+            expect(zone("Asia/Dubai").rules().abbreviation_at(at_utc("2024-01-01T12:00:00Z"))).should_be("+04");
+        }
+        test "is_daylight_saving" {
+            r : zone_rules = zone("America/New_York").rules();
+            expect_true(r.is_daylight_saving(at_utc("2024-07-01T12:00:00Z")));
+            expect_false(r.is_daylight_saving(at_utc("2024-01-01T12:00:00Z")));
+        }
+        test "standard_offset in summer is the winter offset" {
+            expect(zone("America/New_York").rules().standard_offset(at_utc("2024-07-01T12:00:00Z")).total_seconds()).should_be(0 - 18000);
+            expect(zone("Europe/Paris").rules().standard_offset(at_utc("2024-07-01T12:00:00Z")).total_seconds()).should_be(3600);
+        }
+        test "daylight_saving is one hour in New York in summer, none in winter" {
+            expect(zone("America/New_York").rules().daylight_saving(at_utc("2024-07-01T12:00:00Z")).seconds()).should_be(3600);
+            expect(zone("America/New_York").rules().daylight_saving(at_utc("2024-01-01T12:00:00Z")).seconds()).should_be(0);
+        }
+        test "Casablanca: +01:00 most of the year" {
+            expect(offset_in("Africa/Casablanca", "2024-07-01T12:00:00Z")).should_be("+01:00");
+        }
+        test "Tehran had summer time until 2022 and not after" {
+            expect(offset_in("Asia/Tehran", "2021-07-01T12:00:00Z")).should_be("+04:30");
+            expect(offset_in("Asia/Tehran", "2023-07-01T12:00:00Z")).should_be("+03:30");
+        }
+        test "Greenland Nuuk (a rule with a negative time of day)" {
+            expect(offset_in("America/Nuuk", "2024-01-15T12:00:00Z")).should_be("-02:00");
+            expect(offset_in("America/Nuuk", "2024-07-15T12:00:00Z")).should_be("-01:00");
+            expect(offset_in("America/Nuuk", "2030-07-15T12:00:00Z")).should_be("-01:00");
+        }
+    }
+
+    tests "far_future_and_far_past" {
+        test "New York in the year 3000 still has daylight saving (the POSIX rule)" {
+            expect(offset_in("America/New_York", "3000-01-01T17:00:00Z")).should_be("-05:00");
+            expect(offset_in("America/New_York", "3000-07-01T16:00:00Z")).should_be("-04:00");
+        }
+        test "Paris in 2500" {
+            expect(offset_in("Europe/Paris", "2500-01-01T11:00:00Z")).should_be("+01:00");
+            expect(offset_in("Europe/Paris", "2500-07-01T10:00:00Z")).should_be("+02:00");
+        }
+        test "London in 2100, southern Sydney in 2100" {
+            expect(offset_in("Europe/London", "2100-07-01T11:00:00Z")).should_be("+01:00");
+            expect(offset_in("Europe/London", "2100-01-01T12:00:00Z")).should_be("Z");
+            expect(offset_in("Australia/Sydney", "2100-01-01T01:00:00Z")).should_be("+11:00");
+            expect(offset_in("Australia/Sydney", "2100-07-01T02:00:00Z")).should_be("+10:00");
+        }
+        test "the transition dates of the far future are the same weekday rule: second Sunday of March 2100" {
+            t : zone_offset_transition? = zone("America/New_York").rules().next_transition(at_utc("2100-01-01T00:00:00Z"));
+            expect(t!!.instant().to_string()!!).should_be("2100-03-14T07:00:00Z");
+        }
+        test "far future: the last Sunday in October 2200 in Berlin" {
+            t : zone_offset_transition? = zone("Europe/Berlin").rules().next_transition(at_utc("2200-06-01T00:00:00Z"));
+            expect(t!!.instant().to_string()!!).should_be("2200-10-26T01:00:00Z");
+        }
+        test "year 2400 is a leap year: transitions land on the right day" {
+            t : zone_offset_transition? = zone("America/New_York").rules().next_transition(at_utc("2400-01-01T00:00:00Z"));
+            expect(t!!.instant().to_string()!!).should_be("2400-03-12T07:00:00Z");
+        }
+        test "year 2100 is not a leap year" {
+            t : zone_offset_transition? = zone("Europe/Paris").rules().next_transition(at_utc("2100-01-01T00:00:00Z"));
+            expect(t!!.instant().to_string()!!).should_be("2100-03-28T01:00:00Z");
+        }
+        test "an epoch second before 1970 (1938-04-24, New York summer time)" {
+            expect(zone("America/New_York").rules().offset_at_epoch_second(0 - 1000000000).to_string()!!).should_be("-04:00");
+        }
+        test "1900: New York was on EST, Paris on Paris mean time, London on GMT" {
+            expect(offset_in("America/New_York", "1900-01-01T12:00:00Z")).should_be("-05:00");
+            expect(offset_in("Europe/Paris", "1900-01-01T00:00:00Z")).should_be("+00:09:21");
+            expect(zone("Europe/Paris").rules().abbreviation_at(at_utc("1900-01-01T00:00:00Z"))).should_be("PMT");
+            expect(offset_in("Europe/London", "1900-01-01T00:00:00Z")).should_be("Z");
+        }
+        test "before 1883 New York kept local mean time with seconds" {
+            expect(offset_in("America/New_York", "1850-01-01T00:00:00Z")).should_be("-04:56:02");
+            expect(zone("America/New_York").rules().abbreviation_at(at_utc("1850-01-01T00:00:00Z"))).should_be("LMT");
+        }
+        test "a zoned value in 1850 prints and parses with the seconds of its offset" {
+            value : zoned_date_time = zoned_date_time.of(date_time.of(1850, 1, 1, 12, 0), zone("America/New_York"));
+            expect(text(value)).should_be("1850-01-01T12:00:00-04:56:02[America/New_York]");
+            expect_true(zoned_date_time.parse(text(value)) == value);
+        }
+        test "an instant of 1 January 1800 converts" {
+            value : zoned_date_time = zoned_date_time.of_instant(at_utc("1800-01-01T00:00:00Z"), zone("Europe/Berlin"));
+            expect(value.offset().total_seconds()).should_be(3208);      // Berlin mean time +00:53:28
+        }
+        test "year 9999 works" {
+            value : zoned_date_time = zoned_date_time.of_instant(at_utc("9999-07-01T00:00:00Z"), zone("Europe/Paris"));
+            expect(value.offset().total_seconds()).should_be(7200);
+        }
+    }
+
+    tests "transitions" {
+        test "New York spring 2024 is a gap of one hour" {
+            t : zone_offset_transition? = zone("America/New_York").rules().next_transition(at_utc("2024-01-01T00:00:00Z"));
+            expect_true(t!!.is_gap());
+            expect_false(t!!.is_overlap());
+            expect(t!!.duration().seconds()).should_be(3600);
+            expect(t!!.instant().to_string()!!).should_be("2024-03-10T07:00:00Z");
+            expect(t!!.date_time_before().to_string()!!).should_be("2024-03-10T02:00:00");
+            expect(t!!.date_time_after().to_string()!!).should_be("2024-03-10T03:00:00");
+            expect(t!!.offset_before().total_seconds()).should_be(0 - 18000);
+            expect(t!!.offset_after().total_seconds()).should_be(0 - 14400);
+        }
+        test "New York autumn 2024 is an overlap" {
+            t : zone_offset_transition? = zone("America/New_York").rules().next_transition(at_utc("2024-04-01T00:00:00Z"));
+            expect_true(t!!.is_overlap());
+            expect_false(t!!.is_gap());
+            expect(t!!.instant().to_string()!!).should_be("2024-11-03T06:00:00Z");
+            expect(t!!.date_time_before().to_string()!!).should_be("2024-11-03T02:00:00");
+            expect(t!!.date_time_after().to_string()!!).should_be("2024-11-03T01:00:00");
+        }
+        test "to_string of a transition" {
+            t : zone_offset_transition? = zone("America/New_York").rules().next_transition(at_utc("2024-01-01T00:00:00Z"));
+            expect(t!!.to_string()!!).should_be("Transition[Gap at 2024-03-10T02:00:00-05:00 to -04:00]");
+        }
+        test "next_transition after a transition gives the following one" {
+            rules : zone_rules = zone("America/New_York").rules();
+            first : zone_offset_transition? = rules.next_transition(at_utc("2024-01-01T00:00:00Z"));
+            second : zone_offset_transition? = rules.next_transition(first!!.instant());
+            expect(second!!.instant().to_string()!!).should_be("2024-11-03T06:00:00Z");
+        }
+        test "next_transition is strictly after the moment" {
+            rules : zone_rules = zone("America/New_York").rules();
+            expect(rules.next_transition(at_utc("2024-03-10T06:59:59Z"))!!.instant().to_string()!!).should_be("2024-03-10T07:00:00Z");
+            expect(rules.next_transition(at_utc("2024-03-10T07:00:00Z"))!!.instant().to_string()!!).should_be("2024-11-03T06:00:00Z");
+        }
+        test "previous_transition is strictly before the moment" {
+            rules : zone_rules = zone("America/New_York").rules();
+            expect(rules.previous_transition(at_utc("2024-03-10T07:00:01Z"))!!.instant().to_string()!!).should_be("2024-03-10T07:00:00Z");
+            expect(rules.previous_transition(at_utc("2024-03-10T07:00:00Z"))!!.instant().to_string()!!).should_be("2023-11-05T06:00:00Z");
+        }
+        test "a zone without daylight saving has no next transition after its last change" {
+            expect_true(zone("Asia/Tokyo").rules().next_transition(at_utc("2024-01-01T00:00:00Z")) == null);
+        }
+        test "a fixed zone has no transitions at all" {
+            expect_true(zone("UTC").rules().next_transition(at_utc("1900-01-01T00:00:00Z")) == null);
+            expect_true(zone("UTC").rules().previous_transition(at_utc("2900-01-01T00:00:00Z")) == null);
+            expect_true(zone("+03:00").rules().next_transition(at_utc("1900-01-01T00:00:00Z")) == null);
+        }
+        test "Tokyo has history: previous_transition finds 1951" {
+            t : zone_offset_transition? = zone("Asia/Tokyo").rules().previous_transition(at_utc("2024-01-01T00:00:00Z"));
+            expect(t!!.instant().to_string()!!).should_be("1951-09-08T15:00:00Z");
+        }
+        test "no transition before the first one" {
+            expect_true(zone("Asia/Tokyo").rules().previous_transition(at_utc("1800-01-01T00:00:00Z")) == null);
+        }
+        test "transitions_between lists the year" {
+            list_2024 : list<zone_offset_transition> = zone("Europe/Paris").rules().transitions_between(at_utc("2024-01-01T00:00:00Z"), at_utc("2025-01-01T00:00:00Z"));
+            expect(list_2024.size()).should_be(2);
+            expect(list_2024.at(0).instant().to_string()!!).should_be("2024-03-31T01:00:00Z");
+            expect(list_2024.at(1).instant().to_string()!!).should_be("2024-10-27T01:00:00Z");
+        }
+        test "transitions_between includes its start and excludes its end" {
+            rules : zone_rules = zone("Europe/Paris").rules();
+            expect(rules.transitions_between(at_utc("2024-03-31T01:00:00Z"), at_utc("2024-10-27T01:00:00Z")).size()).should_be(1);
+            expect(rules.transitions_between(at_utc("2024-03-31T01:00:01Z"), at_utc("2024-10-27T01:00:01Z")).size()).should_be(1);
+            expect(rules.transitions_between(at_utc("2024-03-31T01:00:01Z"), at_utc("2024-10-27T01:00:00Z")).size()).should_be(0);
+        }
+        test "transitions_between in the far future" {
+            found : list<zone_offset_transition> = zone("America/New_York").rules().transitions_between(at_utc("2300-01-01T00:00:00Z"), at_utc("2310-01-01T00:00:00Z"));
+            expect(found.size()).should_be(20);
+        }
+        test "transitions() lists what the data has explicitly" {
+            explicit : list<zone_offset_transition> = zone("America/New_York").rules().transitions();
+            expect_true(explicit.size() > 100);
+            expect_true(zone("UTC").rules().transitions().size() == 0);
+        }
+        test "an overlap transition and its two local times" {
+            rules : zone_rules = zone("America/New_York").rules();
+            t : zone_offset_transition? = rules.transition_at(date_time.of(2024, 11, 3, 1, 30));
+            expect_true(t!!.is_overlap());
+            expect_true(rules.transition_at(date_time.of(2024, 11, 3, 3, 30)) == null);
+        }
+        test "a gap transition for a time in the gap" {
+            rules : zone_rules = zone("America/New_York").rules();
+            t : zone_offset_transition? = rules.transition_at(date_time.of(2024, 3, 10, 2, 30));
+            expect_true(t!!.is_gap());
+            expect_true(rules.transition_at(date_time.of(2024, 3, 10, 3, 0)) == null);
+            expect_true(rules.transition_at(date_time.of(2024, 3, 10, 1, 59, 59)) == null);
+        }
+        test "the gap starts at its first second and ends before its last" {
+            rules : zone_rules = zone("America/New_York").rules();
+            expect_true(rules.transition_at(date_time.of(2024, 3, 10, 2, 0, 0)) != null);
+            expect_true(rules.transition_at(date_time.of(2024, 3, 10, 2, 59, 59)) != null);
+        }
+        test "valid_offsets of an ordinary, a gap and an overlap time" {
+            rules : zone_rules = zone("America/New_York").rules();
+            expect(rules.valid_offsets(date_time.of(2024, 6, 1, 12, 0)).size()).should_be(1);
+            expect(rules.valid_offsets(date_time.of(2024, 3, 10, 2, 30)).size()).should_be(0);
+            both : list<zone_offset> = rules.valid_offsets(date_time.of(2024, 11, 3, 1, 30));
+            expect(both.size()).should_be(2);
+            expect(both.at(0).to_string()!!).should_be("-04:00");
+            expect(both.at(1).to_string()!!).should_be("-05:00");
+        }
+        test "a gap and an overlap in the Southern Hemisphere" {
+            rules : zone_rules = zone("Australia/Sydney").rules();
+            expect(rules.valid_offsets(date_time.of(2024, 10, 6, 2, 30)).size()).should_be(0);
+            expect(rules.valid_offsets(date_time.of(2024, 4, 7, 2, 30)).size()).should_be(2);
+        }
+        test "Lord Howe: a gap of 30 minutes" {
+            rules : zone_rules = zone("Australia/Lord_Howe").rules();
+            expect(rules.valid_offsets(date_time.of(2024, 10, 6, 2, 15)).size()).should_be(0);
+            expect(rules.valid_offsets(date_time.of(2024, 10, 6, 2, 30)).size()).should_be(1);
+            expect(rules.valid_offsets(date_time.of(2024, 10, 6, 1, 59)).size()).should_be(1);
+        }
+        test "is_fixed_offset and fixed_offset" {
+            expect_true(zone("UTC").rules().is_fixed_offset());
+            expect_true(zone("Etc/GMT+5").rules().is_fixed_offset());
+            expect_false(zone("Asia/Kolkata").rules().is_fixed_offset());
+            expect_false(zone("America/New_York").rules().is_fixed_offset());
+            expect(zone("Etc/GMT+5").rules().fixed_offset()!!.total_seconds()).should_be(0 - 18000);
+            expect_true(zone("America/New_York").rules().fixed_offset() == null);
+            expect(zone("+02:00").rules().fixed_offset()!!.total_seconds()).should_be(7200);
+        }
+    }
+
+    tests "zoned_date_time" {
+        tests "creating" {
+            test "of a local time in winter" {
+                expect(text(zoned("2024-01-15T09:30:00", "America/New_York"))).should_be("2024-01-15T09:30:00-05:00[America/New_York]");
+            }
+            test "of a local time in summer" {
+                expect(text(zoned("2024-07-15T09:30:00", "America/New_York"))).should_be("2024-07-15T09:30:00-04:00[America/New_York]");
+            }
+            test "a time in the gap moves forward by the gap" {
+                expect(text(zoned("2024-03-10T02:30:00", "America/New_York"))).should_be("2024-03-10T03:30:00-04:00[America/New_York]");
+            }
+            test "the first second of the gap moves to the end of it" {
+                expect(text(zoned("2024-03-10T02:00:00", "America/New_York"))).should_be("2024-03-10T03:00:00-04:00[America/New_York]");
+            }
+            test "the last second of the gap" {
+                expect(text(zoned("2024-03-10T02:59:59", "America/New_York"))).should_be("2024-03-10T03:59:59-04:00[America/New_York]");
+            }
+            test "the second before the gap is untouched" {
+                expect(text(zoned("2024-03-10T01:59:59", "America/New_York"))).should_be("2024-03-10T01:59:59-05:00[America/New_York]");
+            }
+            test "the first second after the gap is untouched" {
+                expect(text(zoned("2024-03-10T03:00:00", "America/New_York"))).should_be("2024-03-10T03:00:00-04:00[America/New_York]");
+            }
+            test "a time in the overlap takes the earlier offset" {
+                expect(text(zoned("2024-11-03T01:30:00", "America/New_York"))).should_be("2024-11-03T01:30:00-04:00[America/New_York]");
+            }
+            test "of_local with a preferred offset picks the later one" {
+                value : zoned_date_time = zoned_date_time.of_local(date_time.of(2024, 11, 3, 1, 30), zone("America/New_York"), zone_offset.of_hours(0 - 5));
+                expect(text(value)).should_be("2024-11-03T01:30:00-05:00[America/New_York]");
+            }
+            test "of_local ignores a preferred offset that is not one of the two" {
+                value : zoned_date_time = zoned_date_time.of_local(date_time.of(2024, 11, 3, 1, 30), zone("America/New_York"), zone_offset.of_hours(3));
+                expect(text(value)).should_be("2024-11-03T01:30:00-04:00[America/New_York]");
+            }
+            test "of_local with null prefers the earlier" {
+                value : zoned_date_time = zoned_date_time.of_local(date_time.of(2024, 11, 3, 1, 30), zone("America/New_York"), null);
+                expect(text(value)).should_be("2024-11-03T01:30:00-04:00[America/New_York]");
+            }
+            test "the other of overloads" {
+                a : zoned_date_time = zoned_date_time.of(date.of(2024, 7, 1), time_of_day.of(12, 0), zone("Europe/Paris"));
+                b : zoned_date_time = zoned_date_time.of(2024, 7, 1, 12, 0, 0, 0, zone("Europe/Paris"));
+                expect(text(a)).should_be("2024-07-01T12:00:00+02:00[Europe/Paris]");
+                expect_true(a == b);
+            }
+            test "of_instant" {
+                value : zoned_date_time = zoned_date_time.of_instant(at_utc("2024-03-10T07:00:00Z"), zone("America/New_York"));
+                expect(text(value)).should_be("2024-03-10T03:00:00-04:00[America/New_York]");
+                value = zoned_date_time.of_instant(at_utc("2024-03-10T06:59:59Z"), zone("America/New_York"));
+                expect(text(value)).should_be("2024-03-10T01:59:59-05:00[America/New_York]");
+            }
+            test "of_instant in the overlap shows both times" {
+                a : zoned_date_time = zoned_date_time.of_instant(at_utc("2024-11-03T05:30:00Z"), zone("America/New_York"));
+                b : zoned_date_time = zoned_date_time.of_instant(at_utc("2024-11-03T06:30:00Z"), zone("America/New_York"));
+                expect(text(a)).should_be("2024-11-03T01:30:00-04:00[America/New_York]");
+                expect(text(b)).should_be("2024-11-03T01:30:00-05:00[America/New_York]");
+            }
+            test "of_instant keeps the nanoseconds" {
+                value : zoned_date_time = zoned_date_time.of_instant(instant.of_epoch_second(1700000000, 123456789), zone("Asia/Tokyo"));
+                expect(value.nano()).should_be(123456789);
+            }
+            test "of_epoch_second" {
+                value : zoned_date_time = zoned_date_time.of_epoch_second(1700000000, 0, zone("Asia/Kolkata"));
+                expect(text(value)).should_be("2023-11-15T03:43:20+05:30[Asia/Kolkata]");
+            }
+            test "of_offset_date_time" {
+                value : zoned_date_time = zoned_date_time.of_offset_date_time(offset_date_time.parse("2024-07-01T12:00:00+02:00"), zone("America/New_York"));
+                expect(text(value)).should_be("2024-07-01T06:00:00-04:00[America/New_York]");
+            }
+            test "of_strict accepts a valid offset" {
+                value : zoned_date_time = zoned_date_time.of_strict(date_time.of(2024, 7, 1, 12, 0), zone_offset.of_hours(0 - 4), zone("America/New_York"));
+                expect(text(value)).should_be("2024-07-01T12:00:00-04:00[America/New_York]");
+            }
+            test "of_strict accepts both offsets in the overlap" {
+                later : zoned_date_time = zoned_date_time.of_strict(date_time.of(2024, 11, 3, 1, 30), zone_offset.of_hours(0 - 5), zone("America/New_York"));
+                expect(text(later)).should_be("2024-11-03T01:30:00-05:00[America/New_York]");
+            }
+            test "of_strict rejects a wrong offset" {
+                expect_throws<date_time_exception>() { zoned_date_time.of_strict(date_time.of(2024, 7, 1, 12, 0), zone_offset.of_hours(0 - 5), zone("America/New_York")); };
+            }
+            test "of_strict rejects a time in the gap" {
+                expect_throws<date_time_exception>() { zoned_date_time.of_strict(date_time.of(2024, 3, 10, 2, 30), zone_offset.of_hours(0 - 5), zone("America/New_York")); };
+            }
+            test "now with a clock" {
+                clock_now : fixed_clock = new fixed_clock(at_utc("2024-07-01T12:00:00Z"));
+                expect(text(zoned_date_time.now(clock_now, zone("Europe/Paris")))).should_be("2024-07-01T14:00:00+02:00[Europe/Paris]");
+            }
+            test "now is close to the system clock" {
+                before : decimal = instant.now().epoch_second();
+                value : zoned_date_time = zoned_date_time.now(zone("Asia/Tokyo"));
+                expect_true(value.to_epoch_second() >= before - 1);
+                expect_true(value.to_epoch_second() <= before + 5);
+            }
+            test "now in the system zone" {
+                expect_true(zoned_date_time.now().zone() == zone_id.system_default());
+            }
+            test "a fixed offset zone" {
+                value : zoned_date_time = zoned_date_time.of(date_time.of(2024, 7, 1, 12, 0), zone("+05:30"));
+                expect(text(value)).should_be("2024-07-01T12:00:00+05:30");
+            }
+            test "a UTC+2 zone keeps its name in the text" {
+                value : zoned_date_time = zoned_date_time.of(date_time.of(2024, 7, 1, 12, 0), zone("UTC+2"));
+                expect(text(value)).should_be("2024-07-01T12:00:00+02:00[UTC+02:00]");
+            }
+            test "an invalid calendar date throws before any zone work" {
+                expect_throws<date_time_exception>() { zoned_date_time.of(2023, 2, 29, 12, 0, 0, 0, zone("Europe/Paris")); };
+            }
+        }
+
+        tests "reading" {
+            test "the fields" {
+                value : zoned_date_time = zoned("2024-02-29T13:45:30", "Europe/Paris");
+                expect(value.year()).should_be(2024);
+                expect(value.month_value()).should_be(2);
+                expect(value.day()).should_be(29);
+                expect(value.hour()).should_be(13);
+                expect(value.minute()).should_be(45);
+                expect(value.second()).should_be(30);
+                expect(value.day_of_year()).should_be(60);
+                expect(value.offset().to_string()!!).should_be("+01:00");
+                expect(value.zone().id()).should_be("Europe/Paris");
+                expect(value.to_date().to_string()!!).should_be("2024-02-29");
+                expect(value.to_time().to_string()!!).should_be("13:45:30");
+                expect(value.to_date_time().to_string()!!).should_be("2024-02-29T13:45:30");
+            }
+            test "to_instant and to_epoch_second" {
+                value : zoned_date_time = zoned("2024-02-29T13:45:30", "Europe/Paris");
+                expect(value.to_instant().to_string()!!).should_be("2024-02-29T12:45:30Z");
+                expect(value.to_epoch_second()).should_be(1709210730);
+            }
+            test "to_offset_date_time" {
+                expect(zoned("2024-07-01T12:00:00", "Europe/Paris").to_offset_date_time().to_string()!!).should_be("2024-07-01T12:00:00+02:00");
+            }
+            test "abbreviation and is_daylight_saving" {
+                expect(zoned("2024-07-01T12:00:00", "Europe/Paris").abbreviation()).should_be("CEST");
+                expect_true(zoned("2024-07-01T12:00:00", "Europe/Paris").is_daylight_saving());
+                expect_false(zoned("2024-01-01T12:00:00", "Europe/Paris").is_daylight_saving());
+            }
+            test "the leap day of 2024" {
+                value : zoned_date_time = zoned("2024-02-29T00:00:00", "Pacific/Auckland");
+                expect(value.day()).should_be(29);
+                expect(value.offset().to_string()!!).should_be("+13:00");
+            }
+        }
+
+        tests "changing_the_zone" {
+            test "with_zone_same_instant" {
+                value : zoned_date_time = zoned("2024-03-09T12:00:00", "America/New_York").with_zone_same_instant(zone("Europe/Paris"));
+                expect(text(value)).should_be("2024-03-09T18:00:00+01:00[Europe/Paris]");
+            }
+            test "with_zone_same_local" {
+                value : zoned_date_time = zoned("2024-03-09T12:00:00", "America/New_York").with_zone_same_local(zone("Europe/Paris"));
+                expect(text(value)).should_be("2024-03-09T12:00:00+01:00[Europe/Paris]");
+            }
+            test "with_zone_same_local into a gap moves forward" {
+                value : zoned_date_time = zoned("2024-03-10T02:30:00", "Asia/Tokyo").with_zone_same_local(zone("America/New_York"));
+                expect(text(value)).should_be("2024-03-10T03:30:00-04:00[America/New_York]");
+            }
+            test "with_zone_same_instant to the same zone is the same value" {
+                value : zoned_date_time = zoned("2024-03-09T12:00:00", "America/New_York");
+                expect_true(value.with_zone_same_instant(zone("America/New_York")) == value);
+            }
+            test "with_zone_same_instant to an offset zone" {
+                value : zoned_date_time = zoned("2024-03-09T12:00:00", "America/New_York").with_zone_same_instant(zone("Z"));
+                expect(text(value)).should_be("2024-03-09T17:00:00Z");
+            }
+            test "with_fixed_offset_zone drops the rules" {
+                value : zoned_date_time = zoned("2024-07-09T12:00:00", "America/New_York").with_fixed_offset_zone();
+                expect(text(value)).should_be("2024-07-09T12:00:00-04:00");
+                expect_false(value.zone().is_region());
+            }
+            test "the same moment in many zones" {
+                utc_noon : zoned_date_time = zoned_date_time.of_instant(at_utc("2024-07-01T00:00:00Z"), zone("UTC"));
+                expect(text(utc_noon.with_zone_same_instant(zone("Asia/Kolkata")))).should_be("2024-07-01T05:30:00+05:30[Asia/Kolkata]");
+                expect(text(utc_noon.with_zone_same_instant(zone("Asia/Kathmandu")))).should_be("2024-07-01T05:45:00+05:45[Asia/Kathmandu]");
+                expect(text(utc_noon.with_zone_same_instant(zone("Australia/Lord_Howe")))).should_be("2024-07-01T10:30:00+10:30[Australia/Lord_Howe]");
+                expect(text(utc_noon.with_zone_same_instant(zone("America/St_Johns")))).should_be("2024-06-30T21:30:00-02:30[America/St_Johns]");
+            }
+        }
+
+        tests "overlap_choices" {
+            test "with_later_offset_at_overlap" {
+                value : zoned_date_time = zoned("2024-11-03T01:30:00", "America/New_York").with_later_offset_at_overlap();
+                expect(text(value)).should_be("2024-11-03T01:30:00-05:00[America/New_York]");
+            }
+            test "with_earlier_offset_at_overlap undoes it" {
+                value : zoned_date_time = zoned("2024-11-03T01:30:00", "America/New_York").with_later_offset_at_overlap().with_earlier_offset_at_overlap();
+                expect(text(value)).should_be("2024-11-03T01:30:00-04:00[America/New_York]");
+            }
+            test "outside an overlap both are no-ops" {
+                value : zoned_date_time = zoned("2024-07-03T01:30:00", "America/New_York");
+                expect_true(value.with_later_offset_at_overlap() == value);
+                expect_true(value.with_earlier_offset_at_overlap() == value);
+            }
+            test "the two moments are an hour apart" {
+                early : zoned_date_time = zoned("2024-11-03T01:30:00", "America/New_York");
+                late : zoned_date_time = early.with_later_offset_at_overlap();
+                expect(early.until(late).seconds()).should_be(3600);
+            }
+        }
+
+        tests "arithmetic_across_daylight_saving" {
+            test "plus_days keeps the local time across the spring change: 23 real hours" {
+                a : zoned_date_time = zoned("2024-03-09T12:00:00", "America/New_York");
+                b : zoned_date_time = a.plus_days(1);
+                expect(text(b)).should_be("2024-03-10T12:00:00-04:00[America/New_York]");
+                expect(a.until(b).seconds()).should_be(82800);
+            }
+            test "plus_hours(24) keeps the instant line: one local hour later" {
+                a : zoned_date_time = zoned("2024-03-09T12:00:00", "America/New_York");
+                expect(text(a.plus_hours(24))).should_be("2024-03-10T13:00:00-04:00[America/New_York]");
+            }
+            test "plus_days across the autumn change: 25 real hours" {
+                a : zoned_date_time = zoned("2024-11-02T12:00:00", "America/New_York");
+                b : zoned_date_time = a.plus_days(1);
+                expect(text(b)).should_be("2024-11-03T12:00:00-05:00[America/New_York]");
+                expect(a.until(b).seconds()).should_be(90000);
+            }
+            test "plus_hours(24) across the autumn change: one local hour earlier" {
+                a : zoned_date_time = zoned("2024-11-02T12:00:00", "America/New_York");
+                expect(text(a.plus_hours(24))).should_be("2024-11-03T11:00:00-05:00[America/New_York]");
+            }
+            test "plus_hours walks through the overlap" {
+                a : zoned_date_time = zoned("2024-11-03T00:30:00", "America/New_York");
+                expect(text(a.plus_hours(1))).should_be("2024-11-03T01:30:00-04:00[America/New_York]");
+                expect(text(a.plus_hours(2))).should_be("2024-11-03T01:30:00-05:00[America/New_York]");
+                expect(text(a.plus_hours(3))).should_be("2024-11-03T02:30:00-05:00[America/New_York]");
+            }
+            test "plus_hours walks through the gap" {
+                a : zoned_date_time = zoned("2024-03-10T01:30:00", "America/New_York");
+                expect(text(a.plus_hours(1))).should_be("2024-03-10T03:30:00-04:00[America/New_York]");
+            }
+            test "plus_days into the gap lands after it" {
+                a : zoned_date_time = zoned("2024-03-09T02:30:00", "America/New_York");
+                expect(text(a.plus_days(1))).should_be("2024-03-10T03:30:00-04:00[America/New_York]");
+            }
+            test "plus_days keeps the overlap offset when it can" {
+                a : zoned_date_time = zoned("2024-11-02T01:30:00", "America/New_York");
+                expect(text(a.plus_days(1))).should_be("2024-11-03T01:30:00-04:00[America/New_York]");
+                b : zoned_date_time = zoned("2024-11-03T01:30:00", "America/New_York").with_later_offset_at_overlap();
+                expect(text(b.plus_days(0))).should_be("2024-11-03T01:30:00-05:00[America/New_York]");
+            }
+            test "plus_days from a later-offset overlap time to a normal day" {
+                b : zoned_date_time = zoned("2024-11-03T01:30:00", "America/New_York").with_later_offset_at_overlap();
+                expect(text(b.plus_days(1))).should_be("2024-11-04T01:30:00-05:00[America/New_York]");
+            }
+            test "minus_days across the spring change" {
+                a : zoned_date_time = zoned("2024-03-11T12:00:00", "America/New_York");
+                expect(text(a.minus_days(1))).should_be("2024-03-10T12:00:00-04:00[America/New_York]");
+                expect(text(a.minus_days(2))).should_be("2024-03-09T12:00:00-05:00[America/New_York]");
+            }
+            test "plus_weeks across a change" {
+                a : zoned_date_time = zoned("2024-03-05T12:00:00", "America/New_York");
+                expect(text(a.plus_weeks(1))).should_be("2024-03-12T12:00:00-04:00[America/New_York]");
+            }
+            test "plus_months from the gap day" {
+                a : zoned_date_time = zoned("2024-02-10T02:30:00", "America/New_York");
+                expect(text(a.plus_months(1))).should_be("2024-03-10T03:30:00-04:00[America/New_York]");
+            }
+            test "plus_months clamps the day to the end of the month" {
+                a : zoned_date_time = zoned("2024-01-31T12:00:00", "Europe/Paris");
+                expect(text(a.plus_months(1))).should_be("2024-02-29T12:00:00+01:00[Europe/Paris]");
+                expect(text(a.plus_months(2))).should_be("2024-03-31T12:00:00+02:00[Europe/Paris]");
+            }
+            test "plus_years from the leap day" {
+                a : zoned_date_time = zoned("2024-02-29T12:00:00", "Europe/Paris");
+                expect(text(a.plus_years(1))).should_be("2025-02-28T12:00:00+01:00[Europe/Paris]");
+                expect(text(a.plus_years(4))).should_be("2028-02-29T12:00:00+01:00[Europe/Paris]");
+                expect(text(a.minus_years(4))).should_be("2020-02-29T12:00:00+01:00[Europe/Paris]");
+            }
+            test "plus(period) is local, plus(duration) is the time line" {
+                a : zoned_date_time = zoned("2024-03-09T12:00:00", "America/New_York");
+                expect(text(a.plus(period.of_days(1)))).should_be("2024-03-10T12:00:00-04:00[America/New_York]");
+                expect(text(a.plus(duration.of_hours(24)))).should_be("2024-03-10T13:00:00-04:00[America/New_York]");
+                expect(text(a.minus(period.of_days(1)))).should_be("2024-03-08T12:00:00-05:00[America/New_York]");
+            }
+            test "the operators + and - take a duration" {
+                a : zoned_date_time = zoned("2024-03-09T12:00:00", "America/New_York");
+                expect(text(a + duration.of_hours(24))).should_be("2024-03-10T13:00:00-04:00[America/New_York]");
+                expect(text(a - duration.of_hours(1))).should_be("2024-03-09T11:00:00-05:00[America/New_York]");
+            }
+            test "plus_minutes, plus_seconds, plus_nanos" {
+                a : zoned_date_time = zoned("2024-03-10T01:59:00", "America/New_York");
+                expect(text(a.plus_minutes(1))).should_be("2024-03-10T03:00:00-04:00[America/New_York]");
+                expect(text(a.plus_seconds(60))).should_be("2024-03-10T03:00:00-04:00[America/New_York]");
+                expect(a.plus_nanos(5).nano()).should_be(5);
+            }
+            test "minus_hours, minus_minutes, minus_seconds" {
+                a : zoned_date_time = zoned("2024-03-10T03:00:00", "America/New_York");
+                expect(text(a.minus_hours(1))).should_be("2024-03-10T01:00:00-05:00[America/New_York]");
+                expect(text(a.minus_minutes(1))).should_be("2024-03-10T01:59:00-05:00[America/New_York]");
+                expect(text(a.minus_seconds(1))).should_be("2024-03-10T01:59:59-05:00[America/New_York]");
+            }
+            test "a Southern Hemisphere day of 25 hours" {
+                a : zoned_date_time = zoned("2024-04-06T12:00:00", "Australia/Sydney");
+                b : zoned_date_time = a.plus_days(1);
+                expect(text(b)).should_be("2024-04-07T12:00:00+10:00[Australia/Sydney]");
+                expect(a.until(b).seconds()).should_be(90000);
+            }
+            test "Lord Howe: a day is 24 hours and 30 minutes long at the end of summer time" {
+                a : zoned_date_time = zoned("2024-04-06T12:00:00", "Australia/Lord_Howe");
+                b : zoned_date_time = a.plus_days(1);
+                expect(a.until(b).seconds()).should_be(86400 + 1800);
+            }
+            test "truncated_to_days at the start of a day" {
+                expect(text(zoned("2024-07-01T15:45:12", "Europe/Paris").truncated_to_days())).should_be("2024-07-01T00:00:00+02:00[Europe/Paris]");
+            }
+            test "truncated_to_days when midnight is in a gap (Sao Paulo 2018)" {
+                expect(text(zoned("2018-11-04T12:00:00", "America/Sao_Paulo").truncated_to_days())).should_be("2018-11-04T01:00:00-02:00[America/Sao_Paulo]");
+            }
+            test "truncated_to_hours, minutes, seconds" {
+                a : zoned_date_time = zoned_date_time.of(date_time.of(2024, 7, 1, 15, 45, 12, 500), zone("Europe/Paris"));
+                expect(text(a.truncated_to_seconds())).should_be("2024-07-01T15:45:12+02:00[Europe/Paris]");
+                expect(text(a.truncated_to_minutes())).should_be("2024-07-01T15:45:00+02:00[Europe/Paris]");
+                expect(text(a.truncated_to_hours())).should_be("2024-07-01T15:00:00+02:00[Europe/Paris]");
+            }
+            test "with_date and with_time resolve like plus_days" {
+                a : zoned_date_time = zoned("2024-03-09T02:30:00", "America/New_York");
+                expect(text(a.with_date(date.of(2024, 3, 10)))).should_be("2024-03-10T03:30:00-04:00[America/New_York]");
+                expect(text(a.with_time(time_of_day.of(23, 0)))).should_be("2024-03-09T23:00:00-05:00[America/New_York]");
+            }
+            test "until is the real elapsed time" {
+                a : zoned_date_time = zoned("2024-03-10T00:00:00", "America/New_York");
+                b : zoned_date_time = zoned("2024-03-11T00:00:00", "America/New_York");
+                expect(a.until(b).seconds()).should_be(82800);
+                expect(b.until(a).seconds()).should_be(0 - 82800);
+            }
+            test "until between two zones" {
+                a : zoned_date_time = zoned("2024-07-01T12:00:00", "Europe/Paris");
+                b : zoned_date_time = zoned("2024-07-01T12:00:00", "America/New_York");
+                expect(a.until(b).seconds()).should_be(21600);
+            }
+        }
+
+        tests "comparing" {
+            test "the same moment in two zones: is_same_instant but not equal" {
+                a : zoned_date_time = zoned("2024-07-01T12:00:00", "Europe/Paris");
+                b : zoned_date_time = a.with_zone_same_instant(zone("Asia/Tokyo"));
+                expect_true(a.is_same_instant(b));
+                expect_true(a != b);
+                expect_false(a.is_before(b));
+                expect_false(a.is_after(b));
+            }
+            test "equal values" {
+                a : zoned_date_time = zoned("2024-07-01T12:00:00", "Europe/Paris");
+                b : zoned_date_time = zoned("2024-07-01T12:00:00", "Europe/Paris");
+                expect_true(a == b);
+                expect(a.hash_code()).should_be(b.hash_code());
+                expect(a.compare_to(b)).should_be(0);
+            }
+            test "ordering by the moment" {
+                a : zoned_date_time = zoned("2024-07-01T12:00:00", "Europe/Paris");
+                b : zoned_date_time = zoned("2024-07-01T12:00:00", "America/New_York");
+                expect_true(a < b);
+                expect_true(b > a);
+                expect_true(a <= b);
+                expect_true(b >= a);
+                expect_true(a.is_before(b));
+                expect_true(b.is_after(a));
+            }
+            test "the two moments of an overlap differ" {
+                a : zoned_date_time = zoned("2024-11-03T01:30:00", "America/New_York");
+                b : zoned_date_time = a.with_later_offset_at_overlap();
+                expect_true(a != b);
+                expect_true(a < b);
+                expect_false(a.is_same_instant(b));
+            }
+        }
+
+        tests "text" {
+            test "to_string" {
+                expect(text(zoned("2024-03-10T03:30:00", "America/New_York"))).should_be("2024-03-10T03:30:00-04:00[America/New_York]");
+            }
+            test "to_string of a UTC zone from the database" {
+                expect(text(zoned("2024-03-10T03:30:00", "UTC"))).should_be("2024-03-10T03:30:00Z[UTC]");
+            }
+            test "to_string with a fraction" {
+                value : zoned_date_time = zoned_date_time.of(date_time.of(2024, 3, 10, 3, 30, 1, 500000000), zone("Europe/Paris"));
+                expect(text(value)).should_be("2024-03-10T03:30:01.500+01:00[Europe/Paris]");
+            }
+            test "parse the same form" {
+                value : zoned_date_time = zoned_date_time.parse("2024-03-10T03:30:00-04:00[America/New_York]");
+                expect(value.zone().id()).should_be("America/New_York");
+                expect(value.offset().to_string()!!).should_be("-04:00");
+                expect(value.to_instant().to_string()!!).should_be("2024-03-10T07:30:00Z");
+            }
+            test "parse accepts missing seconds" {
+                value : zoned_date_time = zoned_date_time.parse("2024-03-10T03:30-04:00[America/New_York]");
+                expect(text(value)).should_be("2024-03-10T03:30:00-04:00[America/New_York]");
+            }
+            test "parse with only an offset gives an offset zone" {
+                value : zoned_date_time = zoned_date_time.parse("2024-03-10T03:30:00+02:00");
+                expect(value.zone().id()).should_be("+02:00");
+                expect(text(value)).should_be("2024-03-10T03:30:00+02:00");
+            }
+            test "parse with Z" {
+                expect(text(zoned_date_time.parse("2024-03-10T03:30:00Z"))).should_be("2024-03-10T03:30:00Z");
+            }
+            test "parse with a zone and no offset resolves the local time" {
+                expect(text(zoned_date_time.parse("2024-03-10T02:30:00[America/New_York]"))).should_be("2024-03-10T03:30:00-04:00[America/New_York]");
+                expect(text(zoned_date_time.parse("2024-11-03T01:30:00[America/New_York]"))).should_be("2024-11-03T01:30:00-04:00[America/New_York]");
+            }
+            test "parse with a wrong offset shows the moment in the zone (java.time does the same)" {
+                value : zoned_date_time = zoned_date_time.parse("2024-07-01T12:00:00+05:00[America/New_York]");
+                expect(text(value)).should_be("2024-07-01T03:00:00-04:00[America/New_York]");
+            }
+            test "parse both overlap moments" {
+                a : zoned_date_time = zoned_date_time.parse("2024-11-03T01:30:00-04:00[America/New_York]");
+                b : zoned_date_time = zoned_date_time.parse("2024-11-03T01:30:00-05:00[America/New_York]");
+                expect(text(a)).should_be("2024-11-03T01:30:00-04:00[America/New_York]");
+                expect(text(b)).should_be("2024-11-03T01:30:00-05:00[America/New_York]");
+            }
+            test "parse rejects an unknown zone" {
+                expect_throws<date_time_exception>() { zoned_date_time.parse("2024-03-10T03:30:00-04:00[Nowhere/Land]"); };
+            }
+            test "parse rejects a missing closing bracket" {
+                expect_throws<date_time_exception>() { zoned_date_time.parse("2024-03-10T03:30:00-04:00[America/New_York"); };
+            }
+            test "parse rejects text after the bracket" {
+                expect_throws<date_time_exception>() { zoned_date_time.parse("2024-03-10T03:30:00-04:00[America/New_York]x"); };
+            }
+            test "parse rejects an empty zone" {
+                expect_throws<date_time_exception>() { zoned_date_time.parse("2024-03-10T03:30:00-04:00[]"); };
+            }
+            test "parse rejects a date" {
+                expect_throws<date_time_exception>() { zoned_date_time.parse("2024-03-10"); };
+            }
+            test "parse rejects nonsense" {
+                expect_throws<date_time_exception>() { zoned_date_time.parse("not a time"); };
+                expect_throws<date_time_exception>() { zoned_date_time.parse(""); };
+            }
+            test "round trip of 36 zones and moments" {
+                ids : string[] = new string[] { "America/New_York", "Europe/London", "Asia/Kolkata", "Pacific/Apia", "Australia/Lord_Howe", "UTC",
+                                                "Asia/Kathmandu", "America/St_Johns", "Pacific/Chatham", "Europe/Dublin", "Africa/Casablanca", "America/Nuuk" };
+                moments : string[] = new string[] { "1850-03-01T00:00:00Z", "1970-01-01T00:00:00Z", "2024-03-10T07:00:00Z" };
+                bad : string = "";
+                for(i : _int64 = 0; i < sizeof(ids); i++) {
+                    for(k : _int64 = 0; k < sizeof(moments); k++) {
+                        value : zoned_date_time = zoned_date_time.of_instant(at_utc(moments[k]), zone(ids[i]));
+                        again : zoned_date_time = zoned_date_time.parse(text(value));
+                        if(!(again == value)) { bad = ids[i] + " " + moments[k]; }
+                    }
+                }
+                expect(bad).should_be("");
+            }
+            test "round trip through the two moments of an overlap" {
+                a : zoned_date_time = zoned("2024-11-03T01:30:00", "America/New_York");
+                b : zoned_date_time = a.with_later_offset_at_overlap();
+                expect_true(zoned_date_time.parse(text(a)) == a);
+                expect_true(zoned_date_time.parse(text(b)) == b);
+            }
+        }
+
+        tests "patterns" {
+            test "format with the zone id" {
+                expect(zoned("2024-03-10T03:30:00", "America/New_York").format("yyyy-MM-dd HH:mm VV")).should_be("2024-03-10 03:30 America/New_York");
+            }
+            test "format with the short name" {
+                expect(zoned("2024-03-10T03:30:00", "America/New_York").format("HH:mm z")).should_be("03:30 EDT");
+                expect(zoned("2024-01-10T03:30:00", "America/New_York").format("HH:mm z")).should_be("03:30 EST");
+                expect(zoned("2024-07-10T03:30:00", "Europe/Paris").format("HH:mm zzz")).should_be("03:30 CEST");
+            }
+            test "format with a numeric short name" {
+                expect(zoned("2024-07-10T03:30:00", "Asia/Kathmandu").format("z")).should_be("+0545");
+            }
+            test "format with the GMT offset" {
+                expect(zoned("2024-07-10T03:30:00", "America/New_York").format("O")).should_be("GMT-4");
+                expect(zoned("2024-07-10T03:30:00", "America/New_York").format("OOOO")).should_be("GMT-04:00");
+                expect(zoned("2024-07-10T03:30:00", "Asia/Kolkata").format("O")).should_be("GMT+5:30");
+                expect(zoned("2024-07-10T03:30:00", "UTC").format("O")).should_be("GMT");
+                expect(zoned("2024-07-10T03:30:00", "UTC").format("OOOO")).should_be("GMT");
+            }
+            test "format with offset letters" {
+                expect(zoned("2024-07-10T03:30:00", "Asia/Kolkata").format("HH:mm XXX")).should_be("03:30 +05:30");
+                expect(zoned("2024-07-10T03:30:00", "UTC").format("HH:mm XXX")).should_be("03:30 Z");
+                expect(zoned("2024-07-10T03:30:00", "America/New_York").format("HHmm Z")).should_be("0330 -0400");
+            }
+            test "format with a quoted letter V" {
+                expect(zoned("2024-07-10T03:30:00", "Europe/Paris").format("'VV' VV")).should_be("VV Europe/Paris");
+            }
+            test "format with all of it" {
+                expect(zoned("2024-03-10T03:30:00", "America/New_York").format("EEE d MMM yyyy HH:mm z '('VV')' O")).should_be("Sun 10 Mar 2024 03:30 EDT (America/New_York) GMT-4");
+            }
+            test "format rejects zzzz" {
+                expect_throws<date_time_exception>() { zoned("2024-03-10T03:30:00", "America/New_York").format("zzzz"); };
+            }
+            test "format rejects a single V" {
+                expect_throws<date_time_exception>() { zoned("2024-03-10T03:30:00", "America/New_York").format("V"); };
+            }
+            test "format rejects OO" {
+                expect_throws<date_time_exception>() { zoned("2024-03-10T03:30:00", "America/New_York").format("OO"); };
+            }
+            test "parse with VV" {
+                value : zoned_date_time = zoned_date_time.parse("2024-03-10 03:30 America/New_York", "yyyy-MM-dd HH:mm VV");
+                expect(text(value)).should_be("2024-03-10T03:30:00-04:00[America/New_York]");
+            }
+            test "parse with VV at the start" {
+                value : zoned_date_time = zoned_date_time.parse("Europe/Paris 2024-07-01 12:00", "VV yyyy-MM-dd HH:mm");
+                expect(text(value)).should_be("2024-07-01T12:00:00+02:00[Europe/Paris]");
+            }
+            test "parse with VV in the middle" {
+                value : zoned_date_time = zoned_date_time.parse("2024-07-01 Asia/Tokyo 12:00", "yyyy-MM-dd VV HH:mm");
+                expect(text(value)).should_be("2024-07-01T12:00:00+09:00[Asia/Tokyo]");
+            }
+            test "parse with VV in a gap resolves forward" {
+                value : zoned_date_time = zoned_date_time.parse("2024-03-10 02:30 America/New_York", "yyyy-MM-dd HH:mm VV");
+                expect(text(value)).should_be("2024-03-10T03:30:00-04:00[America/New_York]");
+            }
+            test "parse with VV and an offset shows the moment in the zone" {
+                value : zoned_date_time = zoned_date_time.parse("2024-07-01 12:00 +00:00 America/New_York", "yyyy-MM-dd HH:mm XXX VV");
+                expect(text(value)).should_be("2024-07-01T08:00:00-04:00[America/New_York]");
+            }
+            test "parse with an offset only" {
+                value : zoned_date_time = zoned_date_time.parse("2024-07-01 12:00 +02:00", "yyyy-MM-dd HH:mm XXX");
+                expect(text(value)).should_be("2024-07-01T12:00:00+02:00");
+            }
+            test "parse with a zone id that contains a slash and underscore and digits" {
+                value : zoned_date_time = zoned_date_time.parse("2024-07-01 12:00 America/Argentina/Buenos_Aires", "yyyy-MM-dd HH:mm VV");
+                expect(value.offset().to_string()!!).should_be("-03:00");
+            }
+            test "parse with UTC" {
+                value : zoned_date_time = zoned_date_time.parse("2024-07-01 12:00 UTC", "yyyy-MM-dd HH:mm VV");
+                expect(text(value)).should_be("2024-07-01T12:00:00Z[UTC]");
+            }
+            test "parse with a pattern that reads back what format wrote" {
+                original : zoned_date_time = zoned("2024-11-03T01:30:00", "America/New_York");
+                back : zoned_date_time = zoned_date_time.parse(original.format("yyyy-MM-dd HH:mm:ss VV"), "yyyy-MM-dd HH:mm:ss VV");
+                expect_true(back == original);
+            }
+            test "parse rejects a zone that is not there" {
+                expect_throws<date_time_exception>() { zoned_date_time.parse("2024-03-10 03:30", "yyyy-MM-dd HH:mm VV"); };
+                expect_throws<date_time_exception>() { zoned_date_time.parse("2024-03-10 03:30 Nowhere/Land", "yyyy-MM-dd HH:mm VV"); };
+            }
+            test "parse rejects text that does not fit the rest of the pattern" {
+                expect_throws<date_time_exception>() { zoned_date_time.parse("2024-03-xx 03:30 Europe/Paris", "yyyy-MM-dd HH:mm VV"); };
+            }
+            test "parse rejects z and O (not unique)" {
+                expect_throws<date_time_exception>() { zoned_date_time.parse("2024-03-10 03:30 CET", "yyyy-MM-dd HH:mm z"); };
+                expect_throws<date_time_exception>() { zoned_date_time.parse("2024-03-10 03:30 GMT+2", "yyyy-MM-dd HH:mm O"); };
+            }
+            test "parse rejects a pattern with no zone and no offset" {
+                expect_throws<date_time_exception>() { zoned_date_time.parse("2024-03-10 03:30", "yyyy-MM-dd HH:mm"); };
+            }
+            test "parse rejects two VV" {
+                expect_throws<date_time_exception>() { zoned_date_time.parse("Europe/Paris Europe/Paris", "VV VV"); };
+            }
+        }
+    }
+
+    tests "from_the_other_time_classes" {
+        test "instant.at_zone" {
+            expect(text(at_utc("2024-07-01T12:00:00Z").at_zone(zone("Asia/Tokyo")))).should_be("2024-07-01T21:00:00+09:00[Asia/Tokyo]");
+        }
+        test "date_time.at_zone" {
+            expect(text(date_time.of(2024, 3, 10, 2, 30).at_zone(zone("America/New_York")))).should_be("2024-03-10T03:30:00-04:00[America/New_York]");
+        }
+        test "offset_date_time.at_zone_same_instant" {
+            value : offset_date_time = offset_date_time.parse("2024-07-01T12:00:00+02:00");
+            expect(text(value.at_zone_same_instant(zone("America/New_York")))).should_be("2024-07-01T06:00:00-04:00[America/New_York]");
+        }
+        test "the zoned value goes back to the other classes" {
+            value : zoned_date_time = zoned_date_time.of(2024, 7, 1, 12, 0, 0, 0, zone("Europe/Paris"));
+            expect_true(value.to_instant().at_zone(zone("Europe/Paris")) == value);
+            expect_true(value.to_offset_date_time().at_zone_same_instant(zone("Europe/Paris")) == value);
+            expect_true(value.to_date_time().at_zone(zone("Europe/Paris")) == value);
+        }
+    }
+
+    tests "many_threads_read_the_same_rules" {
+        test "four threads agree" {
+            boxes : number_box[] = new number_box[] { new number_box(), new number_box(), new number_box(), new number_box() };
+            workers : thread[] = new thread[4];
+            for(i : _int64 = 0; i < 4; i++) {
+                workers[i] = new thread("zone reader", count_offsets);
+                workers[i].start(new object[] { boxes[i] });
+            }
+            for(i : _int64 = 0; i < 4; i++) {
+                workers[i].join();
+            }
+            for(i : _int64 = 0; i < 4; i++) {
+                expect(boxes[i].value).should_be(600);
+            }
+        }
+    }
+}
+
+/** the Windows names of the CLDR table, for the test that checks that all of them lead somewhere */
+def windows_names(): string[] {
+    return new string[] { "Dateline Standard Time", "UTC-11", "Hawaiian Standard Time", "Alaskan Standard Time", "Pacific Standard Time",
+        "Mountain Standard Time", "Central Standard Time", "Eastern Standard Time", "Atlantic Standard Time", "Newfoundland Standard Time",
+        "E. South America Standard Time", "Greenland Standard Time", "UTC", "GMT Standard Time", "Greenwich Standard Time",
+        "W. Europe Standard Time", "Central Europe Standard Time", "Romance Standard Time", "E. Europe Standard Time", "Russian Standard Time",
+        "Turkey Standard Time", "Arab Standard Time", "Iran Standard Time", "Arabian Standard Time", "Pakistan Standard Time",
+        "India Standard Time", "Nepal Standard Time", "Bangladesh Standard Time", "SE Asia Standard Time", "China Standard Time",
+        "Singapore Standard Time", "Tokyo Standard Time", "Korea Standard Time", "AUS Eastern Standard Time", "Cen. Australia Standard Time",
+        "W. Australia Standard Time", "Lord Howe Standard Time", "New Zealand Standard Time", "Chatham Islands Standard Time",
+        "Samoa Standard Time", "Line Islands Standard Time", "Egypt Standard Time", "South Africa Standard Time", "W. Central Africa Standard Time",
+        "Morocco Standard Time", "Argentina Standard Time", "SA Western Standard Time" };
+}

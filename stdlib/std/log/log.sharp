@@ -1,0 +1,101 @@
+mod std.log;
+
+import ( std.io, std.io.console, std.system )
+
+/**
+ * THE DEFAULT LOGGER and the functions that write to it, so that a program can log in one line:
+ *
+ *      log.info("starting", attr.integer("port", 8080));
+ *      log.warn("disk almost full", new attr[] { attr.text("disk", "/"), attr.integer("percent", 91) });
+ *      log.error("could not save", caught);
+ *
+ * Until the program says otherwise the default logger writes coloured lines for people to the console, at level info.
+ * `log.set_default` puts a logger of your own in its place - once, at the start of the program:
+ *
+ *      log.set_default(new slog(new async_handler(new json_handler(new rotating_writer("app.log").by_size(5000000, 3)), 5000)));
+ *      log.flush_on_exit();
+ *
+ * `log.with(...)` and `log.group(...)` give a logger that carries attributes (it keeps the logger that was the default
+ * when it was made). The helpers are plain static functions: they take no lock of their own and cost what the
+ * logger costs.
+ *
+ * Go analogue: the functions of the package log/slog (slog.Info, slog.SetDefault).
+ */
+class log {
+    private static current : slog? = null;
+    private static guard := new list<string>();
+
+    /** the default logger (a console logger when none was set) */
+    static def default_logger() : slog {
+        found : slog? = current;
+        if(found != null) { return found!!; }
+        lock(guard) {
+            if(current == null) { current = new slog(new console_handler()); }
+            found = current;
+        }
+        return found!!;
+    }
+
+    /** make `replacement` the default logger */
+    static def set_default(replacement: slog) {
+        lock(guard) { current = replacement; }
+    }
+
+    /** a logger of logfmt lines to `sink` at level `level` */
+    static def text(sink: text_writer, level: _int64) : slog {
+        return new slog(new text_handler(sink).set_level(level));
+    }
+
+    /** a logger of json lines to `sink` at level `level` */
+    static def json(sink: text_writer, level: _int64) : slog {
+        return new slog(new json_handler(sink).set_level(level));
+    }
+
+    static def trace(message: string) { default_logger().trace(message); }
+    static def debug(message: string) { default_logger().debug(message); }
+    static def info(message: string) { default_logger().info(message); }
+    static def warn(message: string) { default_logger().warn(message); }
+    static def error(message: string) { default_logger().error(message); }
+
+    static def trace(message: string, items: attr[]) { default_logger().trace(message, items); }
+    static def debug(message: string, items: attr[]) { default_logger().debug(message, items); }
+    static def info(message: string, items: attr[]) { default_logger().info(message, items); }
+    static def warn(message: string, items: attr[]) { default_logger().warn(message, items); }
+    static def error(message: string, items: attr[]) { default_logger().error(message, items); }
+
+    static def trace(message: string, one: attr) { default_logger().trace(message, one); }
+    static def debug(message: string, one: attr) { default_logger().debug(message, one); }
+    static def info(message: string, one: attr) { default_logger().info(message, one); }
+    static def warn(message: string, one: attr) { default_logger().warn(message, one); }
+    static def error(message: string, one: attr) { default_logger().error(message, one); }
+
+    /** an error with its exception (`error` and `error_stack` attributes) */
+    static def error(message: string, problem: throwable) { default_logger().error(message, problem); }
+
+    /** any level */
+    static def write(level: _int64, message: string) { default_logger().log(level, message); }
+
+    static def write(level: _int64, message: string, items: attr[]) { default_logger().log(level, message, items); }
+
+    /** true when the default logger would write a record of `level` */
+    static def enabled(level: _int64) : bool { return default_logger().enabled(level); }
+
+    /** the default logger with `items` added to every record */
+    static def with(items: attr[]) : slog { return default_logger().with(items); }
+
+    /** the default logger with its attributes nested under `name` */
+    static def group(name: string) : slog { return default_logger().group(name); }
+
+    /** hand on what the default logger's handler holds back (an async queue, a file buffer) */
+    static def flush() { default_logger().flush(); }
+
+    /**
+     * Flush the default logger when the program ends, however it ends (main returns, exit(), an uncaught exception, Ctrl+C).
+     * This uses program.on_exit - which has ONE hook: calling it takes the place of a hook set before, and a later
+     * program.on_exit takes the place of this one (put `log.flush()` in yours then). The default logger is read when the
+     * program ends, so a set_default after this call is flushed too. It does not close the handler.
+     */
+    static def flush_on_exit() {
+        program.on_exit(2000, { ended -> log.flush(); });
+    }
+}

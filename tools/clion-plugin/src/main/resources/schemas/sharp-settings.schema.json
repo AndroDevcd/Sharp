@@ -12,81 +12,41 @@
         "type": "string"
       }
     },
-    "toolchainValues": {
-      "compiler": {
-        "type": "string",
-        "description": "The C++ compiler: the path of g++ or clang++, or the name of one on the PATH. Without it: the SHARP_CXX environment variable, then a search (the PATH, then where MinGW is usually installed)."
-      },
-      "flags": {
-        "$ref": "#/definitions/texts",
-        "description": "Extra flags for the C++ compiler. They come after the ones Sharp gives itself (-shared, -std=c++17, -static on Windows, -fPIC elsewhere), so yours win: \"-std=c++20\", \"-O2\"."
-      },
-      "include": {
-        "$ref": "#/definitions/texts",
-        "description": "Folders that hold only header files (-I), as paths inside the project or absolute: another library's headers. The \"sources\" folders are searched for headers already - they are not named again here."
-      },
-      "libraries": {
-        "$ref": "#/definitions/texts",
-        "description": "More libraries to link (-l), by name: \"ws2_32\", \"m\"."
-      }
-    },
-    "systemToolchain": {
+    "nativeKeys": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "compiler": {
-          "$ref": "#/definitions/toolchainValues/compiler"
-        },
-        "flags": {
-          "$ref": "#/definitions/toolchainValues/flags"
-        },
-        "include": {
-          "$ref": "#/definitions/toolchainValues/include"
-        },
-        "libraries": {
-          "$ref": "#/definitions/toolchainValues/libraries"
-        },
-        "processor": {
-          "$ref": "#/definitions/processors"
-        },
         "sources": {
           "$ref": "#/definitions/texts",
-          "description": "C++ files or folders for this system only: compiled, and searched for header files."
-        }
-      }
-    },
-    "processorBlock": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "flags": {
-          "$ref": "#/definitions/toolchainValues/flags"
+          "description": "C++ files, or folders of them (their whole tree): compiled, and every such folder is searched for header files. Paths start at the project's folder (in a package: the package's own folder)."
         },
-        "include": {
-          "$ref": "#/definitions/toolchainValues/include"
+        "flags": {
+          "$ref": "#/definitions/texts",
+          "description": "Flags for the C++ compiler, as on the command line: \"-O2\", \"-std=c++20\", \"-Inative/include\". They come after the ones Sharp gives itself, so yours win. A relative -I / -L folder starts at the project's folder."
         },
         "libraries": {
-          "$ref": "#/definitions/toolchainValues/libraries"
-        },
-        "sources": {
           "$ref": "#/definitions/texts",
-          "description": "C++ files or folders for this processor only: compiled, and searched for header files. Two folders with the same file names - one per processor - do not meet."
+          "description": "A bare name (\"pq\") is a system library to link, like -lpq. A path to a .dll / .so / .dylib is a ready-made library that `extern \"vendor\"` finds by its base name and that is copied beside the program; a .a is linked as a file. A listed file that is not there is an error."
         }
       }
     },
-    "processors": {
+    "nativeBlock": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Settings for one kind of processor, added only when the C++ compiler builds for it. The system and the processor are separate: ARM runs Linux and Windows. Written at the top of the toolchain it counts on every system; inside \"windows\" / \"linux\", for that processor on that system.",
+      "description": "The same three keys as \"native\", used only on that system or processor. Blocks nest in either order: \"linux\": { \"arm\": { } }.",
       "properties": {
-        "arm": {
-          "$ref": "#/definitions/processorBlock",
-          "description": "Every ARM processor, 32 and 64 bit (a Raspberry Pi): the libraries of its hardware go here."
+        "sources": { "$ref": "#/definitions/nativeKeys/properties/sources" },
+        "flags": { "$ref": "#/definitions/nativeKeys/properties/flags" },
+        "libraries": { "$ref": "#/definitions/nativeKeys/properties/libraries" },
+        "required": {
+          "type": "boolean",
+          "description": "A package only: it works only on a machine that fits a required block (several: any one is enough). Otherwise the build stops with the reason."
         },
-        "x86": {
-          "$ref": "#/definitions/processorBlock",
-          "description": "Every Intel / AMD processor, 32 and 64 bit (a PC)."
-        }
+        "windows": { "$ref": "#/definitions/nativeBlock" },
+        "linux": { "$ref": "#/definitions/nativeBlock" },
+        "mac": { "$ref": "#/definitions/nativeBlock" },
+        "x86": { "$ref": "#/definitions/nativeBlock" },
+        "arm": { "$ref": "#/definitions/nativeBlock" }
       }
     }
   },
@@ -195,6 +155,10 @@
       "$ref": "#/definitions/texts",
       "description": "Folders that are not part of the program, for example \"build\" (-ignoredir)."
     },
+    "profile": {
+      "enum": ["all", "marked", "locks", "marked,locks", "off"],
+      "description": "The program measures itself and writes what it found when it ends: \"all\" times every function and watches every lock (-profile), \"marked\" only what `@profile` stands in front of (-profile marked), \"locks\" only the locks (-profile locks), \"marked,locks\" both of those, \"off\" nothing. A run from the IDE shows the table in the Sharp Profile panel."
+    },
     "tests_folder": {
       "type": "string",
       "description": "The folder that holds the project's tests, written as `tests \"group\" { }` (default \"tests\"). It is left out of the program and built with it by -tests."
@@ -219,64 +183,40 @@
       "$ref": "#/definitions/texts",
       "description": "Folders of the libraries that are left out, with paths as written."
     },
-    "c_libraries": {
+    "cxx": {
+      "type": "string",
+      "description": "The C++ compiler that builds the project's native code: the path of g++ or clang++, or the name of one on the PATH (-cxx). Without it: the SHARP_CXX environment variable, then a search. Never a package's choice."
+    },
+    "kind": {
+      "type": "string",
+      "description": "\"package\": the project is a library for others - no `main`; a build checks and compiles everything and writes no program; its tests run with -tests. Anything else, or nothing: a program."
+    },
+    "package": {
+      "type": "string",
+      "description": "A package's address, which is the GitHub repository it lives in: github.com/owner/name."
+    },
+    "sharp": {
+      "type": "string",
+      "description": "A package: the lowest language version it works with (\"0.7.0\"). A compiler older than this refuses it."
+    },
+    "packages": {
       "type": "object",
-      "description": "Which file each C library of the program's `extern \"name\" { }` blocks is: a file's name the system finds, or a path - absolute, or from the project's folder. One text or a list for every system, or an object with a text or a list per system.",
-      "additionalProperties": {
-        "anyOf": [
-          { "type": "string" },
-          { "type": "array", "items": { "type": "string" } },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "windows": { "anyOf": [ { "type": "string" }, { "type": "array", "items": { "type": "string" } } ] },
-              "linux": { "anyOf": [ { "type": "string" }, { "type": "array", "items": { "type": "string" } } ] },
-              "mac": { "anyOf": [ { "type": "string" }, { "type": "array", "items": { "type": "string" } } ] }
-            }
-          }
-        ]
-      }
+      "description": "The packages the project uses: { \"github.com/owner/name\": \"1.2.0\" }. `hone install` writes it; the build uses packages.lock.",
+      "additionalProperties": { "type": "string" }
     },
     "native": {
       "type": "object",
-      "description": "The C++ of the project's `native` functions (the Sharp Native Interface). With \"sources\" the compiler builds it into build/outputs/<group>.dll (.so on Linux) on every build.",
+      "description": "The C++ of the project's `native` functions, what it links, and its ready-made libraries - the same block in a program and in a package. With \"sources\" the compiler builds the C++ into build/outputs/<group>.dll (.so on Linux).",
       "additionalProperties": false,
       "properties": {
-        "sources": {
-          "$ref": "#/definitions/texts",
-          "description": "The C++ files, or folders of them (their whole tree), as paths inside the project: [ \"src/cpp\" ]. Each folder is also searched for header files."
-        },
-        "toolchain": {
-          "type": "object",
-          "description": "The C++ compiler and its flags. Everything in it is optional: without a toolchain the compiler finds g++ or clang++ itself.",
-          "additionalProperties": false,
-          "properties": {
-            "compiler": {
-              "$ref": "#/definitions/toolchainValues/compiler"
-            },
-            "flags": {
-              "$ref": "#/definitions/toolchainValues/flags"
-            },
-            "include": {
-              "$ref": "#/definitions/toolchainValues/include"
-            },
-            "libraries": {
-              "$ref": "#/definitions/toolchainValues/libraries"
-            },
-            "windows": {
-              "$ref": "#/definitions/systemToolchain",
-              "description": "The same four settings, used on Windows only: \"compiler\" replaces the one above, the lists are added to it."
-            },
-            "linux": {
-              "$ref": "#/definitions/systemToolchain",
-              "description": "The same four settings, used on Linux only: \"compiler\" replaces the one above, the lists are added to it."
-            },
-            "processor": {
-              "$ref": "#/definitions/processors"
-            }
-          }
-        }
+        "sources": { "$ref": "#/definitions/nativeKeys/properties/sources" },
+        "flags": { "$ref": "#/definitions/nativeKeys/properties/flags" },
+        "libraries": { "$ref": "#/definitions/nativeKeys/properties/libraries" },
+        "windows": { "$ref": "#/definitions/nativeBlock", "description": "The same keys, on Windows only." },
+        "linux": { "$ref": "#/definitions/nativeBlock", "description": "The same keys, on Linux only." },
+        "mac": { "$ref": "#/definitions/nativeBlock", "description": "The same keys, on a Mac only." },
+        "x86": { "$ref": "#/definitions/nativeBlock", "description": "The same keys, when the C++ compiler builds for an Intel / AMD processor (32 and 64 bit)." },
+        "arm": { "$ref": "#/definitions/nativeBlock", "description": "The same keys, when the C++ compiler builds for an ARM processor (32 and 64 bit, a Raspberry Pi)." }
       }
     }
   }

@@ -24,6 +24,10 @@ import ( std.io, std.util )
  *
  *      zlib.compress(bytes)        zlib.decompress(bytes)
  *
+ * decompress() stops at 256 MiB of output (compress_limit_exception: a few kilobytes can say "a gigabyte of zeros"); give it a
+ * limit of your own as the second argument (-1: none). For data in pieces, for the fields of the gzip header (name, time,
+ * comment) and for zstd, bzip2, LZ4 and tar see deflate_stream.sharp, stream.sharp and doc/COMPRESSION.md.
+ *
  *      Java comparison: GZIPOutputStream / GZIPInputStream; Python: gzip.compress / gzip.decompress.
  */
 class gzip {
@@ -43,9 +47,18 @@ class gzip {
         return made;
     }
 
-    /** decompress gzip data; several gzip streams one after the other (which `cat a.gz b.gz` makes) give their contents joined */
+    /**
+     * decompress gzip data; several gzip streams one after the other (which `cat a.gz b.gz` makes) give their contents joined.
+     * Throws compress_limit_exception when the result would be more than `compress_limits.output` bytes (256 MiB).
+     */
     static def decompress(data: _int8[]?) : _int8[] {
+        return decompress(data, compress_limits.output);
+    }
+
+    /** the same with a limit of your own on the whole result (-1: no limit); see gzip_header and deflate_decompressor for the stream form */
+    static def decompress(data: _int8[]?, limit: _int64) : _int8[] {
         whole : byte_buffer? = null;
+        total : _int64 = 0;
         first : _int8[]? = null;
         at : _int64 = 0;
         size : _int64 = sizeof(data);
@@ -67,7 +80,9 @@ class gzip {
             if(at >= size) { throw new compress_exception("the gzip data ends in the middle"); }
 
             work := new inflater(data, at);
+            work.limit = limit < 0 ? 0 - 1 : limit - total;
             content : _int8[] = work.run();
+            total = total + sizeof(content);
             at = work.position();
             if(at + 8 > size) { throw new compress_exception("the gzip data ends before its checksum"); }
             if(checksums.get32(data!!, at) != hashing.crc32(content)) {
@@ -119,6 +134,7 @@ class zlib {
         return made;
     }
 
+    /** decompress zlib data; throws compress_limit_exception when the result would be more than `compress_limits.output` bytes */
     static def decompress(data: _int8[]?) : _int8[] {
         size : _int64 = sizeof(data);
         if(size < 6 || (data!![0] & 0x0F) != 8 || (((data!![0] & 0xFF) << 8) | (data!![1] & 0xFF)) % 31 != 0) {

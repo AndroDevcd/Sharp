@@ -189,48 +189,56 @@ kept beside the glue, in `<group>.build`.
 **A project with native functions and no `"native"` setting** still gets its glue; the build prints
 the line to add.
 
-### The C++ toolchain
+### The `native` block
 
 ```json
 "native": {
   "sources": [ "src/cpp" ],
-  "toolchain": {
-    "compiler": "C:/msys64/ucrt64/bin/g++.exe",
-    "flags": [ "-O2", "-Wall" ],
-    "include": [ "third_party/include" ],
-    "libraries": [ "ws2_32" ],
-    "windows": { "compiler": "C:/msys64/ucrt64/bin/g++.exe" },
-    "linux":   { "compiler": "g++", "flags": [ "-O2" ],
-                 "processor": { "arm": { "libraries": [ "wiringPi", "rf24" ] } } },
-    "processor": { "arm": { "flags": [ "-mfpu=neon" ] } }
-  }
+  "flags": [ "-O2", "-Wall", "-Ithird_party/include" ],
+  "libraries": [ "ws2_32", "libs/vendor.dll" ],
+  "windows": { "libraries": [ "ws2_32" ] },
+  "linux":   { "flags": [ "-O2" ],
+               "arm": { "libraries": [ "wiringPi", "rf24" ] } },
+  "arm":     { "flags": [ "-mfpu=neon" ] }
 }
 ```
 
-| setting | what it is |
-|---|---|
-| `compiler` | g++ or clang++: a path, or a name looked up on the `PATH` |
-| `flags` | added after the flags Sharp needs, so yours win (`-std=c++20` replaces the default `-std=c++17`) |
-| `include` | folders that hold only headers (`-I`): another library's. The `sources` folders are searched for headers already - do not name them again |
-| `libraries` | more libraries to link (`-l`) |
-| `windows`, `linux` | the same four settings, read on top of the others on that system only - and `sources`: C++ for that system only |
-| `processor` | an object of processors - `arm` or `x86`, each covering 32 and 64 bit - each with `sources`, `flags`, `include`, `libraries`. Used only when the C++ compiler builds for that processor. Written at the top it counts on every system; inside `windows` / `linux`, for that processor on that system. The system and the processor are separate because they are: ARM runs Linux and Windows. |
+The same block - the same three keys - in a program and in a package (`doc/HONE.md`). The C++ compiler is
+not part of it: it is the user's, see below.
 
-**`sources` is the one place a folder of C++ is named.** Wherever it is written - under `native`, in a system's block, in a processor's - the folder is compiled *and* searched for headers. So C++ written once per processor needs nothing else:
+| key | what it is |
+|---|---|
+| `sources` | C++ files, or folders of them (the whole tree): compiled, and every such folder is searched for headers (`-I`) |
+| `flags` | as on the command line, added after the flags Sharp needs, so yours win (`-std=c++20` replaces the default `-std=c++17`). A `-I` / `-L` folder that is not absolute starts at the project's folder (in a package: at the package's own folder) |
+| `libraries` | a bare name (`"pq"`) is a system library to link, like `-lpq`; a `.a` is a file to link; a path to a `.dll` / `.so` / `.dylib` is a ready-made library for `extern "vendor"` (see `extern.md`) - it is found by its base name and copied beside the program. A listed file that is not there is an error |
+| `windows`, `linux`, `mac` | a block with the same keys, used on that system only |
+| `x86`, `arm` | a block with the same keys, used only when the C++ compiler builds for that processor: `x86` is every Intel / AMD (32 and 64 bit), `arm` every ARM. The system and the processor are separate because they are: ARM runs Linux and Windows |
+| `required` | in a block that is not the top one: a package works only on a machine that fits a required block (several: any one is enough). Otherwise the build stops: `github.com/x/y 1.2.0 needs an arm processor; this machine is x86-64.` |
+
+Blocks nest in either order (`"linux": { "arm": { ... } }` or `"arm": { "linux": { ... } }`). Every block that fits
+this machine is added in this order, and flags are added in the same order: the top block, the system block, the
+processor block, the block of both. Which processor the build is for is what the C++ compiler says it builds for
+(`-dumpmachine`), so a cross compiler counts as what it produces.
+
+**`sources` is the one place a folder of C++ is named.** Wherever it is written - at the top, in a system's block, in a
+processor's - the folder is compiled *and* searched for headers. So C++ written once per processor needs nothing else:
 
 ```json
 "native": {
   "sources": [ "native/common" ],
-  "toolchain": {
-    "processor": {
-      "arm": { "sources": [ "native/arm" ] },
-      "x86": { "sources": [ "native/x86" ] }
-    }
-  }
+  "arm": { "sources": [ "native/arm" ] },
+  "x86": { "sources": [ "native/x86" ] }
 }
 ```
 
-On a Raspberry Pi `native/common` and `native/arm` are built; on a PC `native/common` and `native/x86`. The two folders may hold files of the same names. `include` is only for folders that hold nothing but headers - another library's.
+On a Raspberry Pi `native/common` and `native/arm` are built; on a PC `native/common` and `native/x86`. The two folders may
+hold files of the same names. A folder that holds only headers (another library's) is named with `-I` in `flags`.
+
+**A package's C++** (`doc/HONE.md`) is built as a unit of its own: the package's sources and the glue of the groups its own
+files declare, the project's flags and then the package's, into `build/native/<name>/`; the library is named from the repository's name only
+(the last part of the address: `github.com/owner/yaml` gives `yaml.dll` / `yaml.so`), the same for every release, and put beside the program, which loads it
+with `load_library(program_folder() + "/yaml")`. Two packages of one build with the same last part are an error naming both. It is built again only when its sources, flags or the
+compiler changed. A C++ error is reported as the package's: `in github.com/owner/name 1.2.0, native part`.
 
 The flags Sharp always gives itself: `-shared`, `-std=c++17`, `-static` on Windows (the C++ runtime
 goes inside the library, so the `.dll` needs no other `.dll`), `-fPIC` elsewhere, and `-I` for the
@@ -239,7 +247,7 @@ glue folder.
 **Which compiler is used** - the first of these that names one:
 
 1. `-cxx <compiler>` on the command line, for one build
-2. `"compiler"` in the project's `settings.json`
+2. `"cxx"` in the project's `settings.json` (a path, or a name looked up on the `PATH`; never a package's)
 3. the environment variable `SHARP_CXX`: this machine's default (the CLion plugin sets it from
    Settings > Sharp > C++ compiler)
 4. a search: `g++`, then `clang++` on the `PATH`; on Windows also where MinGW is usually installed
@@ -272,8 +280,8 @@ run, and the build fails.
 | `native "name" { }` in the parser | `compiler/frontend/syntax/parser/parse_declarations.sharp`, `parse_native_block` |
 | libraries, C++ names, signatures | `compiler/backend/finalizer/sni/native_libraries.sharp` |
 | the generated files | `compiler/backend/finalizer/sni/native_files.sharp` |
-| the copy of sni.h the compiler writes | `compiler/backend/finalizer/sni/sni_header.sharp` (made by `build-scripts/internal/embed_sni_header.py`) |
-| building a project's C++ | `compiler/native_build.sharp`; the settings: `compiler/configuration/settings_processor.sharp`, `read_native_setting` |
+| the copy of sni.h the compiler writes | `compiler/backend/finalizer/sni/sni_header.sharp` (made by `build-scripts/embed_sni_header.py`) |
+| building a project's C++, and its packages' | `compiler/native_build.sharp`; the settings: `compiler/configuration/settings_processor.sharp`, `read_native_setting`; packages: `compiler/packages.sharp` |
 | `program_folder()` | `stdlib/platform/dl.sharp`; VM interrupt `0x53` |
 | tests | `compiler/tests/sni.sh`, `compiler/tests/sni/` |
 

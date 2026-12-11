@@ -1,0 +1,120 @@
+mod hone;
+
+import ( std.io, std.system, platform, platform.kernel, hone.hosts, hone.packages, hone.versions )
+
+/**
+ * EVERYTHING A COMMAND NEEDS FROM OUTSIDE: where packages come from, where they are kept, where the words go,
+ * and what machine and Sharp this is. A run makes it from the environment (context_of_environment); a test
+ * makes its own, with a folder as the host and a temporary cache, so nothing needs the internet.
+ *
+ *      HONE_HOST_FOLDER     a folder laid out as <root>/<owner>/<repo>/<tag>/...: the host instead of GitHub
+ *      HONE_CACHE           the cache folder (default: see package_cache)
+ *      GITHUB_TOKEN         a GitHub token (wins over the one `hone login` kept)
+ *      HONE_HOME            the folder Sharp is installed in (its VERSION.txt says which Sharp this is)
+ */
+class hone_context {
+    host : package_host;
+    cache : package_cache;
+    out : output;
+    tokens : token_store;
+    /** the machine packages are checked against */
+    here : machine = machine.this_one();
+    /** the Sharp this machine has; null: not known, and then what a package asks of Sharp is not checked */
+    sharp_version : semver? = null;
+    /** `hone list --offline`: no question to the host */
+    offline : bool = false;
+    /** where Sharp releases come from (`hone sharp`) */
+    sharp_source : sharp_host = new sharp_web_host();
+    /** the folder Sharp is installed in (`hone sharp`); null: none was found */
+    install_root : string? = null;
+    /** `--platform <id>`: install the zip of this platform instead of the running VM's ("" : the VM's) */
+    platform_override : string = "";
+    /** `--yes`: questions are answered yes */
+    yes : bool = false;
+    /** answers a test has ready for the questions (y or n), taken in order; when there are none the person is asked */
+    answers : list<string> = new list<string>();
+
+    /** a yes / no question: yes at once with --yes, else the next ready answer, else the person is asked (y/N) */
+    def ask(question: string) : bool {
+        if(yes) { return true; }
+        out.say(question + " [y/N]");
+        reply : string = "";
+        if(answers.size() > 0) {
+            reply = answers.at(0);
+            answers.remove_at(0);
+        } else {
+            typed := console.read_line_or_null();
+            if(typed != null) { reply = typed!!; }
+        }
+        reply = reply.trim().to_lower();
+        return reply == "y" || reply == "yes";
+    }
+
+    hone_context(host: package_host, cache: package_cache, out: output) {
+        self->host = host;
+        self->cache = cache;
+        self->out = out;
+        tokens = new token_store(cache.root);
+    }
+
+    /** the context of a run: everything from the environment */
+    static def of_environment(out: output) : hone_context {
+        cache := new package_cache(package_cache.default_root());
+        tokens := new token_store(cache.root);
+        folder := environment.value("HONE_HOST_FOLDER");
+        host : package_host = new folder_host("");
+        if(folder != null) { host = new folder_host(folder!!); }
+        else { host = new github_host(tokens.current()); }
+        made := new hone_context(host, cache, out);
+        made.sharp_version = installed_sharp();
+        made.install_root = sharp_root.of_environment();
+        hosted := environment.value("HONE_SHARP_HOST_FOLDER");
+        if(hosted != null) { made.sharp_source = new sharp_folder_host(hosted!!); }
+        return made;
+    }
+
+    /**
+     * The Sharp that is installed: the `language` line of VERSION.txt in the install folder (HONE_HOME, else the folder
+     * above the one this program lives in); null when it cannot be told.
+     */
+    static def installed_sharp() : semver? {
+        home : string = environment.value_or("HONE_HOME", "");
+        if(home == "") {
+            program := vm.program_path();
+            if(program.size() > 0) { home = path.parent(path.parent(program)); }
+        }
+        if(home == "") { return null; }
+        listing := new file(home + "/VERSION.txt");
+        if(!listing.is_file()) { return null; }
+        return version_in(listing.read_text());
+    }
+
+    /** the version in the text of a VERSION.txt: the first `language ...: 0.6.29` line, else the first number that looks like a version */
+    static def version_in(text: string) : semver? {
+        found : semver? = null;
+        foreach(line in text.split("\n")) {
+            if(line.starts_with("language")) {
+                found = first_version(line.substring_after_last(":"));
+                if(found != null) { return found; }
+            }
+        }
+        foreach(line in text.split("\n")) {
+            found = first_version(line);
+            if(found != null) { return found; }
+        }
+        return null;
+    }
+
+    /** the first `1.2.3` in a line (what follows it, like `-snapshot`, is not part of it) */
+    private static def first_version(line: string) : semver? {
+        for(start : _int64 = 0; start < line.size(); start++) {
+            if(!line.substring(start, start + 1).is_digits()) { continue; }
+            end : _int64 = start;
+            while(end < line.size() && (line.substring(end, end + 1).is_digits() || line.substring(end, end + 1) == ".")) { end++; }
+            candidate := semver.parse(line.substring(start, end));
+            if(candidate != null) { return candidate; }
+            start = end;
+        }
+        return null;
+    }
+}

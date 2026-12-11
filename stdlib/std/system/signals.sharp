@@ -147,26 +147,11 @@ class signals {
     private static def watch(which: _int64, hear: bool) {
         on : _int64 = 0;
         if(hear) { on = 1; }
-
-        asm {
-            loadl ebx, [which]
-            loadl ecx, [on]
-            int 0x63
-        }
+        watch_signal(which, on);
     }
 
-    /** wait up to `millis` for a watched signal: which one came, or 0 */
-    private static def take(millis: _int64) : _int64 {
-        came : _int64 = 0;
+// (take: platform/kernel/system/signals.sharp)
 
-        asm {
-            loadl ebx, [millis]
-            int 0x64
-            smovr2 [came], ebx
-        }
-
-        return came;
-    }
 }
 
 /** one hook of `signals` (a function value cannot be the element of a list by itself) */

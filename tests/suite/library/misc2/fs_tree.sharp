@@ -1,0 +1,394 @@
+mod suite.library.misc2.fs_tree;
+
+import ( std.testing, std.io, std.compress )
+
+/**
+ * std.io file systems: memory_fs, dir_fs, sub_fs, zip as a file system, path cleaning, glob, walk and copy.
+ */
+
+def sample() : memory_fs {
+    files := new memory_fs();
+    files.write_text("index.html", "<h1>hi</h1>");
+    files.write_text("css/site.css", "body {}");
+    files.write_text("css/print.css", "p {}");
+    files.write_text("js/app.js", "run();");
+    files.write_text("js/lib/util.js", "util();");
+    files.write_text("docs/a/b/deep.txt", "deep");
+    files.write_text("README", "read me");
+    return files;
+}
+
+def names_of(entries: list<fs_entry>) : string {
+    text := "";
+    foreach(e in entries) {
+        if(text != "") { text = text + ","; }
+        text = text + e.name;
+        if(e.is_directory) { text = text + "/"; }
+    }
+    return text;
+}
+
+def joined(paths: list<string>) : string {
+    text := "";
+    foreach(p in paths) {
+        if(text != "") { text = text + ","; }
+        text = text + p;
+    }
+    return text;
+}
+
+tests "suite.library.misc2.fs_tree" {
+    tests "paths" {
+        test "clean drops empty parts and dots" { expect(fs_utils.clean("a//b/./c/")).should_be("a/b/c"); }
+        test "clean resolves dot dot" { expect(fs_utils.clean("a/b/../c")).should_be("a/c"); }
+        test "the root is the empty path" {
+            expect(fs_utils.clean("")).should_be("");
+            expect(fs_utils.clean(".")).should_be("");
+            expect(fs_utils.clean("/")).should_be("");
+            expect(fs_utils.clean("a/..")).should_be("");
+        }
+        test "a path above the root is refused" {
+            expect_throws<illegal_argument_exception>() { fs_utils.clean(".."); };
+            expect_throws<illegal_argument_exception>() { fs_utils.clean("a/../.."); };
+            expect_throws<illegal_argument_exception>() { fs_utils.clean("../etc/passwd"); };
+        }
+        test "a backslash is refused" {
+            expect_throws<illegal_argument_exception>() { fs_utils.clean("a\\b"); };
+        }
+        test "base_name and parent_of" {
+            expect(fs_utils.base_name("a/b/c.txt")).should_be("c.txt");
+            expect(fs_utils.parent_of("a/b/c.txt")).should_be("a/b");
+            expect(fs_utils.parent_of("c.txt")).should_be("");
+            expect(fs_utils.base_name("")).should_be("");
+        }
+        test "join" { expect(fs_utils.join("a/b", "../c/d.txt")).should_be("a/c/d.txt"); }
+        test "join cannot go above its directory's root" {
+            expect_throws<illegal_argument_exception>() { fs_utils.join("a", "../../x"); };
+        }
+    }
+
+    tests "memory_fs" {
+        test "write and read a file" {
+            files := new memory_fs();
+            files.write_text("a/b.txt", "hello");
+            expect(fs_utils.read_text(files, "a/b.txt")).should_be("hello");
+        }
+        test "the directories above a file are made" {
+            files := new memory_fs();
+            files.write_text("a/b/c.txt", "x");
+            expect_true(fs_utils.is_directory(files, "a"));
+            expect_true(fs_utils.is_directory(files, "a/b"));
+            expect_true(fs_utils.is_file(files, "a/b/c.txt"));
+        }
+        test "stat says size and kind" {
+            files := sample();
+            e := files.stat("css/site.css")!!;
+            expect(e.size).should_be(7);
+            expect(e.name).should_be("site.css");
+            expect_false(e.is_directory);
+            expect(files.stat("nothing")).should_be(null);
+        }
+        test "a listing is sorted by name" {
+            files := sample();
+            expect(names_of(files.list(""))).should_be("README,css/,docs/,index.html,js/");
+            expect(names_of(files.list("js"))).should_be("app.js,lib/");
+        }
+        test "a missing path throws not found" {
+            files := sample();
+            expect_throws<fs_not_found_exception>() { files.read_file("nope.txt"); };
+            expect_throws<fs_not_found_exception>() { files.list("nope"); };
+            expect_throws<fs_not_found_exception>() { files.open("nope"); };
+        }
+        test "a file used as a directory and the other way round" {
+            files := sample();
+            expect_throws<fs_wrong_kind_exception>() { files.list("README"); };
+            expect_throws<fs_wrong_kind_exception>() { files.read_file("css"); };
+            expect_throws<fs_wrong_kind_exception>() { files.write_text("README/inside", "x"); };
+            expect_throws<fs_wrong_kind_exception>() { files.write_text("css", "x"); };
+        }
+        test "both are io exceptions" {
+            files := sample();
+            expect_throws<io_exception>() { files.read_file("nope.txt"); };
+        }
+        test "a rewrite replaces the content and the size" {
+            files := sample();
+            files.write_text("README", "new");
+            expect(files.stat("README")!!.size).should_be(3);
+            expect_false(names_of(files.list("")).contains("README,README"));
+        }
+        test "what is stored is a copy" {
+            files := new memory_fs();
+            bytes := new _int8[3];
+            bytes[0] = 65;
+            files.write_file("x", bytes);
+            bytes[0] = 66;
+            expect(fs_utils.read_text(files, "x").substring(0, 1)).should_be("A");
+            got := files.read_file("x");
+            got[0] = 67;
+            expect(fs_utils.read_text(files, "x").substring(0, 1)).should_be("A");
+        }
+        test "remove a file and an empty directory" {
+            files := sample();
+            expect_true(files.remove("README"));
+            expect_false(files.remove("README"));
+            files.make_dirs("empty/inside");
+            expect_true(files.remove("empty/inside"));
+            expect_true(files.remove("empty"));
+        }
+        test "remove of a directory with files throws" {
+            files := sample();
+            expect_throws<io_exception>() { files.remove("css"); };
+        }
+        test "remove_all takes a tree" {
+            files := sample();
+            expect_true(files.remove_all("js"));
+            expect_false(fs_utils.exists(files, "js/lib/util.js"));
+            expect_false(fs_utils.exists(files, "js"));
+            expect(names_of(files.list(""))).should_be("README,css/,docs/,index.html");
+        }
+        test "the root cannot be removed" {
+            files := sample();
+            expect_throws<illegal_argument_exception>() { files.remove(""); };
+        }
+        test "frozen is read only" {
+            files := sample();
+            files.freeze();
+            expect_throws<illegal_state_exception>() { files.write_text("new", "x"); };
+            expect_throws<illegal_state_exception>() { files.remove("README"); };
+            expect(fs_utils.read_text(files, "README")).should_be("read me");
+        }
+        test "open reads the bytes" {
+            files := sample();
+            r := files.open("README");
+            expect(streams.read_all_text(r, 100)).should_be("read me");
+        }
+        test "paths are cleaned on every call" {
+            files := sample();
+            expect(fs_utils.read_text(files, "/css//./site.css")).should_be("body {}");
+            expect_throws<illegal_argument_exception>() { files.read_file("../README"); };
+        }
+        test "an empty file" {
+            files := new memory_fs();
+            files.write_file("empty", new _int8[0]);
+            expect(files.stat("empty")!!.size).should_be(0);
+            expect(fs_utils.read_text(files, "empty")).should_be("");
+        }
+        test "read_lines" {
+            files := new memory_fs();
+            files.write_text("l", "one\ntwo\r\nthree");
+            lines := fs_utils.read_lines(files, "l");
+            expect(lines.size()).should_be(3);
+            expect(lines.at(1)).should_be("two");
+        }
+        test "read_limited refuses a large file" {
+            files := sample();
+            expect(sizeof(fs_utils.read_limited(files, "README", 7))).should_be(7);
+            expect_throws<limit_exceeded_exception>() { fs_utils.read_limited(files, "README", 6); };
+        }
+    }
+
+    tests "walking" {
+        test "walk visits directories before their content in name order" {
+            files := sample();
+            seen := new list<string>();
+            count := fs_utils.walk(files, "", { e: fs_entry -> (bool) seen.add(e.path); return true; });
+            expect(count).should_be(seen.size());
+            expect(seen.at(0)).should_be("README");
+            expect(seen.at(1)).should_be("css");
+            expect(seen.at(2)).should_be("css/print.css");
+        }
+        test "a directory the visitor refuses is not entered" {
+            files := sample();
+            seen := new list<string>();
+            fs_utils.walk(files, "", { e: fs_entry -> (bool) seen.add(e.path); return e.name != "css"; });
+            expect_false(seen.contains("css/site.css"));
+            expect_true(seen.contains("js/app.js"));
+        }
+        test "walk of a part" {
+            files := sample();
+            expect(fs_utils.all_files(files, "js").size()).should_be(2);
+        }
+        test "walk of a file or a missing path throws" {
+            files := sample();
+            expect_throws<fs_wrong_kind_exception>() { fs_utils.walk(files, "README", { e: fs_entry -> true }); };
+            expect_throws<fs_not_found_exception>() { fs_utils.walk(files, "nope", { e: fs_entry -> true }); };
+        }
+        test "total_size adds the files" {
+            files := sample();
+            expect(fs_utils.total_size(files, "css")).should_be(11);
+        }
+        test "copy_tree copies a tree" {
+            files := sample();
+            target := new memory_fs();
+            expect(fs_utils.copy_tree(files, "js", target, "scripts")).should_be(2);
+            expect(fs_utils.read_text(target, "scripts/lib/util.js")).should_be("util();");
+        }
+        test "copy_tree of everything" {
+            files := sample();
+            target := new memory_fs();
+            expect(fs_utils.copy_tree(files, "", target, "")).should_be(7);
+        }
+    }
+
+    tests "sub_trees" {
+        test "a sub tree sees its directory as the root" {
+            files := sample();
+            css := fs_utils.sub(files, "css");
+            expect(names_of(css.list(""))).should_be("print.css,site.css");
+            expect(fs_utils.read_text(css, "site.css")).should_be("body {}");
+            expect(css.stat("site.css")!!.path).should_be("site.css");
+        }
+        test "a sub tree cannot reach above itself" {
+            files := sample();
+            css := fs_utils.sub(files, "css");
+            expect_throws<illegal_argument_exception>() { css.read_file("../README"); };
+        }
+        test "a sub tree of a sub tree" {
+            files := sample();
+            deep := fs_utils.sub(fs_utils.sub(files, "docs"), "a/b");
+            expect(fs_utils.read_text(deep, "deep.txt")).should_be("deep");
+        }
+        test "a missing directory throws when used" {
+            files := sample();
+            gone := fs_utils.sub(files, "gone");
+            expect_throws<fs_not_found_exception>() { gone.list(""); };
+        }
+    }
+
+    tests "glob" {
+        test "star in one level" {
+            expect(joined(fs_utils.glob(sample(), "css/*.css"))).should_be("css/print.css,css/site.css");
+        }
+        test "star alone is the top level" {
+            expect(joined(fs_utils.glob(sample(), "*"))).should_be("README,css,docs,index.html,js");
+        }
+        test "double star matches any depth including none" {
+            expect(joined(fs_utils.glob(sample(), "**/*.js"))).should_be("js/app.js,js/lib/util.js");
+        }
+        test "double star in the middle" {
+            expect(joined(fs_utils.glob(sample(), "docs/**/deep.txt"))).should_be("docs/a/b/deep.txt");
+        }
+        test "question mark and sets" {
+            expect(joined(fs_utils.glob(sample(), "js/a?p.js"))).should_be("js/app.js");
+            expect(joined(fs_utils.glob(sample(), "css/[ps]*.css"))).should_be("css/print.css,css/site.css");
+            expect(joined(fs_utils.glob(sample(), "css/[!p]*.css"))).should_be("css/site.css");
+            expect(joined(fs_utils.glob(sample(), "css/[a-o]*.css"))).should_be("");
+        }
+        test "braces choose" {
+            expect(joined(fs_utils.glob(sample(), "{css,js}/*.{css,js}"))).should_be("css/print.css,css/site.css,js/app.js");
+        }
+        test "no match is an empty list" {
+            expect(fs_utils.glob(sample(), "*.nothing").size()).should_be(0);
+        }
+        test "match_part" {
+            expect_true(fs_utils.match_part("*.txt", "a.txt"));
+            expect_true(fs_utils.match_part("*a*b*", "xxaYYbZZ"));
+            expect_false(fs_utils.match_part("*.txt", "a.txt.bak"));
+            expect_true(fs_utils.match_part("a\\*b", "a*b"));
+            expect_false(fs_utils.match_part("a\\*b", "aXb"));
+            expect_true(fs_utils.match_part("", ""));
+            expect_false(fs_utils.match_part("", "a"));
+            expect_true(fs_utils.match_part("***", ""));
+        }
+        test "a set without its end is refused" {
+            expect_throws<illegal_argument_exception>() { fs_utils.match_part("[abc", "a"); };
+        }
+        test "a glob with many stars does not take forever" {
+            name := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+            expect_false(fs_utils.match_part("*a*a*a*a*a*a*a*a*b", name.substring(0, 24)));
+        }
+    }
+
+    tests "directory_on_disk" {
+        before_each { file_utils.delete_tree("/tmp/sharp_misc2_dirfs"); }
+        after_each { file_utils.delete_tree("/tmp/sharp_misc2_dirfs"); }
+
+        test "write, list, read and remove" {
+            files := new dir_fs("/tmp/sharp_misc2_dirfs");
+            files.write_file("a/b/c.txt", "hello".data!!);
+            files.write_file("a/z.txt", "zed".data!!);
+            expect(fs_utils.read_text(files, "a/b/c.txt")).should_be("hello");
+            expect(names_of(files.list("a"))).should_be("b/,z.txt");
+            expect(files.stat("a/z.txt")!!.size).should_be(3);
+            expect_true(files.remove("a/z.txt"));
+            expect_false(files.remove("a/z.txt"));
+            expect(files.stat("a/z.txt")).should_be(null);
+        }
+        test "an empty root lists as empty after make_dirs" {
+            files := new dir_fs("/tmp/sharp_misc2_dirfs");
+            files.make_dirs("");
+            expect(files.list("").size()).should_be(0);
+        }
+        test "a missing file and a directory used as a file" {
+            files := new dir_fs("/tmp/sharp_misc2_dirfs");
+            files.write_file("d/f", "x".data!!);
+            expect_throws<fs_not_found_exception>() { files.read_file("nope"); };
+            expect_throws<fs_wrong_kind_exception>() { files.read_file("d"); };
+            expect_throws<fs_wrong_kind_exception>() { files.list("d/f"); };
+        }
+        test "it cannot leave its folder" {
+            files := new dir_fs("/tmp/sharp_misc2_dirfs");
+            expect_throws<illegal_argument_exception>() { files.read_file("../x"); };
+            expect_throws<illegal_argument_exception>() { files.write_file("a/../../x", new _int8[1]); };
+        }
+        test "open reads in pieces" {
+            files := new dir_fs("/tmp/sharp_misc2_dirfs");
+            data := new _int8[100000];
+            for(i : _int64 = 0; i < 100000; i++) { data[i] = i % 7; }
+            files.write_file("big.bin", data);
+            r := files.open("big.bin");
+            back := streams.read_all(r, 1000000);
+            r.close();
+            expect(sizeof(back)).should_be(100000);
+            expect(back[99999]).should_be(99999 % 7);
+        }
+        test "a non empty directory is not removed" {
+            files := new dir_fs("/tmp/sharp_misc2_dirfs");
+            files.write_file("d/f", "x".data!!);
+            expect_throws<io_exception>() { files.remove("d"); };
+        }
+        test "the same glob works on the disk" {
+            files := new dir_fs("/tmp/sharp_misc2_dirfs");
+            files.write_file("a/one.txt", "1".data!!);
+            files.write_file("a/b/two.txt", "2".data!!);
+            files.write_file("a/b/three.md", "3".data!!);
+            expect(joined(fs_utils.glob(files, "**/*.txt"))).should_be("a/b/two.txt,a/one.txt");
+        }
+    }
+
+    tests "zip" {
+        test "a zip archive is a file system" {
+            builder := new zip_builder();
+            builder.add("hello.txt", "hello zip");
+            builder.add("dir/inner.txt", "inner");
+            builder.add_folder("empty/");
+            files := fs_zip.of_bytes(builder.bytes());
+            expect(fs_utils.read_text(files, "hello.txt")).should_be("hello zip");
+            expect(fs_utils.read_text(files, "dir/inner.txt")).should_be("inner");
+            expect_true(fs_utils.is_directory(files, "dir"));
+            expect_true(fs_utils.is_directory(files, "empty"));
+            expect(files.stat("hello.txt")!!.size).should_be(9);
+        }
+        test "a zip file system is read only" {
+            builder := new zip_builder();
+            builder.add("a.txt", "a");
+            files := fs_zip.of_bytes(builder.bytes());
+            expect_throws<illegal_state_exception>() { files.write_text("b.txt", "b"); };
+        }
+        test "hostile names are left out" {
+            builder := new zip_builder();
+            builder.add("ok.txt", "fine");
+            builder.add("../evil.txt", "bad");
+            builder.add("a/../../evil2.txt", "bad");
+            files := fs_zip.of_bytes(builder.bytes());
+            expect(joined(fs_utils.all_files(files, ""))).should_be("ok.txt");
+        }
+        test "glob over a zip" {
+            builder := new zip_builder();
+            builder.add("a/x.txt", "x");
+            builder.add("a/y.md", "y");
+            files := fs_zip.of_bytes(builder.bytes());
+            expect(joined(fs_utils.glob(files, "a/*.txt"))).should_be("a/x.txt");
+        }
+    }
+}

@@ -1,0 +1,93 @@
+mod main;
+
+import ( std.reflect )
+
+// output:
+// 1
+// 7
+// 2
+// 3
+// 1
+// 15
+// 1
+// 0
+
+// says: warning[W1049]: `dropped_route` is not in the program, and neither is its annotation `@route`
+// never: `kept_route` is not in the program
+// never: W1050
+
+/*
+ * Annotations in the executable (doc/annotations.md 5): the program's start-up
+ * code puts on every one written in front of something that is KEPT, and
+ * nothing else.
+ *
+ *   - a function nothing calls is left out with its annotation (W1049 says so
+ *     when the program is built) - unless `@keep` stands in front of it, which
+ *     keeps it like a use would;
+ *   - a class marked `@keep` stays whole, used by nothing;
+ *   - the three annotations the compiler acts on are annotations like any
+ *     other at run time: `@deprecated("...")` is read back with its reason.
+ *
+ * The classes are found by an object of them (`reflect.of(object)`), which
+ * keeps nothing by itself - `reflect.of<t>()` would keep all of t.
+ */
+annotation route(path: string, weight: _int64 = 7) on function
+
+class user {
+    name : string = "ann";
+
+    @route("/kept") @keep
+    def kept_route() : string { return "kept"; }
+
+    @route("/dropped")
+    def dropped_route() : string { return "dropped"; }
+
+    @deprecated("use full_name()")
+    def display_name() : string { return name; }
+
+    @suppress("W1050")
+    def full_name() : string { return display_name(); }
+}
+
+@keep
+class kept_whole {
+    a : _int64 = 1;
+    @route("/one", 1) def one() { }
+    @route("/two", 2) def two() { }
+}
+
+def main() {
+    someone := new user();
+    shape := reflect.of(someone)!!;
+
+    routes : _int64 = 0;
+    weight : _int64 = 0;
+    foreach(function in shape.functions()) {
+        with(function.find<route>()) as found {
+            routes++;
+            weight += found.weight;
+        }
+    }
+    show(routes);                   // 1: kept_route. dropped_route is not in the program
+    show(weight);                   // 7: the default
+
+    // the class nothing uses is there, with both functions and their annotations
+    whole := reflect.find("main#kept_whole")!!;
+    kept : _int64 = 0;
+    total : _int64 = 0;
+    foreach(function in whole.functions()) {
+        with(function.find<route>()) as found {
+            kept++;
+            total += found.weight;
+        }
+    }
+    show(kept);                     // 2
+    show(total);                    // 3
+
+    // the compiler's own annotations are readable too
+    old := shape.function("display_name")!!;
+    show(old.has<deprecated>() ? 1 : 0);                            // 1
+    show(sizeof(old.find<deprecated>()!!.reason.data) + (someone.full_name() == "ann" ? 0 : 100));     // 15: "use full_name()"
+    show(shape.function("full_name")!!.has<suppress>() ? 1 : 0);    // 1
+    show(shape.function("full_name")!!.has<deprecated>() ? 1 : 0);  // 0
+}

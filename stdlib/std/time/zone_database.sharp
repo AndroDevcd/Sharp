@@ -1,0 +1,226 @@
+mod std.time;
+
+import ( std.io )
+
+/**
+ * The reader of the time zone database that is bundled with the library (zone_database_data.sharp), and the one
+ * place that knows which zone names exist. You rarely call it: zone_id.of(...) and zone_id.available_ids() are
+ * the front door. It answers three questions:
+ *
+ *     zone_database.release()                   // "2026f": the release of the IANA database in this library
+ *     zone_database.has_zone("Europe/Paris")    // true
+ *     zone_database.windows_zone("W. Europe Standard Time")   // "Europe/Berlin" (CLDR's choice), or null
+ *
+ * HOW IT IS BUILT. The IANA time zone database (tzdata, public domain) is compiled by tools/tzdata/generate_zone_data.py
+ * into ONE Sharp source of constant strings: a name index and one compact "body" per zone (its offsets, its
+ * transitions and the POSIX rule that continues them into the far future). Nothing is read from the operating system
+ * - Windows and Linux give the same answers - and no file has to be found at run time, so it works from an
+ * installed library, a project or a test alike. The bodies are decoded on demand, one zone at a time, when
+ * the first time somebody asks for its rules; the index (about 600 names) is built on the first question.
+ * The whole database is some 140 KB of source; the history before the year ~ -34,000 is dropped (that only removes the
+ * "big bang" marker); everything from the local mean times of the 1800s onward is kept.
+ *
+ * Limits: the database is a snapshot. A government that changes its rules after this release is not known until
+ * the library is regenerated (see doc/TIME_ZONES.md). Names are matched exactly (case counts), as in java.time.
+ */
+class zone_database {
+    /** the zone name -> where its body starts in zone_database_data.bodies; built on the first use */
+    private static positions : hash_map<string, _int64>?;
+    /** the abbreviations CET, EST, +0530 ... ; built on the first use */
+    private static abbreviation_list : string[]?;
+    /** Windows zone name -> IANA zone */
+    private static windows_names : hash_map<string, string>?;
+    /** the zones already decoded; also the lock of this class */
+    private static decoded : hash_map<string, zone_rules> = new hash_map<string, zone_rules>();
+
+    /** the release of the IANA time zone database in this library, such as "2026f" */
+    static def release() : string {
+        return zone_database_data.release;
+    }
+
+    private static def index() : hash_map<string, _int64> {
+        found : hash_map<string, _int64>? = positions;
+        if(found != null) {
+            return found!!;
+        }
+        lock(decoded) {
+            if(positions == null) {
+                map := new hash_map<string, _int64>();
+                text : string = zone_database_data.index;
+                parts : list<string> = io_strings.split(text, ',');
+                for(i : _int64 = 0; i < parts.size(); i++) {
+                    pair : list<string> = io_strings.split(parts.at(i), '=');
+                    map.put(pair.at(0), io_strings.parse_int(pair.at(1)));
+                }
+                positions = map;
+            }
+            found = positions;
+        }
+        return found!!;
+    }
+
+    /** true when the database knows a zone with exactly this name */
+    static def has_zone(id: string) : bool {
+        return index().contains_key(id);
+    }
+
+    /** the names of all zones, sorted (about 600: regions such as "Europe/Paris" and the old short names such as "EST") */
+    static def zone_names() : list<string> {
+        names := new list<string>();
+        keys : list<string> = index().keys();
+        for(i : _int64 = 0; i < keys.size(); i++) {
+            names.add(keys.at(i));
+        }
+        sort_names(names);
+        return names;
+    }
+
+    private static def sort_names(names: list<string>) {
+        // insertion sort over merged runs is overkill for 600 names: a plain shell sort by bytes
+        n : _int64 = names.size();
+        gap : _int64 = n / 2;
+        while(gap > 0) {
+            for(i : _int64 = gap; i < n; i++) {
+                held : string = names.at(i);
+                j : _int64 = i;
+                while(j >= gap && compare_text(names.at(j - gap), held) > 0) {
+                    names.put(j, names.at(j - gap));
+                    j -= gap;
+                }
+                names.put(j, held);
+            }
+            gap = gap / 2;
+        }
+    }
+
+    /** -1, 0 or 1: byte by byte order of two texts */
+    static def compare_text(a: string, b: string) : _int64 {
+        na : _int64 = sizeof(a.data);
+        nb : _int64 = sizeof(b.data);
+        common : _int64 = na;
+        if(nb < na) { common = nb; }
+        for(i : _int64 = 0; i < common; i++) {
+            x : _int64 = a.data!![i];
+            y : _int64 = b.data!![i];
+            if(x != y) {
+                if(x < y) { return 0 - 1; }
+                return 1;
+            }
+        }
+        if(na < nb) { return 0 - 1; }
+        if(na > nb) { return 1; }
+        return 0;
+    }
+
+    /** the abbreviation with this number (the data refers to them by number) */
+    static def abbreviation(number: _int64) : string {
+        list_of : string[]? = abbreviation_list;
+        if(list_of == null) {
+            lock(decoded) {
+                if(abbreviation_list == null) {
+                    parts : list<string> = io_strings.split(zone_database_data.abbreviations, '|');
+                    made := new string[parts.size()];
+                    for(i : _int64 = 0; i < parts.size(); i++) {
+                        made[i] = parts.at(i);
+                    }
+                    abbreviation_list = made;
+                }
+                list_of = abbreviation_list;
+            }
+        }
+        return list_of!![number];
+    }
+
+    /**
+     * The rules of the zone `id`, decoded (once) from the data; null when there is no such zone.
+     * The result is shared: rules are immutable.
+     */
+    static def rules_of(id: string) : zone_rules? {
+        cached : zone_rules? = null;
+        position : _int64 = index().at_or_default(id, 0 - 1);
+        if(position < 0) {
+            return null;
+        }
+        lock(decoded) {
+            cached = decoded.at(id);
+            if(cached == null) {
+                cached = zone_rules.decode(new zone_digits(zone_database_data.bodies, position));
+                decoded.put(id, cached!!);
+            }
+        }
+        return cached;
+    }
+
+    /**
+     * The IANA zone that Windows' zone name stands for, by the Unicode CLDR table (its "primary" zone: the Windows
+     * name "W. Europe Standard Time" is Europe/Berlin), or null for a name the table does not have.
+     */
+    static def windows_zone(windows_name: string) : string? {
+        table : hash_map<string, string>? = windows_names;
+        if(table == null) {
+            lock(decoded) {
+                if(windows_names == null) {
+                    made := new hash_map<string, string>();
+                    parts : list<string> = io_strings.split(zone_database_data.windows, ';');
+                    for(i : _int64 = 0; i < parts.size(); i++) {
+                        pair : list<string> = io_strings.split(parts.at(i), '=');
+                        if(pair.size() == 2) {
+                            made.put(pair.at(0), pair.at(1));
+                        }
+                    }
+                    windows_names = made;
+                }
+                table = windows_names;
+            }
+        }
+        return table!!.at(windows_name);
+    }
+}
+
+/**
+ * Reads the numbers of a zone body: a varint in 6-bit digits (see tools/tzdata/generate_zone_data.py). Internal to
+ * the library: a zone_digits is a cursor on one of the data strings.
+ */
+class zone_digits {
+    private bytes : _int8[]?;
+    private at : _int64;
+
+    zone_digits(text: string, start: _int64) {
+        bytes = text.data;
+        at = start;
+    }
+
+    /** the value of a digit character: A-Z 0-25, a-z 26-51, 0-9 52-61, + 62, - 63 */
+    private static def digit_value(ch: _int64) : _int64 {
+        if(ch >= 'A' && ch <= 'Z') { return ch - 'A'; }
+        if(ch >= 'a' && ch <= 'z') { return ch - 'a' + 26; }
+        if(ch >= '0' && ch <= '9') { return ch - '0' + 52; }
+        if(ch == '+') { return 62; }
+        return 63;
+    }
+
+    /** the next number, not negative */
+    def unsigned() : _int64 {
+        total : _int64 = 0;
+        scale : _int64 = 1;
+        while(true) {
+            d : _int64 = digit_value(bytes!![at]);
+            at++;
+            total += (d % 32) * scale;
+            if(d < 32) {
+                return total;
+            }
+            scale = scale * 32;
+        }
+        return total;
+    }
+
+    /** the next number, zig-zag coded: 0, -1, 1, -2, 2 ... are 0, 1, 2, 3, 4 ... */
+    def signed() : _int64 {
+        u : _int64 = unsigned();
+        if(u % 2 == 0) {
+            return u / 2;
+        }
+        return 0 - (u + 1) / 2;
+    }
+}

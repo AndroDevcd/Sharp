@@ -1,0 +1,245 @@
+mod std.image;
+
+import ( std.io )
+
+/**
+ * WHAT A PICTURE FILE IS, from its header: the format, the size, the number of frames and (JPEG) the EXIF orientation -
+ * WITHOUT decoding a pixel. It is read in Sharp (it needs no native library), takes microseconds, and is what
+ * image.decode asks before it allocates anything.
+ *
+ *     info := image_info.of(file_bytes);
+ *     if(info.pixels() > 4000000) { println("too large for this page"); }
+ *     println(info.format + " " + info.width + "x" + info.height);        // jpeg 4032x3024
+ *
+ * The format is found by the MAGIC BYTES, never by the file name: "png", "jpeg", "gif" or "bmp".
+ *
+ * `orientation` is the EXIF value 1 to 8 of a JPEG that says how the camera was held (1: as it is, 6: turn 90 clockwise to
+ * see it upright, 3: 180, 8: 90 counter-clockwise; 2, 4, 5, 7 are the mirrored ones); 1 for every file that has none.
+ * image.decode_upright applies it. Width and height are the stored ones (before the turn). ICC colour profiles and other
+ * metadata are not read: the pixels come back as stored, no colour management.
+ *
+ * Reading is strict about what it needs and honest about the rest: a file that is cut off before the size is known, or
+ * whose header is nonsense, throws image_exception.
+ */
+class image_info {
+    /** "png", "jpeg", "gif" or "bmp" */
+    format : string;
+    width : _int64;
+    height : _int64;
+    /** 1 except for an animated GIF */
+    frames : _int64 = 1;
+    /** the EXIF orientation of a JPEG, 1 to 8; 1 when there is none */
+    orientation : _int64 = 1;
+    /** the file says some pixels can be transparent (PNG with alpha or tRNS, GIF with a transparent colour) */
+    has_alpha : bool = false;
+    /** GIF: the loop count of its NETSCAPE block (0 forever), -1 when it has none (plays once) */
+    loops : _int64 = -1;
+
+    image_info(format: string, width: _int64, height: _int64) {
+        self->format = format;
+        self->width = width;
+        self->height = height;
+    }
+
+    /** width * height (a number that cannot overflow: for sizes beyond 4.6e18 pixels it says 4611686018427387903) */
+    def pixels() : _int64 {
+        if(height > 0 && width > 4611686018427387903 / height) { return 4611686018427387903; }
+        return width * height;
+    }
+
+    def is_animated() : bool { return frames > 1; }
+
+    private static def u8(b: _int8[], at: _int64) : _int64 { return b[at] & 0xff; }
+    private static def be16(b: _int8[], at: _int64) : _int64 { return (u8(b, at) << 8) | u8(b, at + 1); }
+    private static def le16(b: _int8[], at: _int64) : _int64 { return u8(b, at) | (u8(b, at + 1) << 8); }
+    private static def be32(b: _int8[], at: _int64) : _int64 { return (be16(b, at) << 16) | be16(b, at + 2); }
+    private static def le32(b: _int8[], at: _int64) : _int64 { return le16(b, at) | (le16(b, at + 2) << 16); }
+
+    /** "png", "jpeg", "gif" or "bmp" by the first bytes of `bytes`; null when they are none of those */
+    static def format_of(bytes: _int8[]?) : string? {
+        if(bytes == null) { return null; }
+        b : _int8[] = bytes!!;
+        n := sizeof(b);
+        if(n >= 8 && u8(b, 0) == 0x89 && u8(b, 1) == 0x50 && u8(b, 2) == 0x4E && u8(b, 3) == 0x47) { return "png"; }
+        if(n >= 3 && u8(b, 0) == 0xFF && u8(b, 1) == 0xD8 && u8(b, 2) == 0xFF) { return "jpeg"; }
+        if(n >= 6 && u8(b, 0) == 0x47 && u8(b, 1) == 0x49 && u8(b, 2) == 0x46 && u8(b, 3) == 0x38) { return "gif"; }
+        if(n >= 2 && u8(b, 0) == 0x42 && u8(b, 1) == 0x4D) { return "bmp"; }
+        return null;
+    }
+
+    /**
+     * The header of `bytes` read. Throws image_exception when they are not a PNG, JPEG, GIF or BMP, or the header is cut off
+     * or nonsense.
+     */
+    static def of(bytes: _int8[]?) : image_info {
+        format := format_of(bytes);
+        if(format == null) { throw new image_exception("not a picture the library knows (PNG, JPEG, GIF and BMP are)"); }
+        b : _int8[] = bytes!!;
+        info : image_info? = null;
+        if(format == "png") { info = of_png(b); }
+        else if(format == "jpeg") { info = of_jpeg(b); }
+        else if(format == "gif") { info = of_gif(b); }
+        else { info = of_bmp(b); }
+        made : image_info = info!!;
+        if(made.width <= 0 || made.height <= 0) { throw new image_exception("the " + format + " has no size"); }
+        return made;
+    }
+
+    private static def of_png(b: _int8[]) : image_info {
+        n := sizeof(b);
+        if(n < 33 || be32(b, 8) != 13 || be32(b, 12) != 0x49484452) { throw new image_exception("the PNG has no header (IHDR) where it must be"); }
+        info := new image_info("png", be32(b, 16), be32(b, 20));
+        if(info.width > 2147483647 || info.height > 2147483647) { throw new image_exception("the PNG has a size that the format does not allow (more than 2^31 - 1)"); }
+        color_type := u8(b, 25);
+        if(color_type == 4 || color_type == 6) { info.has_alpha = true; }
+        // the chunks before the pixels: a tRNS chunk makes a palette or gray PNG transparent in places
+        at : _int64 = 33;
+        while(at + 12 <= n) {
+            length := be32(b, at);
+            kind := be32(b, at + 4);
+            if(kind == 0x49444154) { break; }
+            if(kind == 0x74524E53) { info.has_alpha = true; }
+            at = at + 12 + length;
+        }
+        return info;
+    }
+
+    private static def is_start_of_frame(marker: _int64) : bool {
+        return marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC;
+    }
+
+    private static def of_jpeg(b: _int8[]) : image_info {
+        n := sizeof(b);
+        at : _int64 = 2;
+        width : _int64 = 0;
+        height : _int64 = 0;
+        orientation : _int64 = 1;
+        found := false;
+        while(at + 4 <= n) {
+            if(u8(b, at) != 0xFF) { throw new image_exception("the JPEG has a byte where a marker must be (at " + at + ")"); }
+            marker := u8(b, at + 1);
+            if(marker == 0xFF) { at++; continue; }
+            if(marker == 0xD8 || marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) { at = at + 2; continue; }
+            if(marker == 0xD9 || marker == 0xDA) { break; }
+            length := be16(b, at + 2);
+            if(length < 2) { throw new image_exception("the JPEG has a block with an impossible length"); }
+            if(is_start_of_frame(marker)) {
+                if(length < 8 || at + 9 > n) { throw new image_exception("the JPEG is cut off in its header"); }
+                if(!found) {
+                    height = be16(b, at + 5);
+                    width = be16(b, at + 7);
+                    found = true;
+                }
+            } else if(marker == 0xE1 && at + 2 + length <= n) {
+                o := exif_orientation(b, at + 4, at + 2 + length);
+                if(o > 0) { orientation = o; }
+            }
+            at = at + 2 + length;
+        }
+        if(!found) { throw new image_exception("the JPEG has no frame header (it is cut off)"); }
+        info := new image_info("jpeg", width, height);
+        info.orientation = orientation;
+        return info;
+    }
+
+    /** the orientation of the EXIF block in b[from, to), 0 when there is none or it is not sane */
+    private static def exif_orientation(b: _int8[], from: _int64, to: _int64) : _int64 {
+        if(to - from < 14) { return 0; }
+        if(u8(b, from) != 0x45 || u8(b, from + 1) != 0x78 || u8(b, from + 2) != 0x69 || u8(b, from + 3) != 0x66 || u8(b, from + 4) != 0 || u8(b, from + 5) != 0) { return 0; }
+        tiff := from + 6;
+        little := u8(b, tiff) == 0x49 && u8(b, tiff + 1) == 0x49;
+        big := u8(b, tiff) == 0x4D && u8(b, tiff + 1) == 0x4D;
+        if(!little && !big) { return 0; }
+        first : _int64 = little ? le32(b, tiff + 4) : be32(b, tiff + 4);
+        ifd := tiff + first;
+        if(first < 8 || ifd + 2 > to) { return 0; }
+        count : _int64 = little ? le16(b, ifd) : be16(b, ifd);
+        if(count > 1000) { count = 1000; }
+        for(i : _int64 = 0; i < count; i++) {
+            entry := ifd + 2 + i * 12;
+            if(entry + 12 > to) { return 0; }
+            tag : _int64 = little ? le16(b, entry) : be16(b, entry);
+            if(tag == 0x0112) {
+                value : _int64 = little ? le16(b, entry + 8) : be16(b, entry + 8);
+                if(value >= 1 && value <= 8) { return value; }
+                return 0;
+            }
+        }
+        return 0;
+    }
+
+    private static def of_gif(b: _int8[]) : image_info {
+        n := sizeof(b);
+        if(n < 13) { throw new image_exception("the GIF is cut off in its header"); }
+        info := new image_info("gif", le16(b, 6), le16(b, 8));
+        at : _int64 = 13;
+        if((u8(b, 10) & 0x80) != 0) { at = at + 3 * (2 << (u8(b, 10) & 7)); }
+        frames : _int64 = 0;
+        done := false;
+        while(!done) {
+            if(at >= n) { throw new image_exception("the GIF is cut off"); }
+            block := u8(b, at);
+            at++;
+            if(block == 0x3B) { done = true; }
+            else if(block == 0x21) {
+                if(at >= n) { throw new image_exception("the GIF is cut off"); }
+                label := u8(b, at);
+                at++;
+                if(label == 0xF9 && at + 5 < n && u8(b, at) == 4 && (u8(b, at + 1) & 1) != 0) { info.has_alpha = true; }
+                if(label == 0xFF && at + 15 < n && u8(b, at) == 11 && u8(b, at + 12) == 3 && u8(b, at + 13) == 1) {
+                    info.loops = le16(b, at + 14);
+                }
+                at = skip_blocks(b, at);
+            } else if(block == 0x2C) {
+                if(at + 9 > n) { throw new image_exception("the GIF is cut off"); }
+                flags := u8(b, at + 8);
+                at = at + 9;
+                if((flags & 0x80) != 0) { at = at + 3 * (2 << (flags & 7)); }
+                at++;
+                at = skip_blocks(b, at);
+                frames++;
+                if(frames > image_limits.max_frames) { throw new image_limit_exception("the GIF has more than " + image_limits.max_frames + " frames"); }
+            } else {
+                throw new image_exception("the GIF has a block that is not known (" + block + ")");
+            }
+        }
+        if(frames == 0) { throw new image_exception("the GIF has no picture in it"); }
+        info.frames = frames;
+        return info;
+    }
+
+    /** past the data blocks that begin at `at` (each a length byte and that many bytes, ended by a zero length) */
+    private static def skip_blocks(b: _int8[], at: _int64) : _int64 {
+        n := sizeof(b);
+        position := at;
+        while(true) {
+            if(position >= n) { throw new image_exception("the GIF is cut off"); }
+            length := u8(b, position);
+            position++;
+            if(length == 0) { return position; }
+            position = position + length;
+            if(position > n) { throw new image_exception("the GIF is cut off"); }
+        }
+        return position;
+    }
+
+    private static def of_bmp(b: _int8[]) : image_info {
+        n := sizeof(b);
+        if(n < 26) { throw new image_exception("the BMP is cut off in its header"); }
+        header := le32(b, 14);
+        width : _int64 = 0;
+        height : _int64 = 0;
+        if(header == 12) {
+            width = le16(b, 18);
+            height = le16(b, 20);
+        } else {
+            if(n < 30 || header < 40) { throw new image_exception("the BMP has a header that is not known"); }
+            width = le32(b, 18);
+            height = le32(b, 22);
+            // (32-bit two's complement: a negative height is a picture stored from the top)
+            if(width >= 0x80000000) { width = width - 0x100000000; }
+            if(height >= 0x80000000) { height = 0x100000000 - height; }
+        }
+        return new image_info("bmp", width, height);
+    }
+}

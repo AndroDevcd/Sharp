@@ -69,9 +69,10 @@ object SharpTokenKinds {
     @JvmField val TESTING_WORD = SharpTokenType("TESTING_WORD")         // tests, test, expect, given, verify ...
     @JvmField val C_TYPE = SharpTokenType("C_TYPE")                     // c_int, c_float, pointer ... (std.c)
     @JvmField val CONTEXT_KEYWORD = SharpTokenType("CONTEXT_KEYWORD")   // extern "library" { }
+    @JvmField val ANNOTATION_NAME = SharpTokenType("ANNOTATION_NAME")   // the name after `@` in front of a declaration: @json, @std.net#route
 
     /** every kind a NAME can have: a plain identifier, or one of those above (they are still names) */
-    @JvmField val NAMES = TokenSet.create(IDENTIFIER, BUILT_IN_CALL, TESTING_WORD, C_TYPE, CONTEXT_KEYWORD)
+    @JvmField val NAMES = TokenSet.create(IDENTIFIER, BUILT_IN_CALL, TESTING_WORD, C_TYPE, CONTEXT_KEYWORD, ANNOTATION_NAME)
 
     // ---- punctuation
     @JvmField val LBRACE = SharpTokenType("LBRACE")

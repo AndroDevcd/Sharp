@@ -13,6 +13,8 @@
  *     parameterHints   the name of the parameter in front of an argument that is a bare value (a
  *                      number, a text, `true`, `null`): the arguments nobody can read without
  *                      opening the function. Calls with one parameter are left alone (`println("x")`).
+ *                      The values of an annotation written by position get theirs the same way:
+ *                      `@route("/users", "POST")` is shown as `@route(path: "/users", method: "POST")`.
  *
  *   Pure functions over a FileView. The compiler's offsets are moved onto the text now; a hint
  *   whose place was edited is dropped until the next check - never drawn somewhere else.
@@ -66,6 +68,10 @@ object InlayModel {
         val old = view.snapshot ?: return emptyList()
         val hints = ArrayList<Hint>()
         for (use in bodies.uses()) {
+            if (use.kind == 1) {
+                annotationHints(view, old, use.file to use.node, use.to, hints)
+                continue
+            }
             if (use.kind != 3 && use.kind != 4) continue
             val function = view.index.declarations[use.file to use.node] as? FunctionInfo ?: continue
             if (function.isOperator || function.parameters.size < 2) continue
@@ -81,6 +87,22 @@ object InlayModel {
     }
 }
 
+/**
+ * `@route("/users", "POST")`: the name of each value written by position, in front of it. Values
+ * written by name (`path: "/users"`) say it themselves; an annotation takes them all one way or the other.
+ */
+private fun annotationHints(view: FileView, old: String, target: Pair<Int, Int>, nameEnd: Int, into: MutableList<Hint>) {
+    val annotation = view.index.declarations[target] as? sharp.ide.index.ClassInfo ?: return
+    if (!annotation.isAnnotation || annotation.annotationValues.isEmpty()) return
+    val arguments = Arguments.after(old, nameEnd) ?: return
+    if (arguments.any { Arguments.isNamed(it.text) }) return
+    for ((index, argument) in arguments.withIndex()) {
+        val value = annotation.annotationValues.getOrNull(index) ?: break
+        val now = view.toCurrent(argument.from) ?: continue
+        into.add(Hint(now, value.name + ":"))
+    }
+}
+
 /** One argument of a call: where it starts and its text, without the white space around it. */
 class Argument(val from: Int, val text: String)
 
@@ -89,6 +111,11 @@ object Arguments {
     private val bareValue = Regex("-?[0-9][0-9A-Za-z_.]*|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|true|false|null|nil")
 
     fun isBareValue(text: String): Boolean = bareValue.matches(text)
+
+    private val named = Regex("[A-Za-z_][A-Za-z0-9_]*\\s*:(?!=).*", RegexOption.DOT_MATCHES_ALL)
+
+    /** `path: "/users"`: a value of an annotation written with its name. */
+    fun isNamed(text: String): Boolean = named.matches(text)
 
     /** The arguments of the call whose name ends at `nameEnd`; null when no `(` follows (type arguments in between are stepped over). */
     fun after(text: String, nameEnd: Int): List<Argument>? {

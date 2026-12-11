@@ -1,0 +1,207 @@
+mod std.net;
+
+import ( std.io )
+
+/**
+ * SECURITY HEADERS for every answer of an http_server: the browser's protections, switched on in one place
+ *
+ *      guard := security_headers.defaults();
+ *      guard.content_security_policy("default-src 'self'; img-src 'self' data:");
+ *      guard.hsts(31536000, true, false);             // Strict-Transport-Security: only over https (see below)
+ *      guard.install(server);                         // an after hook: adds what the handler did not set itself
+ *
+ * `defaults()` sets:
+ *      X-Content-Type-Options: nosniff                       the browser does not guess a type
+ *      X-Frame-Options: DENY                                 no page may frame this one (clickjacking) - `frame_options("SAMEORIGIN")` to allow your own
+ *      Referrer-Policy: strict-origin-when-cross-origin      other sites see only the origin, and only over https
+ *      Cross-Origin-Opener-Policy: same-origin               no window shared with other sites' pages
+ *
+ * and you add: `content_security_policy(text)`, `permissions_policy("camera=(), microphone=()")`, `cross_origin_resource_policy("same-site")`,
+ * `cross_origin_embedder_policy("require-corp")`, `header(name, value)`, and `hsts(max_age_seconds, include_subdomains, preload)`.
+ *
+ * A HEADER THE HANDLER SET ITSELF STAYS (the policy of one page is the page's business) unless `override_handlers(true)`.
+ *
+ * HSTS is a promise about https, and http_server speaks plain HTTP (a proxy does the TLS), so the header is written only when the request says it
+ * came in over https: `X-Forwarded-Proto: https`, which is read when `trust_forwarded_proto(true)` (say so only behind a proxy that sets or strips that header);
+ * `hsts_always()` writes it without looking. `preload` needs max-age of at least 31536000 and include_subdomains (the preload list's rule; illegal_argument_exception otherwise).
+ * Values may not hold a CR or LF (illegal_argument_exception).
+ *
+ * LIMIT: the after hooks of http_server do not run for a handler that throws (http_error, 500): those answers lack these headers until the server's
+ * dispatch runs the after hooks in its catch blocks too.
+ *
+ *      Node: helmet. Go: unrolled/secure. Java: Spring Security's header writers.
+ */
+class security_headers {
+    private names := new list<string>();
+    private values := new list<string>();
+    private force : bool = false;
+    private hsts_value : string = "";
+    private hsts_whenever : bool = false;
+    private believe_proxy : bool = false;
+
+    /** nothing set */
+    security_headers() {
+    }
+
+    /** the four headers in the list at the top of this class */
+    static def defaults() : security_headers {
+        made := new security_headers();
+        made.header("X-Content-Type-Options", "nosniff");
+        made.header("X-Frame-Options", "DENY");
+        made.header("Referrer-Policy", "strict-origin-when-cross-origin");
+        made.header("Cross-Origin-Opener-Policy", "same-origin");
+        return made;
+    }
+
+    /** a header of any name; the same name set twice keeps the last value */
+    def header(name: string, value: string) : self {
+        mail_mime.check_header(name, value);
+        for(i : _int64 = 0; i < names.size(); i++) {
+            if(io_strings.equals_ignore_case(names.at(i), name)) { values.put(i, value); return self; }
+        }
+        names.add(name);
+        values.add(value);
+        return self;
+    }
+
+    def content_security_policy(policy: string) : self { return header("Content-Security-Policy", policy); }
+    def frame_options(value: string) : self { return header("X-Frame-Options", value); }
+    def referrer_policy(value: string) : self { return header("Referrer-Policy", value); }
+    def permissions_policy(value: string) : self { return header("Permissions-Policy", value); }
+    def cross_origin_opener_policy(value: string) : self { return header("Cross-Origin-Opener-Policy", value); }
+    def cross_origin_resource_policy(value: string) : self { return header("Cross-Origin-Resource-Policy", value); }
+    def cross_origin_embedder_policy(value: string) : self { return header("Cross-Origin-Embedder-Policy", value); }
+
+    /** Strict-Transport-Security (see the top of this class for when it is written) */
+    def hsts(max_age_seconds: _int64, include_subdomains: bool, preload: bool) : self {
+        if(max_age_seconds < 0) { throw new illegal_argument_exception("hsts: max age is not negative"); }
+        if(preload && (max_age_seconds < 31536000 || !include_subdomains)) { throw new illegal_argument_exception("hsts: preload needs max-age of at least 31536000 and include_subdomains"); }
+        hsts_value = "max-age=" + max_age_seconds + (include_subdomains ? "; includeSubDomains" : "") + (preload ? "; preload" : "");
+        return self;
+    }
+
+    /** write HSTS on every answer, whatever the request came in over */
+    def hsts_always() : self { hsts_whenever = true; return self; }
+
+    /** believe `X-Forwarded-Proto: https` for HSTS (only behind a proxy that you trust to set it) */
+    def trust_forwarded_proto(yes: bool) : self { believe_proxy = yes; return self; }
+
+    /** a header the handler set may be replaced (false) */
+    def override_handlers(yes: bool) : self { force = yes; return self; }
+
+    /** register with the server (an after hook) */
+    def install(server: http_server) {
+        me : security_headers = self;
+        server.after({ call -> me.apply(call) });
+    }
+
+    /** add the headers to the answer of `call` (the after hook) */
+    def apply(call: http_exchange) {
+        if(!call.is_answered()) { return; }
+        out : http_headers = call.answered_headers();
+        for(i : _int64 = 0; i < names.size(); i++) {
+            if(force || !out.has(names.at(i))) { out.put(names.at(i), values.at(i)); }
+        }
+        if(sizeof(hsts_value.data) > 0 && (force || !out.has("Strict-Transport-Security"))) {
+            secure : bool = hsts_whenever;
+            if(!secure && believe_proxy) { secure = io_strings.to_lower(io_strings.trim(call.header("X-Forwarded-Proto") ?: "")) == "https"; }
+            if(secure) { out.put("Strict-Transport-Security", hsts_value); }
+        }
+    }
+}
+
+/**
+ * LIMITS ON THE REQUEST, before a route sees it: path length, header sizes, body size by path, methods
+ *
+ *      limits := new request_limits();
+ *      limits.most_body(1024 * 1024);                      // 1 MB for every request ...
+ *      limits.most_body("/upload", 100 * 1024 * 1024);     // ... but 100 MB under /upload (the longest matching prefix wins)
+ *      limits.most_path(2048).most_headers(100).most_header_size(8192);
+ *      limits.methods("GET, POST, PUT, DELETE, OPTIONS");  // anything else is a 405 with `Allow`
+ *      limits.install(server);                             // a before hook; install it first
+ *
+ * The answers: 414 (path too long), 431 (too many headers, or one value too long), 413 (body larger than the limit that fits the path), 405 (method).
+ * Each is a plain text; no handler runs.
+ *
+ * WHAT THIS CANNOT DO: http_server reads a request's whole body before any hook runs, so these limits answer for it but do not save the memory of reading it.
+ * The server's own `most_body` (16 MB) is the hard limit that stops the reading; use this class to hold single paths to less, and a smaller `most_body` on the
+ * server for the rest. Request ids and access logs are not here: std.log's access_log does them.
+ */
+class request_limits {
+    private path_limit : _int64 = 8192;
+    private headers_limit : _int64 = 200;
+    private header_size_limit : _int64 = 16384;
+    private body_default : _int64 = 0 - 1;
+    private body_prefixes := new list<string>();
+    private body_limits := new list<_int64>();
+    private allowed := new list<string>();
+    private allowed_text : string = "";
+
+    def most_path(characters: _int64) : self { path_limit = characters; return self; }
+    def most_headers(count: _int64) : self { headers_limit = count; return self; }
+    def most_header_size(characters: _int64) : self { header_size_limit = characters; return self; }
+    /** the largest body of every request (below 0: no limit of this class) */
+    def most_body(bytes: _int64) : self { body_default = bytes; return self; }
+    /** the largest body of the requests whose path begins with `prefix` */
+    def most_body(prefix: string, bytes: _int64) : self {
+        body_prefixes.add(prefix);
+        body_limits.add(bytes);
+        return self;
+    }
+
+    /** the methods that are served ("GET, POST"); others are 405. Without this call every method is */
+    def methods(list_text: string) : self {
+        mail_mime.check_value(list_text, "the method list");
+        allowed.clear();
+        items := io_strings.split(list_text, ',');
+        for(i : _int64 = 0; i < items.size(); i++) {
+            item : string = io_strings.to_upper(io_strings.trim(items.at(i)));
+            if(sizeof(item.data) > 0) { allowed.add(item); }
+        }
+        allowed_text = io_strings.join(allowed, ", ");
+        return self;
+    }
+
+    /** register with the server (a before hook) */
+    def install(server: http_server) {
+        me : request_limits = self;
+        server.before({ call -> me.apply(call) });
+    }
+
+    /** the limit of the body for a path: the longest prefix that fits, else the general one */
+    def body_limit_for(where: string) : _int64 {
+        best : _int64 = 0 - 1;
+        best_length : _int64 = 0 - 1;
+        for(i : _int64 = 0; i < body_prefixes.size(); i++) {
+            prefix : string = body_prefixes.at(i);
+            if(io_strings.starts_with(where, prefix) && sizeof(prefix.data) > best_length) { best = body_limits.at(i); best_length = sizeof(prefix.data); }
+        }
+        if(best_length >= 0) { return best; }
+        return body_default;
+    }
+
+    /** answer the request when it is over a limit (the before hook) */
+    def apply(call: http_exchange) {
+        if(call.is_answered()) { return; }
+        if(allowed.size() > 0) {
+            ok : bool = false;
+            for(i : _int64 = 0; i < allowed.size(); i++) { if(allowed.at(i) == call.method()) { ok = true; } }
+            if(!ok) { call.status(405).header("Allow", allowed_text).text("method not allowed"); return; }
+        }
+        if(path_limit > 0 && sizeof(call.path().data) > path_limit) { call.status(414).text("the address is too long"); return; }
+        heads : http_headers = call.headers();
+        if(headers_limit > 0 && heads.size() > headers_limit) { call.status(431).text("too many headers"); return; }
+        if(header_size_limit > 0) {
+            for(i : _int64 = 0; i < heads.size(); i++) {
+                if(sizeof(heads.value_at(i).data) > header_size_limit) { call.status(431).text("a header is too large"); return; }
+            }
+        }
+        wanted : _int64 = body_limit_for(call.path());
+        if(wanted >= 0) {
+            declared : string = io_strings.trim(heads.find_or("Content-Length", "0"));
+            size : _int64 = sizeof(call.body_bytes());
+            if(io_strings.is_int(declared) && io_strings.parse_int(declared) > size) { size = io_strings.parse_int(declared) as _int64; }
+            if(size > wanted) { call.status(413).text("the body is too large for this address (" + wanted + " bytes at most)"); }
+        }
+    }
+}

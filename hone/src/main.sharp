@@ -1,0 +1,18 @@
+mod hone;
+
+import ( std.io )
+
+/**
+ * hone: the package manager of Sharp. `hone help` says what it does; doc/HONE.md is the manual.
+ */
+def main(args: string[]) {
+    out := new output();
+    code : _int64 = 1;
+    try {
+        code = hone_cli.run(args, hone_context.of_environment(out));
+    } catch(refused: hone_error) {
+        out.say("hone: " + refused.get_message());
+        code = 1;
+    }
+    if(code != 0) { exit(code); }
+}

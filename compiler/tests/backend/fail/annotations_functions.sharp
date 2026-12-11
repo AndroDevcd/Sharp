@@ -1,0 +1,51 @@
+// expect: E0804 E0410 E0410 E0400 E0987 E0801 E0987 E0982 E0410
+mod app;
+
+/*
+ * A value of an annotation that is a function: the name of a function that needs no object, of
+ * the type the annotation declares, or a lambda written there. What is none of that is said
+ * where it is written.
+ */
+import ( std.io )
+
+annotation check_with(check: (_int64)(bool)) on function
+annotation checks_with(checks: (_int64)(bool)[]) on function
+
+def positive(n: _int64) : bool { return n > 0; }
+def small(n: _int64) : bool { return n < 10; }
+def takes_text(text: string) : bool { return true; }
+def gives_text(n: _int64) : string { return ""; }
+
+class rules {
+    limit : _int64 = 3;
+    def of_an_object(n: _int64) : bool { return n < limit; }
+
+    @check_with(of_an_object)                           // E0804: an instance function carries no object
+    def one() { }
+
+    @check_with(takes_text)                             // E0410: it takes a string where an _int64 is passed
+    def two() { }
+
+    @check_with(gives_text)                             // E0410: it gives a string where a bool is wanted
+    def three() { }
+
+    @check_with(no_such_function)                       // E0400
+    def four() { }
+
+    @check_with(5)                                      // E0987: no function
+    def five() { }
+
+    @check_with({ text, more -> true })                 // E0801: the lambda takes two, the type one
+    def six() { }
+
+    @check_with(positive(3))                            // E0987: a call is worked out when the program runs
+    def seven() { }
+
+    @check_with(positive) @check_with(small)            // E0982: twice, with other values
+    def eight() { }
+
+    @checks_with({ positive, takes_text })              // E0410: every item is of the declared type
+    def nine() { }
+}
+
+def main() { }

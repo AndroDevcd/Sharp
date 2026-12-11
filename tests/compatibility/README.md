@@ -1,7 +1,7 @@
 # Backwards compatibility
 
 Programs as they were written for a **release**, one folder per release. Every later compiler and
-library must still compile each of them and get the same output (`bash test.sh`, test 21:
+library must still compile each of them and get the same output (`python3 test.py`, test 21:
 `compiler/tests/compatibility.sh`).
 
 ```
@@ -21,5 +21,8 @@ The rules:
 It is deliberately light: it checks source programs only. A program *compiled* by an older
 release is not promised to run on a newer VM - compile it again.
 
-The 0.6.10 folder is the first: the example programs of `examples/` and the code generation
+The 0.6.23 folder is the first: the example programs of `examples/` and the code generation
 tests of `compiler/tests/codegen` (with the small printing file they use appended to each).
+It began as the programs of 0.6.10 and was made the starting point on 2026-12-08, when the two
+sides of an operator began to be worked out left to right: four programs (`calls`, `chains`,
+`members`, `order`) print other numbers since, and nothing older than this folder is promised.

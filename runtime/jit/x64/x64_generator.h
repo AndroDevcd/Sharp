@@ -122,6 +122,9 @@ const asmjit::x86::Gp HOME_CPU_REGISTER[HOME_COUNT] = { asmjit::x86::rsi, asmjit
 
 // ---- the homes of a function's own numbers (frame slots): four whole numbers, four decimals ----
 const int SLOT_HOME_COUNT = 4;
+// ... and six whole numbers in a function that takes rsi and rdi for its numbers too: its two VM
+// registers then live in the register array ("SIX WHOLE NUMBERS" in x64_generator.cpp)
+const int MOST_WHOLE_HOMES = 6;
 // (decimals have more registers to live in where the system lets a function use them freely: on
 //  Windows xmm6 and up belong to the caller, and saving them would cost every entry and exit)
 #ifdef _WIN32
@@ -135,7 +138,8 @@ const int DECIMAL_HOME_COUNT = 10;
 //  stack, and rsp stays a multiple of 16 at our calls. Every slot more costs recursion depth.)
 const int FRAME_SCRATCH = 0;        // a value kept across a helper call (opcode/allocation.cpp) ...
 const int FRAME_CALLEE = 0;         // ... or the function a virtual or function-value call found, while it runs: never both at once
-const int FRAME_DIRECT = 8;         // 1: entered by a direct call - the caller puts its own state back (opcode/direct_calls.cpp)
+const int FRAME_INDEX = 8;          // [LAZY-STATE] this call's place in the list of callers: what task->callFramePtr is while
+                                    // the function runs (the record of ITS caller; -1 for a fiber's first function)
 const int FRAME_FP_BELOW_SP = 16;   // how far our fp is below sp, while a function we called directly runs
 const int FRAME_SIZE = 24;
 
@@ -148,7 +152,7 @@ enum emit_result {
 
 /** rare code that is placed after the function (sections/slow_paths.cpp) */
 enum slow_kind { slow_grow, slow_null, slow_bounds, slow_safepoint, slow_call, slow_virtual_call, slow_found_call,
-                 slow_function_value_call, slow_barrier };
+                 slow_function_value_call, slow_barrier, slow_after_call };
 
 struct slow_path_request {
     slow_kind kind;
@@ -236,6 +240,7 @@ private:
     void function_value_call(Int argumentCount);
     void call_function_in_rax(Int instructionWords, const asmjit::Label &slowCall, const asmjit::Label &afterCall);
     void direct_return();
+    void return_to_cpp();               // the rest of a RET when C++ is the caller (the C++ door, sections/entry.cpp)
     emit_result emit_console();
     emit_result emit_slot_forms();      // opcode/slot_forms.cpp
     void slot_jump_integers(int how, Int left, Int right, bool when, const asmjit::Label &to);
@@ -245,6 +250,7 @@ private:
     void jump_after_integer_compare(int how, bool when, const asmjit::Label &to);   // after `cmp left, right`
     void jump_after_decimal_compare(int how, bool when, const asmjit::Label &to);   // after `ucomisd`, see slot_jump_decimals
     void slot_object_or_throw(Int slot);                // ptr on the slot, rax = its object
+    void emit_has_class(const asmjit::x86::Gp &header, const asmjit::x86::Gp &scratch, const asmjit::Label &none);  // goes to `none` unless the header is of an object with a class
     void slot_element_or_throw(Int array, Int index);   // ... and rcx = the index, inside the array
 
     // ---- WHAT THE SCRATCH REGISTERS HOLD (register_tracking.cpp, tag [REG-TRACK]) ----
@@ -303,12 +309,18 @@ private:
     asmjit::x86::Xmm vm_register_decimal(Int vmRegister, const asmjit::x86::Xmm &scratch);  // the decimal, in scratch
     void store_vm_register_decimal(Int vmRegister, const asmjit::x86::Xmm &from);   // regs[n].d = from
     void save_vm_registers();                                                       // the homes of the VM registers -> the array
-    void enter_memory_mode();                                                       // register mode -> memory mode: the slot homes AND the VM registers
+    void enter_memory_mode();                                                       // register mode -> memory mode: the slot homes, the VM registers AND the frame state
+    void save_frame_state(bool withCallDepth = true);                               // [LAZY-STATE] task->current / rom / fp / sp (and callFramePtr / calls) = this function's
     void load_vm_registers();                                                     // memory mode -> register mode (and the slot homes)
     void load_vm_registers_only();                                                // ... when the frame is no longer ours (leaving)
+    // [SIX-HOMES] the border with other compiled code, where ebx and cmt are in rsi and rdi whatever this function does inside
+    bool vmRegistersAtHome = true;                                                  // false: rsi and rdi hold two of this function's numbers
+    void load_agreed_registers();                                                   // rsi, rdi = ebx, cmt from the array - always
+    void to_agreed_registers();                                                     // ... only where this function keeps them in the array
+    void from_agreed_registers();                                                   // the array = rsi, rdi, where this function keeps them there
 
     // ---- LOCAL NUMBERS IN CPU REGISTERS: the slot homes (x64_generator.cpp) ----
-    Int wholeHomes[SLOT_HOME_COUNT];        // the slots in r8 .. r11
+    Int wholeHomes[MOST_WHOLE_HOMES];       // the slots in r8 .. r11 (and rsi, rdi: [SIX-HOMES])
     int wholeHomeCount = 0;
     Int decimalHomes[DECIMAL_HOME_COUNT];   // the slots in xmm2 .. xmm5 (.. xmm11 where there are ten)
     int decimalHomeCount = 0;
@@ -323,6 +335,7 @@ private:
     bool homesOwnSlots = true;
     static bool homes_may_own_slots();
     void load_slot_homes();                 // every home = its slot (after C++ ran, or with a new fp)
+    void load_parameter_homes();            // ... only the homes of parameters (a call just made: nothing else has a value yet)
     void sync_slot_home(Int slot);          // one home = its slot (after a write that went to memory only)
     void flush_slot_homes();                // every slot = its home (before anything else reads the frame)
     void flush_slot_home(Int slot);         // one slot = its home (before an instruction reads or changes the slot in memory)
@@ -355,6 +368,8 @@ private:
     void divide_for_remainder(const asmjit::Label &zero);     // rdx = rax % rcx the way vm_remainder gives it; to `zero` when rcx is 0
     void divide_for_quotient(const asmjit::Label &zero);        // rax = rax / rcx the way vm_quotient gives it
     bool constant_remainder(int64_t divisor);                 // rdx = rax % divisor; false: not here (0 - the runtime raises)
+    bool constant_quotient(int64_t divisor);                  // rax = rax / divisor; false: not here (0 and -1: the runtime's)
+    void quotient_by_magic(uint64_t d);                       // rdx = rax / d and rcx = rax, for a d that is no power of two
     void prepare_runtime_call();          // set_current_instruction(pc) + save_stack_registers() + save_vm_registers(): what a jit_rt_ helper relies on
     asmjit::Label request_slow_path(slow_kind kind, Int at, asmjit::Label back = asmjit::Label());
     void push_stack_slot();                    // ++sp, growing the stack when it is full
@@ -364,7 +379,7 @@ private:
     void load_decimal_constant(double value);
     bool jump_to_instruction(Int target);       // jmp to an instruction (loop safe point when backwards)
     bool before_conditional_jump(Int target);   // the safe point of a jump backwards, BEFORE its comparison; false: no such instruction
-    void jump_to_computed_instruction();             // goto the instruction whose pc is in rax
+    void jump_to_computed_instruction();             // goto the instruction whose pc is in the adx register
     void check_after_runtime_call(bool continuesHere);     // after jit_rt_call & co (memory mode)
 
     // ---- arithmetic on VM registers ----

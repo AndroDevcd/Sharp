@@ -111,6 +111,19 @@ class syntax_tree {
         parents!![child] = parent;
     }
 
+    /**
+     * `child` becomes the FIRST child of `parent`: for what stands in front of a declaration in
+     * the source and is read before it (its annotations), so that the children stay in the order
+     * of the text.
+     */
+    def prepend(parent: _int64, child: _int64) {
+        first : _int64 = first_child!![parent];
+        next_sibling!![child] = first;
+        first_child!![parent] = child;
+        if(first < 0) { last_child!![parent] = child; }
+        parents!![child] = parent;
+    }
+
     /** add(kind, token) and append it to `parent` */
     def add_child(parent: _int64, kind: _int64, token: _int64) : _int64 {
         node : _int64 = add(kind, token);

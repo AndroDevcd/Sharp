@@ -1,0 +1,262 @@
+mod std.time;
+
+import ( std.c, std.io, std.system )
+
+/**
+ * The name of a time zone: "Europe/Paris", "America/New_York", "UTC", or a fixed offset such as "+02:00".
+ * The analogue of java.time.ZoneId (Python: zoneinfo.ZoneInfo, Go: time.LoadLocation).
+ *
+ *     paris := zone_id.of("Europe/Paris");
+ *     paris.rules().offset_at(instant.parse("2024-07-01T00:00:00Z"))        // +02:00 (summer time)
+ *     zone_id.of("+05:30").id()                                              // "+05:30"
+ *     zone_id.of("UTC+2").id()                                               // "UTC+02:00"
+ *     zone_id.system_default()                                               // the zone of this machine
+ *     zone_id.of_windows_name("W. Europe Standard Time").id()                // "Europe/Berlin"
+ *
+ * WHICH TEXTS ARE ZONE IDS (`of`)
+ *   - a REGION from the bundled IANA time zone database: "Europe/Paris", "Asia/Kolkata", and the old short names
+ *     "UTC", "GMT", "EST", "CET" ... Case counts ("europe/paris" is unknown). zone_id.available_ids() lists them.
+ *   - an OFFSET: "Z", "+02:00", "-0530", "+2" (what zone_offset.parse reads); the id is the offset as text
+ *   - an offset with a prefix, which java.time also accepts: "UTC+2", "GMT-05:30", "UT+1"; the id is normalised
+ *     ("UTC+02:00"); a prefix with a zero offset is just the prefix ("UTC")
+ *
+ * `rules()` gives the zone's zone_rules (offsets, daylight saving). For an offset id they are a constant offset.
+ *
+ * THE SYSTEM ZONE (`system_default()`) is found like this, first match wins:
+ *   1. the environment variable TZ, when it names a known zone (":Europe/Paris" and "Europe/Paris" both work)
+ *   2. Linux and other Unix: the first line of /etc/timezone; else the target of the link /etc/localtime
+ *      (".../zoneinfo/Europe/Paris" -> "Europe/Paris")
+ *   3. Windows: the answer of `tzutil /g` (a Windows name such as "W. Europe Standard Time") through the CLDR table
+ *   4. nothing found: the fixed offset the system clock uses right now (zone_offset.system_default()) as a zone_id
+ *      of that offset - correct at this moment, with no daylight saving rules. `is_region()` tells which you got.
+ * The answer is found once and kept; a machine whose zone changes while the program runs keeps the first answer.
+ *
+ * A zone_id is immutable; two are equal when their ids are equal.
+ */
+class zone_id {
+    private text : string;
+    /** the rules, once asked for (they are looked up lazily for a region) */
+    private known_rules : zone_rules?;
+    /** true for ids that name a region of the database */
+    private region : bool;
+
+    private static default_zone : zone_id?;
+    private static default_guard : list<string> = new list<string>();
+
+    extern "unix:c" {
+        static def readlink(path: string, into: _int8[], size: c_size) : c_ssize;
+    }
+
+    private zone_id(id: string, is_region: bool, rules: zone_rules?) {
+        text = id;
+        region = is_region;
+        known_rules = rules;
+    }
+
+    // ------------------------------------------------------------------
+    //  creating
+    // ------------------------------------------------------------------
+
+    /**
+     * The zone with this id (see the class comment for the accepted texts).
+     * @throws date_time_exception for an id that is not a region of the database and not an offset
+     */
+    static def of(id: string) : zone_id {
+        size : _int64 = sizeof(id.data);
+        if(size == 0) {
+            throw new date_time_exception("a zone id cannot be empty");
+        }
+        first : _int64 = id.data!![0];
+        if(id == "Z") {
+            return of_offset(zone_offset.utc);
+        }
+        if(first == '+' || first == '-') {
+            return of_offset(zone_offset.parse(id));
+        }
+        if(zone_database.has_zone(id)) {
+            return new zone_id(id, true, null);
+        }
+        prefix_size : _int64 = 0;
+        if(id.starts_with("UTC") || id.starts_with("GMT")) {
+            prefix_size = 3;
+        } else if(id.starts_with("UT")) {
+            prefix_size = 2;
+        }
+        if(prefix_size > 0 && size > prefix_size && (id.data!![prefix_size] == '+' || id.data!![prefix_size] == '-')) {
+            prefix : string = id.substring(0, prefix_size);
+            offset : zone_offset = zone_offset.parse(id.substring(prefix_size, size));
+            if(offset.is_utc()) {
+                return new zone_id(prefix, false, zone_rules.of_fixed(offset));
+            }
+            return new zone_id(prefix + offset.to_string(), false, zone_rules.of_fixed(offset));
+        }
+        if(id == "UT") {
+            return new zone_id("UT", false, zone_rules.of_fixed(zone_offset.utc));
+        }
+        throw new date_time_exception("unknown time zone id: \"" + id + "\" (zone_id.available_ids() lists the ones this library knows)");
+    }
+
+    /** the zone of a fixed offset: its id is the offset as text ("Z", "+02:00") */
+    static def of_offset(offset: zone_offset) : zone_id {
+        return new zone_id(offset.to_string()!!, false, zone_rules.of_fixed(offset));
+    }
+
+    /** the zone "UTC" of the database */
+    static def utc() : zone_id {
+        return of("UTC");
+    }
+
+    /**
+     * The zone Windows calls `windows_name` ("Pacific Standard Time", "W. Europe Standard Time"), by the Unicode
+     * CLDR table, which picks one primary region per Windows zone (Europe/Berlin for W. Europe).
+     * @throws date_time_exception for a name the table does not have
+     */
+    static def of_windows_name(windows_name: string) : zone_id {
+        found : string? = zone_database.windows_zone(windows_name);
+        if(found == null) {
+            throw new date_time_exception("unknown Windows time zone name: \"" + windows_name + "\"");
+        }
+        return of(found!!);
+    }
+
+    /** true when `id` is a text `of` accepts */
+    static def is_valid(id: string) : bool {
+        try {
+            of(id);
+            return true;
+        } catch(e: date_time_exception) {
+            return false;
+        }
+        return false;
+    }
+
+    /** the ids of all regions in the database, sorted: about 600, such as "Africa/Cairo", "Europe/Paris", "UTC" */
+    static def available_ids() : list<string> {
+        return zone_database.zone_names();
+    }
+
+    // ------------------------------------------------------------------
+    //  the system zone
+    // ------------------------------------------------------------------
+
+    /** the zone of this machine (see the class comment for how it is found) */
+    static def system_default() : zone_id {
+        found : zone_id? = default_zone;
+        if(found != null) {
+            return found!!;
+        }
+        lock(default_guard) {
+            if(default_zone == null) {
+                default_zone = detect_system_zone();
+            }
+            found = default_zone;
+        }
+        return found!!;
+    }
+
+    private static def detect_system_zone() : zone_id {
+        names := new list<string>();
+        tz : string? = environment.value("TZ");
+        if(tz != null) {
+            name : string = tz!!;
+            if(name.starts_with(":")) { name = name.substring(1, name.size()); }
+            names.add(name);
+        }
+        if(platform_info.is_windows()) {
+            names.add(windows_zone_name());
+        } else {
+            names.add(unix_zone_name());
+        }
+        for(i : _int64 = 0; i < names.size(); i++) {
+            candidate : string = names.at(i);
+            if(sizeof(candidate.data) > 0) {
+                if(zone_database.has_zone(candidate)) {
+                    return of(candidate);
+                }
+                mapped : string? = zone_database.windows_zone(candidate);
+                if(mapped != null) {
+                    return of(mapped!!);
+                }
+            }
+        }
+        return of_offset(zone_offset.system_default());
+    }
+
+    private static def unix_zone_name() : string {
+        try {
+            if(file_utils.is_file("/etc/timezone")) {
+                lines : list<string> = file_utils.read_lines("/etc/timezone");
+                if(lines.size() > 0) {
+                    name : string = io_strings.trim(lines.at(0));
+                    if(zone_database.has_zone(name)) { return name; }
+                }
+            }
+        } catch(e: exception) {
+        }
+        try {
+            into := new _int8[512];
+            length : _int64 = readlink("/etc/localtime", into, 511);
+            if(length > 0) {
+                target : string = new string(into, 0, length);
+                marker : string = "zoneinfo/";
+                for(i : _int64 = 0; i + marker.size() <= target.size(); i++) {
+                    if(target.substring(i, i + marker.size()) == marker) {
+                        // the LAST "zoneinfo/" counts (".../zoneinfo/posix/Europe/Paris" has the zone after "posix/")
+                        rest : string = target.substring(i + marker.size(), target.size());
+                        if(rest.starts_with("posix/") || rest.starts_with("right/")) { rest = rest.substring(6, rest.size()); }
+                        return rest;
+                    }
+                }
+            }
+        } catch(e: exception) {
+        }
+        return "";
+    }
+
+    private static def windows_zone_name() : string {
+        try {
+            child := subprocess.start("tzutil /g");
+            output : string = child.read_all_text();
+            child.wait();
+            child.close();
+            return io_strings.trim(output);
+        } catch(e: exception) {
+        }
+        return "";
+    }
+
+    // ------------------------------------------------------------------
+    //  reading
+    // ------------------------------------------------------------------
+
+    /** the id: "Europe/Paris", "UTC", "+02:00", "UTC+02:00" */
+    def id() : string {
+        return text;
+    }
+
+    /** true for a region of the database (it has history and daylight saving), false for an id that is an offset */
+    def is_region() : bool {
+        return region;
+    }
+
+    /** the rules of this zone (shared, immutable) */
+    def rules() : zone_rules {
+        r : zone_rules? = known_rules;
+        if(r == null) {
+            r = zone_database.rules_of(text);
+            known_rules = r;
+        }
+        return r!!;
+    }
+
+    def operator==(other: zone_id) : bool { return text == other.text; }
+    def operator!=(other: zone_id) : bool { return text != other.text; }
+
+    override def hash_code() : _int64 {
+        return text.hash_code();
+    }
+
+    override def to_string() : string? {
+        return text;
+    }
+}
