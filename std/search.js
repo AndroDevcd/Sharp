@@ -12545,6 +12545,7 @@ var SHARP_INDEX = [
 ["data_size.data_size","std.util","std.util.html#data_size.data_size-2","this many bytes"],
 ["data_size.add","std.util","std.util.html#data_size.add","more by the amount of `other`: size.add(data_size.of_megabytes(5))"],
 ["data_size.bytes","std.util","std.util.html#data_size.bytes",""],
+["data_size.compact_text","std.util","std.util.html#data_size.compact_text","The amount written for a settings file or a command line: a whole number, then the unit in small letters with no space, in the largest unit that holds the amount exactly: \"512mb..."],
 ["data_size.compare_to","std.util","std.util.html#data_size.compare_to","-1 when this is less than `other`, 0 when they are the same amount, 1 when it is more"],
 ["data_size.copy","std.util","std.util.html#data_size.copy","another object that holds the same amount"],
 ["data_size.exabytes","std.util","std.util.html#data_size.exabytes",""],
