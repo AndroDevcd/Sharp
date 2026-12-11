@@ -961,8 +961,12 @@ tests "hone.config" {
     test "sizes are cleaned, and a size that is not one is refused with how to write it" {
         expect(options_file.clean_size("300 MB", "memory")).should_be("300mb");
         expect(options_file.clean_size("2gb", "memory")).should_be("2gb");
+        expect(options_file.clean_size("1.5 GB", "memory")).should_be("1536mb");
+        expect(options_file.clean_size("1024MB", "memory")).should_be("1gb");
+        expect(options_file.clean_size("2 TiB", "memory")).should_be("2tb");
+        expect(options_file.clean_size("64 kb", "memory")).should_be("64kb");
         bads := new list<string>();
-        foreach(piece in "lots,512,mb,0mb,1.5gb,-1gb,12xb".split(",")) { bads.add(piece); }
+        foreach(piece in "lots,512,mb,0mb,-1gb,12xb".split(",")) { bads.add(piece); }
         bads.add("");
         foreach(bad in bads) {
             fx := new fixture();
@@ -994,5 +998,8 @@ tests "hone.config" {
         expect(memory_help.doubled("300mb")).should_be("600mb");
         expect(memory_help.doubled("700mb")).should_be("1400mb");
         expect(memory_help.doubled("")).should_be("1gb");
+        expect(memory_help.doubled("4kb")).should_be("8kb");
+        expect(memory_help.doubled("1tb")).should_be("2tb");
+        expect(memory_help.doubled("1.5gb")).should_be("3gb");
     }
 }

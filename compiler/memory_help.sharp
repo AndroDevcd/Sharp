@@ -1,45 +1,25 @@
 mod main;
 
-import ( std.io, std.system )
+import ( std.io, std.system, std.util )
 
 /**
- * WHEN THE COMPILER RUNS OUT OF MEMORY it says so plainly and how to give it more, and ends: no stack of the
- * compiler's own calls, no table of objects. The starter (`sharpc`) gives the VM the ceiling from <root>/options
- * (`sharpc.memory`, else `memory`, else 512 MB) and tells the compiler which one in SHARP_TOOL_MEMORY; started
- * by hand, with `sharp -mem <size> sharpc-v...`, there is no such variable and the message says to use -mem.
+ * WHEN THE COMPILER RUNS OUT OF MEMORY it says so plainly and how to give it more, and ends: no stack of the compiler's own
+ * calls, no table of objects. The starter (`sharpc`) gives the VM the ceiling from <root>/options (`sharpc.memory`, else
+ * `memory`, else 512 MB) and tells the compiler which one in SHARP_TOOL_MEMORY; started by hand, with
+ * `sharp -mem <size> sharpc-v...`, there is no such variable and the message says to use -mem.
  */
 
-/** the size written the way the options file writes it ("512mb", "1gb", "300mb"), twice as big */
-def doubled_memory(written: string) : string {
-    digits : string = "";
-    unit : string = "";
-    for(i : _int64 = 0; i < written.size(); i++) {
-        one : string = written.substring(i, i + 1);
-        if(unit.size() == 0 && one.is_digits()) { digits = digits + one; }
-        else { unit = unit + one; }
-    }
-    if(digits.size() == 0) { return "1gb"; }
-    unit = unit.to_lower();
-    count : _int64 = digits.to_int() * 2;
-    if(unit == "mb" && count % 1024 == 0) { return "" + (count / 1024) + "gb"; }
-    return "" + count + unit;
-}
-
-/** print what to do about running out of memory (the caller ends the run). `tool` is `sharpc`. */
-def say_out_of_memory(tool: string) {
+/** what to tell the person: what happened and the command that gives the tool twice the memory it had. `tool` is `sharpc`. */
+def out_of_memory_message(tool: string) : string {
     given : string = environment.value_or("SHARP_TOOL_MEMORY", "");
-    root : string = environment.value_or("SHARP_ROOT", "");
-    println("");
-    if(given.size() == 0) {
-        println(tool + " ran out of memory. Start the VM with more: sharp -mem 1gb <the compiler> ...");
-        return;
+    found := data_size.parse_or_null(given);
+    if(found == null) {
+        return tool + " ran out of memory. Start the VM with more: sharp -mem 1gb <the compiler> ...";
     }
-    println(tool + " ran out of memory: it may use " + given + ", and this program needs more.");
-    println("Give it more:");
-    println("    hone config set " + tool + ".memory " + doubled_memory(given));
-    if(root.size() > 0) {
-        println("(that writes the line  " + tool + ".memory = " + doubled_memory(given) + "  into " + root + "/options, which you can also edit by hand)");
-    }
+    more : string = (found!! * 2).compact_text();
+    return tool + " ran out of memory: it may use " + given + ", and this program needs more.\n"
+        + "Give it more:\n"
+        + "    hone config set " + tool + ".memory " + more;
 }
 
 /**
@@ -50,7 +30,8 @@ def say_out_of_memory(tool: string) {
  */
 def say_it_when_out_of_memory(tool: string) {
     gc.on_out_of_memory({ ->
-        say_out_of_memory(tool);
+        println("");
+        println(out_of_memory_message(tool));
         remove_earlier_output();
         exit(1);
     });

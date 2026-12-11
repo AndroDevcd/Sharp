@@ -1,50 +1,29 @@
 mod hone;
 
-import ( std.io, std.system )
+import ( std.io, std.system, std.util )
 
 /**
- * WHEN HONE ITSELF RUNS OUT OF MEMORY it cannot be asked to change its own settings, so it names the file: the
- * options file of the install, and the line to put in it. The starter (`hone`) gives the VM the ceiling from that
- * file (`hone.memory`, else `memory`, else 512 MB) and tells hone which one in SHARP_TOOL_MEMORY.
+ * WHEN HONE ITSELF RUNS OUT OF MEMORY it cannot be asked to change its own settings, so it names the file: the options file
+ * of the install, and the line to put in it. The starter (`hone`) gives the VM the ceiling from that file (`hone.memory`, else
+ * `memory`, else 512 MB) and tells hone which one in SHARP_TOOL_MEMORY.
  */
 class memory_help {
-    /** the size written the way the options file writes it ("512mb", "1gb"), twice as big */
+    /** the setting twice as big, written the way the options file writes it: "512mb" -> "1gb", "700mb" -> "1400mb" */
     static def doubled(written: string) : string {
-        digits : string = "";
-        unit : string = "";
-        for(i : _int64 = 0; i < written.size(); i++) {
-            one : string = written.substring(i, i + 1);
-            if(unit.size() == 0 && one.is_digits()) { digits = digits + one; }
-            else { unit = unit + one; }
-        }
-        if(digits.size() == 0) { return "1gb"; }
-        unit = unit.to_lower();
-        count : _int64 = digits.to_int() * 2;
-        if(unit == "mb" && count % 1024 == 0) { return "" + (count / 1024) + "gb"; }
-        return "" + count + unit;
+        found := data_size.parse_or_null(written);
+        if(found == null) { return "1gb"; }
+        return (found!! * 2).compact_text();
     }
 
-    /** where the options file is, or "" when hone was not started by its starter */
-    static def options_file() : string {
-        root : string = environment.value_or("SHARP_ROOT", "");
-        if(root.size() == 0) { return ""; }
-        return root + "/options";
-    }
-
-    /** the lines to print: what happened, which file to edit, which line to add */
-    static def lines() : list<string> {
-        said := new list<string>();
+    /** what to tell the person: what happened, which file to edit, which line to add */
+    static def message() : string {
         given : string = environment.value_or("SHARP_TOOL_MEMORY", "");
-        said.add("hone ran out of memory" + (given.size() > 0 ? ": it may use " + given : "") + ".");
-        file : string = options_file();
-        if(file.size() == 0 || given.size() == 0) {
-            said.add("Start it with more: sharp -mem 1gb <hone program> ...");
-            return said;
+        root : string = environment.value_or("SHARP_ROOT", "");
+        if(given.size() == 0 || root.size() == 0) {
+            return "hone ran out of memory. Start it with more: sharp -mem 1gb <hone program> ...";
         }
-        said.add("Give it more: open this file (make it if it is not there)");
-        said.add("    " + file);
-        said.add("and add the line");
-        said.add("    hone.memory = " + doubled(given));
-        return said;
+        return "hone ran out of memory: it may use " + given + ".\n"
+            + "Give it more: open " + root + "/options (make it if it is not there) and add the line\n"
+            + "    hone.memory = " + doubled(given);
     }
 }
