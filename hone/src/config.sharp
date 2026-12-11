@@ -1,6 +1,6 @@
 mod hone;
 
-import ( std.io, hone.versions )
+import ( std.io, std.util, hone.versions )
 
 /** one setting hone knows: its key, what it does, what it is when nothing sets it, and the key it falls back to */
 class known_option {
@@ -65,21 +65,14 @@ class options_file {
         return io_strings.join(keys, ", ");
     }
 
-    /** `512mb`, `1gb`, `300 mb`: a whole number and kb, mb, gb or tb; the text to store has no blank in it, in lower case */
+    /** a size as the options file stores it: "512mb", "1 GB", "1.5gb" -> "512mb", "1gb", "1536mb" (a number and a unit, more than nothing) */
     static def clean_size(written: string, key: string) : string {
-        text : string = io_strings.join(written.trim().to_lower().split(" "), "");
-        digits : string = "";
-        index : _int64 = 0;
-        while(index < text.size() && text.substring(index, index + 1).is_digits()) {
-            digits = digits + text.substring(index, index + 1);
-            index++;
+        shown : string = written.trim();
+        parsed := data_size.parse_or_null(shown);
+        if(parsed == null || shown.substring(shown.size() - 1).is_digits() || parsed!!.bytes() <= 0) {
+            throw new hone_error("`" + written + "` is not a size for " + key).with_help("write a number and a unit: 512mb, 2gb, 1.5 GB");
         }
-        unit : string = text.substring(index);
-        if(digits.size() == 0 || digits.size() > 9 || !(unit == "kb" || unit == "mb" || unit == "gb" || unit == "tb")) {
-            throw new hone_error("`" + written + "` is not a size for " + key).with_help("write a whole number and kb, mb, gb or tb: 512mb, 2gb");
-        }
-        if(digits.to_int() == 0) { throw new hone_error(key + " cannot be 0"); }
-        return digits + unit;
+        return parsed!!.compact_text();
     }
 
     // ---------------------------------------------------------------- reading

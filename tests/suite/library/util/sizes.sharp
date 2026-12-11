@@ -87,6 +87,27 @@ tests "suite.library.util.sizes" {
             expect(data_size.of_bytes(1300).to_string()!!).should_be("1.27 KB");
             expect(data_size.of_bytes(1300).text(0)).should_be("1 KB");
         }
+        test "compact_text: a whole number and a small-letter unit, the largest that holds it exactly" {
+            expect(data_size.of_megabytes(512).compact_text()).should_be("512mb");
+            expect(data_size.of_megabytes(1024).compact_text()).should_be("1gb");
+            expect(data_size.of_megabytes(1400).compact_text()).should_be("1400mb");
+            expect(data_size.of_kilobytes(1536).compact_text()).should_be("1536kb");
+            expect(data_size.of_gigabytes(0.5).compact_text()).should_be("512mb");
+            expect(data_size.of_terabytes(3).compact_text()).should_be("3tb");
+            expect(data_size.of_bytes(7).compact_text()).should_be("7b");
+            expect(data_size.of_bytes(0).compact_text()).should_be("0b");
+            expect(data_size.of_yottabytes(2).compact_text()).should_be("2yb");
+        }
+        test "compact_text is read back by parse, and doubling any unit works" {
+            expect(data_size.parse(data_size.of_megabytes(700).compact_text()).megabytes()).should_be(700);
+            expect((data_size.parse("300 MB") * 2).compact_text()).should_be("600mb");
+            expect((data_size.parse("700mb") * 2).compact_text()).should_be("1400mb");
+            expect((data_size.parse("512MiB") * 2).compact_text()).should_be("1gb");
+            expect((data_size.parse("4kb") * 2).compact_text()).should_be("8kb");
+            expect((data_size.parse("1tb") * 2).compact_text()).should_be("2tb");
+            expect((data_size.parse("100") * 2).compact_text()).should_be("200b");
+            expect((data_size.parse("1.5gb") * 2).compact_text()).should_be("3gb");
+        }
         test "parse: a number and a unit" {
             expect(data_size.parse("1.5 GB").megabytes()).should_be(1536);
             expect(data_size.parse("64kb").bytes()).should_be(65536);

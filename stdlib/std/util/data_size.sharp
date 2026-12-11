@@ -1,6 +1,7 @@
 mod std.util;
 
 import (
+    std.math,
     std.text
 )
 
@@ -193,6 +194,21 @@ class data_size {
         else if(size >= megabyte) { unit = "MB"; shown = amount / megabyte; }
         else if(size >= kilobyte) { unit = "KB"; shown = amount / kilobyte; }
         return number_format.trimmed(shown, places) + " " + unit;
+    }
+
+    /**
+     * The amount written for a settings file or a command line: a whole number, then the unit in small letters with no space,
+     * in the largest unit that holds the amount exactly: "512mb", "1gb", "1400mb", "1536kb". An amount that fills no unit is
+     * written in bytes ("7b"; a part of a byte is not kept). parse() reads it back.
+     */
+    def compact_text() : string {
+        names : string[] = new string[] { "yb", "zb", "eb", "pb", "tb", "gb", "mb", "kb" };
+        sizes : decimal[] = new decimal[] { yottabyte, zettabyte, exabyte, petabyte, terabyte, gigabyte, megabyte, kilobyte };
+        for(i : _int64 = 0; i < sizeof(names); i++) {
+            shown : decimal = amount / sizes[i];
+            if(shown != 0 && shown == floor_to(shown, 0)) { return number_format.trimmed(shown, 0) + names[i]; }
+        }
+        return number_format.trimmed(amount, 0) + "b";
     }
 
     /**

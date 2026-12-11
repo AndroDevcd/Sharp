@@ -42,6 +42,10 @@ not know the language: what can be done now, or what behaves differently.
         * hone: `hone list` is now a table of the project's packages in the same columns, with what each package needed under it, as deep as it goes (`├─ │ └─`); it works offline, so the `(newer: x)` marks are gone. More than 50 packages at a console: it asks `Show all? [y/N]` first; a pipe or a file gets everything. Outside a project it says so in one line.
         * hone: `hone sharp list` is a table (Installed / Available, the one in use marked `*` and `active`) without the VM version, the kernel line and the install folder; `-v` brings them back.
 
+    # The standard library
+        * `data_size.compact_text()` writes an amount the way a settings file or a command line wants it, in the largest unit that holds it exactly:
+          `"512mb"`, `"1gb"`, `"1400mb"`; `data_size.parse()` reads it back (and every other unit from `b` to `yb`, in any case, with or without a space).
+
     # The virtual machine
         * Fixed: on the 32-bit platforms (ARM32, x86) a decompression with no limit (`gzip.decompress(data, -1)`, zstd the same) threw "more than -1 bytes": the native library read the limit as a 32-bit size and 4 GiB became 0.
 
