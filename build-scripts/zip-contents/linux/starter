@@ -1,7 +1,7 @@
 #!/bin/sh
 # The Linux starter of Sharp: installed as  <root>/bin/sharp  and  <root>/bin/sdb  (the same file, two names).
 #
-# It is on the PATH and NEVER CHANGES BETWEEN VERSIONS. All it does is find the version of Sharp in use
+# It is on the PATH; EACH VERSION CARRIES ITS OWN COPY (versions/<v>/starters; `hone sharp use` puts it in bin/). All it does is find the version of Sharp in use
 # and run that version's program with the same arguments:
 #
 #     <root>/bin/<name>   ->   <root>/versions/<version>/<name>
@@ -32,4 +32,18 @@ if [ ! -x "$ROOT/versions/$VER/$NAME" ]; then
 fi
 SHARP_ROOT=$ROOT
 export SHARP_ROOT
+# `sharp` runs your program as it is. `sdb`, the debugger, gets a memory ceiling for the program it debugs: `sdb.memory = 2gb`
+# in <root>/options (`hone config set sdb.memory 2gb`), else `memory = ...` there, else 1 GB.
+if [ "$NAME" = "sdb" ]; then
+    option_of() {
+        [ -f "$ROOT/options" ] || return 0
+        sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p" "$ROOT/options" | tail -n 1
+    }
+    MEM=$(option_of 'sdb\.memory')
+    [ -z "$MEM" ] && MEM=$(option_of 'memory')
+    [ -z "$MEM" ] && MEM=1gb
+    SHARP_TOOL_MEMORY=$MEM
+    export SHARP_TOOL_MEMORY
+    exec "$ROOT/versions/$VER/$NAME" -mem "$MEM" "$@"
+fi
 exec "$ROOT/versions/$VER/$NAME" "$@"

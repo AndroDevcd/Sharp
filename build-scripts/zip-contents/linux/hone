@@ -4,7 +4,7 @@
 #     hone install github.com/owner/repo          add a package to the project and download it
 #     hone help                                   everything it does
 #
-# hone is itself a Sharp program: this starts the VM on it. THIS FILE NEVER CHANGES BETWEEN VERSIONS: it
+# hone is itself a Sharp program: this starts the VM on it. EACH VERSION CARRIES ITS OWN COPY of this file (versions/<v>/starters; `hone sharp use` puts it in bin/): it
 # finds the version in use (the text of <root>/current, or SHARP_VERSION for one run) and runs that
 # version's hone, <root>/versions/<version>/hone/hone-v<its own version number>.
 # It tells hone where it is:
@@ -36,7 +36,17 @@ if [ -z "$HONE" ]; then
     echo "hone: the program is not installed: there is no hone-v* in $VDIR/hone" >&2
     exit 1
 fi
+# The memory hone may use: `hone.memory = 1gb` in <root>/options (`hone config set hone.memory 1gb`), else `memory = ...`
+# there, else 512 MB.
+option_of() {
+    [ -f "$ROOT/options" ] || return 0
+    sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p" "$ROOT/options" | tail -n 1
+}
+MEM=$(option_of 'hone\.memory')
+[ -z "$MEM" ] && MEM=$(option_of 'memory')
+[ -z "$MEM" ] && MEM=512mb
 SHARP_ROOT=$ROOT
 HONE_HOME=$VDIR
-export SHARP_ROOT HONE_HOME
-exec "$VDIR/sharp" "$HONE" "$@"
+SHARP_TOOL_MEMORY=$MEM
+export SHARP_ROOT HONE_HOME SHARP_TOOL_MEMORY
+exec "$VDIR/sharp" -mem "$MEM" "$HONE" "$@"

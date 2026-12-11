@@ -7,8 +7,8 @@ rem                                               (the environment variable SHAR
 rem
 rem What it does: Sharp lives in %LOCALAPPDATA%\Sharp, every version SIDE BY SIDE:
 rem
-rem     bin\                the starters on your PATH: sharp.exe  sdb.exe  sharpc.cmd  hone.cmd (they never change
-rem                         between versions: they run the version named in `current`)
+rem     bin\                the starters on your PATH: sharp.exe  sdb.exe  sharpc.cmd  hone.cmd (each version carries its own: `hone sharp use` puts them here;
+rem                         they run the version named in `current`)
 rem     versions\<version>\ one whole version: sharp.exe, sdb.exe, sharpgui.dll, compiler, lib, examples, hone, VERSION.txt
 rem     current             a text file: the version in use
 rem     packages\           what hone downloaded (shared by every version; no install or uninstall removes it)
@@ -91,6 +91,11 @@ xcopy /e /i /q /y "%SHARED%\lib" "%TARGET%.part\lib" >nul
 xcopy /e /i /q /y "%SHARED%\examples" "%TARGET%.part\examples" >nul
 rem hone, the package manager
 if exist "%SHARED%\hone" xcopy /e /i /q /y "%SHARED%\hone" "%TARGET%.part\hone" >nul
+rem the starters this version brings: `hone sharp use` puts them in bin\ when the version becomes the one in use
+mkdir "%TARGET%.part\starters" 2>nul
+copy /y "%HERE%starter.exe" "%TARGET%.part\starters\" >nul
+copy /y "%HERE%sharpc.cmd" "%TARGET%.part\starters\" >nul
+if exist "%HERE%hone.cmd" copy /y "%HERE%hone.cmd" "%TARGET%.part\starters\" >nul
 if not exist "%TARGET%.part\sharp.exe" goto nocopy
 if not exist "%TARGET%.part\lib" goto nocopy
 

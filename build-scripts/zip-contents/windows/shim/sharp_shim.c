@@ -1,7 +1,7 @@
 /*
  * The Windows starter of Sharp: bin\sharp.exe (and bin\sdb.exe: the same file under another name).
  *
- * It is on the PATH and never changes between versions. All it does is find the version of Sharp in
+ * It is on the PATH and is carried by each version (versions<v>starters; `hone sharp use` puts it in bin). All it does is find the version of Sharp in
  * use and start THAT version's program with the same command line, the same standard input, output
  * and error, and give back its exit code:
  *
@@ -60,6 +60,61 @@ static BOOL good_version(const wchar_t *v)
         if (!ok) return FALSE;
     }
     return !(v[0] == L'.');
+}
+
+/* `sdb` gets a memory ceiling for the program it debugs: sdb.memory in <root>\options, else memory, else 1gb (hone config set sdb.memory 2gb) */
+static char g_options[16384];
+
+static BOOL same_name(const wchar_t *a, const wchar_t *b)
+{
+    int i = 0;
+    while (a[i] && a[i] == b[i]) i++;
+    return a[i] == 0 && b[i] == 0;
+}
+
+/* the last line `key = value` of the options text (blanks around the = are fine, a # ends the value); FALSE when no line has the key */
+static BOOL option_value(const char *text, int size, const char *key, wchar_t *out, int room)
+{
+    BOOL found = FALSE;
+    int at = 0;
+    while (at < size) {
+        int begin = at;
+        while (at < size && text[at] != '\n') at++;
+        int end = at;
+        if (at < size) at++;
+        int i = begin;
+        while (i < end && (text[i] == ' ' || text[i] == '\t')) i++;
+        int k = 0;
+        while (key[k] && i < end && text[i] == key[k]) { i++; k++; }
+        if (key[k]) continue;
+        while (i < end && (text[i] == ' ' || text[i] == '\t')) i++;
+        if (i >= end || text[i] != '=') continue;
+        i++;
+        while (i < end && (text[i] == ' ' || text[i] == '\t')) i++;
+        int n = 0;
+        while (i < end && n < room - 1 && text[i] != ' ' && text[i] != '\t' && text[i] != '\r' && text[i] != '#') out[n++] = (wchar_t)(unsigned char)text[i++];
+        out[n] = 0;
+        if (n > 0) found = TRUE;
+    }
+    return found;
+}
+
+/* the memory sdb is given: from <root>\options, else 1gb */
+static void sdb_memory(wchar_t *out, int room)
+{
+    int size = 0;
+    g_line[0] = 0;
+    append(g_line, BIG, g_root);
+    append(g_line, BIG, L"\\options");
+    HANDLE f = CreateFileW(g_line, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f != INVALID_HANDLE_VALUE) {
+        DWORD got = 0;
+        if (ReadFile(f, g_options, sizeof(g_options) - 1, &got, NULL)) size = (int)got;
+        CloseHandle(f);
+    }
+    out[0] = 0;
+    if (size > 0 && (option_value(g_options, size, "sdb.memory", out, room) || option_value(g_options, size, "memory", out, room))) return;
+    out[0] = L'1'; out[1] = L'g'; out[2] = L'b'; out[3] = 0;
 }
 
 /* the rest of the command line after the program's own name, as it was typed (quotes and all) */
@@ -159,6 +214,13 @@ static int run(void)
     append(g_command, BIG, L"\"");
     append(g_command, BIG, g_target);
     append(g_command, BIG, L"\"");
+    if (same_name(g_name, L"sdb")) {
+        static wchar_t memory[64];
+        sdb_memory(memory, 64);
+        SetEnvironmentVariableW(L"SHARP_TOOL_MEMORY", memory);
+        append(g_command, BIG, L" -mem ");
+        append(g_command, BIG, memory);
+    }
     append(g_command, BIG, after_program(GetCommandLineW()));
 
     STARTUPINFOW startup;

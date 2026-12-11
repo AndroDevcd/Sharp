@@ -54,15 +54,17 @@ class sharp_world {
             put(names, contents, top + "linux/sharp", platform + " vm");
             put(names, contents, top + "linux/sdb", platform + " sdb");
             if(platform == "linux-x64") { put(names, contents, top + "linux/sharpgui.so", "gui"); }     // (the ARM zips have no GUI library yet)
-            put(names, contents, top + "linux/sharpc", "starter");
-            put(names, contents, top + "linux/hone", "starter");
+            put(names, contents, top + "linux/starter", "sharp starter " + version);
+            put(names, contents, top + "linux/sharpc", "sharpc starter " + version);
+            put(names, contents, top + "linux/hone", "hone starter " + version);
             put(names, contents, top + "linux/unix-install.sh", "installer");
         } else {
             put(names, contents, top + "windows/sharp.exe", "windows vm");
             put(names, contents, top + "windows/sdb.exe", "windows sdb");
             put(names, contents, top + "windows/sharpgui.dll", "gui");
-            put(names, contents, top + "windows/sharpc.cmd", "starter");
-            put(names, contents, top + "windows/hone.cmd", "starter");
+            put(names, contents, top + "windows/starter.exe", "sharp starter " + version);
+            put(names, contents, top + "windows/sharpc.cmd", "sharpc starter " + version);
+            put(names, contents, top + "windows/hone.cmd", "hone starter " + version);
             put(names, contents, top + "windows/win-install.cmd", "installer");
         }
         return pack(platform, names, contents);
@@ -196,11 +198,13 @@ tests "hone.sharp" {
         w.context.offline = true;
         w.manager().list();
         lines := w.context.out.lines();
-        expect(lines.at(1)).should_be("  0.7.0-dev  vm 4.0.41r19  2026-12-10  dev");
-        expect(lines.at(2)).should_be("  0.7.0-snapshot  vm 4.0.41r19  2026-12-10  snapshot");
-        expect(lines.at(3)).should_be("* 0.6.30  vm 4.0.41r19  2026-12-10");
-        expect(lines.at(4)).should_be("  0.6.29  vm 4.0.41r19  2026-12-10");
-        expect_false(w.said().contains("available"));
+        expect(lines.at(0)).should_be("Installed");
+        expect(lines.at(1)).should_be("    0.7.0-dev        2026-12-10   dev");
+        expect(lines.at(2)).should_be("    0.7.0-snapshot   2026-12-10   snapshot");
+        expect(lines.at(3)).should_be("  * 0.6.30           2026-12-10   active");
+        expect(lines.at(4)).should_be("    0.6.29           2026-12-10");
+        expect_false(w.said().contains("Available"));
+        expect_false(w.said().contains("vm 4.0"));
     }
 
     test "list offers the releases that are not installed, newest first, and says what is newest" {
@@ -212,10 +216,10 @@ tests "hone.sharp" {
         w.publish("0.6.31");
         w.manager().list();
         said := w.said();
-        expect(said).should_contain("available:");
-        expect_true(said.index_of("0.7.0  2026-12-20") < said.index_of("0.6.31  2026-12-20"));
-        expect(said).should_contain("newest: 0.7.0");
-        expect_false(said.contains("  0.6.30  2026-12-20"));
+        expect(said).should_contain("Available");
+        expect_true(said.index_of("0.7.0  ") < said.index_of("0.6.31  "));
+        expect(said).should_contain("newest: 0.7.0   (hone sharp install 0.7.0)");
+        expect_false(said.contains("0.6.30  2026-12-20"));
     }
 
     test "list says up to date when the newest is installed, and a dev build is never offered as newer" {
@@ -255,9 +259,12 @@ tests "hone.sharp" {
         expect(file_utils.read_text(folder + "/VERSION.txt")).should_contain("platform: linux-x64");
         expect_true(file_utils.exists(folder + "/sdb"));
         expect_true(file_utils.exists(folder + "/sharpgui.so"));
-        // not the installers, not the starters, not the other system, not the zip's own readme
+        // not the installers, not the other system, not the zip's own readme; the starters are kept apart, in `starters`
         expect_false(file_utils.exists(folder + "/unix-install.sh"));
         expect_false(file_utils.exists(folder + "/sharpc"));
+        expect(file_utils.read_text(folder + "/starters/starter")).should_be("sharp starter 0.7.0");
+        expect(file_utils.read_text(folder + "/starters/sharpc")).should_be("sharpc starter 0.7.0");
+        expect(file_utils.read_text(folder + "/starters/hone")).should_be("hone starter 0.7.0");
         expect_false(file_utils.exists(folder + "/sharp.exe"));
         expect_false(file_utils.exists(folder + "/win-install.cmd"));
         expect_false(file_utils.exists(folder + "/START-HERE.txt"));
@@ -392,13 +399,18 @@ tests "hone.sharp" {
         }
     }
 
-    test "list says which platform it found, in its first line" {
+    test "list says which platform it found only with -v, in its first line" {
         w := new sharp_world();
         w.install_here("0.6.30");
         w.use_here("0.6.30");
         w.context.offline = true;
         w.manager().list();
-        expect(w.context.out.lines().at(0)).should_be("Sharp versions in " + w.root + " (this machine: linux-x64):");
+        expect_false(w.said().contains("this machine"));
+        expect(w.context.out.lines().at(0)).should_be("Installed");
+        w.context.out.lines().clear();
+        w.context.verbose = true;
+        w.manager().list();
+        expect(w.context.out.lines().at(0)).should_be("Sharp is installed in " + w.root + "  (this machine: linux-x64)");
         w.context.here = new machine("linux", "arm", "arm32");
         w.context.here.found_by = "the system";
         w.context.out.lines().clear();
@@ -485,9 +497,9 @@ tests "hone.sharp" {
         w.publish_for("0.7.1", only);
         w.manager().list();
         said := w.said();
-        expect(said).should_contain("available:");
-        expect(said).should_contain("  0.7.0  2026-12-20");
-        expect_false(said.contains("  0.7.1  2026-12-20"));
+        expect(said).should_contain("Available");
+        expect(said).should_contain("    0.7.0    2026-12-20");
+        expect_false(said.contains("    0.7.1    2026-12-20"));
         expect(said).should_contain("no build for linux-arm32: 0.7.1");
         expect(said).should_contain("newest: 0.7.0");
     }
@@ -519,7 +531,7 @@ tests "hone.sharp" {
         expect(said).should_contain("the linux-x64 download of release 0.7.0 has no url or no sha256");
     }
 
-    test "list names the machine and the VM, and says when they differ" {
+    test "list says when the machine and the VM differ, and names them with -v" {
         w := new sharp_world();
         w.install_here("0.6.30");
         w.use_here("0.6.30");
@@ -528,8 +540,12 @@ tests "hone.sharp" {
         w.context.here.hardware = "arm64";
         w.manager().list();
         lines := w.context.out.lines();
-        expect(lines.at(0)).should_be("Sharp versions in " + w.root + " (this machine: arm64 (kernel), Sharp VM: linux-arm32):");
-        expect(lines.at(1)).should_be("note: this VM is a 32-bit build on a 64-bit machine; Sharp 0.6.30 is installed for linux-arm32 to match it");
+        expect(lines.at(0)).should_be("note: this VM is a 32-bit build on a 64-bit machine; Sharp 0.6.30 is installed for linux-arm32 to match it");
+        expect_false(w.said().contains("this machine:"));
+        w.context.out.lines().clear();
+        w.context.verbose = true;
+        w.manager().list();
+        expect(w.context.out.lines().at(0)).should_be("Sharp is installed in " + w.root + "  (this machine: arm64 (kernel), Sharp VM: linux-arm32)");
         w.context.out.lines().clear();
         w.context.here = new machine("linux", "x86", "x86-64");
         w.context.here.hardware = "x86-64";
@@ -575,6 +591,57 @@ tests "hone.sharp" {
         said := fixture.error_of() { w.manager().use("0.9.9"); };
         expect(said).should_contain("Sharp 0.9.9 is not installed");
         expect(w.current()).should_be("0.7.0-dev");
+    }
+
+    test "use puts the starters of that version in bin, and going back to an older version brings its starters back" {
+        w := new sharp_world();
+        w.install_here("0.7.0");
+        w.install_here("0.7.1");
+        w.install_here("0.6.9");
+        w.use_here("0.7.0");
+        file_utils.write_text(w.folder_of("0.7.0") + "/starters/starter", "sharp starter 0.7.0");
+        file_utils.write_text(w.folder_of("0.7.0") + "/starters/sharpc", "sharpc starter 0.7.0");
+        file_utils.write_text(w.folder_of("0.7.0") + "/starters/hone", "hone starter 0.7.0");
+        file_utils.write_text(w.folder_of("0.7.1") + "/starters/starter", "sharp starter 0.7.1");
+        file_utils.write_text(w.folder_of("0.7.1") + "/starters/sharpc", "sharpc starter 0.7.1");
+        file_utils.write_text(w.folder_of("0.7.1") + "/starters/hone", "hone starter 0.7.1");
+
+        w.manager().use("0.7.1");
+        expect(file_utils.read_text(w.root + "/bin/sharp")).should_be("sharp starter 0.7.1");
+        expect(file_utils.read_text(w.root + "/bin/sdb")).should_be("sharp starter 0.7.1");
+        expect(file_utils.read_text(w.root + "/bin/sharpc")).should_be("sharpc starter 0.7.1");
+        expect(file_utils.read_text(w.root + "/bin/hone")).should_be("hone starter 0.7.1");
+        expect(w.said()).should_contain("the starters of Sharp 0.7.1 are in bin now: sharp, sdb, sharpc, hone");
+        expect_false(file_utils.exists(w.root + "/bin/sharp.new"));
+
+        w.context.out.lines().clear();
+        w.manager().use("0.7.0");
+        expect(file_utils.read_text(w.root + "/bin/hone")).should_be("hone starter 0.7.0");
+        expect(file_utils.read_text(w.root + "/bin/sharp")).should_be("sharp starter 0.7.0");
+
+        // a version made before the starters were carried leaves bin as it is
+        w.context.out.lines().clear();
+        w.manager().use("0.6.9");
+        expect(w.current()).should_be("0.6.9");
+        expect(file_utils.read_text(w.root + "/bin/hone")).should_be("hone starter 0.7.0");
+        expect_false(w.said().contains("starters of Sharp"));
+    }
+
+    test "starters that are the same are left alone, and the others are changed one by one" {
+        w := new sharp_world();
+        w.install_here("0.7.0");
+        w.install_here("0.7.1");
+        w.use_here("0.7.0");
+        foreach(name in "starter,sharpc,hone".split(",")) {
+            file_utils.write_text(w.folder_of("0.7.0") + "/starters/" + name, name + " same");
+            file_utils.write_text(w.folder_of("0.7.1") + "/starters/" + name, name + (name == "hone" ? " new" : " same"));
+        }
+        w.folders().refresh_starters("0.7.0", false);
+        w.context.out.lines().clear();
+        w.manager().use("0.7.1");
+        expect(w.said()).should_contain("the starters of Sharp 0.7.1 are in bin now: hone");
+        expect_false(w.said().contains("sharpc,"));
+        expect(file_utils.read_text(w.root + "/bin/hone")).should_be("hone new");
     }
 
     test "current is rewritten without a temporary file left behind" {

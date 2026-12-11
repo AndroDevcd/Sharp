@@ -9,12 +9,14 @@ import ( std.io, platform, hone.packages, hone.versions )
  *      hone install                          download everything the project already lists
  *      hone uninstall <package>              take it out
  *      hone update [package]                 the newest version of the same major number (all, with no name)
- *      hone list [--offline]                 what the project uses, who needs it, and where a newer one exists
+ *      hone list                             the packages of this project, with what each one needed under it
+ *      hone packages                         every package downloaded on this machine
  *      hone link <package> <folder>          use the copy in <folder> instead
  *      hone unlink <package>                 go back to the published one
  *      hone check                            in a package's folder: is it ready to publish?
+ *      hone config [get|set|unset] [key] [value]   the settings of the tools (memory), in <install folder>/options
  *      hone login / hone logout              keep / forget a GitHub token
- *      hone --version, hone help
+ *      hone -V (--version), hone help
  *
  * `-p <project>` names the project; without it the current folder is the project.
  */
@@ -26,12 +28,14 @@ class hone_cli {
             + "  hone install                       download everything the project already lists\n"
             + "  hone uninstall <package>           take it out\n"
             + "  hone update [package]              newest version of the same major number (all, with no name)\n"
-            + "  hone list [--offline]              what the project uses, who needs it, where a newer one exists\n"
+            + "  hone list                          the packages of this project, with what each one needed under it\n"
+            + "  hone packages                      every package downloaded on this machine\n"
             + "  hone link <package> <folder>       use the copy in <folder> instead (you are writing the package)\n"
             + "  hone unlink <package>              go back to the published one\n"
             + "  hone check                         in a package's folder: is it ready to publish?\n"
             + "  hone login | logout                keep | forget a GitHub token (only needed when GitHub says to)\n"
             + "  hone sharp list|install|use|update|uninstall|prune   the installed Sharp versions, side by side\n"
+            + "  hone config [get|set|unset] [key] [value]   settings of the tools, such as sharpc.memory 1gb\n"
             + "\n"
             + "  -p <project>                      the project's folder (default: this folder)\n"
             + "  a package is a GitHub repository: github.com/<owner>/<repo>; a version is a tag v1.2.3";
@@ -50,6 +54,8 @@ class hone_cli {
             context.out.say("hone: " + refused.get_message());
             if(refused.help.size() > 0) { context.out.say("help: " + refused.help); }
             return 1;
+        } catch(none_left: out_of_memory_exception) {
+            throw none_left;     // main says what to do about it (memory_help.sharp)
         } catch(broken: throwable) {
             context.out.say("hone: something went wrong inside hone: " + broken.get_message());
             return 1;
@@ -70,6 +76,8 @@ class hone_cli {
                 context.offline = true;
             } else if(word == "--yes" || word == "-y") {
                 context.yes = true;
+            } else if(word == "--verbose" || (word == "-v" && words.size() > 0)) {
+                context.verbose = true;
             } else if(word == "--use") {
                 use_it = true;
             } else if(word == "--platform") {
@@ -88,12 +96,16 @@ class hone_cli {
             return;
         }
         command : string = words.at(0);
-        if(command == "--version" || command == "-v" || command == "version") {
+        if(command == "--version" || command == "-V" || command == "-v" || command == "version") {
             context.out.say("hone " + version());
             return;
         }
         if(command == "sharp") {
             sharp_command(words, use_it, context);
+            return;
+        }
+        if(command == "config") {
+            config_command(words, context);
             return;
         }
         commands := new hone_commands(context, project);
@@ -111,6 +123,9 @@ class hone_cli {
         } else if(command == "list") {
             need(command, count, 0, "");
             commands.list();
+        } else if(command == "packages") {
+            need(command, count, 0, "");
+            commands.packages();
         } else if(command == "link") {
             need(command, count, 2, "<package> <folder>");
             commands.link(words.at(1), words.at(2));
@@ -128,6 +143,28 @@ class hone_cli {
             commands.logout();
         } else {
             throw new hone_error("there is no command `" + command + "`").with_help("`hone help` lists them");
+        }
+    }
+
+    /** `hone config [list | get <key> | set <key> <value> | unset <key>]`: the options file of this install */
+    private static def config_command(words: list<string>, context: hone_context) {
+        manager := new config_commands(context);
+        sub : string = words.size() < 2 ? "list" : words.at(1);
+        count : _int64 = words.size() - 2;
+        if(sub == "list") {
+            need("config", words.size() - 1 < 1 ? 0 : count, 0, "");
+            manager.list();
+        } else if(sub == "get") {
+            need("config get", count, 1, "<key>");
+            manager.show_value(words.at(2));
+        } else if(sub == "set") {
+            need("config set", count, 2, "<key> <value>");
+            manager.write_value(words.at(2), words.at(3));
+        } else if(sub == "unset") {
+            need("config unset", count, 1, "<key>");
+            manager.unset(words.at(2));
+        } else {
+            throw new hone_error("there is no command `config " + sub + "`").with_help("list, get, set, unset");
         }
     }
 

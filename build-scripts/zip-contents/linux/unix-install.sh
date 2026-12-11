@@ -7,10 +7,11 @@
 #
 # What it does: Sharp lives in ~/.sharp (SHARP_HOME chooses another folder), every version SIDE BY SIDE:
 #
-#     bin/                the starters on your PATH: sharp  sdb  sharpc  hone (they never change between
-#                         versions: they run the version named in `current`)
+#     bin/                the starters on your PATH: sharp  sdb  sharpc  hone (each version carries its own: `hone sharp use` puts them here;
+#                         they run the version named in `current`)
 #     versions/<version>/ one whole version: sharp, sdb, sharpgui.so, compiler, lib, examples, hone, VERSION.txt
 #     current             a text file: the version in use
+#     options             the settings of the tools (memory), written by `hone config`; only a full uninstall removes it
 #     packages/           what hone downloaded (shared by every version; no install or uninstall removes it)
 #
 # This installer adds the version it came with as versions/<version>/ (an installed version of the same
@@ -117,6 +118,11 @@ cp "$HERE/../VERSION.txt" "$TARGET.part/" 2>/dev/null || true
 cp -r "$SHARED/compiler" "$SHARED/lib" "$SHARED/examples" "$TARGET.part/"
 # hone, the package manager
 [ -d "$SHARED/hone" ] && cp -r "$SHARED/hone" "$TARGET.part/"
+# the starters this version brings: `hone sharp use` puts them in bin/ when the version becomes the one in use
+mkdir -p "$TARGET.part/starters"
+cp "$HERE/starter" "$HERE/sharpc" "$TARGET.part/starters/"
+[ -f "$HERE/hone" ] && cp "$HERE/hone" "$TARGET.part/starters/"
+chmod 755 "$TARGET.part/starters/"*
 if [ ! -x "$TARGET.part/sharp" ] || [ ! -d "$TARGET.part/lib" ]; then
     echo "The files could not be copied to $DEST."
     exit 1

@@ -13,13 +13,29 @@ class output {
     /** false: the lines are kept and not printed (the tests) */
     private echo : bool = true;
 
-    output() { }
+    /** true: what is said goes to a person at a console, who can be asked questions; false: a pipe, a file, a test */
+    console : bool = false;
+
+    output() {
+        console = at_console();
+    }
 
     /** an output that only keeps what is said */
     static def silent() : output {
         made := new output();
         made.echo = false;
+        made.console = false;
         return made;
+    }
+
+    /** does what is printed go to a console? (the VM's `console_colors` answer: false for a pipe or a file, and when NO_COLOR is set or TERM is dumb) */
+    static def at_console() : bool {
+        answer : _int64 = 0;
+        asm {
+            int 0x6a
+            smovr2 [answer], cmt
+        }
+        return answer != 0;
     }
 
     def say(line: string) {

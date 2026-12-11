@@ -1,6 +1,6 @@
 #!/bin/sh
 # Removes Sharp from this user account: every installed version (the folders bin and versions of ~/.sharp,
-# or SHARP_HOME, and the file `current`) and the PATH line unix-install.sh added. Programs you compiled are
+# or SHARP_HOME, and the files `current` and `options`) and the PATH line unix-install.sh added. Programs you compiled are
 # yours and are not touched. What hone downloaded (the folder packages) and your login (github.token) stay:
 # they are not part of an install.
 #
@@ -30,7 +30,7 @@ fi
 if [ -d "$DEST/versions" ] || [ -d "$DEST/compiler" ] || [ -d "$DEST/bin" ]; then
     # (not $DEST/packages and not $DEST/github.token: those are the downloads and the login of the user;
     #  compiler, lib, examples, hone and VERSION.txt are what an install of the old, flat kind left)
-    rm -rf "$DEST/bin" "$DEST/versions" "$DEST/current" "$DEST/current.tmp" "$DEST/compiler" "$DEST/lib" "$DEST/examples" "$DEST/hone" "$DEST/VERSION.txt" "$DEST/unix-uninstall.sh"
+    rm -rf "$DEST/bin" "$DEST/versions" "$DEST/current" "$DEST/current.tmp" "$DEST/options" "$DEST/compiler" "$DEST/lib" "$DEST/examples" "$DEST/hone" "$DEST/VERSION.txt" "$DEST/unix-uninstall.sh"
     rmdir "$DEST" 2>/dev/null || true
     echo "Sharp was removed from $DEST (packages and github.token, if there are any, were kept). Open a new terminal: 'sharp' and 'sharpc' are gone from it."
 else
