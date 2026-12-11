@@ -195,9 +195,12 @@ else fail "autobuild: a missing -cxx compiler" "$(tail -6 "$OUT/autobuild/nocxx.
 W4="$OUT/stop"; mkdir -p "$W4"
 ( cd "$W4" && "$SHARP" "$COMPILER" "$HERE/sni/stop/main.sharp" -j 1 -L "$LIBRARY" -sni native -o stop > compile.txt 2>&1 )
 build_library "$W4" stop "$HERE/sni/stop/native/stop.cpp"
-begun=$(date +%s)
+# (milliseconds on a clock that never steps: WSL's wall clock steps back by up to a second now and then, `date +%s` made this test
+#  fail with "took 1s" for a run of 2.04 s)
+steady_ms() { if [ -r /proc/uptime ]; then awk '{ printf "%d", $1 * 1000 }' /proc/uptime; else echo $(( $(date +%s) * 1000 )); fi; }
+begun=$(steady_ms)
 ( cd "$W4" && timeout 60 "$SHARP" stop > run.txt 2>&1; echo "exit $?" >> run.txt )
-took=$(( $(date +%s) - begun ))
+took=$(( ( $(steady_ms) - begun ) / 1000 ))
 if grep -q "polite: stopped" "$W4/run.txt" && grep -q "still inside the native function .app#__srt_global.spin_stubbornly" "$W4/run.txt"    && grep -q "main ends" "$W4/run.txt" && grep -q "exit 0" "$W4/run.txt" && [ $took -ge 2 ] && [ $took -le 50 ]; then pass
 else fail "stop: polite / stubborn / the program ends (took ${took}s)" "$(head -12 "$W4/run.txt")" "$(head -5 "$W4/compile.txt" "$W4/stop.build.txt" 2>/dev/null)"; fi
 

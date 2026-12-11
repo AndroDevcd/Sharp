@@ -198,5 +198,19 @@ def _on_linux(words):
     return run(wsl_command(Path(__file__).resolve(), *words), keyboard=True)
 
 
+def _took(seconds):
+    """How long a run took, the way the rest of the tests say it: 27 s, 7 min 32 s, 2 h 05 min 09 s."""
+    seconds = int(round(seconds))
+    if seconds >= 3600:
+        return "%d h %02d min %02d s" % (seconds // 3600, seconds % 3600 // 60, seconds % 60)
+    return "%d min %02d s" % (seconds // 60, seconds % 60) if seconds >= 60 else "%d s" % seconds
+
+
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    import time
+    started = time.monotonic()
+    code = main(sys.argv[1:])
+    # EVERY run, whatever it ran, ends with how long it took: the very last line (help and the lists have nothing to time)
+    if not any(word in ("help", "-h", "--help", "list", "numbers") for word in sys.argv[1:2]):
+        print("\ntook %s" % _took(time.monotonic() - started))
+    sys.exit(code)

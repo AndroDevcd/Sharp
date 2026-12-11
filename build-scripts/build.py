@@ -86,7 +86,7 @@ SINGLE STEPS - what a release runs one after the other (release.py); each also r
     build.py chain                the chain: the pinned compiler builds these sources (steps/chain.py)
     build.py release-compilers    Linux: the three compilers a release ships (steps/release_compilers.py)
     build.py arm-vms              Linux: the VM and sdb of linux-arm64 and linux-arm32, cross compiled (build/work: places.PLATFORM_BUILDS)
-    build.py pack-release         Linux: releases/sharp-<version>-<platform>.zip, one per platform whose programs are there
+    build.py pack-release         Linux: releases/<version>/sharp-<version>-<platform>.zip, one per platform whose programs are there
 
 (`stage`, `snapshot-stage` and `pack-snapshot` are what the Windows side asks WSL for: the Linux
  half of `install` and `snapshot`.)

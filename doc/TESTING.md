@@ -12,6 +12,8 @@ One command runs every test: `test.py` at the top of the repository (`python tes
 | C before a push | `test.py check --all-groups --both` | every group of the suite in fast mode, Windows VM and Linux VM | about 3 minutes on one system (the whole suite plain took 154 s on the Linux VM, 87 s of it tests); not measured on both |
 | D nightly | `test.py nightly` (`test.py full` is the same, with a warning) | everything: the suite four ways, kind checks, codegen, self-hosting, collector stress, the ARM JIT under qemu (smoke first, then the whole library), the Windows half, plugin, hone | HOURS (the ARM JIT under qemu alone is one to four; stress about 30 minutes) |
 
+EVERY run ends with how long it took, as its very last line (`took 7 min 32 s`).
+
 Options of `check`: `--linux`, `--windows`, `--both`, `--all-groups`, `--plan` (say what would run, run nothing),
 `--files a b` (as if these files were the changed ones), `--groups` (list every group), or group names
 (`test.py check suite.library.net`). It prints the changed files, the groups picked and why, the estimate and the memory plan,

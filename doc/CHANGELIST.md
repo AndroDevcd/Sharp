@@ -1098,6 +1098,8 @@ not know the language: what can be done now, or what behaves differently.
         * Calling C (`extern`) works on 32-bit x86 Linux (cdecl: arguments on the stack, struct results through a pointer, float results in st0); handing a function to C (callbacks) does not there yet
         * Linux build scripts: `CXX` may hold a compiler with flags (`CXX='g++ -m32'`); 32-bit x86 builds use 64-bit file offsets (`-D_FILE_OFFSET_BITS=64`), so files on file systems with large inode numbers (WSL's /mnt/c) and files over 2 GB work
 
+        * Every `test.py` run, whatever it ran (`check`, a group, a part, `nightly`), ends with its total time as the very last line: `took 7 min 32 s`
+        * `releases/` has a folder for every version (`releases/0.7.0/sharp-0.7.0-linux-x64.zip`, ...): `release.py` makes it, and `versions.json`, the site and the chain read it
     # Not compatible with 0.6.10
         * The `native` setting of settings.json is one flat block (`sources`, `flags`, `libraries`, and blocks per system and
           processor). `toolchain` and `c_libraries` are gone, and so is the C++ compiler inside `native`: `"cxx"` is a setting

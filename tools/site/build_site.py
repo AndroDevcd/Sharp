@@ -731,7 +731,8 @@ def empty(folder):
 def main():
     out = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ROOT, "build", "site")
     library = os.path.join(ROOT, "stdlib", "std")
-    release = newest([n for n in os.listdir(os.path.join(ROOT, "releases")) if n.endswith(".zip")])
+    release = newest([n for d in os.listdir(os.path.join(ROOT, "releases")) if os.path.isdir(os.path.join(ROOT, "releases", d))
+                      for n in os.listdir(os.path.join(ROOT, "releases", d)) if n.endswith(".zip")])
     facts = {"version": re.search(r"(\d+(?:\.\d+)+)\.zip$", release).group(1), "branch": branch()}
     # The look and the logos are asked for with this stamp behind their name: it changes when one of
     # them does, so a browser never shows a new page with the old look it kept.

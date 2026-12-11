@@ -22,7 +22,8 @@ CHANGELIST = """##### Current development (not released)
 
 def fake_zip(folder, version, vm, platform="linux-x64", built="2026-12-01", name=None, says=None):
     """a release zip of one platform; `says`: the platform VERSION.txt claims (default: the real one; "" none)"""
-    path = os.path.join(folder, name or "sharp-%s-%s.zip" % (version, platform))
+    os.makedirs(os.path.join(folder, version), exist_ok=True)         # every release has a folder of its own
+    path = os.path.join(folder, version, name or "sharp-%s-%s.zip" % (version, platform))
     said = platform if says is None else says
     line = "platform: %s\r\n" % said if said else ""
     with zipfile.ZipFile(path, "w") as z:

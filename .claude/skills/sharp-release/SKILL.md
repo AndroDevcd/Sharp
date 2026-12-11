@@ -5,7 +5,7 @@ description: Build, version-bump, package and install the latest Sharp (VM, comp
 
 # Sharp release: build, bump, package, install
 
-Turns the repository's current state into `releases/sharp-<version>.zip` and puts it on the user's
+Turns the repository's current state into `releases/<version>/sharp-<version>-<platform>.zip` and puts it on the user's
 machine, so `sharp` and `sharpc` in any terminal are the latest.
 
 **Use ONLY the scripts in `build-scripts/`** (`build-scripts/README.md` is the map). The user runs
@@ -104,7 +104,7 @@ only for a release that changed nothing but the standard library, and only when 
 `release.py` stops before building when `doc/CHANGELIST.md` has no `##### Version <version> (` section or
 still has lines under "Current development": update the change list first.
 
-**The overwrite question.** When `releases/sharp-<version>.zip` already exists the script asks
+**The overwrite question.** When `releases/<version>/sharp-<version>-<platform>.zip` already exists the script asks
 `Replace it? [Y/n]` and stops without a typed Y - so a background run stops right there
 (`no answer: nothing was built or changed`). That question is THE USER'S: ask them in the chat
 whether to replace that zip, and only after their yes in that turn run it as
@@ -148,7 +148,7 @@ Check with `~/.sharp/bin/sharp -V` and `~/.sharp/bin/sharpc -V`.
 - Update the memory file `sharp-versioning.md` (and its line in `MEMORY.md`) with the new numbers.
 - Tell the user, in a few lines:
   - the versions before and after, and what change moved each;
-  - the zip: `releases/sharp-<version>.zip`;
+  - the zip: `releases/<version>/sharp-<version>-<platform>.zip`;
   - what is installed now, and "open a new terminal";
   - what was tested (the short tests, the release compilers, the installer's own test) and that the full tests were not run;
   - that nothing was committed, unless they asked for a commit.

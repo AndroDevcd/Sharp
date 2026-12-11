@@ -53,7 +53,7 @@ on `develop` say 0.5.44 (VM 4.0.19r19). Everything since is under "Current devel
 
 ## Only Braxton can do
 
-1. Publish on GitHub Releases. A release is FOUR ZIPS, one per platform, which `release.py` makes in `releases/`:
+1. Publish on GitHub Releases. A release is FOUR ZIPS, one per platform, which `release.py` makes in `releases/<version>/` (every release has a folder of its own):
    `sharp-<version>-windows-x64.zip`, `-linux-x64.zip`, `-linux-arm64.zip`, `-linux-arm32.zip` (and, optional, `-linux-x86`). Build all
    four (release.py builds the ARM ones by cross compilers and the linux-x86 one with `g++ -m32`: see "What WSL needs" below; a
    platform it could not build is SKIPPED, loudly, and its last lines say `INCOMPLETE ... NO ZIP FOR ...`; linux-x86 is never
@@ -63,7 +63,7 @@ on `develop` say 0.5.44 (VM 4.0.19r19). Everything since is under "Current devel
    (it is the interpreter alone, no machine-code compiler).
 1b. After packing, run `python3 tools/site/versions_json.py` to preview the manifest `hone sharp` reads (format 2: the new version must be
    first, with a `downloads` entry for each of the four platforms and the right size and sha256 each). The site build publishes it as
-   `versions.json` with the rest. Upload the four `releases/sharp-<version>-<platform>.zip` to the GitHub release `v<version>` BEFORE
+   `versions.json` with the rest. Upload the four `releases/<version>/sharp-<version>-<platform>.zip` to the GitHub release `v<version>` BEFORE
    publishing the site, because `versions.json` points at them. When old zips are removed from `releases/`, first copy their entry into
    `tools/site/released_versions.json` (`{version, released, vm, notes, downloads: {<platform>: {size, sha256}}}`).
 1a. Snapshots (`snapshots/`) are not published: back up the zip that `build-scripts/seed.txt` names

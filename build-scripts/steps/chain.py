@@ -6,7 +6,7 @@ the pin - the latest snapshot, committed with the sources (compiler.py): never f
 exists on one machine only. So the sources can always be built again, at every commit:
 
 THE PIN. build-scripts/seed.txt names the ONE published compiler that builds these sources - a
-release (releases/sharp-<version>.zip) or a snapshot (snapshots/sharp-snapshot-<version>.zip) - and
+release (releases/<version>/sharp-<version>.zip) or a snapshot (snapshots/sharp-snapshot-<version>.zip) - and
 the sha256 of its zip. It is written by  build.py snapshot <version>  and by release.py, never by hand.
 
 THE CHECK (check() below) builds the compiler up from the pin, the way a machine that has nothing
@@ -64,9 +64,10 @@ def zip_of(kind, version, platform=None):
     """
     Where the zip of a release or a snapshot belongs in the repository's folder. A release is one zip per PLATFORM
     (sharp-<version>-<platform>.zip: places.PLATFORMS); without a platform the name is the old all-in-one release's.
+    Every release has a folder of its own: releases/<version>/.
     """
     if kind == "release":
-        return places.RELEASES / (("sharp-%s-%s.zip" % (version, platform)) if platform else ("sharp-%s.zip" % version))
+        return places.RELEASES / version / (("sharp-%s-%s.zip" % (version, platform)) if platform else ("sharp-%s.zip" % version))
     if kind == "snapshot":
         return places.SNAPSHOTS / ("sharp-snapshot-%s.zip" % version)
     return None
@@ -168,7 +169,7 @@ def linux_release_zip(version=None):
     old all-in-one zip. `version`: that release's; None: the newest on this machine. None when there is none.
     """
     found = []
-    for path in places.RELEASES.glob("sharp-*.zip"):
+    for path in places.RELEASES.glob("*/sharp-*.zip"):
         match = re.fullmatch(r"sharp-(\d+(?:\.\d+)*)(?:-(linux-[a-z0-9]+))?\.zip", path.name)
         if match and (version is None or match.group(1) == version):
             found.append((tuple(int(n) for n in match.group(1).split(".")), 0 if match.group(2) == "linux-x64" else (1 if match.group(2) else 2), path))
@@ -186,7 +187,7 @@ def fetch_newest_release():
     project's GitHub Releases page into releases/. Returns its path; stops, having said what to do
     by hand, when it cannot.
     """
-    by_hand = "download sharp-<version>-linux-x64.zip from %s/latest into %s/ by hand, then run this again" % (PROJECT_RELEASES, places.RELEASES)
+    by_hand = "download sharp-<version>-linux-x64.zip from %s/latest into %s/<version>/ by hand, then run this again" % (PROJECT_RELEASES, places.RELEASES)
     try:
         with urllib.request.urlopen(NEWEST_RELEASE, timeout=60) as answer:
             files = json.load(answer).get("assets", [])
@@ -197,7 +198,8 @@ def fetch_newest_release():
             if re.fullmatch(r"sharp-\d+(?:\.\d+)*(?:-linux-x64)?\.zip", file.get("name", ""))]
     if not urls:
         fail("NO COMPILER TO START FROM, and the newest release could not be found (no network, or GitHub did not answer): " + by_hand)
-    target = places.RELEASES / urls[0].rsplit("/", 1)[1]
+    name = urls[0].rsplit("/", 1)[1]
+    target = places.RELEASES / re.match(r"sharp-(\d+(?:\.\d+)*)", name).group(1) / name
     say("no Sharp compiler on this machine to start from: downloading %s from the project's GitHub Releases page ..." % target.name)
     if not _download(urls[0], target):
         fail("the download of %s did not finish: %s" % (urls[0], by_hand))
@@ -237,7 +239,7 @@ def unpack_toolchain(archive, name):
 
 def unpack_every_toolchain():
     """Every release and snapshot that is on this machine, unpacked into build/toolchains/."""
-    archives = sorted(places.RELEASES.glob("sharp-*.zip")) + sorted(places.SNAPSHOTS.glob("sharp-snapshot-*.zip"))
+    archives = sorted(places.RELEASES.glob("*/sharp-*.zip")) + sorted(places.SNAPSHOTS.glob("sharp-snapshot-*.zip"))
     for archive in archives:
         name = archive.stem[len("sharp-"):]
         if not name.startswith("snapshot-"):

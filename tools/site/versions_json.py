@@ -6,13 +6,13 @@ versions_json.py  -  makes versions.json, the list of Sharp releases that `hone 
     python3 tools/site/versions_json.py <file>          writes it there
     (build_site.py calls make() and writes it as <site>/versions.json)
 
-ONE ZIP PER PLATFORM (format 2): releases/sharp-<version>-<platform>.zip, platform = windows-x64, linux-x64, linux-arm64,
+ONE ZIP PER PLATFORM (format 2): releases/<version>/sharp-<version>-<platform>.zip, platform = windows-x64, linux-x64, linux-arm64,
 linux-arm32 (later linux-x86). A release lists the platforms it has a zip for under "downloads"; a machine takes its own.
 The `platform:` line of the zip's VERSION.txt must be the platform of the file name, else that zip is left out (and said).
 Old zips named sharp-<version>.zip (no platform) are the historical all-in-one: never listed.
 
 WHERE EACH THING COMES FROM
-    version                 the file name releases/sharp-<version>-<platform>.zip (a -dev or -snapshot name is never listed)
+    version                 the file name releases/<version>/sharp-<version>-<platform>.zip (a -dev or -snapshot name is never listed)
     size, sha256            each zip, per platform
     vm                      the "virtual machine:" line of VERSION.txt inside the zips (the first platform's)
     released                the date in the heading of doc/CHANGELIST.md ("##### Version 0.6.10 (December 4, 2026)"),
@@ -198,10 +198,13 @@ def make(releases=None, changelist=None, managed=None, history=None):
     problems = []
     if os.path.isdir(releases):
         zips = {}
-        for name in sorted(os.listdir(releases)):
-            match = ZIP_NAME.match(name)
-            if match:
-                zips.setdefault(match.group(1), {})[match.group(2)] = os.path.join(releases, name)
+        for folder in sorted(os.listdir(releases)):
+            if not os.path.isdir(os.path.join(releases, folder)):
+                continue
+            for name in sorted(os.listdir(os.path.join(releases, folder))):
+                match = ZIP_NAME.match(name)
+                if match:
+                    zips.setdefault(match.group(1), {})[match.group(2)] = os.path.join(releases, folder, name)
         for version, paths in zips.items():
             entry = from_zips(version, paths, dates, problems)
             if entry:

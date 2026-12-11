@@ -222,7 +222,7 @@ compiler that exists on one machine only. So every commit can build itself again
   numbered one is not on the machine. Without it nothing is built (`git lfs pull`).
 
 - **The pin.** `build-scripts/seed.txt` names ONE published compiler that builds the sources as
-  they are: a release (`releases/sharp-<version>.zip`) or a snapshot
+  they are: a release (`releases/<version>/sharp-<version>.zip`) or a snapshot
   (`snapshots/sharp-snapshot-<version>.zip`, and the copy in `snapshots/latest/`), with the sha256
   of its zip. It is written by `build.py snapshot` and by `release.py`, never by hand, and is
   committed - a snapshot's together with `snapshots/latest/sharp-snapshot.zip`.
@@ -272,7 +272,7 @@ So a release usually takes the numbers the sources already say.
    ```
 
    It builds both systems' halves (the VM, the debugger, the GUI library) and the CLion plugin,
-   runs the short tests, packs `releases/sharp-<version>.zip` and installs it on this PC. It
+   runs the short tests, packs `releases/<version>/sharp-<version>.zip` and installs it on this PC. It
    stops at the first step that fails and says which. Its top lists the steps; each is a word of
    `build.py` and also runs alone.
 

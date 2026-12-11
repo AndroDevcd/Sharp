@@ -163,7 +163,7 @@ def install_release():
     # (a release is one zip per platform: this PC takes the windows-x64 one)
     release = chain.zip_of("release", places.language_version(), "windows-x64")
     if not release.exists():
-        release = newest(places.RELEASES.glob("sharp-*-windows-x64.zip"))
+        release = newest(places.RELEASES.glob("*/sharp-*-windows-x64.zip"))
     if release is None:
         fail("no windows-x64 release in releases/: run  python build-scripts\\release.py  first")
     unpacked = places.REPO / "build" / "install-release"

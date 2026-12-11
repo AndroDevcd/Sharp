@@ -8,7 +8,7 @@ no ready-made VM for (a Raspberry Pi, any ARM or 32-bit Linux).
 What it does:
   1. builds the VM here                       (-> build/linux-vm/sharp)
   2. takes the compiler and the standard library from the release of the version the sources say
-     (releases/sharp-<version>-linux-x64.zip: a release is one zip per platform), or the newest release when that one is not there (they are
+     (releases/<version>/sharp-<version>-linux-x64.zip: a release is one zip per platform), or the newest release when that one is not there (they are
      Sharp programs and Sharp files: the same on every machine - only the VM is built).
      releases/ is not in the repository: after a fresh clone the newest release's zip is
      downloaded into it from the project's GitHub Releases page first (and it says so)

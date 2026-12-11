@@ -18,7 +18,7 @@ A release, a snapshot and a development build all have the same shape, so the sa
 
     lay_out_development_build(...)   a development build or a snapshot, in build/install-dev/
     pack_snapshot()                  ... packed as snapshots/sharp-snapshot-<version>.zip; moves the pin
-    pack_release()                   releases/sharp-<version>-<platform>.zip, ONE ZIP PER PLATFORM (platforms.py), from what the release's steps built
+    pack_release()                   releases/<version>/sharp-<version>-<platform>.zip, ONE ZIP PER PLATFORM (platforms.py), from what the release's steps built
 
 THE INSTALLERS put what is in a zip on a machine SIDE BY SIDE with the other versions of Sharp:
 
@@ -294,7 +294,7 @@ def _common_part(common, version, release_compilers):
 
 def _pack_platform(platform, common, stage, version, vm_version, plugin_version):
     """
-    The zip of ONE platform: releases/sharp-<version>-<platform>.zip. Its folder holds the system's folder of that platform
+    The zip of ONE platform: releases/<version>/sharp-<version>-<platform>.zip. Its folder holds the system's folder of that platform
     (windows/ or linux/) with ONLY that platform's VM, sdb, GUI library (when there is one), starters and installers,
     shared/ (the same in every zip) and VERSION.txt, whose `platform:` line is what hone and the installers check.
     """
@@ -396,8 +396,8 @@ def _pack_platform(platform, common, stage, version, vm_version, plugin_version)
     _write_version_file(folder, lines)
 
     # ---- the zip
-    places.RELEASES.mkdir(exist_ok=True)
     target = chain.zip_of("release", version, platform)
+    target.parent.mkdir(parents=True, exist_ok=True)
     target.unlink(missing_ok=True)
     count = _zip(stage, folder.name, target)
     say("%s: %s   (%d files, %d bytes; language %s, VM %s%s)" % (platform, target, count, target.stat().st_size, version, vm_version,
@@ -407,7 +407,7 @@ def _pack_platform(platform, common, stage, version, vm_version, plugin_version)
 
 def pack_release():
     """
-    Packs ONE ZIP FOR EACH PLATFORM (places.PLATFORMS): releases/sharp-<version>-<platform>.zip, from what the steps of a
+    Packs ONE ZIP FOR EACH PLATFORM (places.PLATFORMS): releases/<version>/sharp-<version>-<platform>.zip, from what the steps of a
     release before it built. A platform whose programs are not there is SKIPPED, loudly, with the commands that build what
     is missing; the last lines say which of the four required platforms (places.REQUIRED_PLATFORMS) have no zip.
     Returns the zips packed.
