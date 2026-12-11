@@ -27,6 +27,11 @@ class package_address {
         return host_name + "/" + owner + "/" + repo;
     }
 
+    /** where the code of one version can be read: the repository at its tag (versions are tags `v<version>`) */
+    def web_address(version: string) : string {
+        return "https://" + text() + "/tree/v" + version;
+    }
+
     /** the last part of the address: the name the package's modules start with */
     def name() : string {
         return repo;
@@ -48,6 +53,11 @@ class package_address {
             throw new hone_error("an address is missing").with_help("a package is a GitHub repository: github.com/<owner>/<repo>");
         }
         parts := text.split("/");
+        // `owner/repo`: GitHub is the only host, so its name may be left out (a host has a dot, an owner never does)
+        if(sizeof(parts) == 2 && !parts[0].contains(".")) {
+            text = host_name + "/" + text;
+            parts = text.split("/");
+        }
         if(sizeof(parts) == 0 || parts[0] != host_name) {
             throw new hone_error("`" + written + "` is not a package address: only GitHub is supported, and only public repositories")
                 .with_help("write it as github.com/<owner>/<repo>");

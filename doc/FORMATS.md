@@ -162,5 +162,5 @@ a comment that shows an example and states what it does and does not do.
 
 ## YAML
 
-YAML is not part of the standard library: it is the package `github.com/androdevcd/yaml`. Install it with `hone install github.com/androdevcd/yaml`, then
+YAML is not part of the standard library: it is the package `github.com/androdevcd/yaml`. Install it with `hone install github.com/androdevcd/yaml` and add it to the project with `hone add github.com/androdevcd/yaml`, then
 `import ( yaml )`; it reads into and writes from the same `json_value` tree as the formats above.

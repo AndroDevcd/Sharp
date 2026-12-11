@@ -10,7 +10,7 @@ import ( std.io, std.data, std.testing, hone, hone.hosts, hone.packages, hone.pr
  *      fx.publish("github.com/a/b", "1.0.0", "");                  // a package, with no needs
  *      fx.publish("github.com/a/c", "1.0.0", "\"github.com/a/b\": \"1.0.0\"");
  *      app := fx.project("");                                      // a project (its folder)
- *      fx.commands(app).install_package("github.com/a/c");
+ *      fx.adopt(app, "github.com/a/c");                            // install it on the machine, then add it to the project
  */
 class fixture {
     root : string;
@@ -59,6 +59,12 @@ class fixture {
 
     def commands(project_folder: string) : hone_commands {
         return new hone_commands(context, project_folder);
+    }
+
+    /** what a person does in two steps: install a package on the machine, then add it to a project */
+    def adopt(project_folder: string, written: string) {
+        commands(project_folder).install_package(written);
+        commands(project_folder).add(written);
     }
 
     def files(project_folder: string) : project_files {

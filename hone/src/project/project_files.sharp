@@ -7,6 +7,8 @@ class lock_entry {
     address : string;
     version : string;
     sha256 : string;
+    /** where the code of this version can be read; empty in a lock written before the url was added (the next write fills it in) */
+    url : string = "";
 
     lock_entry(address: string, version: string, sha256: string) {
         self->address = address;
@@ -25,7 +27,7 @@ class lock_entry {
  * packages.lock:
  *
  *      {
- *        "github.com/androdevcd/postgres": { "version": "1.2.0", "sha256": "9f2c..." }
+ *        "github.com/androdevcd/postgres": { "version": "1.2.0", "sha256": "9f2c...", "url": "https://github.com/androdevcd/postgres/tree/v1.2.0" }
  *      }
  *
  * packages.local:
@@ -105,7 +107,9 @@ class project_files {
             if(!entry.member("version").is_string() || !entry.member("sha256").is_string()) { throw damaged_lock(); }
             address := package_address.parse(name);
             if(semver.parse(entry.member("version").as_string()) == null) { throw damaged_lock(); }
-            found.put(address.text(), new lock_entry(address.text(), entry.member("version").as_string(), entry.member("sha256").as_string()));
+            from_file := new lock_entry(address.text(), entry.member("version").as_string(), entry.member("sha256").as_string());
+            if(entry.has("url") && entry.member("url").is_string()) { from_file.url = entry.member("url").as_string(); }
+            found.put(address.text(), from_file);
         }
         return found;
     }
@@ -125,6 +129,7 @@ class project_files {
                 one := json_value.new_object();
                 one.put_string("version", entry.version);
                 one.put_string("sha256", entry.sha256);
+                if(entry.url.size() > 0) { one.put_string("url", entry.url); }
                 document.put(address, one);
             }
         }

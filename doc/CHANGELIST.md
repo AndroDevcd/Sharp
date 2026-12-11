@@ -21,6 +21,26 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Tools
+        * hone 0.2.1: what is done on the machine and what is done in a project are two sets of commands, so a package can be installed from any folder.
+          `hone install <package>[@version]` downloads it (and what it needs) onto the machine and changes no project, `hone uninstall <package>[@version]`
+          takes that version off the machine (every version when none is named; it says what it removes, which installed packages still need it, and
+          asks first), `hone update [package]` installs the NEWEST version of what is installed beside the old one (a new major version is shown with a
+          warning and asked about; with no name it shows everything and asks once), `hone packages` lists what is installed. Old versions stay until
+          they are uninstalled, so a project locked to one keeps building.
+        * hone 0.2.1: `hone install --locked` (no name, in a project) installs exactly what `packages.lock` says and never writes it: when `settings.json`
+          wants another version than the lock, the lock is missing a package (also one that came in through another) or lists one nothing needs, it stops
+          with an error that says where. For a build server, or after pulling a teammate's change. Plain `hone install` still fixes the lock.
+        * hone 0.2.1: a package can be written as `owner/repo` (`hone install androdevcd/yaml@1.2.0`): GitHub is the only host, so `github.com/` may be
+          left out in the commands. It is written out in full in `settings.json` and `packages.lock`.
+        * hone 0.2.1: every line of `packages.lock` now has the `url` of the package's code at that version (`https://github.com/<owner>/<repo>/tree/v<version>`),
+          the packages that came in through others too. A lock written before this is read as it is and gets the urls with its next write.
+        * hone 0.2.1: in a project, `hone add <package>[@version]` puts an installed package into `settings.json` and `packages.lock` (the newest installed
+          one when no version is named; moving to another major version is warned about and asked), `hone remove <package>` takes it out again, and
+          `hone install` with no name restores everything the lock lists (a fresh checkout). `hone list` marks a package that is not installed and one that
+          has a newer version installed. `hone add`, `hone list` and builds never download: a package that is not installed is an error that says
+          which `hone install` to run. (`hone install <package>` used to add the package to the project, `hone uninstall` to take it out, and
+          `hone update` to move the project: those are now `add`, `remove` and `update` then `add`.)
 
 ##### Version 0.7.1 (December 11, 2026)
     # Tools

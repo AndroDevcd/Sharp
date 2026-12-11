@@ -5,9 +5,13 @@ repository. Its name is its address: `github.com/androdevcd/postgres`.
 
 ## A day with hone
 
+Two steps, and the first works anywhere: **install** puts a package on your machine, **add** puts an installed package into a project.
+
 ```
-hone install github.com/androdevcd/postgres          # the newest version
-hone install github.com/androdevcd/telemetry@0.4.1   # or one you choose
+hone install androdevcd/postgres                     # on this machine: the newest version (github.com/ is understood)
+hone install androdevcd/telemetry@0.4.1              # or one you choose
+cd myapp
+hone add androdevcd/postgres                          # in the project: the newest installed version
 ```
 
 ```
@@ -20,21 +24,38 @@ db := postgres.connect("localhost", 5432, "app");
 sharpc -p myapp -run                                   # builds and runs, packages included
 ```
 
-That is all most people ever do. Two files change: `settings.json` (what you asked for) and `packages.lock`
-(exactly what you got). Commit both.
+Two files of the project change when you add: `settings.json` (what you asked for) and `packages.lock`
+(exactly what you got). Commit both. Nothing is ever downloaded by `add`, by `list` or by a build: a package that is
+not installed is an error that says which `hone install` to run (a fresh checkout is `hone install` with no name, which
+installs what the lock lists, like `npm install`).
 
 ## The commands
 
-Run them in your project's folder, or add `-p <project>`.
+Machine commands work in any folder. Project commands run in your project's folder, or add `-p <project>`.
+
+**On this machine (no project needed)**
 
 | Command | What it does |
 |---|---|
-| `hone install <package>[@version]` | add a package to the project and download it |
-| `hone install` | download everything the project already lists (a fresh checkout, a new computer) |
-| `hone uninstall <package>` | take it out |
-| `hone update [package]` | move to the newest version of the same major number (`1.2.0` -> `1.9.0`, never `2.0.0`); with no name, all of them |
-| `hone list` | the packages of this project as a table (PACKAGE, VERSION, SIZE) with what each one needed under it, as deep as it goes; works offline. More than 50 at a console: it asks `Show all? [y/N]` first (a pipe gets everything) |
-| `hone packages` | every package downloaded on this machine (the cache), one line per version, in the same table; no project needed |
+| `hone install <package>[@version]` | download it, and everything it needs, onto this machine (the newest version when none is named). Changes no project; inside one it says how to add the package |
+| `hone uninstall <package>[@version]` | take that version off the machine; with no version, every version of it. It says what it removes (and which installed packages still need it), and asks first (`--yes` skips the question). A project that used it runs `hone install` again to get it back |
+| `hone update [package]` | install the NEWEST version of what is installed (old versions stay: a project locked to one keeps building). A new major version is shown with a warning and asked about; `hone update` with no name shows everything it would do and asks once. Inside a project it also says which of its packages could move: `hone add <package>` |
+| `hone packages` | every package installed on this machine (the cache), one line per version, in a table; asks first above 50 |
+
+**In a project**
+
+| Command | What it does |
+|---|---|
+| `hone add <package>[@version]` | use an INSTALLED package in this project (`settings.json` and `packages.lock`); with no version the newest installed one. A package already in the project moves to the version you name; a different major version is warned about and asked |
+| `hone remove <package>` | stop using it here (what only it needed goes too); it stays installed on the machine |
+| `hone install` | in a project, with no name: download everything the lock lists, at its versions and hashes (a fresh checkout, a new computer). If `settings.json` and the lock disagree it fixes the lock |
+| `hone install --locked` | the same, for a build server or after a pull: the lock is the truth and is never written. It stops with an error that says where when `settings.json` wants another version than the lock, the lock is missing a package (also one that came in through another), or lists one nothing needs |
+| `hone list` | the packages of this project as a table (PACKAGE, VERSION, SIZE) with what each one needed under it, as deep as it goes; works offline. A package that is not installed says `not installed`; one with a newer installed version says so. More than 50: it asks `Show all? [y/N]` first (a pipe gets everything) |
+
+**Other**
+
+| Command | What it does |
+|---|---|
 | `hone link <package> <folder>` | use the copy in `<folder>` instead (you are writing the package yourself) |
 | `hone unlink <package>` | go back to the published one |
 | `hone check` | for package authors, in the package's folder: is it ready to publish? |
@@ -60,7 +81,7 @@ repositories only, for now.
 }
 ```
 
-`hone install` writes it. It changes only the `packages` part of the file: every other byte stays as you wrote it (your spacing, your arrays, your line ends), and the new text uses the file's own indentation. You can also write it yourself and run
+`hone add` writes it. It changes only the `packages` part of the file: every other byte stays as you wrote it (your spacing, your arrays, your line ends), and the new text uses the file's own indentation. You can also write it yourself and run
 `hone install`.
 
 **A project that IS a package: these settings.**
@@ -92,7 +113,7 @@ dash writes an underscore), nothing runs when it is installed (it is only source
 
 A block named `windows`, `linux`, `mac`, `x86` or `arm` inside `native` (also one inside another, like `native.linux.arm`)
 may say `"required": true`: the package works only on a machine that matches a required block (two required blocks: either
-one is enough). `hone install` checks this first and stops with the reason, changing nothing:
+one is enough). `hone install` (and `hone add`) checks this first and stops with the reason, changing nothing:
 
 ```
 hone: github.com/androdevcd/robot_io 1.4.0 needs an arm processor; this machine is x86-64.
@@ -106,14 +127,14 @@ Written by `hone`, read by `sharpc`. Never edited by hand; always committed.
 
 ```json
 {
-  "github.com/androdevcd/json-extras": { "version": "1.3.0", "sha256": "41ab..." },
-  "github.com/androdevcd/postgres": { "version": "1.2.0", "sha256": "9f2c..." }
+  "github.com/androdevcd/json-extras": { "version": "1.3.0", "sha256": "41ab...", "url": "https://github.com/androdevcd/json-extras/tree/v1.3.0" },
+  "github.com/androdevcd/postgres": { "version": "1.2.0", "sha256": "9f2c...", "url": "https://github.com/androdevcd/postgres/tree/v1.2.0" }
 }
 ```
 
 - It lists everything the build uses, also what came in through other packages.
 - **One rule picks versions:** you get the version you asked for; if two packages need different versions of a
-  third, the higher one wins; you never get something newer unless you run `hone update`. (Two different major
+  third, the higher one wins; you never get something newer unless you run `hone update` and then `hone add`. (Two different major
   versions of one package, `1.x` and `2.x`, is an error that says who asked for which.)
 - **The hash** is of the downloaded files: the same package version is always the same code. If a tag was moved or
   the download changed, `hone install` stops and says "is not the code this project was locked to"; nothing is built
