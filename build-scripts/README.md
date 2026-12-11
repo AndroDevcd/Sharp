@@ -39,11 +39,51 @@ build-scripts/
     package.py                 laying out and packing: development build, snapshot, release
     development.py             build, install, install library, snapshot
     testing.py                 the numbered tests, the parts, the suite alone, one program
+    checking.py                `test.py check`: changed files -> groups (tests/test_map.txt, test_map.py), what it builds and runs
+    test_map.py                reads tests/test_map.txt: a path prefix -> the suite groups and numbered tests it asks for
+    capacity.py                how many tests and compiles run at once, from the free memory
     suite.py                   building and judging the suite (calls compiler/tests/suite_program.sh)
 
-  zip-contents/              what every zip carries: the installers and the `sharpc` starters. They are bash and
-                             cmd, not Python: they run on a machine that has nothing but the zip.
+  zip-contents/              what every zip carries: the installers, uninstallers and the starters (`sharp`, `sdb`,
+                             `sharpc`, `hone`). They are bash and cmd, not Python: they run on a machine that has
+                             nothing but the zip. windows/shim/sharp_shim.c is the Windows `sharp.exe` starter, a
+                             few KB of C that steps/vm.py (build_shim) compiles with the MinGW.
+  tests/                     install_layout.py: the installers, uninstallers and starters, in a temporary root
 ```
+
+## How Sharp is installed: every version side by side
+
+The installers (`win-install.cmd`, `unix-install.sh`), `build.py install` and `install_from_source.py` all put a
+version in its own folder and never overwrite another:
+
+```
+%LOCALAPPDATA%\Sharp\   (Linux / WSL / Pi: ~/.sharp/)
+  bin\                 the starters on the PATH; they never change between versions
+                       sharp.exe  sdb.exe  (the same ~6 KB program: it starts versions\<current>\<its own name>)
+                       sharpc.cmd  hone.cmd   (Linux: sharp  sdb  sharpc  hone, shell scripts)
+  versions\<version>\  a whole version: sharp.exe sdb.exe sharpgui.dll compiler\ lib\ examples\ hone\ VERSION.txt
+                       <version> = the second word of the zip's VERSION.txt: 0.7.0, 0.7.1-dev (build.py install), 0.7.1-snapshot
+  current              a text file: the version in use ("0.7.0", no line end needed)
+  packages\ github.token   hone's; no install, uninstall or prune removes them
+```
+
+- A version is written to `versions\<v>.part` and renamed when whole; `current` is written to a temporary file and
+  renamed. Installing the version that is already there replaces only that folder (on Windows it stops, changing
+  nothing, when a program of it is running). A plain install makes the installed version the one in use.
+- The starters read `current`; `SHARP_VERSION=<v>` overrides it for one run (also for `sharpc` and `hone`);
+  `SHARP_INSTALL_ROOT=<folder>` makes them (and the installers) use another root. They tell the programs they start
+  `SHARP_ROOT=<root>`; the `hone` starter also sets `HONE_HOME=<root>\versions\<current>`.
+  Without `current`: `sharp: no Sharp version is selected: run  hone sharp use <version>`; with a version that is
+  not there: `... version 0.7.0 is not installed`.
+- The Windows `bin\sharp.exe` is native (`zip-contents/windows/shim/sharp_shim.c`): a `.cmd` would add the start of
+  cmd.exe to every program run. It is built wherever the Windows VM is (`vm.build_vm` -> `vm.build_shim`, into
+  `cmake-build-windows-vm/starter.exe`) and ships as `windows/starter.exe`; the installer copies it as `sharp.exe` and `sdb.exe`.
+- An install of the OLD flat kind (`bin\sharp.exe` a VM, `compiler\` and `lib\` under the root) is moved to
+  `versions\<its version>` by the next install (nothing is deleted).
+- The installers take `/root <folder>` (Windows, with `/quiet`) and `--root <folder>` (Linux): another root, and the
+  PATH is left alone. `build.py install library` replaces the library of the version in use, and only when that is a `-dev` one.
+- Test: `python build-scripts\tests\install_layout.py` (Windows) and `python3 build-scripts/tests/install_layout.py` (WSL / Linux),
+  `--timing` adds 50 runs through the starter against 50 direct. Nothing touches the Sharp installed on the machine.
 
 The tests themselves are bash scripts and stay where what they test is:
 
@@ -84,6 +124,13 @@ tests/cffi/        calls to C (extern blocks), in seconds:
 
 In Linux / WSL: `sudo apt install g++ rsync python3 libsdl2-dev`
 
+For the other platforms of a release (doc/RELEASE_CHECKLIST.md, "What WSL needs for the five platforms", has the exact steps):
+
+- linux-arm64 and linux-arm32: `g++-aarch64-linux-gnu g++-arm-linux-gnueabihf` and `qemu-user` (to run them here); their GUI libraries
+  need SDL2 for ARM through multiarch (`dpkg --add-architecture arm64 armhf`, the ports.ubuntu.com source, `libsdl2-dev:arm64 libsdl2-dev:armhf`);
+- linux-x86 (32-bit, interpreter only): `gcc-13-multilib g++-13-multilib libc6-dev-i386 lib32gcc-13-dev lib32stdc++-13-dev`.
+  NOT the `g++-multilib` / `gcc-multilib` metapackages: they remove the ARM cross compilers.
+
 On Windows, for a release, for `build.py install` and for the Windows half of the tests:
 
 - Python 3 (python.org, or the Microsoft Store), so that `python` runs in a terminal;
@@ -122,11 +169,15 @@ Try it on a program:
 
 ## Test
 
-There is ONE command for every test, `test.py` at the top of the repository:
+There is ONE command for every test, `test.py` at the top of the repository. **doc/TESTING.md is the one page that says
+which command when** (four tiers: pinpoint, `check`, `check --all-groups --both`, `nightly`), with the measured times:
 
 ```
-python3 test.py                      everything, the quick version
-python3 test.py full                 everything, all of it
+python3 test.py check                what you changed -> its groups + a smoke set, fast mode: a few minutes
+python3 test.py check --all-groups --both     before a push: the whole suite, fast mode, both VMs
+python3 test.py nightly              everything (= `full`): HOURS
+python3 test.py                      every part, the quick version
+python3 test.py full                 = nightly
 python3 test.py vm                   one part, quick;   test.py vm full   all of it
 python3 test.py changed              the parts whose files changed since the last commit
 python3 test.py suite                the suite, one program: every test; the run takes seconds
@@ -152,8 +203,9 @@ python3 test.py help                 everything it can do;   test.py list   the 
 Underneath, the Linux half is numbered tests: `test.py numbers` lists them, `test.py only 8 9` runs
 the ones named, and `test.py short` is the set a release runs. `steps/testing.py` says what each is.
 
-Tests run side by side: `TEST_GROUPS=<n>` says how many tests at once (default 4, `1` = one after the other) and
-`TEST_JOBS=<n>` how many compiles and programs inside each (default: one per core).
+Tests run side by side: how many is decided from the FREE memory (`steps/capacity.py`, about 600 MB a compile; the run prints
+`running 2 tests at once, 3 jobs inside each: 3.1 GB free`). `TEST_GROUPS=<n>` and `TEST_JOBS=<n>` are caps: never more than
+they say (`TEST_GROUPS=1` = one after the other), never fewer than 1.
 
 The tests themselves are in `tests/suite/` (the language and the library, one program:
 [its README](../tests/suite/README.md)) and `compiler/tests/` (the compiler).

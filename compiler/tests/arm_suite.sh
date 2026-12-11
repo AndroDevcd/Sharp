@@ -24,7 +24,8 @@
 # result; every other group runs (-test-only for each).
 #
 # The program must pass: exit code 0 and `all N tests passed`; a run that dies without its summary
-# is run again one top-level group at a time, which names the group. A run is killed after 3600 s.
+# is run again one top-level group at a time, which names the group. A run is killed after ARM_SECONDS (default
+# 14400, four hours: the whole suite under qemu is slow and grows with the suite).
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK=${SHARP_WORK:-$HOME/sharp_work}
 SOURCES=${SOURCES:-$WORK/src}
@@ -55,7 +56,8 @@ for bits in ${which:-64 32}; do
     if [ ! -x "$vm_folder/sharp" ]; then tail -15 "$WORK/out/arm$bits-build.txt"; echo "ARM$bits: the VM does not build"; ok=0; continue; fi
 
     out=$WORK/out/arm_suite/$bits-$WAY; rm -rf "$out"; mkdir -p "$out"
-    SUITE_PICK="$pick" suite_way "ARM$bits ($WAY, under $qemu)" "$SUITE" "$out/run.txt" 3600 \
+    export SHARP_UNDER_EMULATION=1      # (tests that measure the machine - CPU time, speed - skip themselves under qemu-user)
+    SUITE_PICK="$pick" suite_way "ARM$bits ($WAY, under $qemu)" "$SUITE" "$out/run.txt" "${ARM_SECONDS:-14400}" \
         $qemu -L /usr/$triple "$vm_folder/sharp" $VM_OPTIONS "$PROGRAM" || ok=0
     echo "   (what it printed: $out)"
 done

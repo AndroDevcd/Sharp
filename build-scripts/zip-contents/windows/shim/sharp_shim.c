@@ -151,6 +151,9 @@ static int run(void)
         return 1;
     }
 
+    /* the program is told where Sharp is installed (what the other starters tell it too) */
+    SetEnvironmentVariableW(L"SHARP_ROOT", g_root);
+
     /* the same command line, with the path of the real program in front */
     g_command[0] = 0;
     append(g_command, BIG, L"\"");

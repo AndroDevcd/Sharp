@@ -53,13 +53,19 @@ on `develop` say 0.5.44 (VM 4.0.19r19). Everything since is under "Current devel
 
 ## Only Braxton can do
 
-1. Publish on GitHub Releases, with the zip that `release.py` makes in `releases/`. Tag it
-   `v<version>`, attach the zip, and do NOT tick "pre-release": the site's download button follows
-   the newest full release by itself.
-1b. After packing, run `python3 tools/site/versions_json.py` to preview the manifest `hone sharp` reads (the new version must be
-   first, with the right size and sha256). The site build publishes it as `versions.json` with the rest. Upload
-   `releases/sharp-<version>.zip` to the GitHub release `v<version>` BEFORE publishing the site, because `versions.json` points at
-   it. When an old zip is removed from `releases/`, first copy its entry into `tools/site/released_versions.json`.
+1. Publish on GitHub Releases. A release is FOUR ZIPS, one per platform, which `release.py` makes in `releases/`:
+   `sharp-<version>-windows-x64.zip`, `-linux-x64.zip`, `-linux-arm64.zip`, `-linux-arm32.zip` (and, optional, `-linux-x86`). Build all
+   four (release.py builds the ARM ones by cross compilers and the linux-x86 one with `g++ -m32`: see "What WSL needs" below; a
+   platform it could not build is SKIPPED, loudly, and its last lines say `INCOMPLETE ... NO ZIP FOR ...`; linux-x86 is never
+   required). Tag it `v<version>`, attach all the zips (these file names are the asset names), and do NOT tick "pre-release": the
+   site's download button follows the newest full release by itself. An ARM zip carries its GUI library when SDL2 for that CPU was
+   installed on the build machine (multiarch, below), else VERSION.txt says `gui library: not included`; linux-x86 never has one
+   (it is the interpreter alone, no machine-code compiler).
+1b. After packing, run `python3 tools/site/versions_json.py` to preview the manifest `hone sharp` reads (format 2: the new version must be
+   first, with a `downloads` entry for each of the four platforms and the right size and sha256 each). The site build publishes it as
+   `versions.json` with the rest. Upload the four `releases/sharp-<version>-<platform>.zip` to the GitHub release `v<version>` BEFORE
+   publishing the site, because `versions.json` points at them. When old zips are removed from `releases/`, first copy their entry into
+   `tools/site/released_versions.json` (`{version, released, vm, notes, downloads: {<platform>: {size, sha256}}}`).
 1a. Snapshots (`snapshots/`) are not published: back up the zip that `build-scripts/seed.txt` names
    somewhere else, since the sources can only be rebuilt from it until the next release.
 2. Play-test Sharpcraft and Abyss by hand.
@@ -72,3 +78,35 @@ on `develop` say 0.5.44 (VM 4.0.19r19). Everything since is under "Current devel
 - Tests on every push (CI). - VS Code support. - `list<decimal>` (generics over plain numbers). - A package manager.
 - Ahead-of-time compiling: the JIT is fast enough.
 - The shorter `for`.
+
+## What WSL needs for the five platforms (Ubuntu 24.04)
+
+```
+sudo apt install g++ rsync python3 libsdl2-dev qemu-user
+sudo apt install g++-aarch64-linux-gnu g++-arm-linux-gnueabihf        # linux-arm64, linux-arm32
+sudo apt install gcc-13-multilib g++-13-multilib libc6-dev-i386 lib32gcc-13-dev lib32stdc++-13-dev   # linux-x86 (g++ -m32)
+```
+
+- **Do not install `g++-multilib` or `gcc-multilib`** (the metapackages): they conflict with the ARM cross compilers and apt REMOVES
+  the cross compilers to make room. Install the versioned 32-bit pieces above instead. If the cross compilers were removed anyway:
+  reinstall them (`sudo apt install g++-aarch64-linux-gnu g++-arm-linux-gnueabihf`) and mark the 32-bit pieces as chosen by hand,
+  so a later `apt autoremove` keeps them: `sudo apt-mark manual gcc-13-multilib g++-13-multilib libc6-dev-i386 lib32gcc-13-dev lib32stdc++-13-dev`.
+- **SDL2 for the ARM GUI libraries** comes through multiarch (the ARM libraries and headers beside the x86-64 ones):
+  1. `sudo dpkg --add-architecture arm64 armhf`
+  2. Put `Architectures: amd64` in every stanza of the Ubuntu sources that exist already (`/etc/apt/sources.list.d/ubuntu.sources`:
+     the main archive and the security one), so that apt does not ask them for ARM packages.
+  3. Add a source for the ARM packages, which Ubuntu keeps on ports.ubuntu.com (a file `/etc/apt/sources.list.d/arm-ports.sources`):
+     ```
+     Types: deb
+     URIs: http://ports.ubuntu.com/ubuntu-ports
+     Suites: noble noble-updates noble-security
+     Components: main universe
+     Architectures: arm64 armhf
+     Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+     ```
+  4. `sudo apt update && sudo apt install libsdl2-dev:arm64 libsdl2-dev:armhf`
+  The build then finds `/usr/include/<triple>/SDL2` and `/usr/lib/<triple>/libSDL2.so` by itself (`steps/gui_library.py`,
+  `build_for_cross`); nothing of SDL2 is shipped, the Pi's own `libSDL2-2.0.so.0` is used. For i386 there is no SDL2: linux-x86 has no GUI library.
+- `g++ -m32` on Ubuntu without `g++-multilib` does not search the kernel headers in `/usr/include/x86_64-linux-gnu` (`asm/errno.h`
+  missing): the build scripts add `-isystem /usr/include/x86_64-linux-gnu` themselves (`places.X86_COMPILER`).
+

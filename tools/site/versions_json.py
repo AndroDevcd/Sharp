@@ -6,18 +6,25 @@ versions_json.py  -  makes versions.json, the list of Sharp releases that `hone 
     python3 tools/site/versions_json.py <file>          writes it there
     (build_site.py calls make() and writes it as <site>/versions.json)
 
+ONE ZIP PER PLATFORM (format 2): releases/sharp-<version>-<platform>.zip, platform = windows-x64, linux-x64, linux-arm64,
+linux-arm32 (later linux-x86). A release lists the platforms it has a zip for under "downloads"; a machine takes its own.
+The `platform:` line of the zip's VERSION.txt must be the platform of the file name, else that zip is left out (and said).
+Old zips named sharp-<version>.zip (no platform) are the historical all-in-one: never listed.
+
 WHERE EACH THING COMES FROM
-    version, size, sha256   releases/sharp-<version>.zip (only that exact name: a -dev or -snapshot name is never listed)
-    vm                      the "virtual machine:" line of VERSION.txt inside the zip
+    version                 the file name releases/sharp-<version>-<platform>.zip (a -dev or -snapshot name is never listed)
+    size, sha256            each zip, per platform
+    vm                      the "virtual machine:" line of VERSION.txt inside the zips (the first platform's)
     released                the date in the heading of doc/CHANGELIST.md ("##### Version 0.6.10 (December 4, 2026)"),
                             else the "built:" line of the zip's VERSION.txt
     notes                   the GitHub release page of the tag v<version> (the site has no page of its own per version)
-    download.url            https://github.com/AndroDevcd/Sharp/releases/download/v<version>/sharp-<version>.zip
+    downloads.<platform>.url   https://github.com/AndroDevcd/Sharp/releases/download/v<version>/sharp-<version>-<platform>.zip
 
 tools/site/managed_since.txt     one line: the first release that contains hone. Older versions are never listed.
                                  Without the file NOTHING is listed (and it is said loudly).
 tools/site/released_versions.json  optional, kept by hand: a list of {version, released, vm, size, sha256, notes} for
-                                 releases whose zip is no longer in releases/. A zip that is there wins.
+                                 releases whose zips are no longer in releases/:
+                                 {version, released, vm, notes, downloads: {<platform>: {size, sha256}}}. A zip that is there wins.
 """
 import hashlib
 import json
@@ -30,12 +37,14 @@ from datetime import datetime
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 GITHUB = "https://github.com/AndroDevcd/Sharp"
-FORMAT = 1
+FORMAT = 2
 MANAGED_FILE = os.path.join(HERE, "managed_since.txt")
 RELEASED_FILE = os.path.join(HERE, "released_versions.json")
 NOT_MANAGED = ("no versions are managed yet: write the first release that contains hone "
                "into tools/site/managed_since.txt")
-ZIP_NAME = re.compile(r"^sharp-(\d+(?:\.\d+)*)\.zip$")
+ZIP_NAME = re.compile(r"^sharp-(\d+(?:\.\d+)*)-((?:windows|linux|mac)-[a-z0-9]+)\.zip$")
+# the order the platforms are written in (any other platform comes after these, by name)
+PLATFORMS = ["windows-x64", "linux-x64", "linux-arm64", "linux-arm32", "linux-x86"]
 VERSION = re.compile(r"^\d+(?:\.\d+)*$")
 
 
@@ -98,27 +107,55 @@ def changelist_dates(path):
     return dates
 
 
-def release_entry(version, released, vm, size, sha256, notes=None):
+def platform_order(platform):
+    return (PLATFORMS.index(platform), "") if platform in PLATFORMS else (len(PLATFORMS), platform)
+
+
+def download_entry(version, platform, size, sha256):
+    return {
+        "url": "%s/releases/download/v%s/sharp-%s-%s.zip" % (GITHUB, version, version, platform),
+        "size": size,
+        "sha256": sha256,
+    }
+
+
+def release_entry(version, released, vm, downloads, notes=None):
+    """downloads: {platform: (size, sha256)}"""
     return {
         "version": version,
         "released": released,
         "vm": vm,
         "notes": notes or "%s/releases/tag/v%s" % (GITHUB, version),
-        "download": {
-            "url": "%s/releases/download/v%s/sharp-%s.zip" % (GITHUB, version, version),
-            "size": size,
-            "sha256": sha256,
-        },
+        "downloads": {platform: download_entry(version, platform, *downloads[platform])
+                      for platform in sorted(downloads, key=platform_order)},
     }
 
 
-def from_zip(path, version, dates):
-    text = version_file(path)
-    vm = re.search(r"^virtual machine:\s*(\S+)", text, re.M)
-    built = re.search(r"^built:\s*(\d{4}-\d{2}-\d{2})", text, re.M)
-    sha256, size = sha256_and_size(path)
-    return release_entry(version, dates.get(version) or (built.group(1) if built else ""),
-                         vm.group(1) if vm else "", size, sha256)
+def platform_line(text):
+    """the platform VERSION.txt says ('platform: linux-x64'), or ''"""
+    found = re.search(r"^platform:[ \t]*(\S+)", text, re.M)
+    return found.group(1) if found else ""
+
+
+def from_zips(version, paths, dates, problems):
+    """
+    One release from its zips ({platform: path}). A zip whose VERSION.txt does not say the platform of its name is left out
+    and said in `problems`. None when no zip is left.
+    """
+    downloads, vm, built = {}, "", ""
+    for platform in sorted(paths, key=platform_order):
+        text = version_file(paths[platform])
+        said = platform_line(text)
+        if said != platform:
+            problems.append("%s is left out: its VERSION.txt says %s, its name says %s"
+                            % (os.path.basename(paths[platform]), ("platform: " + said) if said else "no platform line", platform))
+            continue
+        downloads[platform] = sha256_and_size(paths[platform])[::-1]
+        vm = vm or (re.search(r"^virtual machine:\s*(\S+)", text, re.M) or [None, ""])[1]
+        built = built or (re.search(r"^built:\s*(\d{4}-\d{2}-\d{2})", text, re.M) or [None, ""])[1]
+    if not downloads:
+        return None
+    return release_entry(version, dates.get(version) or built, vm, downloads)
 
 
 def from_history(item):
@@ -127,9 +164,11 @@ def from_history(item):
         version = str(item["version"])
         if not VERSION.match(version):
             return None
-        return release_entry(version, str(item.get("released", "")), str(item.get("vm", "")),
-                             int(item["size"]), str(item["sha256"]), item.get("notes"))
-    except (KeyError, TypeError, ValueError):
+        downloads = {str(platform): (int(one["size"]), str(one["sha256"])) for platform, one in item["downloads"].items()}
+        if not downloads:
+            return None
+        return release_entry(version, str(item.get("released", "")), str(item.get("vm", "")), downloads, item.get("notes"))
+    except (KeyError, TypeError, ValueError, AttributeError):
         return None
 
 
@@ -156,16 +195,24 @@ def make(releases=None, changelist=None, managed=None, history=None):
     except (OSError, ValueError, TypeError):
         pass
     dates = changelist_dates(changelist)
+    problems = []
     if os.path.isdir(releases):
+        zips = {}
         for name in sorted(os.listdir(releases)):
             match = ZIP_NAME.match(name)
             if match:
-                found[match.group(1)] = from_zip(os.path.join(releases, name), match.group(1), dates)   # a zip wins
+                zips.setdefault(match.group(1), {})[match.group(2)] = os.path.join(releases, name)
+        for version, paths in zips.items():
+            entry = from_zips(version, paths, dates, problems)
+            if entry:
+                found[version] = entry      # the zips win
 
     listed = sorted((e for v, e in found.items() if number(v) >= number(first)),
                     key=lambda e: number(e["version"]), reverse=True)
     manifest = {"format": FORMAT, "latest": listed[0]["version"] if listed else None, "releases": listed}
     notice = "" if listed else "no release at or above %s was found: the list is empty" % first
+    if problems:
+        notice = "; ".join(([notice] if notice else []) + problems)
     return json.dumps(manifest, indent=2) + "\n", len(listed), notice
 
 

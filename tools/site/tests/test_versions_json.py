@@ -20,14 +20,22 @@ CHANGELIST = """##### Current development (not released)
 """
 
 
-def fake_zip(folder, version, vm, built="2026-12-01", name=None):
-    path = os.path.join(folder, name or "sharp-%s.zip" % version)
+def fake_zip(folder, version, vm, platform="linux-x64", built="2026-12-01", name=None, says=None):
+    """a release zip of one platform; `says`: the platform VERSION.txt claims (default: the real one; "" none)"""
+    path = os.path.join(folder, name or "sharp-%s-%s.zip" % (version, platform))
+    said = platform if says is None else says
+    line = "platform: %s\r\n" % said if said else ""
     with zipfile.ZipFile(path, "w") as z:
-        z.writestr("sharp-%s/VERSION.txt" % version,
-                   "Sharp %s\r\n\r\nlanguage: %s\r\nvirtual machine:                          %s\r\nbuilt:                                    %s\r\n"
-                   % (version, version, vm, built))
-        z.writestr("sharp-%s/readme" % version, "hi")
+        z.writestr("sharp-%s-%s/VERSION.txt" % (version, platform),
+                   "Sharp %s\r\n\r\n%slanguage: %s\r\nvirtual machine:                          %s\r\nbuilt:                                    %s\r\n"
+                   % (version, line, version, vm, built))
+        z.writestr("sharp-%s-%s/readme" % (version, platform), "hi " + platform)
     return path
+
+
+def sha(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
 
 
 class VersionsJson(unittest.TestCase):
@@ -59,23 +67,75 @@ class VersionsJson(unittest.TestCase):
         self.managed_since("0.6.10")
         data, text, count, _ = self.make()
         self.assertEqual(list(data), ["format", "latest", "releases"])
-        self.assertEqual(data["format"], 1)
+        self.assertEqual(data["format"], 2)
         self.assertEqual(data["latest"], "0.7.0")
         self.assertEqual([r["version"] for r in data["releases"]], ["0.7.0", "0.6.10"])
         self.assertEqual(count, 2)
         top = data["releases"][0]
-        self.assertEqual(list(top), ["version", "released", "vm", "notes", "download"])
-        self.assertEqual(list(top["download"]), ["url", "size", "sha256"])
+        self.assertEqual(list(top), ["version", "released", "vm", "notes", "downloads"])
+        self.assertEqual(list(top["downloads"]), ["linux-x64"])
+        self.assertEqual(list(top["downloads"]["linux-x64"]), ["url", "size", "sha256"])
         self.assertEqual(top["released"], "2026-12-20")
         self.assertEqual(top["vm"], "4.0.43r19")
         self.assertEqual(top["notes"], "https://github.com/AndroDevcd/Sharp/releases/tag/v0.7.0")
-        self.assertEqual(top["download"]["url"],
-                         "https://github.com/AndroDevcd/Sharp/releases/download/v0.7.0/sharp-0.7.0.zip")
-        self.assertEqual(top["download"]["size"], os.path.getsize(b))
-        with open(b, "rb") as f:
-            self.assertEqual(top["download"]["sha256"], hashlib.sha256(f.read()).hexdigest())
-        self.assertEqual(data["releases"][1]["download"]["size"], os.path.getsize(a))
-        self.assertIn('\n  "format": 1,', text)       # 2-space indent
+        one = top["downloads"]["linux-x64"]
+        self.assertEqual(one["url"], "https://github.com/AndroDevcd/Sharp/releases/download/v0.7.0/sharp-0.7.0-linux-x64.zip")
+        self.assertEqual(one["size"], os.path.getsize(b))
+        self.assertEqual(one["sha256"], sha(b))
+        self.assertEqual(data["releases"][1]["downloads"]["linux-x64"]["size"], os.path.getsize(a))
+        self.assertIn('\n  "format": 2,', text)       # 2-space indent
+
+    def test_one_download_per_platform_in_a_stable_order(self):
+        paths = {}
+        for platform in ("linux-arm32", "windows-x64", "linux-x86", "linux-arm64", "linux-x64"):
+            paths[platform] = fake_zip(self.rel, "0.7.0", "4.0.43r19", platform=platform)
+        self.managed_since("0.7.0")
+        data, _, count, notice = self.make()
+        self.assertEqual(count, 1)
+        self.assertEqual(notice, "")
+        downloads = data["releases"][0]["downloads"]
+        self.assertEqual(list(downloads), ["windows-x64", "linux-x64", "linux-arm64", "linux-arm32", "linux-x86"])
+        for platform, path in paths.items():
+            self.assertEqual(downloads[platform]["sha256"], sha(path))
+            self.assertEqual(downloads[platform]["size"], os.path.getsize(path))
+            self.assertTrue(downloads[platform]["url"].endswith("/sharp-0.7.0-%s.zip" % platform))
+
+    def test_a_release_with_fewer_platforms_lists_only_those(self):
+        fake_zip(self.rel, "0.7.0", "4.0.43r19", platform="windows-x64")
+        fake_zip(self.rel, "0.7.0", "4.0.43r19", platform="linux-x64")
+        fake_zip(self.rel, "0.6.10", "4.0.30r19", platform="linux-x64")
+        self.managed_since("0.6.10")
+        data, _, _, _ = self.make()
+        self.assertEqual(list(data["releases"][0]["downloads"]), ["windows-x64", "linux-x64"])
+        self.assertEqual(list(data["releases"][1]["downloads"]), ["linux-x64"])
+
+    def test_a_zip_whose_version_file_names_another_platform_is_left_out_and_said(self):
+        fake_zip(self.rel, "0.7.0", "4.0.43r19", platform="linux-x64")
+        fake_zip(self.rel, "0.7.0", "4.0.43r19", platform="linux-arm64", says="linux-x64")
+        fake_zip(self.rel, "0.7.0", "4.0.43r19", platform="linux-arm32", says="")
+        self.managed_since("0.7.0")
+        data, _, count, notice = self.make()
+        self.assertEqual(count, 1)
+        self.assertEqual(list(data["releases"][0]["downloads"]), ["linux-x64"])
+        self.assertIn("sharp-0.7.0-linux-arm64.zip is left out", notice)
+        self.assertIn("platform: linux-x64", notice)
+        self.assertIn("sharp-0.7.0-linux-arm32.zip is left out", notice)
+        self.assertIn("no platform line", notice)
+
+    def test_a_release_with_no_usable_zip_is_not_listed(self):
+        fake_zip(self.rel, "0.7.0", "4.0.43r19", platform="linux-x64", says="windows-x64")
+        self.managed_since("0.7.0")
+        data, _, count, notice = self.make()
+        self.assertEqual(count, 0)
+        self.assertEqual(data["releases"], [])
+        self.assertIn("left out", notice)
+
+    def test_the_old_zip_without_a_platform_is_never_listed(self):
+        fake_zip(self.rel, "0.7.0", "4.0.43r19", name="sharp-0.7.0.zip", says="")
+        fake_zip(self.rel, "0.6.10", "4.0.30r19")
+        self.managed_since("0.6.0")
+        data, _, _, _ = self.make()
+        self.assertEqual([r["version"] for r in data["releases"]], ["0.6.10"])
 
     def test_numeric_order(self):
         for v in ("0.6.9", "0.6.10", "0.7.0"):
@@ -93,13 +153,17 @@ class VersionsJson(unittest.TestCase):
     def test_merge_with_history_and_zip_wins(self):
         fake_zip(self.rel, "0.7.0", "4.0.43r19")
         with open(self.history, "w") as f:
-            json.dump([{"version": "0.6.10", "released": "2026-12-04", "vm": "4.0.30r19", "size": 5,
-                        "sha256": "ab" * 32, "notes": "https://example.org/n"},
-                       {"version": "0.7.0", "released": "1999-01-01", "vm": "x", "size": 1, "sha256": "00"}], f)
-        self.managed_since("0.6.10")
+            json.dump([{"version": "0.6.10", "released": "2026-12-04", "vm": "4.0.30r19",
+                        "downloads": {"linux-x64": {"size": 5, "sha256": "ab" * 32}, "windows-x64": {"size": 6, "sha256": "cd" * 32}},
+                        "notes": "https://example.org/n"},
+                       {"version": "0.7.0", "released": "1999-01-01", "vm": "x",
+                        "downloads": {"linux-x64": {"size": 1, "sha256": "00"}}},
+                       {"version": "0.6.9", "size": 1, "sha256": "00"}], f)       # (the format 1 shape: not usable)
+        self.managed_since("0.6.0")
         data, _, _, _ = self.make()
         self.assertEqual([r["version"] for r in data["releases"]], ["0.7.0", "0.6.10"])
-        self.assertEqual(data["releases"][1]["download"]["size"], 5)
+        self.assertEqual(data["releases"][1]["downloads"]["linux-x64"]["size"], 5)
+        self.assertEqual(list(data["releases"][1]["downloads"]), ["windows-x64", "linux-x64"])
         self.assertEqual(data["releases"][1]["notes"], "https://example.org/n")
         self.assertEqual(data["releases"][0]["released"], "2026-12-20")      # the zip, not the hand-kept entry
 
@@ -109,6 +173,7 @@ class VersionsJson(unittest.TestCase):
         self.assertEqual(count, 0)
         self.assertEqual(data["releases"], [])
         self.assertIsNone(data["latest"])
+        self.assertEqual(data["format"], 2)
         self.assertIn("no versions are managed yet", notice)
 
     def test_nothing_when_all_older(self):
@@ -122,6 +187,7 @@ class VersionsJson(unittest.TestCase):
     def test_dev_and_snapshot_names_never_listed(self):
         fake_zip(self.rel, "0.7.0", "4.0.43r19")
         fake_zip(self.rel, "0.7.1-dev", "4.0.44", name="sharp-0.7.1-dev.zip")
+        fake_zip(self.rel, "0.7.1", "4.0.44", name="sharp-0.7.1-dev-linux-x64.zip")
         fake_zip(self.rel, "0.7.2", "4.0.44", name="sharp-snapshot-0.7.2.zip")
         fake_zip(self.rel, "0.7.3", "4.0.44", name="sharp-0.7.3-snapshot.zip")
         os.mkdir(os.path.join(self.rel, "sharp-0.7.4-dev"))
@@ -131,7 +197,8 @@ class VersionsJson(unittest.TestCase):
 
     def test_byte_stable(self):
         fake_zip(self.rel, "0.6.10", "4.0.30r19")
-        fake_zip(self.rel, "0.7.0", "4.0.43r19")
+        fake_zip(self.rel, "0.7.0", "4.0.43r19", platform="windows-x64")
+        fake_zip(self.rel, "0.7.0", "4.0.43r19", platform="linux-x64")
         self.managed_since("0.6.10")
         self.assertEqual(self.make()[1], self.make()[1])
 

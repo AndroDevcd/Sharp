@@ -5,8 +5,20 @@ TEST SHARP: the one command for every test of the repository.
 Linux / WSL:               python3 test.py ...
 Windows (any terminal):    python test.py ...
 
-    test.py                      everything, the quick version
-    test.py full                 everything, all of it   (14 minutes on Linux, 8 more for the Windows half)
+WHICH COMMAND WHEN - four tiers (doc/TESTING.md has the page, with the measured times):
+    A  PINPOINT    test.py try <file>  |  test.py suite <group>  |  test.py hone <group>       seconds to a minute or two
+    B  CHECK       test.py check               the files you changed -> their groups (tests/test_map.txt) + a smoke
+                                               set, fast mode, on this machine's own system     a few minutes
+    C  BEFORE PUSH test.py check --all-groups --both    the whole suite, fast mode, Windows VM and Linux VM
+    D  NIGHTLY     test.py nightly             everything: the suite four ways, kind checks, codegen, collector stress,
+                                               the ARM JIT under qemu, the Windows half, plugin, hone         HOURS
+    (what is slow: SHARP_TEST_TIMES=1;  `@slow("why")` on a test leaves it out of fast mode: doc/TESTING.md)
+
+    test.py check                the changed files -> groups + smoke, fast, here        (--both | --linux | --windows,
+                                 --all-groups, --plan to see the choice only, --files a b, `check suite.library.net`)
+    test.py nightly              the whole old `full`: HOURS.   (test.py full is the same, with a warning)
+    test.py                      every part, the quick version
+    test.py full                 = nightly
     test.py vm                   one part, quick          (several: test.py compiler library)
     test.py vm full              one part, all of it
     test.py changed              the parts whose files changed since the last commit, quick
@@ -73,11 +85,24 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "build-scripts"))
 
-from steps import places, testing                                   # noqa: E402  (after the path is set)
+from steps import checking, places, testing                         # noqa: E402  (after the path is set)
 from steps.shell import need_wsl, run, say, wsl_command             # noqa: E402
 
 
+# What the settings of a run are called: on Windows they are handed on into WSL (WSLENV), where the Linux half runs
+PASSED_INTO_WSL = ["TEST_JOBS", "TEST_GROUPS", "WAYS", "SHARP_TEST_FAST", "SHARP_TEST_TIMES", "SUITE_SECONDS", "ARM_SECONDS", "SUITE_PICK"]
+
+
 def main(words):
+    if places.ON_WINDOWS:
+        known = [name for name in os.environ.get("WSLENV", "").split(":") if name]
+        os.environ["WSLENV"] = ":".join(known + [name for name in PASSED_INTO_WSL if name not in known])
+    if words[:1] == ["check"]:
+        return 0 if checking.run_check(words[1:]) else 1
+    if words == ["build-compiler"]:     # (what check asks WSL for: the VM and the compiler built, the compiler handed over to Windows)
+        testing._build_quietly()
+        testing.hand_over_compiler()
+        return 0
     if words[:1] == ["try"]:            # everything after `try` belongs to the compiler and the program
         return _on_linux(words) if places.ON_WINDOWS else testing.try_program(words[1:])
     if words[:1] == ["only"] or words[:1] == ["from"] or words == ["short"] or (words[:1] == ["numbers"] and len(words) > 1):
@@ -87,14 +112,20 @@ def main(words):
                                          for word in words[1:]):
         return 0 if testing.run_hone(words[1:]) else 1
     if words[:1] == ["suite-once"]:
-        testing.suite_once("O" in words[1:], [word for word in words[1:] if word != "O"])
+        rest = [word for word in words[1:] if word != "O"]
+        before, _, options = " ".join(rest).partition("--")         # (the groups, then `--`, then the program's own arguments)
+        testing.suite_once("O" in words[1:], before.split(), options.split())
         return 0
     if words == ["hand-over-compiler"]:
         testing.hand_over_compiler()
         return 0
 
+    if "full" in words and not any(word in testing.PARTS or word in ("changed", "suite", "list", "help") for word in words):
+        say("test.py full is test.py nightly: EVERYTHING, and it takes HOURS (the ARM JIT under qemu, collector stress, the suite four ways).",
+            "                      For every day:  test.py check   (minutes)     before a push:  test.py check --all-groups --both")
     level, chosen, groups = "quick", [], []
     changed = suite_mode = optimized = False
+    program_options = []
     windows = None
     for word in words:
         if word in ("help", "-h", "--help"):
@@ -106,7 +137,9 @@ def main(words):
         if word == "numbers":
             print(testing.numbered_tests_list())
             return 0
-        if word in ("quick", "full"):
+        if word == "nightly":
+            level = "full"
+        elif word in ("quick", "full"):
             level = word
         elif word == "changed":
             changed = True
@@ -116,6 +149,8 @@ def main(words):
             suite_mode = True
         elif word in ("O", "-O"):
             optimized = True
+        elif suite_mode and (word.startswith("-") or (word.isdigit() and program_options[-1:] == ["-test-times"])):
+            program_options.append(word)    # (-test-times, -test-fast: the suite program's own arguments)
         elif suite_mode:
             groups.append(word)         # (a group is named by its folders: suite.library.collections)
         elif word in testing.PARTS:
@@ -128,7 +163,7 @@ def main(words):
         windows = level == "full"
 
     if suite_mode:
-        return 0 if testing.run_suite(optimized, groups, windows) else 1
+        return 0 if testing.run_suite(optimized, groups, windows, program_options) else 1
     if changed:
         chosen = testing.changed_parts()
         if not chosen:

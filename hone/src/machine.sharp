@@ -8,6 +8,10 @@ import ( std.system, std.io )
  *      system      "windows", "linux" or "mac"
  *      family      "x86" (every Intel / AMD, 32 and 64 bit) or "arm" (every ARM), "" for anything else
  *      name        what it is called in a message: "x86-64", "x86-32", "arm64", "arm32"
+ *      platform    the word of the release zips that fits it: "windows-x64", "linux-x64", "linux-arm64", "linux-arm32",
+ *                  "linux-x86", else "unknown-<system>-<name>"
+ *      found_by    "the VM" (the running VM says what it was compiled for) or "the system" (uname / the environment:
+ *                  only when the VM cannot say, an older VM) or "" (made up)
  *
  * A test makes one up: `new machine("linux", "x86", "x86-64")`.
  */
@@ -15,15 +19,95 @@ class machine {
     system : string;
     family : string;
     name : string;
+    platform : string;
+    found_by : string = "";
+    /** what the machine itself is as the system reports it ("x86-64", "x86-32", "arm64", "arm32"); "" when the VM could not say */
+    hardware : string = "";
 
     machine(system: string, family: string, name: string) {
         self->system = system;
         self->family = family;
         self->name = name;
+        self->platform = platform_of(system, name);
     }
 
-    /** the machine this program runs on */
+    /** the platforms there are zips for (or will be) */
+    static def known_platforms() : list<string> {
+        found := new list<string>();
+        found.add("windows-x64"); found.add("linux-x64"); found.add("linux-arm64"); found.add("linux-arm32"); found.add("linux-x86");
+        return found;
+    }
+
+    /** the bits of a machine name: "x86-64" and "arm64" are 64, "x86-32" and "arm32" are 32, else 0 */
+    static def bits_of(name: string) : _int64 {
+        if(name == "x86-64" || name == "arm64") { return 64; }
+        if(name == "x86-32" || name == "arm32") { return 32; }
+        return 0;
+    }
+
+    /** the zip word of a system and a machine name ("x86-64" ...) */
+    static def platform_of(system: string, name: string) : string {
+        if(system == "windows" && name == "x86-64") { return "windows-x64"; }
+        if(system == "linux" && name == "x86-64") { return "linux-x64"; }
+        if(system == "linux" && name == "arm64") { return "linux-arm64"; }
+        if(system == "linux" && name == "arm32") { return "linux-arm32"; }
+        if(system == "linux" && name == "x86-32") { return "linux-x86"; }
+        return "unknown-" + system + "-" + name;
+    }
+
+    /**
+     * The machine a platform word names ("linux-arm32"); null when the word is not one of the five known ones.
+     * The VM's own word is the true one: a 64-bit kernel with a 32-bit program has `uname -m` say aarch64.
+     */
+    static def of_platform(word: string) : machine? {
+        if(word == "windows-x64") { return new machine("windows", "x86", "x86-64"); }
+        if(word == "linux-x64") { return new machine("linux", "x86", "x86-64"); }
+        if(word == "linux-arm64") { return new machine("linux", "arm", "arm64"); }
+        if(word == "linux-arm32") { return new machine("linux", "arm", "arm32"); }
+        if(word == "linux-x86") { return new machine("linux", "x86", "x86-32"); }
+        return null;
+    }
+
+    /** what the running VM says it was compiled for; "" when it cannot say (an older VM does not know the question) */
+    static def asked_of_the_vm() : string {
+        try {
+            return platform_info.platform_id();
+        } catch(older: throwable) {
+            return "";
+        }
+    }
+
+    /** what the machine is, as the running VM asks the system; "" when the VM cannot say (an older VM) or says unknown */
+    static def hardware_of_the_vm() : string {
+        try {
+            said : string = platform_info.machine();
+            return said == "unknown" ? "" : said;
+        } catch(older: throwable) {
+            return "";
+        }
+    }
+
+    /** true when the VM is not the machine's own kind (a 32-bit VM on a 64-bit machine ...); false when that is not known */
+    def vm_differs_from_machine() : bool {
+        return hardware.size() > 0 && hardware != name;
+    }
+
+    /** the machine this program runs on: the VM's word first, the system's answer only when the VM cannot say */
     static def this_one() : machine {
+        said : machine? = of_platform(asked_of_the_vm());
+        if(said != null) {
+            said!!.found_by = "the VM";
+            said!!.hardware = hardware_of_the_vm();
+            return said!!;
+        }
+        found := from_the_system();
+        found.found_by = "the system";
+        found.hardware = hardware_of_the_vm();
+        return found;
+    }
+
+    /** the machine as `uname` and the environment tell it (it can be wrong: a 64-bit kernel under a 32-bit userland) */
+    static def from_the_system() : machine {
         system : string = "linux";
         asked : string = "";
         if(platform_info.is_windows()) {

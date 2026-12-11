@@ -21,6 +21,8 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+
+##### Version 0.7.0 (December 10, 2026)
     # Language
         * `@unoptimized` (also `@unoptimized("why")`), in front of a function or a class, makes the compiler
           leave it exactly as written when it builds with `-O`: nothing in it is changed, nothing is copied
@@ -810,11 +812,145 @@ not know the language: what can be done now, or what behaves differently.
         * `http_server`: when a handler throws (`http_error(404)`, or any exception answered with 500) the `after` hooks now run
           for the answer the server makes, so the access log, metrics, CORS, security headers and compression see error answers
           too. A hook that throws in that case is passed over.
+        * std.testing: `SHARP_TEST_TIMES=1` (or the argument `-test-times`, `-test-times 60`) prints, after the summary, the slowest tests of the run
+          (seconds and full name; 40 by default) and the time of the tests in every group two and three names deep. Normal output does not change.
+        * std.testing: `@slow` (`@slow("why")`) on a test or a group, and FAST mode: `SHARP_TEST_FAST=1` or the argument `-test-fast` leaves every `@slow`
+          test and group out, shows each as `skip ... (skipped (slow: why))`, and counts them in the summary (`all 16404 tests passed, 8 skipped as slow`).
+          A `@slow` group is left out whole (its lines do not run); its declared tests are the ones counted.
+    # Virtual machine
+        * A program built with `-profile` (or `-profile all`, `-profile locks`) watches its `lock(x) { }`
+          blocks and writes, when it ends or is asked to stop (Ctrl+C), for every place that has a lock: how
+          often the block was entered, how often it had to wait, how long it waited and how long it held
+          the lock; and the threads still waiting, with who holds what they wait for. Two threads that wait
+          for each other are reported the moment the second one starts to wait, with the place each waits
+          at. A program built without it pays nothing.
+        * A decimal is turned into text without making strings on the way and, for the ordinary ones (up to 6
+          places: prices, coordinates), without trying digit counts: 60 ns to 8 for one decimal, in printing,
+          `to_string()`, text + number and JSON alike. The text is the same as before (67 million values
+          compared). JSON writing looks at the characters of a text 8 at a time, asks memory for the objects
+          it will write ahead of time (a page of 20 users that were not just used: 53 Âµs to 47 Âµs), and writes
+          a whole list of objects in one call. Together a JSON-heavy answer is about twice as fast.
+        * Windows: the VM asks for a 1 ms timer for its process, and `thread.sleep` uses `Sleep` - a sleep of
+          1 ms took 15.6 ms before (a wait with a timeout in the system's `poll` too).
+        * Two instructions for the text of a string, compiled into machine code instead of an interrupt (about 25 ns
+          each): `strhash` (the hash `string.hash_code()` gives, one read of the string's header once it is
+          worked out) and `streq` (do two strings hold the same characters: the same object, a different length,
+          up to eight characters in one read, or two known hashes that differ end it without a call; longer texts
+          are compared by the runtime). Written in an `asm` block as `strhash ebx, [text]` and
+          `streq ecx, [left], [right]`; the x64 JIT inlines them, the ARM JIT calls the runtime, the interpreter
+          does the same. `string.hash_code()` and `string == string` use them: a hash is read from the header (21 ns -> 2 ns) and equal texts compare in 7 ns (23), so a lookup in a map of texts is about three times faster.
+        * Every object has `identity_hash()`: where it is in memory, the number that is its alone
+          while it lives (objects never move) - Java's identityHashCode.
+          A call of it is no call: the compiler writes the VM's instruction in its place (with and
+          without -O, in the interpreter and in machine code).
+        * `to_json()` of a class with `@json` is written by the VM itself, in one call: it walks
+          the object and writes the text. An order with five lines is written about three times
+          as fast. Text, bools, numbers, enums, other such classes and lists of those are done
+          this way; a class with a date or a time, a map, type parameters or a class above it
+          is written by the code in Sharp, as before, and gives the same text.
+        * `from_json(text)` of a class with `@json` is read by the VM too: it goes through the text and puts
+          every value straight into its field, asking the program only to make objects and lists (so their
+          constructors run) and to check the class's rules. About 2.5x as fast. Read in Sharp as before: date
+          and time, map, `@format`, type parameters, a base class, and any text that is refused - so errors say
+          what they said. Needs the VM and the library of the same state (VM 4.0.38).
+        * A program built with `-profile` also writes its table to a file when the environment
+          variable `SHARP_PROFILE_FILE` names one: a line a function, with its times, its calls
+          and the file and line it is written at (for tools; the table on the console is as ever).
+        * JSON is read by yyjson, built into the VM (runtime/interrupts/native/yyjson, version
+          0.13.0), and the document's values are made by the VM itself, straight from what it
+          read - no code of the library runs for a value. 200,000 small documents read and
+          written: 191 ms -> 99 ms (Node: 106); a megabyte: 14.5 -> 9.3 ms. A text that is not
+          JSON, one nested too deep, and an object that names a member twice are read by the
+          parser in Sharp, as before.
+        * The VM's own JSON scanner and its own loop for regular expressions are gone: yyjson and
+          PCRE2 do that work now.
+        * The native library writes JSON as well as reading it: `json_writer` (and so
+          `to_string()` of a document) hands the whole document to the VM, which walks it and
+          writes the text - on one line or indented, with or without characters outside ASCII. A
+          megabyte of JSON is written in 1.7 ms instead of 3.9. Sorted names are still written
+          in Sharp.
+        * Regular expressions are searched by PCRE2, the Perl-compatible library, built into the
+          VM (runtime/interrupts/native/pcre2, version 10.49) - in machine code made for the
+          pattern on x86-64 and ARM. `count`, `find_all`, `replace_all` and `replace_first` are
+          one call into it for all matches. A megabyte of log searched three ways: 17.7 ms ->
+          6.6 ms, level with Node.
+        * A thread coming back from a C function no longer takes a lock that the whole program
+          shares (it does so only while a collection is running). Threads that each talk to their
+          own socket or file no longer wait for each other: the http server at 64 connections
+          went from 52,000 to 102,000 requests a second by this alone.
+        * Three interrupts for the timing of functions (0x7b - 0x7d), asleep unless the program
+          was built with `-profile`.
+        * A native library inside the VM (`runtime/native_library`): SHA-256, SHA-1 and MD5,
+          CRC-32, DEFLATE both ways, the search of a regular expression, and the reading of JSON, done by the processor directly - SHA-256 with the
+          processor's own instructions for it where it has them. The folder stands on its own
+          (bytes and lengths in, bytes and numbers out; nothing of the VM), reached through one
+          file, so that it can be built as a shared library of its own later.
+        * `x is shape` and a cast (`x as shape`) are answered from one bit. Whether an object of
+          one class is another is worked out for every pair of classes when the program is loaded
+          (a table of bits: 280 KB for 1,500 classes); before, each test walked the class's bases
+          and interfaces, and machine code left for C++ to ask. In machine code on x64 the bit is
+          read in place: one `is` 66 -> 1.2 ns, one cast 11 -> 1.4 ns. A cast that is wrong still
+          raises its exception, with the same message.
+        * Three instructions, written by the compiler for choices that are looked up: `jtab_s`
+          (the number in a slot picks one of the jumps that follow it), `classof_s` (the number of
+          an object's class) and `vtab_s` (the number in a slot picks one of the numbers that
+          follow it). The interpreter and the machine-code compilers for x64 and ARM have them; in
+          machine code `jtab_s` is one indexed jump. A program built by this compiler needs this VM.
+        * The time never goes backward. `nano_time()`, the system clock and everything that reads
+          them still get the nanoseconds since 1970, but when the machine's date is corrected
+          backward while a program runs, the program's time goes on counting from where it was
+          instead of stepping back (a measured amount could be negative before). A correction
+          forward, and the time a machine slept, are followed. What the VM itself waits for (a
+          thread that is asked to stop inside C++, a sleeping thread) is measured on a clock
+          that does not jump at all.
+        * Holds the annotations of every class, field and function, for `std.reflect`.
+        * Calls between compiled functions are cheaper on x86-64 (4.0.24): a call no longer writes
+          the fiber's record of what runs (function, frame, call depth) on the way in and on the
+          way back - compiled code keeps it in registers and writes it only when the runtime is
+          about to look. A function that calls itself, or one compiled earlier, is called at its
+          address without asking whether it is compiled. Recursive fib(42): 2.71 s -> 1.59 s with
+          -O, 90 -> 61 machine instructions a call. (ARM is as before.)
+        * Windows: a program no longer uses a whole processor core while it does nothing. The
+          collector's helper thread sleeps half a millisecond between two looks, and on Windows
+          that sleep returned at once, so the thread ran without pause for as long as the program
+          lived - an idle server used 3 s of processor time in 3 s. A program that had to share
+          one core with it (a small cloud machine, a container) ran at half speed.
+        * Two instructions for a division by a number written in the program, `idiv_s` and
+          `imod_s` (the number is in the instruction): what the compiler writes for `x / 10`
+          and `x % 10` with `-O`.
+        * x86-64: a function whose loops keep more than four whole numbers going has six of them
+          in processor registers, where every function had four. Such a function keeps two of
+          the VM's own registers in memory, which code built with `-O` hardly uses in a loop.
+          A hand-written SHA-256 1.16 times as fast, scanning numbers out of text 1.5 times.
+          (`SHARP_X64_SIX_HOMES=0` in the environment: four, to compare.)
+        * The native library has a CRYPTO AREA (numbers 100 to 199 of the `native_library` interrupt, `runtime/interrupts/native/area_crypto.cpp`):
+          SHA-224/384/512, SHA-512/224 and /256, SHA-3, SHAKE and BLAKE2 as running hashes, HMAC and PBKDF2 with any SHA-2, AES-GCM, AES-CTR,
+          AES-CBC, ChaCha20-Poly1305 and XChaCha20-Poly1305, X25519, Ed25519, ECDSA and ECDH on P-256, P-384 and P-521, RSA (PKCS#1 v1.5, PSS,
+          OAEP, key generation), Argon2, bcrypt and scrypt. The cores are BearSSL, Monocypher, tiny_sha3 and crypt_blowfish (all
+          permissive; `runtime/third_party`), built whole as published; they take the same time whatever the secrets are.
+        * Native library `which` 401 - 407 (area `misc`, `area_tls.cpp`): TLS server sessions over BearSSL (certificates and key, a session per connection, a "pump" that exchanges the bytes that arrived and the bytes to send). New vendored library `runtime/third_party/bearssl` (MIT).
+        * Native library: the area `compress` (`which` 200 - 249, `runtime/interrupts/native/area_compress.cpp`): Zstandard, bzip2, LZ4 blocks, xxHash32, DEFLATE in parts (`sn_deflate_part` / `sn_inflate_part` added to `runtime/native_library/deflate.cpp` and `inflate.cpp`)
+        * Libraries of others in `runtime/third_party/`: zstd 1.5.7 (BSD-3-Clause), bzip2 1.0.8 (bzip2 licence), lz4 1.10.0 (BSD-2-Clause); stream state lives in arrays of the VM's own (zstd static contexts, bzip2 allocator hooks), so nothing is allocated outside the VM and nothing can leak
+        * Native library: the area `text` (`which` 250 - 299, `runtime/interrupts/native/area_text.cpp`, door `platform.kernel#text_door`): UTF-8 check / decode / encode, properties, case mapping, normalization, grapheme boundaries, class arrays for word / sentence / script
+        * Libraries of others in `runtime/third_party/`: utf8proc 2.12.0 (MIT, Unicode 18.0.0 data, about 360 KB), `ucd_tables` (generated by `generate.py` from the Unicode Character Database 18.0.0: scripts, word and sentence break classes, numeric values, special casing; about 100 KB)
+        * Native library, area `image` (numbers 300 to 349; runtime/interrupts/native/area_image.cpp, door_image.sharp): decoding
+          with stb_image (PNG, JPEG, GIF, BMP), the JPEG encoder of stb_image_write, own PNG and GIF encoders (PNG on the VM's
+          DEFLATE, GIF with LZW and a median-cut quantizer), resize (five filters, widened for shrinking), gaussian blur, Porter-Duff
+          compositing, rotation by any angle, right-angle turns, colour maps, crop. New: runtime/third_party/stb/ (stb_image 2.34,
+          stb_image_write 1.19, public domain / MIT) with three small changes listed in its VERSION.txt (JPEG chroma choice, top-down
+          BMP, a ceiling on the zlib expansion of a PNG).
         * `thread.join()` no longer returns at once for a thread that the machine has not got round to running yet. On a busy
           computer a thread could still be waiting to start when the old code stopped waiting for it after about 50 ms; `join()`
           then answered "failed" without waiting, and `start()` answered 255 for a thread that started fine a moment later.
           Both now wait for the thread. (Found by a rare failure of a test that closes a channel after joining its producers.)
+        * On Linux a thread that has ended gives its stack back at once. Threads were created in a way that keeps the stack of every
+          finished thread until somebody joins it, and most threads are never joined: a program that started thousands of short
+          threads (a server that makes workers for every start, a thread for each request) kept 2 MB of address space for each and,
+          on a 32-bit system such as a Raspberry Pi, died with "out of memory" after about 1500 of them while its heap was nearly
+          empty. 2,600 short threads now leave 230 MB of address space mapped, where they left 5.4 GB. `join()` waits for the thread to
+          say it has ended
 
+        * The Linux VMs (x86-64, ARM 64 and ARM 32 bit: `sharp`, `sdb`, `sharpgui.so`) run on systems with glibc 2.35 or newer: Ubuntu 22.04, Raspberry Pi OS Bookworm and everything newer. They were built on Ubuntu 24.04 (glibc 2.39) and needed 2.38 before. The build includes `runtime/glibc_compat.h` in every Linux compile; no code and no speed changed.
     # CLion plugin (0.5.19)
         * Typing the places of an `annotation` declaration - after `on`, and after each `,` - lists
           the ones not written yet (class, field, function, param, test), each with what it means.
@@ -916,7 +1052,70 @@ not know the language: what can be done now, or what behaves differently.
         * hone goes through the proxy the environment names (`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, the lower case names too) for every request: the tag list, the archive, the REST fallback and the token check. A login in the proxy address is used and never printed; a proxy that cannot be reached or refuses says `hone: could not reach GitHub through the proxy <host:port>`; the GitHub token goes only into the tunnelled request
         * `python test.py hone [group]` runs hone's suite on Windows and Linux (no WSL needed); no test needs the internet except the group
           `hone.live`, which skips itself when GitHub cannot be reached
+        * Every version of Sharp now lives in its own folder, side by side: `%LOCALAPPDATA%\Sharp\versions\<version>` (Linux: `~/.sharp/versions/<version>`), a text file `current` names the one in use, and `bin` holds small starters (`sharp`, `sharpc`, `hone`, `sdb`) that never change and run that version. An install adds a version, makes it the one in use, and never replaces another (the same version again is replaced; on Windows it stops, changing nothing, when a program of that version is running). Development builds (`build.py install`, the Raspberry Pi installer) are `<version>-dev` folders beside the releases
+        * `sharp` on Windows is now a tiny native starter (6 KB, no C library): it reads `current` and starts that version's `sharp.exe` with the same arguments, input, output and exit code, for about 2 ms a run on Linux (a script) and 10 ms on Windows (starting the second process); `SHARP_VERSION=<version>` chooses another version for one run (also for `sharpc` and `hone`), `SHARP_INSTALL_ROOT=<folder>` another install folder. The starters say `no Sharp version is selected: run hone sharp use <version>` when `current` is missing and `version <v> is not installed` when it names a folder that is not there
+        * The installers move an old flat install (sharp, compiler and lib directly in the install folder) to `versions\<its version>` before they install, and delete nothing. They take `/root <folder>` (Windows, with `/quiet`) and `--root <folder>` (Linux): another install folder, the PATH is then left alone. The uninstallers remove `bin`, `versions` and `current` and keep the `packages` folder and `github.token`
+        * `build.py install library` changes the library of the version in use only when it is a development build; the starters tell the programs they start `SHARP_ROOT`, and the `hone` starter also `HONE_HOME` (the folder of the version in use)
+        * `hone sharp` manages the installed Sharp versions side by side: `hone sharp list` (installed, the one in use marked, development
+          builds marked `dev` / `snapshot`, then the releases there are that are not installed and `newest: <v>` / `up to date`; `--offline`
+          asks nobody), `install [version] [--use]` (the newest when none is named; checks the download's sha256 against versions.json;
+          unpacks into versions/<v>.part and renames when whole; takes shared/ and the part for this machine; a failure leaves nothing),
+          `use <version>`, `update` (installs the newest and switches), `uninstall <version>` (refuses the version in use), `prune` (removes
+          every release but the one in use after asking; `--yes` does not ask). Development builds are never downloaded over, never pruned,
+          never offered as newer; removing one needs `--yes`. packages/ and github.token are never touched
+        * The versions come from versions.json on the Sharp site (https only, through the proxy the environment names); an unknown `format`
+          is refused ("run hone sharp update with a newer hone"). For tests and CI: HONE_SHARP_HOST_FOLDER (a folder with versions.json and
+          the zips) and SHARP_INSTALL_ROOT (the install root; else SHARP_ROOT, else the folder above versions/ when HONE_HOME is
+          <root>/versions/<v>, else the default)
+        * The website now has `versions.json` at its root: the list of Sharp releases (version, date, VM version, link to the notes, and the
+          address, size and checksum of the download) that `hone sharp` installs from. It is made with the rest of the site from the release
+          zips and the changelist; only releases from the first one that contains hone are listed, never development builds or snapshots.
+          `python3 tools/site/versions_json.py` shows it without building the site.
+        * Releases are now built for platforms, one zip each, all with the same version: `sharp-<version>-windows-x64.zip`, `-linux-x64.zip`, `-linux-arm64.zip`, `-linux-arm32.zip` (ARMv7 and newer, hard float: a Raspberry Pi 2 and up); `linux-x86` can follow. A zip holds only its platform's VM, debugger and GUI library plus the shared compiler, library and examples, and a `platform:` line in VERSION.txt. The ARM zips have no GUI library yet (`gui library: not included`). Linux programs need glibc 2.35 or newer. Windows 32-bit and ARMv6 (Pi Zero and 1) are not built: build from the repository
+        * `platform_info.platform_id()`, `processor()`, `bits()`, `machine()` and `vm_matches_machine()` (std.system): the VM says what it was compiled for ("windows-x64", "linux-x64", "linux-arm64", "linux-arm32", "linux-x86") and what the machine really is (no process started: uname(2), IsWow64Process2); new VM interrupts 0x7f and 0x80
+        * `hone sharp` picks the zip of the platform of the running VM (not `uname -m`), downloads only that one, lists only releases that have a build for it, says `Sharp <v> has no build for <platform> (it has: ...)`, shows `this machine: arm64 (kernel), Sharp VM: linux-arm32` (and a note when the VM is smaller than the machine) in `hone sharp list`, and takes `--platform <id>` to install another platform's zip. versions.json is format 2 (`downloads` per platform)
+        * `unix-install.sh` warns when its zip is for another platform than the machine
+        * `test.py check`: the everyday test. The files git says changed since the last commit are mapped (tests/test_map.txt, one rule a line, the longest
+          prefix wins) to suite groups and numbered tests; those run in fast mode with a smoke set of core groups, on the machine's own system (Windows VM on
+          Windows, Linux VM in WSL / Linux). `--both`, `--linux`, `--windows`, `--all-groups` (every group, fast: the run before a push), `--plan` (say what
+          would run), `--files a b` (as if these files changed), `check suite.library.net` (named groups), `--groups` (list the groups).
+          It prints the changed files, the groups and why, the estimate, builds only what changed (compiler and Windows VM: a fingerprint of their
+          sources in build/test/check_stamps.json), and ends with one line, `CHECK: PASS (N tests, M skipped as slow) in X min Y s`.
+        * `test.py nightly`: everything the old `full` did (the suite four ways, kind checks, codegen, self-hosting, collector stress, the ARM JIT under qemu,
+          the Windows half, the plugin, hone). `test.py full` is the same with a warning that it takes hours and what to use instead.
+        * numbered test 23, the ARM smoke: the JIT, the language, maths and the native-area groups under qemu in fast mode (a few minutes); test 17, the whole suite
+          under qemu, does not start when it fails, and its time limit is now 4 hours (`ARM_SECONDS=<n>`; it was 3600 s).
+        * The number of tests and of compiles at once is decided from the FREE memory (steps/capacity.py: Windows GlobalMemoryStatusEx, Linux MemAvailable,
+          in WSL the lesser of that and what Windows has free; about 600 MB a compile). The run prints it
+          (`running 2 tests at once, 3 jobs inside each: 3.1 GB free`). `TEST_JOBS` and `TEST_GROUPS` are caps, never exceeded. On Windows they and
+          `SHARP_TEST_FAST`, `SHARP_TEST_TIMES`, `WAYS`, `SUITE_SECONDS`, `ARM_SECONDS` are handed on into WSL (WSLENV).
+        * `test.py suite ... -test-fast -test-times 60`: arguments that start with `-` go to the suite's program.
+        * The suite's program is killed after `SUITE_SECONDS` (default 3600) instead of 600 s.
+        * Unit tests of the map and of the memory plan: build-scripts/tests/test_test_map.py (`python -m unittest discover -s build-scripts/tests`).
+        * doc/TESTING.md: the one page that says which command when, with the measured times.
+        * The ARM zips (`linux-arm64`, `linux-arm32`) now carry the GUI library: it is built with the cross compilers against the SDL2 development files of the build machine (multiarch) and uses the machine's own SDL2 (`libSDL2-2.0.so.0`) at run time, as on x86-64; nothing of SDL2 is shipped. Without SDL2 for that CPU the zip is still made and says `gui library: not included`
+        * New platform `linux-x86` (32-bit Linux, `sharp-<version>-linux-x86.zip`, optional: a release never waits for it): the VM and sdb are built with `g++ -m32` and run the interpreter only (no machine-code compiler), without a GUI library. `platform_id()` says `linux-x86`, `processor()` `x86`, `bits()` 32
+        * Calling C (`extern`) works on 32-bit x86 Linux (cdecl: arguments on the stack, struct results through a pointer, float results in st0); handing a function to C (callbacks) does not there yet
+        * Linux build scripts: `CXX` may hold a compiler with flags (`CXX='g++ -m32'`); 32-bit x86 builds use 64-bit file offsets (`-D_FILE_OFFSET_BITS=64`), so files on file systems with large inode numbers (WSL's /mnt/c) and files over 2 GB work
 
+    # Not compatible with 0.6.10
+        * The `native` setting of settings.json is one flat block (`sources`, `flags`, `libraries`, and blocks per system and
+          processor). `toolchain` and `c_libraries` are gone, and so is the C++ compiler inside `native`: `"cxx"` is a setting
+          of its own. A settings.json that still has the old forms gets the "unknown setting" warning and builds without them
+        * On a class with `@json`, `from_json_value(value)` is now `from_json(value)` (the same name as the text form)
+        * YAML is not part of the standard library any more: it is the package `github.com/androdevcd/yaml`
+          (`hone install github.com/androdevcd/yaml`, then `import ( yaml )`)
+        * `import std.data` no longer holds `yaml`; `std.data.json` readers are unchanged
+        * Sharp is installed side by side: `%LOCALAPPDATA%\Sharp\versions\<version>` with starters in `bin`; the installers
+          move an older flat install into `versions` and keep it
+        * Programs compiled by 0.6.23 and later still run (tests/compatibility); the virtual machine is 4.1.0r19, a new
+          minor version because of the native areas, the platform queries and the thread change
+
+    runtime version: 4.1.0r19
+    compiler version: 0.7.0
+    debugger (sdb) version: 0.3.3
+
+    Backwards compatibility support tested Version: 0.6.23
 ##### Version 0.6.10 (December 4, 2026)
     # The standard library
         * `hash_map`, `hash_table` and `dictionary` can hold plain numbers as values

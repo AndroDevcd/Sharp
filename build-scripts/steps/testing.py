@@ -34,12 +34,15 @@ the library that were just built:
      22  annotation stress: a generated program of 5000 classes with annotations on every class,
          field and function - each read back as written; compile time, start-up time and memory
          printed beside the same program without annotations   tests/stress/annotations/run.sh
+     23  the ARM smoke: the JIT, the language, maths and the native areas under qemu on ARM 64 and 32, in fast
+         mode - a few minutes (needs 8; 17 does not start when this one fails)   compiler/tests/arm_suite.sh
 
-SIDE BY SIDE: the tests run at the same time, and inside each test many compiles and programs do.
-    TEST_JOBS=<n>     compiles and programs at once inside a test    (default: one per core, less
-                      when memory is short)
-    TEST_GROUPS=<n>   tests at once                                  (default 4;  1 = one after the other)
-7, 8, 9, 10, 17 and 18 always run one after the other: they run the suite's program (two runs of it
+SIDE BY SIDE: the tests run at the same time, and inside each test many compiles and programs do. How many is
+decided from the FREE memory (capacity.py: about 600 MB a compile; the run prints `running 2 tests at once, 3 jobs
+inside each: 3.1 GB free`). These two are CAPS - never exceeded, never below 1:
+    TEST_JOBS=<n>     compiles and programs at once inside a test
+    TEST_GROUPS=<n>   tests at once                                  (1 = one after the other)
+7, 8, 9, 10, 23, 17 and 18 always run one after the other: they run the suite's program (two runs of it
 at once spoil each other's files), and 9, 10, 17 and 18 use what 8 built. (3 and 13 only compile the
 suite, each in a copy of its folder.) What each test printed: ~/sharp_work/out/test_logs/<number>.txt
 
@@ -63,9 +66,10 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import compiler, development, places, plugin, sources, suite, vm
+from . import capacity, compiler, development, places, plugin, sources, suite, vm
 from .shell import (errors_in, fail, git_bash, has_line, last_lines, output_of, read, run, run_and_keep, say,
-                    show_errors, test_jobs, wsl_command)
+                    show_errors, wsl_command)
+test_jobs = capacity.test_jobs          # (what decides how many run at once: capacity.py, in one place)
 
 TEST_SCRIPT = places.REPO / "test.py"
 BUILD_SCRIPT = places.SCRIPTS / "build.py"
@@ -74,7 +78,10 @@ W = places.WORK
 LOGS = places.REPO / "build" / "test"           # what test.py keeps of a run (the Windows side reads it too)
 
 SHORT = [1, 2, 4, 5, 12, 14, 15, 16, 20, 21]    # after any ordinary change, and what a release runs
-ALL = list(range(1, 23))
+ALL = list(range(1, 24))
+ARM_SMOKE = ["suite.jit", "suite.language", "suite.library.math", "suite.library.compress", "suite.library.crypto2.hashes",
+             "suite.library.image.decode", "suite.library.text.patterns", "suite.library.data.json",
+             "suite.library.basics.serialization"]    # test 23: the JIT, the language and the native areas, in fast mode
 
 
 def numbered_tests_list():
@@ -83,7 +90,7 @@ def numbered_tests_list():
     first = next(index for index, line in enumerate(lines) if line.lstrip().startswith("1  "))
     last = next(index for index, line in enumerate(lines) if line.startswith("SIDE BY SIDE"))
     return "\n".join(lines[first:last]).rstrip()
-ONE_AFTER_THE_OTHER = [7, 8, 9, 10, 17, 18, 22]     # they run the suite's program, or use what 8 built; 22 measures time
+ONE_AFTER_THE_OTHER = [7, 8, 9, 10, 23, 17, 18, 22]     # they run the suite's program, or use what 8 built; 22 measures time; 23 before 17
 ALL_WAYS = "plain plain-nojit O O-nojit"
 
 
@@ -244,6 +251,8 @@ def _tests():
              _script(places.REPO / "debugger" / "tests" / "run.sh", show=20)),
         17: (["the ARM JIT (the VM built for ARM 64 and 32 bit; the suite's -O program run on it under qemu)"],
              _script(T / "arm_suite.sh", show=60)),
+        23: (["the ARM smoke (the same, only the groups of ARM_SMOKE in testing.py, in fast mode: a few minutes)"],
+             _script(T / "arm_suite.sh", *ARM_SMOKE, show=40, env={"SHARP_TEST_FAST": "1"})),
         18: (["collector stress (the programs test 8 built, with a collection after every 40 new objects:",
               "   an object the collector does not find is freed while in use, and shows at once)"], _collector_stress),
         19: (["the accessors of an object (runtime/memory/sharp_object.h): no call, no branch, only the loads and",
@@ -277,14 +286,14 @@ def run_numbered(numbers, every_test_was_asked=False):
                        "TEST_JOBS": str(test_jobs())})
     tests = _tests()
     wanted = sorted(number for number in set(numbers) if number in tests)
-    in_a_row = [number for number in wanted if number in ONE_AFTER_THE_OTHER]
+    in_a_row = [number for number in ONE_AFTER_THE_OTHER if number in wanted]
     side_by_side = [number for number in wanted if number not in ONE_AFTER_THE_OTHER]
     logs = W / "out" / "test_logs"
     shutil.rmtree(logs, ignore_errors=True)
     logs.mkdir(parents=True)
-    at_once = int(os.environ.get("TEST_GROUPS") or 4)
-    say("== running tests: %s   (%d tests at once, %s jobs inside each)"
-        % (" ".join(str(number) for number in side_by_side + in_a_row), at_once, os.environ["TEST_JOBS"]))
+    at_once = capacity.test_groups()
+    say("== running tests: %s" % " ".join(str(number) for number in side_by_side + in_a_row))
+    say("== " + capacity.describe(at_once, int(os.environ["TEST_JOBS"])))
 
     results = {}
     started = time.time()
@@ -300,6 +309,11 @@ def run_numbered(numbers, every_test_was_asked=False):
 
     def run_in_a_row():
         for number in in_a_row:
+            if number == 17 and 23 in results and not results[23][0]:
+                # (the whole suite under qemu is hours: it does not start when the ARM smoke before it failed)
+                results[17] = (False, "== [17] the ARM JIT: not started, the ARM smoke (23) failed")
+                say("   test 17 not started: the ARM smoke (23) failed")
+                continue
             run_one(number)
 
     with ThreadPoolExecutor(max_workers=at_once) as pool:
@@ -343,14 +357,20 @@ class Part:
 PARTS = {
     "compiler": Part([4, 5, 20], [4, 5, 6, 7, 13, 20]),
     "library":  Part([2], [2, 3, 8]),
-    "vm":       Part([8, 15, 19], [8, 9, 10, 15, 17, 18, 19, 22], windows="the suite on the Windows VM"),
+    "vm":       Part([8, 15, 19], [8, 9, 10, 15, 23, 17, 18, 19, 22], windows="the suite on the Windows VM"),
     "debugger": Part([16], [16], windows="sdb on Windows"),
     "tools":    Part([12, 14], [12, 14], windows="the CLion plugin's tests"),
     "programs": Part([11, 21], [11, 21]),
     "hone":     Part([], [], own=True),     # the package manager's own suite (hone/tests): run_hone, no WSL needed
 }
 
-PARTS_LIST = """part        quick                                          full adds
+PARTS_LIST = """THE FOUR TIERS (doc/TESTING.md has the page, with the measured times)
+  A pinpoint   test.py try <file> | suite <group> | hone <group>      seconds to two minutes
+  B check      test.py check                                          changed files -> groups + smoke, fast: minutes
+  C push       test.py check --all-groups --both                      the whole suite, fast mode, both VMs
+  D nightly    test.py nightly  (= full)                              everything below, full: HOURS
+
+part        quick                                          full adds
 compiler    frontend, backend, the chain         2 min     helps, code generation, self-hosting
 library     the library compiles                 1 min     the suite compiles; the suite 4 ways
 vm          the suite once, calls to C++,                  the suite 4 ways, kind checks,           + Windows: the suite
@@ -361,8 +381,9 @@ programs    examples, benchmarks, compatibility  1 min
 hone        the package manager's own suite      under 1 min   the same, and once more on the Linux VM (Windows with WSL)
             (hone/tests; no internet needed: its one live group skips itself offline;   test.py hone   runs it alone)
 
-Everything full took 14 minutes on Linux and 8 more for the Windows half (4 December 2026).
-Parts run side by side, so a run takes less than the sum.   test.py help   says how to start them."""
+Everything full ("nightly") took 14 minutes on Linux and 8 more for the Windows half on 4 December 2026, before the
+suite grew from 11,000 to 16,000 tests; today it is HOURS (the ARM JIT under qemu alone is one to two). Use
+test.py check.   Parts run side by side, so a run takes less than the sum.   test.py help   says how to start them."""
 
 
 def changed_parts():
@@ -536,7 +557,12 @@ def _build_quietly():
         fail("the VM or the compiler does not build")
 
 
-def suite_once(optimized, groups):
+def _suite_seconds():
+    """How long one run of the suite's program may take before it is killed (SUITE_SECONDS=<n> changes it)."""
+    return int(os.environ.get("SUITE_SECONDS") or 3600)
+
+
+def suite_once(optimized, groups, program_options=()):
     """
     Linux: THE SUITE, ONCE - its one program (a tests build) and the isolated programs beside it,
     built with the VM, the compiler and the library of the repository as they are now, and run.
@@ -555,14 +581,14 @@ def suite_once(optimized, groups):
     say("built: %s/suite, %d warning(s) (what the compiler printed: %s/compile.txt), and beside it: %s"
         % (out, warnings, out, " ".join(sorted(path.name for path in out.glob("isolated_*")))))
     only = [word for group in groups for word in ("-test-only", group)]
-    code = run([places.VM, out / "suite", *only], cwd=project, seconds=600)
+    code = run([places.VM, out / "suite", *only, *program_options], cwd=project, seconds=_suite_seconds())
     say("exit %d" % code)
 
 
-def run_suite(optimized, groups, with_windows):
+def run_suite(optimized, groups, with_windows, program_options=()):
     """`test.py suite [groups] [O] [windows]`: the suite once on Linux, then on the Windows VM when asked. Returns True when it passed."""
     LOGS.mkdir(parents=True, exist_ok=True)
-    words = ["suite-once", *(["O"] if optimized else []), *groups]
+    words = ["suite-once", *(["O"] if optimized else []), *groups, "--", *program_options]
     linux = _linux_half(words, LOGS / "suite.txt")
     # (a pass: the program's exit code 0, and its last line says all passed)
     passed = has_line(linux.text, "exit 0") and re.search(r"(?m)^all \d+ tests passed", linux.text) is not None
@@ -667,8 +693,10 @@ def _hone_toolchain():
     from pathlib import Path
     if places.VM.exists() and places.COMPILER.exists():
         return places.VM, places.COMPILER, places.LIBRARY_SOURCE
-    root = Path(os.environ.get("LOCALAPPDATA", "")) / "Sharp" if places.ON_WINDOWS else Path.home() / ".sharp"
-    vm = root / "bin" / ("sharp.exe" if places.ON_WINDOWS else "sharp")
+    root = places.installed_version_folder()        # the version in use: <install root>/versions/<current>
+    vm = root / ("sharp.exe" if places.ON_WINDOWS else "sharp")
+    if not vm.exists():                             # (the flat layout of a machine not migrated yet keeps the VM in bin/)
+        vm = root / "bin" / vm.name
     compilers = sorted(path for path in (root / "compiler").glob("sharpc-v*")
                        if "unoptimized" not in path.name and "debug" not in path.name)
     if vm.exists() and compilers:

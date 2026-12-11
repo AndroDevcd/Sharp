@@ -42,8 +42,51 @@ LINUX_GUI_LIBRARY = WORK / "out" / "gui_lib" / "sharpgui.so"
 # ---- the Windows side: inside the repository
 WINDOWS_VM = REPO / "cmake-build-windows-vm" / "sharp.exe"
 WINDOWS_SDB = REPO / "cmake-build-windows-sdb" / "sdb.exe"
+WINDOWS_SHIM = REPO / "cmake-build-windows-vm" / "starter.exe"   # bin\sharp.exe / bin\sdb.exe of an install (vm.build_shim)
 WINDOWS_GUI_LIBRARY = REPO / "build" / "gui" / "sharpgui.dll"
 GUI_BRIDGE = REPO / "build" / "gui" / "glue"    # the C++ that connects Sharp to the GUI (gui_library.py)
+
+# ---- the PLATFORMS a release is built for: one zip each, sharp-<version>-<platform>.zip (the same words the running VM says:
+#      platform_info.platform_id(), runtime/interrupts/process.cpp)
+REQUIRED_PLATFORMS = ["windows-x64", "linux-x64", "linux-arm64", "linux-arm32"]     # a release without all four says so
+LATER_PLATFORMS = ["linux-x86"]                                                     # packed when its binaries exist, never required yet
+PLATFORMS = REQUIRED_PLATFORMS + LATER_PLATFORMS
+# The cross compilers of the platforms that are built from Linux x64 (apt: g++-aarch64-linux-gnu g++-arm-linux-gnueabihf):
+CROSS_TRIPLES = {"linux-arm64": "aarch64-linux-gnu", "linux-arm32": "arm-linux-gnueabihf"}
+# the platforms the cross step (build.py arm-vms) builds: the ARM ones with their cross compilers and linux-x86 with `g++ -m32`
+# (32-bit Linux, interpreter only: no machine-code compiler; runs natively on this x86-64 machine, so no emulator)
+CROSS_PLATFORMS = list(CROSS_TRIPLES) + ["linux-x86"]
+# (-isystem: Debian and Ubuntu keep the kernel headers (asm/errno.h) in /usr/include/x86_64-linux-gnu, which g++ -m32 does not search
+#  without gcc-multilib; listing it is harmless where it is searched anyway)
+X86_COMPILER = "g++ -m32 -isystem /usr/include/x86_64-linux-gnu"
+QEMU = {"linux-arm64": "qemu-aarch64", "linux-arm32": "qemu-arm"}
+GLIBC_BASELINE = "2.35"                                     # the Linux programs run on this glibc (Ubuntu 22.04) and newer
+# the cross builds: WORK/out/platforms/<platform>/vm/sharp, .../sdb/sdb, .../gui/sharpgui.so (ARM: SDL2 of the system's multiarch; linux-x86: none)
+PLATFORM_BUILDS = WORK / "out" / "platforms"
+
+
+def platform_vm(platform):
+    if platform == "windows-x64":
+        return WINDOWS_VM
+    return VM if platform == "linux-x64" else PLATFORM_BUILDS / platform / "vm" / "sharp"
+
+
+def platform_sdb(platform):
+    if platform == "windows-x64":
+        return WINDOWS_SDB
+    return SDB if platform == "linux-x64" else PLATFORM_BUILDS / platform / "sdb" / "sdb"
+
+
+def platform_gui_library(platform):
+    if platform == "windows-x64":
+        return WINDOWS_GUI_LIBRARY
+    return LINUX_GUI_LIBRARY if platform == "linux-x64" else PLATFORM_BUILDS / platform / "gui" / "sharpgui.so"
+
+
+def platform_system(platform):
+    """the folder of the zip a platform's programs go in: windows or linux"""
+    return platform.split("-")[0]
+
 
 # ---- in the repository
 LIBRARY_SOURCE = REPO / "stdlib"
@@ -85,7 +128,32 @@ def plugin_version():
 
 
 def installed_folder():
-    """Where Sharp is installed for this user: %LOCALAPPDATA%\\Sharp, or ~/.sharp (SHARP_HOME)."""
+    """
+    The ROOT of the Sharp installed for this user: %LOCALAPPDATA%\\Sharp, or ~/.sharp (SHARP_HOME);
+    SHARP_INSTALL_ROOT names another (what the installers' tests use). It holds bin/ (the starters),
+    versions/<version>/ (every installed version side by side), `current` and packages/.
+    """
+    if os.environ.get("SHARP_INSTALL_ROOT"):
+        return Path(os.environ["SHARP_INSTALL_ROOT"])
     if ON_WINDOWS:
         return Path(os.environ["LOCALAPPDATA"]) / "Sharp"
     return Path(os.environ.get("SHARP_HOME") or Path.home() / ".sharp")
+
+
+def current_version(root=None):
+    """The version `current` names in the install root ("" when none is selected)."""
+    try:
+        text = ((root or installed_folder()) / "current").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    return text.strip().splitlines()[0].strip() if text.strip() else ""
+
+
+def installed_version_folder(root=None):
+    """
+    The folder of the version in use: <root>/versions/<current>, which holds sharp(.exe), compiler/, lib/,
+    VERSION.txt. (A machine not migrated yet has the old flat layout: the root itself is returned.)
+    """
+    root = root or installed_folder()
+    version = current_version(root)
+    return root / "versions" / version if version else root

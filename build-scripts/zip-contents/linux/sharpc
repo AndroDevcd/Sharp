@@ -7,17 +7,45 @@
 #     sharpc --debug ...                the debug compiler: also prints how the compile went, stage by
 #                                       stage, and has -Oreport, -Otrace, -ir, -listing, -timings ...
 #
-# The compiler is itself a Sharp program: this starts the VM on it, and says which standard
-# library was installed beside it (-installed-stdlib; a -stdlib of your own on the line wins).
+# THIS FILE NEVER CHANGES BETWEEN VERSIONS of Sharp: it finds the version in use (the text of
+# <root>/current, or the environment variable SHARP_VERSION for one run) and starts that version's
+# compiler, which is a Sharp program: the VM runs it, and is told which standard library sits beside
+# it (-installed-stdlib; a -stdlib of your own on the line wins).
 # It says so BEFORE your arguments: after them, an option that had lost its value took it.
-HERE=$(cd "$(dirname "$0")" && pwd)
-ROOT=$(dirname "$HERE")
-COMPILER="$ROOT/compiler/sharpc-v@VERSION@"
+SELF=$0
+if [ -L "$SELF" ]; then SELF=$(readlink -f "$SELF" 2>/dev/null || echo "$SELF"); fi
+HERE=$(cd "$(dirname "$SELF")" && pwd)
+ROOT=${SHARP_INSTALL_ROOT:-$(dirname "$HERE")}
+VER=${SHARP_VERSION:-}
+if [ -z "$VER" ] && [ -f "$ROOT/current" ]; then read -r VER < "$ROOT/current"; VER=${VER%"$(printf '\r')"}; fi
+if [ -z "$VER" ]; then
+    echo "sharpc: no Sharp version is selected: run  hone sharp use <version>" >&2
+    exit 1
+fi
+case "$VER" in
+    *[!A-Za-z0-9._+-]*|.*) echo "sharpc: '$VER' is not a version of Sharp (SHARP_VERSION or the file 'current')" >&2; exit 1 ;;
+esac
+VDIR=$ROOT/versions/$VER
+if [ ! -x "$VDIR/sharp" ]; then
+    echo "sharpc: version $VER is not installed (there is no $VDIR): run  hone sharp install $VER  or  hone sharp use <another version>" >&2
+    exit 1
+fi
+KIND="sharpc-v"
 if [ "$1" = "--unoptimized" ]; then
-    COMPILER="$ROOT/compiler/sharpc-unoptimized-v@VERSION@"
+    KIND="sharpc-unoptimized-v"
     shift
 elif [ "$1" = "--debug" ]; then
-    COMPILER="$ROOT/compiler/sharpc-debug-v@VERSION@"
+    KIND="sharpc-debug-v"
     shift
 fi
-exec "$HERE/sharp" "$COMPILER" -installed-stdlib "$ROOT/lib" "$@"
+COMPILER=""
+for candidate in "$VDIR"/compiler/"$KIND"*; do
+    [ -f "$candidate" ] && COMPILER=$candidate
+done
+if [ -z "$COMPILER" ]; then
+    echo "sharpc: Sharp $VER has no compiler of that kind in $VDIR/compiler" >&2
+    exit 1
+fi
+SHARP_ROOT=$ROOT
+export SHARP_ROOT
+exec "$VDIR/sharp" "$COMPILER" -installed-stdlib "$VDIR/lib" "$@"

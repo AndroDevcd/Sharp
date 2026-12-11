@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-THE WHOLE RELEASE, one command: builds everything, checks it, and packs
-releases/sharp-<version>.zip.   (Windows, on a PC that has WSL)
+THE WHOLE RELEASE, one command: builds everything, checks it, and packs ONE ZIP PER PLATFORM:
+releases/sharp-<version>-<platform>.zip for windows-x64, linux-x64, linux-arm64 and linux-arm32
+(later linux-x86), all with the same version number.   (Windows, on a PC that has WSL)
 
     python build-scripts\\release.py 0.7.1             release version 0.7.1 - about 25 minutes
     python build-scripts\\release.py 0.7.1 install     the same, then installs it on this PC
@@ -18,11 +19,16 @@ THE CHANGE LIST COMES FIRST. doc/CHANGELIST.md must have a section for the versi
 and nothing left under "Current development"; else this script stops before anything is built or
 changed.
 
-THE PIN MOVES TO THE RELEASE. build-scripts/seed.txt names the published compiler that builds the
-sources (README.md, "The chain"); the tests of step 2 check that the pin of the moment does.
-Once the zip is packed the pin names this release - a change to commit with it.
+THE PIN DOES NOT MOVE with a release. build-scripts/seed.txt names a SNAPSHOT (README.md, "The chain"): a snapshot holds both
+VMs and the compiler in one zip, which a release - one zip per platform - no longer does.
 
-IT NEVER REPLACES A RELEASE SILENTLY. When releases/sharp-<version>.zip already exists it asks
+A PLATFORM WHOSE PROGRAMS ARE MISSING IS SKIPPED, LOUDLY (step 11 lists what to build), and the last lines of the run say how
+many of the four required platforms have a zip. A release is the four zips; upload all four to the GitHub release.
+The ARM platforms are built here by cross compilers (step 6: g++-aarch64-linux-gnu, g++-arm-linux-gnueabihf) with their GUI
+library when SDL2 for that CPU is installed (multiarch: doc/RELEASE_CHECKLIST.md; else VERSION.txt says `gui library: not
+included`). Step 6 builds linux-x86 too (`g++ -m32`, interpreter only, no GUI library): optional, a release never waits for it.
+
+IT NEVER REPLACES A RELEASE SILENTLY. When a releases/sharp-<version>-<platform>.zip already exists it asks
     Replace it? [Y/n]
 and goes on only after a typed Y. Anything else - n, or no answer at all (a run with nobody at the
 keyboard) - stops before anything is built or changed.
@@ -35,11 +41,13 @@ Windows half here. THE STEPS, each of which also runs alone (the command is besi
      3  WSL      build.py release-compilers       the three compilers that ship
      4  WSL      build.py gui                     sharpgui.so, and the bridge for step 7
      5  WSL      build.py sdb                     sdb, the debugger
-     6  Windows  build.py vm                      sharp.exe
-     7  Windows  build.py gui                     sharpgui.dll
-     8  Windows  build.py sdb                     sdb.exe
-     9  Windows  build.py plugin                  the CLion / IntelliJ plugin (its own version: tools/clion-plugin/gradle.properties)
-    10  WSL      build.py pack-release            the zip
+     6  WSL      build.py arm-vms                 the VM and sdb of linux-arm64 and linux-arm32, cross compiled (not fatal: a platform
+                                               that does not build is skipped by step 11, said loudly)
+     7  Windows  build.py vm                      sharp.exe
+     8  Windows  build.py gui                     sharpgui.dll
+     9  Windows  build.py sdb                     sdb.exe
+    10  Windows  build.py plugin                  the CLion / IntelliJ plugin (its own version: tools/clion-plugin/gradle.properties)
+    11  WSL      build.py pack-release            the zips, one per platform whose programs are there
 
 It stops at the first step that fails; fix the cause and run it again (every step only redoes what
 changed, so a second run is quick up to the point of failure).
@@ -55,6 +63,7 @@ from steps import chain, development, gui_library, places, plugin, sources, vm
 from steps.shell import fail, need_wsl, run, say, wsl_command
 
 BUILD_SCRIPT = places.SCRIPTS / "build.py"
+STEPS = 11
 TEST_SCRIPT = places.REPO / "test.py"
 CHANGE_LIST = places.REPO / "doc" / "CHANGELIST.md"
 
@@ -90,21 +99,28 @@ def main(words):
     if with_tests:
         in_wsl(2, TEST_SCRIPT, "short")
     else:
-        say("", "======== 2 of 10: test.py short   SKIPPED (notests): this release was not tested")
+        say("", "======== 2 of %d: test.py short   SKIPPED (notests): this release was not tested" % STEPS)
     in_wsl(3, BUILD_SCRIPT, "release-compilers")
     in_wsl(4, BUILD_SCRIPT, "gui")
     in_wsl(5, BUILD_SCRIPT, "sdb")
-    here(6, "build.py vm", vm.build_vm)
-    here(7, "build.py gui", gui_library.build_for_windows)
-    here(8, "build.py sdb", vm.build_sdb)
-    here(9, "build.py plugin", plugin.build)
-    in_wsl(10, BUILD_SCRIPT, "pack-release")
-    chain.write_pin("release", version)
+    in_wsl(6, BUILD_SCRIPT, "arm-vms", stop=False)
+    here(7, "build.py vm", vm.build_vm)
+    here(8, "build.py gui", gui_library.build_for_windows)
+    here(9, "build.py sdb", vm.build_sdb)
+    here(10, "build.py plugin", plugin.build)
+    in_wsl(11, BUILD_SCRIPT, "pack-release")
 
     if install:
         say("", "======== installing on this PC")
         development.install_release()
-    say("", "RELEASE DONE. Not done for you: the commit (build-scripts/seed.txt now names this release) and the push.")
+    have = [platform for platform in places.REQUIRED_PLATFORMS if chain.zip_of("release", version, platform).exists()]
+    lacking = [platform for platform in places.REQUIRED_PLATFORMS if platform not in have]
+    say("", "RELEASE DONE. Not done for you: the commit and the push; the zips go to the GitHub release v%s (all of them, BEFORE the site is published)." % version)
+    for platform in have:
+        say("    releases/%s" % chain.zip_of("release", version, platform).name)
+    if lacking:
+        say("", "INCOMPLETE: %d of the %d required platforms have a zip. NO ZIP FOR: %s" % (len(have), len(places.REQUIRED_PLATFORMS), ", ".join(lacking)),
+            "A release is the four zips: build what step 11 listed, and run  python3 build-scripts/build.py pack-release  in WSL again.")
     return 0
 
 
@@ -133,13 +149,14 @@ def check_the_change_list(version):
 
 
 def ask_before_replacing(version):
-    """An existing release of this version is replaced only after a typed Y."""
-    existing = chain.zip_of("release", version)
-    if not existing.exists():
+    """An existing release of this version (any platform's zip) is replaced only after a typed Y."""
+    existing = [chain.zip_of("release", version, platform) for platform in places.PLATFORMS] + [chain.zip_of("release", version)]
+    existing = [path for path in existing if path.exists()]
+    if not existing:
         return
-    made = datetime.datetime.fromtimestamp(existing.stat().st_mtime).strftime("made %Y-%m-%d %H:%M")
-    say("", "releases/%s ALREADY EXISTS  (%s)." % (existing.name, made),
-        "Going on builds it again and replaces that file. For a new release, give a new number:  release.py <version>")
+    made = datetime.datetime.fromtimestamp(max(path.stat().st_mtime for path in existing)).strftime("made %Y-%m-%d %H:%M")
+    say("", "releases/ ALREADY HAS %s  (%s)." % (", ".join(path.name for path in existing), made),
+        "Going on builds it again and replaces those files. For a new release, give a new number:  release.py <version>")
     answer = ""
     while answer not in ("y", "n"):
         try:
@@ -154,17 +171,19 @@ def _stop_at(number, what):
     fail("", "RELEASE STOPPED at step %d (%s): fix what it reports above and run release.py again" % (number, what))
 
 
-def in_wsl(number, script, *words):
-    """A step of the Linux half: one of the repository's scripts, run inside WSL."""
+def in_wsl(number, script, *words, stop=True):
+    """A step of the Linux half: one of the repository's scripts, run inside WSL. stop=False: a step that may fail without ending the release."""
     what = " ".join([script.name, *words])
-    say("", "======== %d of 10: %s" % (number, what))
+    say("", "======== %d of %d: %s" % (number, STEPS, what))
     if run(wsl_command(script, *words)) != 0:
-        _stop_at(number, what)
+        if stop:
+            _stop_at(number, what)
+        say("", "STEP %d (%s) DID NOT FINISH: the release goes on without what it builds, and step 11 says which platform has no zip" % (number, what))
 
 
 def here(number, what, build):
     """A step of the Windows half: `build` returns what it built, or None when it failed."""
-    say("", "======== %d of 10: %s" % (number, what))
+    say("", "======== %d of %d: %s" % (number, STEPS, what))
     if not build():
         _stop_at(number, what)
 

@@ -13,6 +13,10 @@ import ( std.io, std.compress, std.crypto, std.util )
  *      prune [--yes]
  *
  * Nothing is replaced in place: a version is unpacked into `versions/<v>.part` and renamed when whole, `use` only rewrites `current`.
+ *
+ * ONE ZIP PER PLATFORM: a release has a zip for each of `windows-x64`, `linux-x64`, `linux-arm64`, `linux-arm32` ...; this machine's
+ * platform is what the running VM says it was compiled for (machine.this_one). Only that zip is downloaded and unpacked, and
+ * only the releases that have it are offered.
  */
 class sharp_commands {
     private context : hone_context;
@@ -43,16 +47,48 @@ class sharp_commands {
         return best;
     }
 
+    /** the platform to take zips of: the running VM's (a 64-bit build would not run under a 32-bit userland), unless `--platform` says another */
+    private def platform() : string {
+        return context.platform_override.size() > 0 ? context.platform_override : context.here.platform;
+    }
+
+    /** the releases that have a zip for this machine's platform */
+    private def for_this_machine(releases: list<sharp_release>) : list<sharp_release> {
+        found := new list<sharp_release>();
+        foreach(item in releases) { if(item.has_build_for(platform())) { found.add(item); } }
+        return found;
+    }
+
+    /** `Sharp 0.7.0 has no build for linux-arm32 (it has: linux-x64, windows-x64)` */
+    private def no_build(item: sharp_release) : hone_error {
+        return new hone_error("Sharp " + item.version.text() + " has no build for " + platform() + " (it has: " + item.platforms_text() + ")");
+    }
+
     // ================================================================ list
 
     def list() {
         where := folders();
         current : string = where.current() ?: "";
         have := where.installed();
-        if(have.size() == 0) { say("no Sharp version is installed in " + where.root); }
-        else { say("Sharp versions in " + where.root + ":"); }
+        this_machine : string = " (this machine: " + platform() + (context.here.found_by == "the system" ? ", from the system: the VM could not say" : "") + ")";
+        if(context.here.hardware.size() > 0) {
+            this_machine = " (this machine: " + context.here.hardware + " (kernel), Sharp VM: " + platform() + ")";
+        }
+        if(have.size() == 0) { say("no Sharp version is installed in " + where.root + this_machine); }
+        else { say("Sharp versions in " + where.root + this_machine + ":"); }
+        if(context.here.vm_differs_from_machine()) {
+            vm_bits : _int64 = machine.bits_of(context.here.name);
+            machine_bits : _int64 = machine.bits_of(context.here.hardware);
+            which : string = current.size() > 0 ? "Sharp " + current : "Sharp";
+            if(vm_bits > 0 && machine_bits > vm_bits) {
+                say("note: this VM is a " + vm_bits + "-bit build on a " + machine_bits + "-bit machine; " + which + " is installed for " + platform() + " to match it");
+            } else {
+                say("note: this VM is for " + context.here.platform + ", but the machine is " + context.here.hardware);
+            }
+        }
         foreach(item in have) {
-            line : string = (item.name == current ? "* " : "  ") + item.name;
+            marker : string = item.name == current ? "* " : "  ";
+            line : string = marker + item.name;
             if(item.vm().size() > 0) { line = line + "  vm " + item.vm(); }
             if(item.date().size() > 0) { line = line + "  " + item.date(); }
             if(!item.is_release()) { line = line + "  " + item.kind; }
@@ -67,12 +103,16 @@ class sharp_commands {
             return;
         }
         first : bool = true;
+        without := new list<string>();
         foreach(item in releases!!) {
+            download := item.download_for(platform());
+            if(download == null) { without.add(item.version.text()); continue; }
             if(where.find(item.version.text()) != null) { continue; }
             if(first) { say("available:"); first = false; }
-            say("  " + item.version.text() + "  " + item.released + "  " + size_text(item.size));
+            say("  " + item.version.text() + "  " + item.released + "  " + size_text(download!!.size));
         }
-        newest := newest_of(releases!!);
+        if(without.size() > 0) { say("no build for " + platform() + ": " + io_strings.join(without, ", ")); }
+        newest := newest_of(for_this_machine(releases!!));
         if(newest == null) { return; }
         installed_newest := where.find(newest!!.version.text()) != null;
         newer_than_have : bool = true;
@@ -89,8 +129,8 @@ class sharp_commands {
         releases := context.sharp_source.releases();
         target : sharp_release? = null;
         if(wanted == null) {
-            target = newest_of(releases);
-            if(target == null) { throw new hone_error("there is no release to install"); }
+            target = newest_of(for_this_machine(releases));
+            if(target == null) { throw new hone_error("there is no release to install for " + platform()); }
         } else {
             text : string = wanted!!.trim();
             if(text.starts_with("v")) { text = text.substring(1); }
@@ -104,15 +144,17 @@ class sharp_commands {
         if(where.find(name) != null) {
             throw new hone_error("Sharp " + name + " is installed already").with_help("`hone sharp use " + name + "` switches to it");
         }
+        if(!target!!.has_build_for(platform())) { throw no_build(target!!); }
         fetch_and_unpack(where, target!!);
         say("installed Sharp " + name + " (not in use: `hone sharp use " + name + "` switches to it)");
         if(use_it) { switch_to(where, name); }
     }
 
-    private def fetch_and_unpack(where: sharp_folders, target: sharp_release) {
-        name : string = target.version.text();
+    private def fetch_and_unpack(where: sharp_folders, release: sharp_release) {
+        target : sharp_download = release.download_for(platform())!!;
+        name : string = release.version.text();
         final : string = where.folder_of(name);
-        say("this installs Sharp " + name + " (" + size_text(target.size) + ") into " + final);
+        say("this installs Sharp " + name + " for " + platform() + " (" + size_text(target.size) + ") into " + final);
         file_utils.ensure_directory(where.root);
         incoming : string = temp_files.new_path_in(where.root, ".incoming-", ".zip");
         part : string = final + ".part";
@@ -124,27 +166,31 @@ class sharp_commands {
             }
             if(new file(part).exists()) { file_utils.delete_tree(part); }
             unpack(incoming, part, name);
+            check_platform(part, name);
             file_utils.move(part, final);
+        } catch(refused: hone_error) {
+            file_utils.delete_tree(incoming);
+            file_utils.delete_tree(part);
+            throw refused;
         } catch(failed: throwable) {
             file_utils.delete_tree(incoming);
             file_utils.delete_tree(part);
-            if(failed is hone_error) { throw failed; }
             throw new hone_error("could not unpack Sharp " + name + ": " + failed.get_message() + ": nothing was installed");
         }
         file_utils.delete_tree(incoming);
     }
 
     /**
-     * The release zip has the parts windows/, linux/ and shared/ (inside a folder sharp-<version>/). Into `into` go shared/*
-     * and the part for this machine, flattened, and VERSION.txt: the installers and the starters are left out. Nothing in the
-     * archive is run.
+     * The release zip of a platform has the parts windows/ or linux/ (the one system it is for) and shared/ (inside a folder
+     * sharp-<version>-<platform>/). Into `into` go the content of shared/ and the part for this machine, flattened, and
+     * VERSION.txt: the installers and the starters are left out. Nothing in the archive is run.
      */
     private def unpack(zip: string, into: string, name: string) {
         archive := zip_archive.of_bytes(new file(zip).read_bytes());
         part : string = "";
-        if(context.here.system == "windows") { part = "windows"; }
-        else if(context.here.system == "linux") { part = "linux"; }
-        else { throw new hone_error("this release has no build for " + context.here.system); }
+        if(platform().starts_with("windows-")) { part = "windows"; }
+        else if(platform().starts_with("linux-")) { part = "linux"; }
+        else { throw new hone_error("this release has no build for " + platform()); }
         left_out := new list<string>();
         left_out.add("win-install.cmd"); left_out.add("win-uninstall.cmd"); left_out.add("unix-install.sh"); left_out.add("unix-uninstall.sh");
         left_out.add("sharpc.cmd"); left_out.add("sharpc"); left_out.add("hone.cmd"); left_out.add("hone");
@@ -180,8 +226,22 @@ class sharp_commands {
         if(written == 0) { throw new hone_error("the archive holds nothing for this system"); }
     }
 
+    /** the VERSION.txt of what was unpacked says which platform it is for (a zip made before platforms has no such line): it must be this one */
+    private def check_platform(unpacked: string, name: string) {
+        listing := new file(unpacked + "/VERSION.txt");
+        if(!listing.is_file()) { return; }
+        foreach(line in listing.read_text().split("\n")) {
+            if(line.starts_with("platform:")) {
+                said : string = line.substring_after(":").trim();
+                if(said != platform()) {
+                    throw new hone_error("the download of Sharp " + name + " is for " + said + ", this machine is " + platform() + ": nothing was installed");
+                }
+            }
+        }
+    }
+
     private def platform_executable_not_needed() : bool {
-        return context.here.system == "windows";
+        return platform().starts_with("windows-");
     }
 
     /** the one folder every entry is in (`sharp-0.7.0`), or "" when they are at the top */
@@ -226,8 +286,8 @@ class sharp_commands {
     /** `hone sharp update`: the newest release, installed and switched to */
     def update() {
         where := folders();
-        newest := newest_of(context.sharp_source.releases());
-        if(newest == null) { throw new hone_error("there is no release to install"); }
+        newest := newest_of(for_this_machine(context.sharp_source.releases()));
+        if(newest == null) { throw new hone_error("there is no release to install for " + platform()); }
         name : string = newest!!.version.text();
         current := where.current();
         if(current != null && current!! == name) { say("already up to date: Sharp " + name + " is in use"); return; }
@@ -269,7 +329,7 @@ class sharp_commands {
      * Take a version's folder away: it is renamed first (on Windows that fails while a program of that version is running,
      * and then nothing is changed), then deleted. What could not be deleted is reported exactly.
      */
-    private def remove_folder(where: sharp_folders, item: installed_sharp) {
+    private def remove_folder(where: sharp_folders, item: sharp_version_folder) {
         doomed : string = item.folder + ".removing";
         if(new file(doomed).exists()) { file_utils.delete_tree(doomed); }
         try {
@@ -287,7 +347,7 @@ class sharp_commands {
     def prune() {
         where := folders();
         current := where.current();
-        doomed := new list<installed_sharp>();
+        doomed := new list<sharp_version_folder>();
         foreach(item in where.installed()) {
             if(item.is_release() && (current == null || item.name != current!!)) { doomed.add(item); }
         }
@@ -316,7 +376,7 @@ class sharp_commands {
         }
         say("removed " + removed + " versions");
         if(problems.size() > 0) {
-            throw new hone_error(problems.size() + " could not be removed:\n  - " + io_strings.join(problems, "\n  - "));
+            throw new hone_error("" + problems.size() + " could not be removed:\n  - " + io_strings.join(problems, "\n  - "));
         }
     }
 }

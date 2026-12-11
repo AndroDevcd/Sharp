@@ -23,6 +23,32 @@ class hone_context {
     sharp_version : semver? = null;
     /** `hone list --offline`: no question to the host */
     offline : bool = false;
+    /** where Sharp releases come from (`hone sharp`) */
+    sharp_source : sharp_host = new sharp_web_host();
+    /** the folder Sharp is installed in (`hone sharp`); null: none was found */
+    install_root : string? = null;
+    /** `--platform <id>`: install the zip of this platform instead of the running VM's ("" : the VM's) */
+    platform_override : string = "";
+    /** `--yes`: questions are answered yes */
+    yes : bool = false;
+    /** answers a test has ready for the questions (y or n), taken in order; when there are none the person is asked */
+    answers : list<string> = new list<string>();
+
+    /** a yes / no question: yes at once with --yes, else the next ready answer, else the person is asked (y/N) */
+    def ask(question: string) : bool {
+        if(yes) { return true; }
+        out.say(question + " [y/N]");
+        reply : string = "";
+        if(answers.size() > 0) {
+            reply = answers.at(0);
+            answers.remove_at(0);
+        } else {
+            typed := console.read_line_or_null();
+            if(typed != null) { reply = typed!!; }
+        }
+        reply = reply.trim().to_lower();
+        return reply == "y" || reply == "yes";
+    }
 
     hone_context(host: package_host, cache: package_cache, out: output) {
         self->host = host;
@@ -41,6 +67,9 @@ class hone_context {
         else { host = new github_host(tokens.current()); }
         made := new hone_context(host, cache, out);
         made.sharp_version = installed_sharp();
+        made.install_root = sharp_root.of_environment();
+        hosted := environment.value("HONE_SHARP_HOST_FOLDER");
+        if(hosted != null) { made.sharp_source = new sharp_folder_host(hosted!!); }
         return made;
     }
 

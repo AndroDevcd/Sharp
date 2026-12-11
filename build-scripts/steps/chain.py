@@ -26,6 +26,7 @@ then put the change back.
 """
 import hashlib
 import json
+import re
 import shutil
 import urllib.request
 import zipfile
@@ -59,10 +60,13 @@ class Pin:
 LATEST_SNAPSHOT = places.SNAPSHOTS / "latest" / "sharp-snapshot.zip"
 
 
-def zip_of(kind, version):
-    """Where the zip of a release or a snapshot belongs in the repository's folder."""
+def zip_of(kind, version, platform=None):
+    """
+    Where the zip of a release or a snapshot belongs in the repository's folder. A release is one zip per PLATFORM
+    (sharp-<version>-<platform>.zip: places.PLATFORMS); without a platform the name is the old all-in-one release's.
+    """
     if kind == "release":
-        return places.RELEASES / ("sharp-%s.zip" % version)
+        return places.RELEASES / (("sharp-%s-%s.zip" % (version, platform)) if platform else ("sharp-%s.zip" % version))
     if kind == "snapshot":
         return places.SNAPSHOTS / ("sharp-snapshot-%s.zip" % version)
     return None
@@ -157,20 +161,40 @@ def fetch_pin(pin):
     return False
 
 
+def linux_release_zip(version=None):
+    """
+    A release zip that holds a Linux VM, for installing from source (install_from_source.py: only its compiler and library are
+    used, which every platform's zip has alike): the Linux x86-64 one when there is one, else another Linux platform's, else the
+    old all-in-one zip. `version`: that release's; None: the newest on this machine. None when there is none.
+    """
+    found = []
+    for path in places.RELEASES.glob("sharp-*.zip"):
+        match = re.fullmatch(r"sharp-(\d+(?:\.\d+)*)(?:-(linux-[a-z0-9]+))?\.zip", path.name)
+        if match and (version is None or match.group(1) == version):
+            found.append((tuple(int(n) for n in match.group(1).split(".")), 0 if match.group(2) == "linux-x64" else (1 if match.group(2) else 2), path))
+    if not found:
+        return None
+    if version is None:
+        newest_number = max(number for number, _, _ in found)
+        found = [item for item in found if item[0] == newest_number]
+    return min(found, key=lambda item: item[1])[2]
+
+
 def fetch_newest_release():
     """
     A FIRST COMPILER FOR A MACHINE THAT HAS NONE: the newest release's zip, downloaded from the
     project's GitHub Releases page into releases/. Returns its path; stops, having said what to do
     by hand, when it cannot.
     """
-    by_hand = "download sharp-<version>.zip from %s/latest into %s/ by hand, then run this again" % (PROJECT_RELEASES, places.RELEASES)
+    by_hand = "download sharp-<version>-linux-x64.zip from %s/latest into %s/ by hand, then run this again" % (PROJECT_RELEASES, places.RELEASES)
     try:
         with urllib.request.urlopen(NEWEST_RELEASE, timeout=60) as answer:
             files = json.load(answer).get("assets", [])
     except Exception:
         files = []
+    # (a release is one zip per platform: the Linux x86-64 one is taken - only its compiler and library are used)
     urls = [file["browser_download_url"] for file in files
-            if file.get("name", "").startswith("sharp-") and file["name"].endswith(".zip") and file["name"][6:7].isdigit()]
+            if re.fullmatch(r"sharp-\d+(?:\.\d+)*(?:-linux-x64)?\.zip", file.get("name", ""))]
     if not urls:
         fail("NO COMPILER TO START FROM, and the newest release could not be found (no network, or GitHub did not answer): " + by_hand)
     target = places.RELEASES / urls[0].rsplit("/", 1)[1]

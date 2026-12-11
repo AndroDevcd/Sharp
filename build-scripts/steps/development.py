@@ -88,8 +88,7 @@ def install(new_version=""):
 
 
 def _say_installed(vm_said, compiler_said):
-    installed = places.installed_folder()
-    built_from = (read(installed / "VERSION.txt").splitlines() + [""] * 6)[5]
+    built_from = (read(places.installed_version_folder() / "VERSION.txt").splitlines() + [""] * 6)[5]
     say("", "installed, a development build: %s, %s" % (vm_said, compiler_said),
         "(%s; open a NEW terminal to use it)" % re.sub(r"  +", " ", built_from))
 
@@ -114,6 +113,10 @@ def _build_windows_vm_into(folder):
     if not vm.build_vm():
         fail("the Windows VM did not build")
     shutil.copy(places.WINDOWS_VM, folder / "windows" / "sharp.exe")
+    # (the starter is built with the VM, vm.build_vm: it becomes bin\sharp.exe and bin\sdb.exe of the install)
+    if not places.WINDOWS_SHIM.exists():
+        fail("the Windows starter was not built (%s)" % places.WINDOWS_SHIM)
+    shutil.copy(places.WINDOWS_SHIM, folder / "windows" / "starter.exe")
 
 
 def _install_on_windows(new_version):
@@ -152,16 +155,17 @@ def install_release():
 
     It unpacks the zip into build/install-release/ and runs the release's own installer
     (windows\\win-install.cmd /quiet) - exactly what someone who downloaded the zip would run. The
-    installer replaces %LOCALAPPDATA%\\Sharp and proves itself by compiling and running the hello
-    example. Open a NEW terminal afterwards: `sharp` and `sharpc` are then the new version.
+    installer adds it to %LOCALAPPDATA%\\Sharp\\versions (side by side with the others), makes it the
+    version in use and proves itself by compiling and running the hello example. Open a NEW terminal afterwards: `sharp` and `sharpc` are then the new version.
     """
     # the release of the version in the sources - not simply the highest number: an abandoned higher
     # number (0.7.0, when the sources went back to the 0.4 line) must not win over the current one
-    release = chain.zip_of("release", places.language_version())
+    # (a release is one zip per platform: this PC takes the windows-x64 one)
+    release = chain.zip_of("release", places.language_version(), "windows-x64")
     if not release.exists():
-        release = newest(places.RELEASES.glob("sharp-*.zip"))
+        release = newest(places.RELEASES.glob("sharp-*-windows-x64.zip"))
     if release is None:
-        fail("no release in releases/: run  python build-scripts\\release.py  first")
+        fail("no windows-x64 release in releases/: run  python build-scripts\\release.py  first")
     unpacked = places.REPO / "build" / "install-release"
     shutil.rmtree(unpacked, ignore_errors=True)
     with zipfile.ZipFile(release) as archive:
@@ -175,12 +179,14 @@ def install_release():
     if not ran.ok:
         fail("NOT INSTALLED: the installer stopped (its message is above)")
     installed = places.installed_folder()
-    if not (installed / "bin" / "sharp.exe").exists():
-        fail("the installer did not leave a sharp.exe in %s" % (installed / "bin"))
-    say("", "installed: %s, %s" % (version_line(installed / "bin" / "sharp.exe"), (read(installed / "VERSION.txt").splitlines() + [""])[0]),
-        "the GUI library is installed" if (installed / "bin" / "sharpgui.dll").exists()
+    here = places.installed_version_folder()
+    if not (installed / "bin" / "sharp.exe").exists() or not (here / "sharp.exe").exists():
+        fail("the installer did not leave a version with a sharp.exe in %s" % (installed / "versions"))
+    say("", "installed: %s, %s" % (version_line(installed / "bin" / "sharp.exe"), (read(here / "VERSION.txt").splitlines() + [""])[0]),
+        "(in %s, side by side with the other versions; it is the one in use)" % here,
+        "the GUI library is installed" if (here / "sharpgui.dll").exists()
         else "NOTE: no sharpgui.dll was installed - GUI programs will not run",
-        "the debugger is installed: %s" % version_line(installed / "bin" / "sdb.exe") if (installed / "bin" / "sdb.exe").exists()
+        "the debugger is installed: %s" % version_line(here / "sdb.exe") if (here / "sdb.exe").exists()
         else "NOTE: no sdb.exe was installed - there is no debugger")
 
 
@@ -200,16 +206,22 @@ def install_library():
         with the new library, and it runs - and puts the library that was there BACK when that fails
       - VERSION.txt gets a line saying which commit the library is from
     """
-    installed = places.installed_folder()
+    root = places.installed_folder()
+    installed = places.installed_version_folder()     # the version in use: <root>/versions/<current>
     install_all = "Install all of it:  build-scripts/build.py install"
 
     def stop(*lines):
         fail(*lines, "NOTHING WAS CHANGED.")
 
+    # (the starters in bin/ run the version in use: the one whose library is replaced here)
     if places.ON_WINDOWS:
-        sharp, sharpc = [installed / "bin" / "sharp.exe"], [installed / "bin" / "sharpc.cmd"]
+        sharp, sharpc = [root / "bin" / "sharp.exe"], [root / "bin" / "sharpc.cmd"]
     else:
-        sharp, sharpc = [installed / "bin" / "sharp"], [installed / "bin" / "sharpc"]
+        sharp, sharpc = [root / "bin" / "sharp"], [root / "bin" / "sharpc"]
+    # only a development build is changed in place: a release or a snapshot stays as it was installed
+    if places.current_version(root) and not places.current_version(root).endswith("-dev"):
+        stop("the version in use here is %s, not a development build: its library is not changed in place." % places.current_version(root),
+             install_all)
     if not (installed / "lib").is_dir() or not (installed / "compiler").is_dir():
         stop("no Sharp is installed in %s: there is nothing to put a library into. Install first:  build-scripts/build.py install" % installed)
     if not (places.LIBRARY_SOURCE / "std").is_dir() or not (places.LIBRARY_SOURCE / "platform").is_dir():

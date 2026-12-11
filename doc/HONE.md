@@ -145,6 +145,50 @@ spoken to (no `socks5://`); GitHub is reached through a tunnel, so the proxy see
 never goes to it. If the proxy cannot be reached or refuses, `hone` says
 `hone: could not reach GitHub through the proxy proxy.example:3128` and what to check.
 
+## Managing Sharp versions
+
+`hone sharp` keeps Sharp versions side by side: each one lives in its own folder (`versions\<version>` in the install folder), nothing is ever
+replaced in place, and one of them is "in use" (what `sharp`, `sharpc` and `hone` run).
+
+| Command | What it does |
+|---|---|
+| `hone sharp list [--offline]` | the versions installed here (the one in use marked `*`, development builds marked `dev` / `snapshot`), then the releases that are not installed, newest first, and `newest: <v>` or `up to date` |
+| `hone sharp install [version] [--use] [--platform <id>]` | download and install one (the newest that has a build for this machine when none is named); it does not switch unless you add `--use`; `--platform` takes the zip of another platform than the running VM's (see below) |
+| `hone sharp use <version>` | make an installed version the one in use |
+| `hone sharp update [--yes]` | install the newest release and switch to it (`already up to date` when you have it) |
+| `hone sharp uninstall <version> [--yes]` | remove one (the version in use is refused: switch first) |
+| `hone sharp prune [--yes]` | remove every release except the one in use: lists them and the space freed, asks first |
+
+**One zip per platform.** A release has a zip for each platform: `windows-x64`, `linux-x64`, `linux-arm64`, `linux-arm32` (ARMv7 and newer, hard
+float: a Raspberry Pi 2 and up), later `linux-x86`. (Not built: Windows 32-bit and ARMv6, a Pi Zero or 1: build those from the repository.)
+hone takes the platform from the RUNNING VM, which knows what it was compiled for (`platform_info.platform_id()`), not from `uname -m` (a 32-bit
+Raspberry Pi OS often has a 64-bit kernel: `uname` says aarch64, only the 32-bit build runs). It downloads ONLY that platform's zip; no binary of
+another platform is ever unpacked or kept. A release that has no build for your platform is not offered, and naming it says
+`hone: Sharp <v> has no build for <platform> (it has: <list>)`. `hone sharp list` says which one it found in its first line, and when the VM is
+a smaller build than the machine (a 32-bit VM on a 64-bit kernel) it adds a `note:` line. To move such a machine to a 64-bit system,
+`hone sharp install <v> --platform linux-arm64` takes the other platform's zip (a word that is not a platform id is an error listing them).
+The ARM zips ship without the GUI library until SDL2 for ARM is available (their VERSION.txt says `gui library: not included`).
+
+```
+$ hone sharp list
+Sharp versions in C:\Users\me\AppData\Local\Sharp (this machine: x86-64 (kernel), Sharp VM: windows-x64):
+  0.7.1-dev  vm 4.0.44r19  2026-12-28  dev
+* 0.7.0  vm 4.0.43r19  2026-12-20
+available:
+  0.7.2  2026-12-30  61.9 MB
+newest: 0.7.2
+```
+
+An install shows what it does (`this installs Sharp 0.7.2 for windows-x64 (61.9 MB) into <folder>`), downloads over https, checks the download's SHA-256 against
+the list on the Sharp site (a mismatch installs nothing), unpacks only the part for your machine into a temporary folder and renames it when it is
+whole. Nothing in the archive is run. Development builds (`<version>-dev`, `<version>-snapshot`) are never downloaded over, never removed by
+`prune`, never offered as newer; `hone sharp uninstall` removes one only when you name it exactly and say yes. Your packages and your GitHub
+login are shared by every version and are never touched. If a program of a version is still running on Windows it cannot be removed, and `hone`
+says so and changes nothing. After `use` or `update`, open a new terminal if a program still runs the old version.
+
+hone finds the install folder from `SHARP_INSTALL_ROOT`, else `SHARP_ROOT`, else (when `hone` was started by its starter) the folder above
+`versions`, else the default folder (`%LOCALAPPDATA%\Sharp`, `~/.sharp`); if none is found it says so.
+
 ## What is where
 
 | | |

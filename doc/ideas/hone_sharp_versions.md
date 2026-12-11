@@ -54,11 +54,28 @@ and are never touched; they keep their installers). Names marked (mine) are prop
 - **Uninstalling Sharp** (win-uninstall / unix-uninstall) removes `bin`, `versions`, `current` and keeps `packages\` and
   `github.token` (as decided before).
 
+### As built (step 1, 2026-12-10): where the real implementation differs from the text above
+
+- `sdb` is not a `.cmd`: `bin\sdb.exe` is the SAME native starter as `bin\sharp.exe` (it starts `versions\<v>\<its own name>`);
+  on Linux `bin/sharp` and `bin/sdb` are one shell script. In the zip they are `windows/starter.exe` and `linux/starter`.
+- The starters never hold a version number: the compiler is found as `versions/<v>/compiler/sharpc-v*` (`sharpc-unoptimized-v*`,
+  `sharpc-debug-v*`), hone as `versions/<v>/hone/hone-v*`.
+- Environment: `SHARP_VERSION` (one run), `SHARP_INSTALL_ROOT` (another root: the starters AND the installers), and the starters
+  export `SHARP_ROOT=<root>`; the `hone` starter also sets `HONE_HOME=<root>\versions\<current>` (the version folder, where
+  VERSION.txt is; it was the root in the first hone text). The installers take `/root <folder>` / `--root <folder>`.
+- A `current` or `SHARP_VERSION` that is not made of letters, digits and `. - _ +` (or starts with a dot) is refused: it names a folder.
+- The version name of an install is the second word of the first line of the zip's VERSION.txt (`Sharp 0.7.0`, `Sharp 0.7.1-dev`);
+  an old flat install is moved to `versions\<second word of its root VERSION.txt>`, else `old` (`old-2` ... when taken).
+- Windows locks a running `sharp.exe`, so the installer stops (nothing changed) only when the version it REPLACES has a program
+  running; a starter that is running is renamed away (`.old`) and replaced, an identical one is left alone.
+- `build.py install library` changes only a `-dev` version in use; it refuses a release or a snapshot.
+- The starter ignores Ctrl+C itself (the program it started shares the console and gets it).
+
 ## `versions.json` (on the site, generated)
 
 ```json
 {
-  "format": 1,
+  "format": 2,
   "latest": "0.7.0",
   "releases": [
     {
@@ -66,8 +83,13 @@ and are never touched; they keep their installers). Names marked (mine) are prop
       "released": "2026-12-20",
       "vm": "4.0.43r19",
       "notes": "https://.../changes/0.7.0",
-      "download": { "url": "https://github.com/AndroDevcd/Sharp/releases/download/v0.7.0/sharp-0.7.0.zip",
-                    "size": 65012345, "sha256": "..." }
+      "downloads": {
+        "windows-x64": { "url": "https://github.com/AndroDevcd/Sharp/releases/download/v0.7.0/sharp-0.7.0-windows-x64.zip",
+                         "size": 12001261, "sha256": "..." },
+        "linux-x64":   { "url": ".../sharp-0.7.0-linux-x64.zip", "size": 6812257, "sha256": "..." },
+        "linux-arm64": { "url": ".../sharp-0.7.0-linux-arm64.zip", "size": 6634868, "sha256": "..." },
+        "linux-arm32": { "url": ".../sharp-0.7.0-linux-arm32.zip", "size": 6115555, "sha256": "..." }
+      }
     }
   ]
 }
@@ -75,9 +97,28 @@ and are never touched; they keep their installers). Names marked (mine) are prop
 
 - Generated from what a release produced (release.py writes its entry; tools/site publishes the file). Publishing is always
   the user's act (never pushed by an agent). `format` lets old hones read new files; an unknown format says "update hone first".
-- A release zip is ONE zip for all systems (as today: windows/, linux/, shared/); `hone sharp install` downloads it, checks
-  the sha256, unpacks only the part for this machine into `versions\<v>.part`, renames. (Per-system zips can come later:
-  the manifest gets one `download` per system then.)
+- **PLATFORMS (decided 2026-12-10; manifest format 2, nothing of format 1 was ever published).** A release is one zip per platform,
+  `sharp-<v>-<platform>.zip`, all with the same version number, each with the layout above but only ONE system folder (`windows/` or
+  `linux/`) holding only that platform's VM, sdb, GUI library (when there is one), starters and installers, plus `shared/` (identical
+  everywhere) and a VERSION.txt with a `platform: <id>` line (and `gui library: not included` when there is none). `hone sharp install`
+  takes `downloads[<platform of the running VM>]`, downloads only that zip, checks its sha256 (and that VERSION.txt's platform is the one
+  asked for), unpacks into `versions\<v>.part`, renames. No download for the platform: `hone: Sharp <v> has no build for <p> (it has: ...)`.
+
+  | Platform | Built for | VM, sdb | GUI library |
+  |---|---|---|---|
+  | `windows-x64` | Windows 10+ on x86-64 (MinGW, static) | yes | `sharpgui.dll` |
+  | `linux-x64` | glibc 2.35+ (Ubuntu 22.04) on x86-64 | yes | `sharpgui.so` |
+  | `linux-arm64` | glibc 2.35+ on 64-bit ARM, cross compiled | yes | not yet (SDL2 for ARM) |
+  | `linux-arm32` | glibc 2.35+, ARMv7+ hard float (Pi 2 and up), cross compiled | yes | not yet |
+  | `linux-x86` | later (the id and the room in the scripts exist) | | |
+
+  Not supported: Windows 32-bit and ARMv6 (Pi Zero / 1): build from the repository (install_from_source.py).
+- **The VM says what it is.** `platform_info.platform_id()` (the id above, from the compiler's macros, `unknown-<os>-<cpu>` otherwise),
+  `processor()` (`x86` | `arm`), `bits()`, and the machine itself, `machine()` (`x86-64` | `x86-32` | `arm64` | `arm32` | `unknown`; uname(2),
+  on Windows IsWow64Process2: no process is started) and `vm_matches_machine()`. hone uses `platform_id()` (the running VM must be
+  the platform installed: a 64-bit build would not run on a 32-bit userland), falls back to `uname` / the environment only when the VM cannot
+  answer (an older VM), and `--platform <id>` overrides for moving a machine from a 32-bit to a 64-bit system.
+- Snapshots keep their form (one zip with windows/ and linux/); the pin names snapshots, a release no longer moves it.
 
 ## Trust (the most sensitive thing hone does: it fetches programs that will run)
 
@@ -99,6 +140,10 @@ HTTPS only; the sha256 from versions.json must match or nothing is installed; a 
 
 ## Left open
 
+- `linux-x86` (the id, the zip name pattern and the scripts have room; no cross build step yet).
+- The GUI library for the ARM platforms (needs SDL2 development files for ARM).
+- Real ARM runs of the cross-built VMs (checked under qemu-user only, and by header).
+- A manifest entry for a platform the site has no zip for yet is simply left out; nothing says "coming soon".
 - A project pin and its exact meaning (the package `sharp` key is "lowest version"; a project pin would be exact).
 - Whether `hone sharp install` should also offer `--use`.
 - The name of the shim and of the marker file (`current`).

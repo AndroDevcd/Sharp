@@ -4,10 +4,13 @@ LAYING OUT AND PACKING what is installed and shipped.   (Linux / WSL)
 A release, a snapshot and a development build all have the same shape, so the same installers
 (zip-contents/) work for the three:
 
-    sharp-<version>/
+    sharp-<version>/            (a release: sharp-<version>-<platform>/, one zip per platform, and then only ONE of
+                                 windows/ and linux/, with only that platform's programs: VERSION.txt says `platform: <id>`)
       START-HERE.txt   VERSION.txt   LICENSE ...                                  (a release)
-      windows/   win-install.cmd  win-uninstall.cmd  sharpc.cmd  sharp.exe  sdb.exe  sharpgui.dll
-      linux/     unix-install.sh  unix-uninstall.sh  sharpc      sharp      sdb      sharpgui.so
+      windows/   win-install.cmd  win-uninstall.cmd  sharpc.cmd  hone.cmd  sharp.exe  sdb.exe  sharpgui.dll
+                 starter.exe      the starter, built from zip-contents/windows/shim/sharp_shim.c (vm.build_shim)
+      linux/     unix-install.sh  unix-uninstall.sh  sharpc      hone      sharp      sdb      sharpgui.so
+                 starter          the starter script
       shared/    compiler/sharpc-v<version>  sharpc-unoptimized-v<version>  sharpc-debug-v<version>
                  hone/hone-v<hone's own version>      (the package manager, compiled with -O; the hone starters run it)
                  lib/  examples/hello.sharp   (the installers build it to prove themselves)
@@ -15,7 +18,16 @@ A release, a snapshot and a development build all have the same shape, so the sa
 
     lay_out_development_build(...)   a development build or a snapshot, in build/install-dev/
     pack_snapshot()                  ... packed as snapshots/sharp-snapshot-<version>.zip; moves the pin
-    pack_release()                   releases/sharp-<version>.zip, from what the release's steps built
+    pack_release()                   releases/sharp-<version>-<platform>.zip, ONE ZIP PER PLATFORM (platforms.py), from what the release's steps built
+
+THE INSTALLERS put what is in a zip on a machine SIDE BY SIDE with the other versions of Sharp:
+
+    <root>/bin/                the starters on the PATH (they never change): sharp(.exe) sdb(.exe) sharpc(.cmd) hone(.cmd)
+                               = windows/starter.exe twice, windows/sharpc.cmd, hone.cmd;  linux/starter twice, sharpc, hone
+    <root>/versions/<v>/       the whole version: sharp(.exe) sdb(.exe) sharpgui.dll|so, compiler/ lib/ examples/ hone/ VERSION.txt
+                               (<v> = the second word of VERSION.txt's first line: 0.7.0, 0.7.1-dev, 0.7.1-snapshot)
+    <root>/current             a text file: the version in use          <root> = %LOCALAPPDATA%\\Sharp, ~/.sharp
+    <root>/packages, github.token   hone's, kept by every install and uninstall
 
 The version in the names is the LANGUAGE version (compiler + standard library), read from the
 compiler's own source; the VM's version is written into VERSION.txt.
@@ -23,14 +35,16 @@ compiler's own source; the VM's version is written into VERSION.txt.
 import datetime
 import json
 import os
+import shlex
 import shutil
 import zipfile
 
-from . import chain, compiler, gui_library, places, plugin, sources, vm
+from . import chain, compiler, gui_library, places, platforms, plugin, sources, vm
 from .shell import fail, has, output_of, read, run, say, version_line
 
 WINDOWS_FILES = ["win-install.cmd", "win-uninstall.cmd", "sharpc.cmd", "hone.cmd"]
-LINUX_FILES = ["unix-install.sh", "unix-uninstall.sh", "sharpc", "hone"]
+LINUX_FILES = ["unix-install.sh", "unix-uninstall.sh", "sharpc", "hone", "starter"]
+# (windows/starter.exe, the compiled starter, is added by the Windows side: development.py, pack_release below)
 
 
 def _today():
@@ -44,14 +58,26 @@ def _fill(template, target, version, windows_line_endings):
         file.write(text)
 
 
-def _starters_installers_and_example(folder, version):
-    """The `sharpc` starters, the installers and the hello example every zip carries."""
-    for name in WINDOWS_FILES:
-        _fill(places.ZIP_CONTENTS / "windows" / name, folder / "windows" / name, version, True)
+def _starters_installers_and_example(folder, version, systems=("windows", "linux")):
+    """The `sharpc` starters, the installers and the hello example every zip carries (a per-platform zip: only its system's)."""
+    if "windows" in systems:
+        for name in WINDOWS_FILES:
+            _fill(places.ZIP_CONTENTS / "windows" / name, folder / "windows" / name, version, True)
+    if "linux" in systems:
+        for name in LINUX_FILES:
+            _fill(places.ZIP_CONTENTS / "linux" / name, folder / "linux" / name, version, False)
+            (folder / "linux" / name).chmod(0o755)
+    _fill(places.ZIP_CONTENTS / "shared" / "examples" / "hello.sharp", folder / "shared" / "examples" / "hello.sharp", version, False)
+
+
+def refresh_linux_scripts(folder, version):
+    """
+    The Linux installers and starters of THIS repository put into an unpacked zip (a release made before the
+    side-by-side layout has the old ones): install_from_source.py does it before it runs the installer.
+    """
     for name in LINUX_FILES:
         _fill(places.ZIP_CONTENTS / "linux" / name, folder / "linux" / name, version, False)
         (folder / "linux" / name).chmod(0o755)
-    _fill(places.ZIP_CONTENTS / "shared" / "examples" / "hello.sharp", folder / "shared" / "examples" / "hello.sharp", version, False)
 
 
 def _library(folder):
@@ -185,7 +211,7 @@ def pack_snapshot():
         fail("%s already exists: a snapshot is never replaced - take the next version number" % target.name)
     for extra in ("linux/sdb", "windows/sdb.exe", "linux/sharpgui.so", "windows/sharpgui.dll"):
         (folder / extra).unlink(missing_ok=True)
-    if not (folder / "windows" / "sharp.exe").exists():
+    if not (folder / "windows" / "sharp.exe").exists() or not (folder / "windows" / "starter.exe").exists():
         fail("NO SNAPSHOT WAS PACKED: %s has no Windows VM (windows/sharp.exe)." % folder,
              "A snapshot holds both VMs. Run  python build-scripts\\build.py snapshot <version>  from the Windows PC.",
              "The pin was not moved.")
@@ -203,94 +229,156 @@ def pack_snapshot():
 # a release
 # ---------------------------------------------------------------------------------------------
 
-def _link_for_any_linux(objects_folder, target):
+def _link_for_any_linux(objects_folder, target, compiler="g++", strip="strip", more=()):
     """
     A Linux program linked again from its objects with the C++ library inside it, so that it runs
-    where another g++ is installed, or none.
+    where another g++ is installed, or none. (A cross platform: its own g++ and strip.)
     """
     objects = sorted(objects_folder.glob("*.o"))
-    linked = output_of(["g++", "-static-libstdc++", "-static-libgcc", "-o", target, *objects, "-pthread", "-ldl", "-lrt", "-lm"])
+    linked = output_of([*shlex.split(compiler), "-static-libstdc++", "-static-libgcc", "-o", target, *objects, "-pthread", "-ldl", "-lrt", "-lm", *more])
     say(*[line for line in linked.text.splitlines() if "warning" not in line][:5])
     if not target.exists():
         fail("%s did not link" % target.name)
-    output_of(["strip", target])
+    output_of([strip, target])
 
 
-def pack_release():
+def _says_for_platform(platform, program, *arguments):
     """
-    Packs releases/sharp-<version>.zip from what the steps of a release before it built, and says
-    which one is missing (release.py lists the steps).
+    What `program -V` says, for a program of any platform that can be run here: x86-64 Linux directly, an ARM one under
+    qemu-user when that is installed. "" when it cannot be run here (said by the caller).
     """
-    version, vm_version = places.language_version(), places.vm_version()
-    release_compilers = places.WORK / "out" / "release_build"
-    needed = [places.VM, places.SDB, places.WINDOWS_VM, places.WINDOWS_SDB, release_compilers / "O" / "sharpc",
-              release_compilers / "plain" / "sharpc", release_compilers / "debug" / "sharpc", places.LIBRARY_SOURCE]
-    for path in needed:
+    if platform in ("linux-x64", "linux-x86"):      # (a 32-bit program runs natively on a 64-bit Linux)
+        return version_line(program, *arguments)
+    qemu = places.QEMU.get(platform)
+    if qemu and has(qemu):
+        return output_of([qemu, "-L", "/usr/" + places.CROSS_TRIPLES[platform], program, *arguments, "-V"]).first_line()
+    return ""
+
+
+def _release_checks(release_compilers, version):
+    """what every platform shares must be there and right: the three compilers and the library (stops, said, when not)"""
+    for path in (release_compilers / "O" / "sharpc", release_compilers / "plain" / "sharpc", release_compilers / "debug" / "sharpc",
+                 places.LIBRARY_SOURCE):
         if not path.exists():
             fail("missing: %s   (run  python build-scripts/release.py  - it builds everything in order)" % path)
-    stage = places.WORK / "out" / "release"
-    folder = stage / ("sharp-" + version)
-    shutil.rmtree(stage, ignore_errors=True)
-    for part in ("windows", "linux", "shared/compiler", "shared/examples"):
-        (folder / part).mkdir(parents=True)
+    if not places.VM.exists():
+        fail("missing: %s   (the Linux x86-64 VM runs the compilers: python3 build-scripts/build.py)" % places.VM)
+    if version_line(places.VM, release_compilers / "debug" / "sharpc") != "sharpc %s (debug)" % version:
+        fail("the debug compiler is not 'sharpc %s (debug)': rebuild the release compilers" % version)
+    said = version_line(places.VM, release_compilers / "O" / "sharpc")
+    if said != "sharpc " + version:
+        fail("the compiler says '%s', not 'sharpc %s': rebuild the release compilers" % (said, version))
 
-    # ---- the VM and sdb, the debugger (the same VM with debugger/ compiled in), for both systems
-    _link_for_any_linux(places.VM.parent, folder / "linux" / "sharp")
-    _link_for_any_linux(places.SDB.parent, folder / "linux" / "sdb")
-    shutil.copy(places.WINDOWS_VM, folder / "windows" / "sharp.exe")
-    shutil.copy(places.WINDOWS_SDB, folder / "windows" / "sdb.exe")
-    said_by_vm = version_line(folder / "linux" / "sharp").split()
-    if len(said_by_vm) < 2 or said_by_vm[1] != vm_version:
-        fail("the Linux VM is not version %s: rebuild it" % vm_version)
-    # (sdb says the VM it is built from: it must be THIS release's, or it could not load this release's programs)
-    said_by_sdb = version_line(folder / "linux" / "sdb")
-    if "(sharp %s)" % vm_version not in said_by_sdb:
-        fail("the Linux sdb is not built from VM %s: rebuild it (python3 build-scripts/build.py sdb)" % vm_version)
 
-    # ---- the GUI's native library, beside each VM (std.guikit loads it from the VM's own folder).
-    # A release without one still works for everything but GUI programs - so a missing library is
-    # said loudly, not fatal.
-    without_gui = []
-    for system, library, name in (("linux", places.LINUX_GUI_LIBRARY, "sharpgui.so"), ("windows", places.WINDOWS_GUI_LIBRARY, "sharpgui.dll")):
-        if library.exists():
-            shutil.copy(library, folder / system / name)
-        else:
-            without_gui.append(system)
-            say("WARNING: no %s - GUI programs will not run from the %s install" % (library, system.capitalize()))
-
-    # ---- the CLion / IntelliJ plugin, as the zip the IDE installs from disk. A release without it
-    # is complete for the command line - so a missing plugin is said loudly, not fatal.
-    plugin_version = places.plugin_version()
-    if plugin.zip_path().exists():
-        (folder / "clion-plugin").mkdir()
-        shutil.copy(plugin.zip_path(), folder / "clion-plugin")
-    else:
-        say("WARNING: no %s - this release has no CLion plugin" % plugin.zip_path())
-        plugin_version = ""
-
-    # ---- the compilers and the library
-    shipped = folder / "shared" / "compiler"
+def _common_part(common, version, release_compilers):
+    """What every platform's zip holds alike: the compilers, the library, hone, the example, the texts, the plugin. Returns the plugin version."""
+    for part in ("shared/compiler", "shared/examples"):
+        (common / part).mkdir(parents=True)
+    shipped = common / "shared" / "compiler"
     shutil.copyfile(release_compilers / "O" / "sharpc", shipped / ("sharpc-v" + version))
     shutil.copyfile(release_compilers / "plain" / "sharpc", shipped / ("sharpc-unoptimized-v" + version))
     shutil.copyfile(release_compilers / "debug" / "sharpc", shipped / ("sharpc-debug-v" + version))
-    packed_vm = folder / "linux" / "sharp"
-    if version_line(packed_vm, shipped / ("sharpc-debug-v" + version)) != "sharpc %s (debug)" % version:
-        fail("the packed debug compiler is not 'sharpc %s (debug)': rebuild the release compilers" % version)
-    said = version_line(packed_vm, shipped / ("sharpc-v" + version))
-    if said != "sharpc " + version:
-        fail("the packed compiler says '%s', not 'sharpc %s': rebuild the release compilers" % (said, version))
-    _library(folder)
-    _add_hone(folder, release_compilers / "O" / "sharpc")
+    _library(common)
+    _add_hone(common, release_compilers / "O" / "sharpc")
+    _fill(places.ZIP_CONTENTS / "START-HERE.txt", common / "START-HERE.txt", version, True)
+    _licences(common, version)
+    # ---- the CLion / IntelliJ plugin, as the zip the IDE installs from disk. A release without it
+    # is complete for the command line - so a missing plugin is said loudly, not fatal.
+    if plugin.zip_path().exists():
+        (common / "clion-plugin").mkdir()
+        shutil.copy(plugin.zip_path(), common / "clion-plugin")
+        return places.plugin_version()
+    say("WARNING: no %s - this release has no CLion plugin" % plugin.zip_path())
+    return ""
 
-    # ---- the scripts and texts
-    _fill(places.ZIP_CONTENTS / "START-HERE.txt", folder / "START-HERE.txt", version, True)
-    _licences(folder, version)
-    _starters_installers_and_example(folder, version)
 
-    glibc = output_of(["ldd", "--version"]).first_line().split()[-1]
+def _pack_platform(platform, common, stage, version, vm_version, plugin_version):
+    """
+    The zip of ONE platform: releases/sharp-<version>-<platform>.zip. Its folder holds the system's folder of that platform
+    (windows/ or linux/) with ONLY that platform's VM, sdb, GUI library (when there is one), starters and installers,
+    shared/ (the same in every zip) and VERSION.txt, whose `platform:` line is what hone and the installers check.
+    """
+    system = places.platform_system(platform)
+    folder = stage / ("sharp-%s-%s" % (version, platform))
+    shutil.copytree(common, folder)
+    (folder / system).mkdir()
+    vm_path, sdb_path = places.platform_vm(platform), places.platform_sdb(platform)
+    gui_name = "sharpgui.dll" if system == "windows" else "sharpgui.so"
+    program_vm, program_sdb = ("sharp.exe", "sdb.exe") if system == "windows" else ("sharp", "sdb")
+
+    # ---- the VM and sdb, the debugger (the same VM with debugger/ compiled in)
+    said_by_vm = said_by_sdb = ""
+    if system == "windows":
+        shutil.copy(vm_path, folder / system / program_vm)
+        shutil.copy(sdb_path, folder / system / program_sdb)
+        shutil.copy(places.WINDOWS_SHIM, folder / system / "starter.exe")
+    else:
+        if platform == "linux-x64":
+            compiler_name, strip, more = "g++", "strip", ()
+        else:
+            tools = platforms.cross_tools(platform)
+            if tools is None:
+                fail("%s cannot be packed: %s is not usable here" % (platform, platforms._tool_name(platform)))
+            compiler_name, strip = tools
+            # (32-bit CPUs: 64-bit numbers shared between threads need libatomic; linked in, so the program needs nothing beside it)
+            more = ("-Wl,-Bstatic", "-latomic", "-Wl,-Bdynamic") if platform in ("linux-arm32", "linux-x86") else ()
+        _link_for_any_linux(vm_path.parent, folder / system / program_vm, compiler_name, strip, more)
+        _link_for_any_linux(sdb_path.parent, folder / system / program_sdb, compiler_name, strip, more)
+        said_by_vm = _says_for_platform(platform, folder / system / program_vm).split()
+        said_by_sdb = _says_for_platform(platform, folder / system / program_sdb)
+        if said_by_vm:
+            if len(said_by_vm) < 2 or said_by_vm[1] != vm_version:
+                fail("the %s VM is not version %s: rebuild it" % (platform, vm_version))
+            # (sdb says the VM it is built from: it must be THIS release's, or it could not load this release's programs)
+            if "(sharp %s)" % vm_version not in said_by_sdb:
+                fail("the %s sdb is not built from VM %s: rebuild it" % (platform, vm_version))
+        else:
+            say("NOTE: the %s programs were not run here (no %s): their platform was checked from their headers only"
+                % (platform, places.QEMU.get(platform, "emulator")))
+    for program in (program_vm, program_sdb):
+        problem = platforms.binary_problem(folder / system / program, platform)
+        if problem:
+            fail("NOT PACKED: " + problem)
+
+    # ---- the GUI's native library, beside the VM (std.guikit loads it from the VM's own folder). A release without one
+    # still works for everything but GUI programs - so a missing library is said loudly, not fatal. (linux-x86 has none:
+    # no SDL2 for i386; an ARM platform has one when its cross build found SDL2; the zip says so in VERSION.txt.)
+    library = places.platform_gui_library(platform)
+    has_gui = library.exists()
+    if has_gui:
+        shutil.copy(library, folder / system / gui_name)
+    elif platform in ("windows-x64", "linux-x64"):
+        say("WARNING: no %s - GUI programs will not run from the %s install" % (library, platform))
+    else:
+        say("NOTE: %s has no GUI library (not built: linux-x86 never has one, ARM needs SDL2 for that CPU): VERSION.txt says so" % platform)
+
+    # ---- the glibc baseline (2.35): a Linux program that needs a newer glibc is not packed (build-scripts/tests/glibc_baseline.sh)
+    if system == "linux":
+        packed_programs = [folder / system / program_vm, folder / system / program_sdb] + ([folder / system / gui_name] if has_gui else [])
+        checked = output_of(["bash", places.SCRIPTS / "tests" / "glibc_baseline.sh", *packed_programs])
+        say(*[line for line in checked.text.splitlines() if line.strip()][-6:])
+        if not checked.ok:
+            fail("NOT PACKED: %s has a program that needs a glibc newer than %s (above): rebuild it with runtime/glibc_compat.h"
+                 % (platform, places.GLIBC_BASELINE))
+
+    # ---- the scripts and texts of this system only
+    _starters_installers_and_example(folder, version, (system,))
+
+    if system == "linux":
+        glibc = "the Linux baseline: glibc %s or newer (Ubuntu 22.04)" % places.GLIBC_BASELINE
+        cpu = {"linux-x64": "x86-64", "linux-arm64": "64-bit ARM", "linux-arm32": "32-bit ARM (ARMv7 and newer, hard float)",
+               "linux-x86": "32-bit x86"}[platform]
+        what_vm = "%s/%s   %s Linux, %s" % (system, program_vm, cpu, glibc)
+    else:
+        what_vm = "%s/%s   x86-64 Windows, needs nothing else" % (system, program_vm)
     lines = [
         "Sharp " + version,
         "",
+        "platform: " + platform,
+    ]
+    if not has_gui:
+        lines.append("gui library: not included")
+    lines += [
         "language (compiler and standard library): " + version,
         "virtual machine:                          " + vm_version,
         "built:                                    " + _today(),
@@ -298,24 +386,64 @@ def pack_release():
         "",
         "shared/compiler/sharpc-v%s                 the compiler, compiled by itself with -O" % version,
         "shared/compiler/sharpc-unoptimized-v%s     the same compiler, compiled by itself without -O" % version,
-        "linux/sharp                               x86-64 Linux, needs glibc %s or newer" % glibc,
-        "windows/sharp.exe                         x86-64 Windows, needs nothing else",
-        "linux/sdb, windows/sdb.exe                the debugger: %s   (sdb -h; build programs with -dbg)" % said_by_sdb,
+        what_vm,
+        "%s/%s   the debugger%s   (sdb -h; build programs with -dbg)" % (system, program_sdb, (": " + said_by_sdb) if said_by_sdb else ""),
     ]
-    if "linux" not in without_gui:
-        lines.append("linux/sharpgui.so                         the GUI (std.guikit); needs SDL2 on the machine:  sudo apt install libsdl2-2.0-0")
-    if "windows" not in without_gui:
-        lines.append("windows/sharpgui.dll                      the GUI (std.guikit); needs nothing else")
-    if without_gui:
-        lines.append("(no GUI library in this release for: %s)" % " ".join(without_gui))
+    if has_gui:
+        lines.append("%s/%s   the GUI (std.guikit); %s" % (system, gui_name, "needs nothing else" if system == "windows" else "needs SDL2 on the machine:  sudo apt install libsdl2-2.0-0"))
     if plugin_version:
-        lines.append("clion-plugin/                             the CLion / IntelliJ plugin %s (Settings > Plugins > Install Plugin from Disk)" % plugin_version)
+        lines.append("clion-plugin/   the CLion / IntelliJ plugin %s (Settings > Plugins > Install Plugin from Disk)" % plugin_version)
     _write_version_file(folder, lines)
 
     # ---- the zip
     places.RELEASES.mkdir(exist_ok=True)
-    target = chain.zip_of("release", version)
+    target = chain.zip_of("release", version, platform)
     target.unlink(missing_ok=True)
     count = _zip(stage, folder.name, target)
-    say("files: %d, %d bytes" % (count, target.stat().st_size),
-        "release: %s   (language %s, VM %s)" % (target, version, vm_version))
+    say("%s: %s   (%d files, %d bytes; language %s, VM %s%s)" % (platform, target, count, target.stat().st_size, version, vm_version,
+                                                                  "" if has_gui else "; no GUI library"))
+    return target
+
+
+def pack_release():
+    """
+    Packs ONE ZIP FOR EACH PLATFORM (places.PLATFORMS): releases/sharp-<version>-<platform>.zip, from what the steps of a
+    release before it built. A platform whose programs are not there is SKIPPED, loudly, with the commands that build what
+    is missing; the last lines say which of the four required platforms (places.REQUIRED_PLATFORMS) have no zip.
+    Returns the zips packed.
+    """
+    version, vm_version = places.language_version(), places.vm_version()
+    release_compilers = places.WORK / "out" / "release_build"
+    _release_checks(release_compilers, version)
+    stage = places.WORK / "out" / "release"
+    shutil.rmtree(stage, ignore_errors=True)
+    stage.mkdir(parents=True)
+
+    packable, skipped = [], {}
+    for platform in places.PLATFORMS:
+        lacking = platforms.missing_for(platform)
+        if lacking:
+            skipped[platform] = lacking
+        else:
+            packable.append(platform)
+    for platform, lacking in skipped.items():
+        if platform in places.REQUIRED_PLATFORMS:
+            say("", "SKIPPED: %s has no zip in this release - what is missing:" % platform, *["    " + line for line in lacking])
+        else:
+            say("(%s: not built - it is not required yet)" % platform)
+
+    packed = []
+    if packable:
+        common = stage / "_common"
+        plugin_version = _common_part(common, version, release_compilers)
+        for platform in packable:
+            packed.append(_pack_platform(platform, common, stage, version, vm_version, plugin_version))
+    missing_required = [platform for platform in places.REQUIRED_PLATFORMS if platform in skipped]
+    say("")
+    if missing_required:
+        say("INCOMPLETE RELEASE: %d of the %d required platforms were packed. NO ZIP FOR: %s" % (
+            len(places.REQUIRED_PLATFORMS) - len(missing_required), len(places.REQUIRED_PLATFORMS), ", ".join(missing_required)),
+            "A release is the four zips: build what is listed above, then  python3 build-scripts/build.py pack-release  again.")
+    else:
+        say("all %d required platforms packed: %s" % (len(places.REQUIRED_PLATFORMS), ", ".join(places.REQUIRED_PLATFORMS)))
+    return packed

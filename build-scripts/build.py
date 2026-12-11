@@ -50,10 +50,11 @@ between releases. No zip, no new version number, nothing in releases/ (a release
   - the VM is built here: on Linux, in WSL, on a Raspberry Pi; on Windows, the Windows VM
   - the compiler is built from the sources as they are; the standard library is the repository's
   - sdb, the debugger, and the GUI library are built too where they can be (said when not)
-  - it goes where a release goes - ~/.sharp, or %LOCALAPPDATA%\\Sharp - and takes its place:
-    `sharp` and `sharpc` in a new terminal are then this build. `sharpc -V` says "<version>-dev",
-    and VERSION.txt in the install folder says the commit it was built from.
-    To go back to a release, install the release again.
+  - it goes where a release goes - ~/.sharp, or %LOCALAPPDATA%\\Sharp - as versions/<version>-dev, SIDE BY SIDE
+    with the versions already installed (none is touched; a dev build of the same number is replaced), and
+    becomes the version in use (`current`): `sharp` and `sharpc` in a new terminal are then this build.
+    `sharpc -V` says "<version>-dev", and VERSION.txt in its folder says the commit it was built from.
+    To go back to a release:  hone sharp use <version>  (or write the version into `current`).
   - nothing is tested first: run  test.py  yourself when you want to know
 
 INSTALL LIBRARY: for a change that touched only the standard library. The repository's stdlib takes
@@ -84,7 +85,8 @@ SINGLE STEPS - what a release runs one after the other (release.py); each also r
     build.py plugin [test]        Windows: the CLion plugin (steps/plugin.py)
     build.py chain                the chain: the pinned compiler builds these sources (steps/chain.py)
     build.py release-compilers    Linux: the three compilers a release ships (steps/release_compilers.py)
-    build.py pack-release         Linux: releases/sharp-<version>.zip from what the steps before built
+    build.py arm-vms              Linux: the VM and sdb of linux-arm64 and linux-arm32, cross compiled (build/work: places.PLATFORM_BUILDS)
+    build.py pack-release         Linux: releases/sharp-<version>-<platform>.zip, one per platform whose programs are there
 
 (`stage`, `snapshot-stage` and `pack-snapshot` are what the Windows side asks WSL for: the Linux
  half of `install` and `snapshot`.)
@@ -93,10 +95,10 @@ import os
 import re
 import sys
 
-from steps import chain, development, gui_library, package, places, plugin, release_compilers, sources, vm
+from steps import chain, development, gui_library, package, places, platforms, plugin, release_compilers, sources, vm
 
 ACTIONS = ["compiler", "install", "snapshot", "toolchains", "vm", "sdb", "gui", "plugin", "chain",
-           "release-compilers", "pack-release", "stage", "snapshot-stage", "pack-snapshot"]
+           "release-compilers", "arm-vms", "pack-release", "stage", "snapshot-stage", "pack-snapshot"]
 ONLY_ON_LINUX = "build.py builds on Linux or inside WSL. On Windows these work:  install, install library, snapshot <version>, toolchains, vm, sdb, gui, plugin"
 
 
@@ -155,6 +157,8 @@ def main(words):
     if action == "pack-snapshot":
         package.pack_snapshot()
         return 0
+    if action == "arm-vms":
+        return 0 if platforms.build_cross_vms() else 1
     if action == "pack-release":
         package.pack_release()
         return 0

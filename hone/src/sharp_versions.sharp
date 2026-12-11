@@ -23,7 +23,7 @@ class sharp_root {
         if(hone_home != null && hone_home!!.trim().size() > 0) {
             home : string = path.clean(hone_home!!.trim());
             above : string = path.parent(home);
-            if(above.size() > 0 && path.file_name(above) == "versions") { return path.parent(above); }
+            if(above.size() > 0 && path.file_name(above) == "versions") { return path.to_unix(path.parent(above)); }
         }
         if(new file(default_root).is_directory()) { return default_root; }
         return null;
@@ -44,7 +44,7 @@ class sharp_root {
 }
 
 /** one installed version folder */
-class installed_sharp {
+class sharp_version_folder {
     /** the folder's name: 0.7.0, 0.7.1-dev, 0.7.1-snapshot */
     name : string;
     folder : string;
@@ -53,7 +53,7 @@ class installed_sharp {
     /** the number without -dev / -snapshot, for ordering */
     number : semver;
 
-    installed_sharp(name: string, folder: string, kind: string, number: semver) {
+    sharp_version_folder(name: string, folder: string, kind: string, number: semver) {
         self->name = name;
         self->folder = folder;
         self->kind = kind;
@@ -61,6 +61,9 @@ class installed_sharp {
     }
 
     def is_release() : bool { return kind == "release"; }
+
+    /** release first, then dev, then snapshot (for the order of the same number) */
+    def rank() : _int64 { return kind == "release" ? 0 : (kind == "dev" ? 1 : 2); }
 
     /** a line of VERSION.txt: the text after `label:` (the first of the labels that is there); "" when none is */
     private def said(labels: list<string>) : string {
@@ -115,8 +118,8 @@ class sharp_folders {
     }
 
     /** the installed versions, newest first (a dev build after the release of the same number) */
-    def installed() : list<installed_sharp> {
-        found := new list<installed_sharp>();
+    def installed() : list<sharp_version_folder> {
+        found := new list<sharp_version_folder>();
         listing := new file(versions_folder());
         if(!listing.is_directory()) { return found; }
         foreach(entry in listing.list_files()) {
@@ -124,18 +127,18 @@ class sharp_folders {
             name : string = entry.name();
             if(name.starts_with(".") || name.ends_with(".part") || name.ends_with(".removing")) { continue; }
             kind : string = "release";
-            base : string = name;
-            if(name.ends_with("-dev")) { kind = "dev"; base = name.substring(0, name.size() - 4); }
-            else if(name.ends_with("-snapshot")) { kind = "snapshot"; base = name.substring(0, name.size() - 9); }
-            number := semver.parse(base);
+            stem : string = name;
+            if(name.ends_with("-dev")) { kind = "dev"; stem = name.substring(0, name.size() - 4); }
+            else if(name.ends_with("-snapshot")) { kind = "snapshot"; stem = name.substring(0, name.size() - 9); }
+            number := semver.parse(stem);
             if(number == null) { continue; }
-            found.add(new installed_sharp(name, entry.path, kind, number!!));
+            found.add(new sharp_version_folder(name, entry.path, kind, number!!));
         }
-        found.sort({ a, b -> b.number.compare(a.number) != 0 ? b.number.compare(a.number) : (a.kind == "release" ? -1 : 1) });
+        found.sort({ a, b -> b.number.compare(a.number) != 0 ? b.number.compare(a.number) : a.rank() - b.rank() });
         return found;
     }
 
-    def find(name: string) : installed_sharp? {
+    def find(name: string) : sharp_version_folder? {
         foreach(item in installed()) { if(item.name == name) { return item; } }
         return null;
     }
@@ -158,31 +161,61 @@ class sharp_folders {
     }
 }
 
+/** one zip of a release: the one for one platform (`windows-x64`, `linux-x64`, `linux-arm64`, `linux-arm32` ...) */
+class sharp_download {
+    platform : string;
+    url : string = "";
+    size : decimal = 0;
+    sha256 : string = "";
+
+    sharp_download(platform: string) {
+        self->platform = platform;
+    }
+}
+
 /** one release in versions.json */
 class sharp_release {
     version : semver;
     released : string = "";
     vm : string = "";
     notes : string = "";
-    url : string = "";
-    size : decimal = 0;
-    sha256 : string = "";
+    /** one zip per platform, in the order of versions.json */
+    downloads : list<sharp_download> = new list<sharp_download>();
 
     sharp_release(version: semver) {
         self->version = version;
+    }
+
+    /** the zip for a platform; null when this release has none */
+    def download_for(platform: string) : sharp_download? {
+        foreach(item in downloads) { if(item.platform == platform) { return item; } }
+        return null;
+    }
+
+    def has_build_for(platform: string) : bool { return download_for(platform) != null; }
+
+    /** the platforms this release has a zip for, as a list text: `linux-x64, windows-x64` */
+    def platforms_text() : string {
+        names := new list<string>();
+        foreach(item in downloads) { names.add(item.platform); }
+        return io_strings.join(names, ", ");
     }
 }
 
 /**
  * versions.json: the releases there are.
  *
- *      { "format": 1, "latest": "0.7.0", "releases": [ { "version": "0.7.0", "released": "2026-12-20", "vm": "4.0.43r19",
- *          "notes": "https://...", "download": { "url": "https://.../sharp-0.7.0.zip", "size": 65012345, "sha256": "..." } } ] }
+ *      { "format": 2, "latest": "0.7.0", "releases": [ { "version": "0.7.0", "released": "2026-12-20", "vm": "4.0.43r19",
+ *          "notes": "https://...", "downloads": {
+ *              "linux-x64": { "url": "https://.../sharp-0.7.0-linux-x64.zip", "size": 65012345, "sha256": "..." },
+ *              "windows-x64": { ... } } } ] }
+ *
+ * ONE ZIP PER PLATFORM; a release lists the platforms it was built for, and a machine takes only its own.
  *
  * An unknown `format` is refused ("update hone first").
  */
 class sharp_manifest {
-    static const understood : decimal = 1;
+    static const understood : decimal = 2;
 
     static def parse(text: string) : list<sharp_release> {
         document : json_value? = null;
@@ -207,13 +240,20 @@ class sharp_manifest {
             made.released = entry.string_or("released", "");
             made.vm = entry.string_or("vm", "");
             made.notes = entry.string_or("notes", "");
-            download := entry.find("download");
-            if(download == null || !download!!.is_object()) { throw new hone_error("versions.json: release " + number!!.text() + " has no download"); }
-            made.url = download!!.string_or("url", "");
-            made.size = download!!.number_or("size", 0);
-            made.sha256 = download!!.string_or("sha256", "").to_lower();
-            if(made.url.size() == 0 || made.sha256.size() != 64) {
-                throw new hone_error("versions.json: the download of release " + number!!.text() + " has no url or no sha256");
+            downloads := entry.find("downloads");
+            if(downloads == null || !downloads!!.is_object() || downloads!!.keys().size() == 0) {
+                throw new hone_error("versions.json: release " + number!!.text() + " has no downloads");
+            }
+            foreach(platform in downloads!!.keys()) {
+                one := downloads!!.member(platform);
+                made_one := new sharp_download(platform);
+                made_one.url = one.string_or("url", "");
+                made_one.size = one.number_or("size", 0);
+                made_one.sha256 = one.string_or("sha256", "").to_lower();
+                if(made_one.url.size() == 0 || made_one.sha256.size() != 64) {
+                    throw new hone_error("versions.json: the " + platform + " download of release " + number!!.text() + " has no url or no sha256");
+                }
+                made.downloads.add(made_one);
             }
             found.add(made);
         }
@@ -227,13 +267,15 @@ interface sharp_host {
     /** the releases there are, newest first */
     def releases() : list<sharp_release>;
 
-    /** the release's zip, into the file `into` */
-    def fetch(item: sharp_release, into: string);
+    /** the release's zip for one platform, into the file `into` (only the zip of the machine's platform is ever asked for) */
+    def fetch(item: sharp_download, into: string);
 }
 
 /** a folder holding versions.json and the zip files it names (relative urls), for tests */
 class sharp_folder_host : sharp_host {
     root : string;
+    /** the zips that were asked for, in order (a test counts them: only the machine's platform's zip is ever asked for) */
+    asked_for : list<string> = new list<string>();
 
     sharp_folder_host(root: string) {
         self->root = root;
@@ -245,10 +287,11 @@ class sharp_folder_host : sharp_host {
         return sharp_manifest.parse(listing.read_text());
     }
 
-    override def fetch(item: sharp_release, into: string) {
+    override def fetch(item: sharp_download, into: string) {
         if(item.url.contains("://")) { throw new hone_error("the folder host holds its zips beside versions.json: " + item.url + " is an address"); }
         source := new file(root + "/" + item.url);
-        if(!source.is_file()) { throw new hone_error("the download of Sharp " + item.version.text() + " is not there: " + item.url); }
+        if(!source.is_file()) { throw new hone_error("the download " + item.url + " is not there"); }
+        asked_for.add(item.url);
         file_utils.copy(source.path, into);
     }
 }
@@ -272,24 +315,26 @@ class sharp_web_host : sharp_host {
     }
 
     override def releases() : list<sharp_release> {
-        answer := get(base_address + "/versions.json");
+        answer := ask_site(base_address + "/versions.json");
         if(!answer.ok()) { throw new hone_error("could not get the list of Sharp versions (" + base_address + "/versions.json answered " + answer.status + ")"); }
         listed := sharp_manifest.parse(answer.text());
         foreach(item in listed) {
-            if(!item.url.starts_with("https://")) { throw new hone_error("versions.json names a download that is not https: " + item.url); }
+            foreach(one in item.downloads) {
+                if(!one.url.starts_with("https://")) { throw new hone_error("versions.json names a download that is not https: " + one.url); }
+            }
         }
         return listed;
     }
 
-    override def fetch(item: sharp_release, into: string) {
+    override def fetch(item: sharp_download, into: string) {
         if(!item.url.starts_with("https://")) { throw new hone_error("a download must be https: " + item.url); }
-        answer := get(item.url);
-        if(!answer.ok()) { throw new hone_error("the download of Sharp " + item.version.text() + " answered " + answer.status); }
+        answer := ask_site(item.url);
+        if(!answer.ok()) { throw new hone_error("the download " + item.url + " answered " + answer.status); }
         file_utils.ensure_directory(new file(into).parent_path()!!);
         new file(into).write_bytes(answer.bytes());
     }
 
-    private def get(where: string) : http_response {
+    private def ask_site(where: string) : http_response {
         try {
             return client.send(new http_request("GET", where));
         } catch(failed: http_exception) {
