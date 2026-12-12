@@ -1,0 +1,78 @@
+mod soak.shared;
+
+import ( std.io, std.system )
+
+/** a time_histogram that many threads add to at once (the server's request threads): one atomic number a bucket */
+class atomic_histogram {
+    counts : atomic_int[] = new atomic_int[time_histogram.BUCKETS];
+
+    atomic_histogram() {
+        for(i : _int64 = 0; i < time_histogram.BUCKETS; i++) { counts[i] = new atomic_int(); }
+    }
+
+    def add(micros: _int64) {
+        counts[time_histogram.bucket_of(micros)].increment();
+    }
+
+    /** the counts at this moment, as an ordinary time_histogram (the difference of two of them is a window) */
+    def snapshot() : time_histogram {
+        made := new time_histogram();
+        for(i : _int64 = 0; i < time_histogram.BUCKETS; i++) { made.counts[i] = counts[i].read(); }
+        return made;
+    }
+}
+
+/**
+ * THE COLLECTOR'S PAUSES, as the program can see them. The VM keeps the last pause and the longest of all, nothing in
+ * between; so a thread looks 20 times a second and, whenever a collection has happened since the last look, notes its
+ * pause. `take_worst()` gives the worst one noted since it was last asked, `take_slow()` how many were over 10 ms. (Two
+ * collections between two looks show as one: what is reported is a lower bound of the worst pause.)
+ */
+class gc_watch {
+    static guard : string = "soak gc watch";
+    static started : bool = false;
+    static seen : _int64 = 0;
+    static worst : decimal = 0;
+    static slow : _int64 = 0;
+
+    static def start() {
+        lock(guard) {
+            if(started) { return; }
+            started = true;
+        }
+        watcher := new thread("gc watch", 1, gc_watch.watch);
+        watcher.start();
+    }
+
+    static def watch(args: object[]) : int {
+        while(true) {
+            thread.sleep(50);
+            now := gc.stats();
+            lock(guard) {
+                if(now.collections != seen) {
+                    seen = now.collections;
+                    if(now.last_pause > worst) { worst = now.last_pause; }
+                    if(now.last_pause > 10) { slow++; }
+                }
+            }
+        }
+        return 0;
+    }
+
+    /** milliseconds; starts the next window */
+    static def take_worst() : decimal {
+        lock(guard) {
+            answer : decimal = worst;
+            worst = 0;
+            return answer;
+        }
+    }
+
+    static def take_slow() : _int64 {
+        lock(guard) {
+            answer : _int64 = slow;
+            slow = 0;
+            return answer;
+        }
+    }
+}

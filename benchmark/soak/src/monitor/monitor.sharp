@@ -1,0 +1,17 @@
+mod soak.monitor;
+
+import ( std, std.guikit.* )
+
+/**
+ * THE SOAK MONITOR: a window that shows a soak run while it goes on - and after it has ended or crashed, from the same files.
+ *
+ *      run_monitor("runs/2026-12-12")
+ *
+ * `folder` holds server.jsonl, load.jsonl and events.jsonl (soak_run says what is in them). They may not be there yet, and they
+ * may grow while the window is open; the window looks at them again every two seconds and reads only what was added. Closing the
+ * window ends the call. The monitor writes nothing: it can be started, stopped and started again at any time during a run.
+ */
+def run_monitor(folder: string) {
+    gui.use_theme(theme.dark());
+    gui.run("Soak monitor - " + folder, 1360, 940, new soak_screen(folder));
+}

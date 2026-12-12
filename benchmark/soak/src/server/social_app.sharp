@@ -1,0 +1,180 @@
+mod soak.server;
+
+import ( std.io, std.net, std.net.api, soak.api, soak.shared )
+
+/**
+ * The service behind the `social` interface: every function takes the store's lock, does its small piece of work on the
+ * in-memory data and answers. What goes wrong is answered as a web service answers it (401, 404, 409, 422).
+ */
+class social_app : social {
+    data : store;
+
+    social_app(wanted: store) {
+        data = wanted;
+    }
+
+    override def login(who: credentials) : sign_in {
+        return data.login(who.name);
+    }
+
+    override def me(token: string) : account {
+        lock(data.guard) {
+            return data.account_of(data.who(token));
+        }
+    }
+
+    override def change_profile(change: profile_change, token: string) : account {
+        lock(data.guard) {
+            row := data.who(token);
+            if(change.bio.size() > 200) { throw new http_error(422, "a bio has at most 200 characters"); }
+            row.bio = change.bio;
+            return data.account_of(row);
+        }
+    }
+
+    override def user(id: _int64) : account? {
+        lock(data.guard) {
+            row := data.user_row_of(id);
+            if(row == null) { return null; }
+            return data.account_of(row!!);
+        }
+    }
+
+    override def posts_of(id: _int64, limit: _int64) : list<post> {
+        lock(data.guard) {
+            row := data.user_row_of(id);
+            if(row == null) { throw new http_error(404, "no such user"); }
+            if(limit < 1) { limit = 1; }
+            if(limit > 50) { limit = 50; }
+            answer := new list<post>();
+            for(i : _int64 = row!!.posts.size() - 1; i >= 0 && answer.size() < limit; i--) {
+                answer.add(data.post_of(row!!.posts.at(i)));
+            }
+            return answer;
+        }
+    }
+
+    override def search_users(q: string, limit: _int64) : list<account> {
+        lock(data.guard) {
+            answer := new list<account>();
+            found := data.search_users(q, limit);
+            for(i : _int64 = 0; i < found.size(); i++) { answer.add(data.account_of(found.at(i))); }
+            return answer;
+        }
+    }
+
+    override def search_posts(q: string, limit: _int64) : list<post> {
+        lock(data.guard) {
+            answer := new list<post>();
+            found := data.search_posts(q, limit);
+            for(i : _int64 = 0; i < found.size(); i++) { answer.add(data.post_of(found.at(i))); }
+            return answer;
+        }
+    }
+
+    override def feed(limit: _int64, token: string) : list<post> {
+        lock(data.guard) {
+            row := data.who(token);
+            answer := new list<post>();
+            found := data.feed_of(row, limit);
+            for(i : _int64 = 0; i < found.size(); i++) { answer.add(data.post_of(found.at(i))); }
+            return answer;
+        }
+    }
+
+    override def add_post(wanted: new_post, token: string) : post {
+        lock(data.guard) {
+            row := data.who(token);
+            return data.post_of(data.add_post(row, wanted.text));
+        }
+    }
+
+    override def one_post(id: _int64) : post? {
+        lock(data.guard) {
+            row := data.find_post(id);
+            if(row == null) { return null; }
+            return data.post_of(row!!);
+        }
+    }
+
+    override def remove_post(id: _int64, token: string) {
+        lock(data.guard) {
+            row := data.who(token);
+            found := data.find_post(id);
+            if(found == null) { throw new http_error(404, "no such post"); }
+            if(found!!.author != row.id) { throw new http_error(403, "not your post"); }
+            data.drop_post(found!!);
+        }
+    }
+
+    override def like(id: _int64, token: string) : post {
+        lock(data.guard) {
+            row := data.who(token);
+            found := data.find_post(id);
+            if(found == null) { throw new http_error(404, "no such post"); }
+            data.like(found!!, row.id);
+            return data.post_of(found!!);
+        }
+    }
+
+    override def unlike(id: _int64, token: string) : post {
+        lock(data.guard) {
+            row := data.who(token);
+            found := data.find_post(id);
+            if(found == null) { throw new http_error(404, "no such post"); }
+            data.unlike(found!!, row.id);
+            return data.post_of(found!!);
+        }
+    }
+
+    override def add_comment(id: _int64, wanted: new_comment, token: string) : comment {
+        lock(data.guard) {
+            row := data.who(token);
+            found := data.find_post(id);
+            if(found == null) { throw new http_error(404, "no such post"); }
+            made := data.add_comment(found!!, row.id, wanted.text);
+            answer := new comment();
+            answer.id = made.id;
+            answer.author = made.author;
+            answer.text = made.text;
+            return answer;
+        }
+    }
+
+    override def comments_of(id: _int64) : list<comment> {
+        lock(data.guard) {
+            found := data.find_post(id);
+            if(found == null) { throw new http_error(404, "no such post"); }
+            answer := new list<comment>();
+            for(i : _int64 = 0; i < found!!.comments.size(); i++) {
+                one := found!!.comments.at(i);
+                shown := new comment();
+                shown.id = one.id;
+                shown.author = one.author;
+                shown.text = one.text;
+                answer.add(shown);
+            }
+            return answer;
+        }
+    }
+
+    override def follow(id: _int64, token: string) : account {
+        lock(data.guard) {
+            row := data.who(token);
+            data.follow(row, id);
+            return data.account_of(data.users[id]);
+        }
+    }
+
+    override def unfollow(id: _int64, token: string) : account {
+        lock(data.guard) {
+            row := data.who(token);
+            data.unfollow(row, id);
+            return data.account_of(data.users[id]);
+        }
+    }
+
+    override def health() : string {
+        return "ok";
+    }
+}

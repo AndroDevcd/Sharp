@@ -1,0 +1,582 @@
+mod soak.monitor_tests;
+
+import ( std, std.io, std.testing, std.guikit.*, std.guikit.testing, soak.monitor )
+
+/**
+ * The monitor of the soak run: how it reads the files a run writes (a line at a time, a half-written last line left for later, a
+ * file that is not there yet or was made again), the numbers it works out of them, the buckets a chart is drawn from, and what the
+ * screen says about a run that is going and one that stopped.
+ */
+
+/** a line of server.jsonl; `i` counts the lines, one every 10 seconds, from `t` */
+def server_text(t: _int64, i: _int64) : string {
+    return "{\"t\":" + t + ",\"up\":" + (i * 10) + ",\"requests\":" + (i * 1000) + ",\"errors\":" + i + ",\"memory_mb\":120.5,\"memory_limit_mb\":2048,"
+         + "\"pressure\":0.06,\"rss_mb\":-1,\"threads\":30,\"open_files\":-1,\"gc_collections\":" + (i * 5) + ",\"gc_full\":" + (i / 10)
+         + ",\"gc_longest_ms\":4.5,\"gc_last_ms\":1.5,\"gc_total_ms\":" + (i * 2) + ",\"cpu_s\":" + (i * 3) + ",\"users\":" + (100 + i) + ",\"posts\":500,"
+         + "\"follows\":300,\"comments\":200,\"likes\":900,\"sessions\":40}";
+}
+
+/** a line of load.jsonl */
+def load_text(t: _int64, i: _int64, phase: string) : string {
+    return "{\"t\":" + t + ",\"elapsed\":" + (i * 10) + ",\"phase\":\"" + phase + "\",\"target\":10000,\"rate\":9990.5,\"sent\":" + (i * 100000)
+         + ",\"ok\":" + (i * 100000 - i * 2) + ",\"failed\":" + i + ",\"timeouts\":" + i + ",\"wrong\":0,\"behind_ms\":2.5,\"p50\":0.4,\"p90\":1.1,"
+         + "\"p99\":3.2,\"p999\":9.9,\"max\":40.1,\"users\":400,\"actions\":{\"feed\":4500,\"post\":1000}}";
+}
+
+def event_text(t: _int64, kind: string, text: string) : string {
+    return "{\"t\":" + t + ",\"kind\":\"" + kind + "\",\"text\":\"" + text + "\"}";
+}
+
+/** `count` lines of both files in `folder`, ending at `last`, ten seconds apart */
+def write_run(folder: string, count: _int64, last: _int64) {
+    servers : string = "";
+    loads : string = "";
+    for(i : _int64 = 0; i < count; i++) {
+        t : _int64 = last - (count - 1 - i) * 10000;
+        servers = servers + server_text(t, i + 1) + "\n";
+        loads = loads + load_text(t, i + 1, "steady") + "\n";
+    }
+    new file(run_file(folder, "server.jsonl")).write_text(servers);
+    new file(run_file(folder, "load.jsonl")).write_text(loads);
+}
+
+/** a line of server.jsonl with the optional fields: the collector's window, the server's own times, the totals by status code */
+def server_more_text(t: _int64, i: _int64, c404: _int64, c5xx: _int64) : string {
+    return "{\"t\":" + t + ",\"up\":" + (i * 10) + ",\"requests\":" + (i * 1000) + ",\"errors\":" + c5xx + ",\"memory_mb\":120.5,\"threads\":30,"
+         + "\"cpu_s\":" + (i * 3) + ",\"gc_window_max_ms\":12.5,\"gc_slow_pauses\":2,\"srv_p50\":0.25,\"srv_p90\":0.6,\"srv_p99\":1.5,"
+         + "\"srv_p999\":3.5,\"srv_max\":7.25,\"status\":{\"200\":" + (i * 900) + ",\"400\":5,\"404\":" + c404 + ",\"5xx\":" + c5xx + ",\"other\":0}}";
+}
+
+/** a line of load.jsonl with the generator's own health and the times of each action */
+def load_more_text(t: _int64, i: _int64) : string {
+    return "{\"t\":" + t + ",\"elapsed\":" + (i * 10) + ",\"phase\":\"steady\",\"target\":10000,\"rate\":9990.5,\"sent\":" + (i * 100000) + ",\"ok\":" + (i * 100000)
+         + ",\"p50\":0.4,\"p99\":3.2,\"actions\":{\"feed\":4500,\"post\":1000,\"search\":2000},"
+         + "\"action_p50\":{\"feed\":0.7,\"post\":0.5,\"search\":1.2},\"action_p99\":{\"feed\":4.5,\"post\":9.75,\"search\":6.5},"
+         + "\"own_memory_mb\":60.5,\"own_rss_mb\":140,\"own_threads\":22,\"own_cpu_s\":" + (i * 12) + ",\"own_gc_window_max_ms\":6.5,\"own_gc_longest_ms\":18.25}";
+}
+
+def run_file(folder: string, name: string) : string {
+    return soak_run.join(folder, name);
+}
+
+def fresh_folder() : string {
+    return temp_files.create_directory("soak_monitor_").path;
+}
+
+tests "soak" { }
+
+tests "soak.monitor" {
+    after_each { temp_files.cleanup(); }
+
+    tests "reading_the_files" {
+        test "a file that is not there gives nothing, and the lines that come later are read" {
+            folder := fresh_folder();
+            tail := new lines_tail(run_file(folder, "a.jsonl"));
+            expect(tail.read_new().size()).should_be(0);
+            new file(run_file(folder, "a.jsonl")).write_text("one\ntwo\n");
+            got := tail.read_new();
+            expect(got.size()).should_be(2);
+            expect(got.at(0)).should_be("one");
+            expect(got.at(1)).should_be("two");
+            expect(tail.read_new().size()).should_be(0);
+        }
+
+        test "only what was added is handed out, and a last line without its end waits" {
+            folder := fresh_folder();
+            path := run_file(folder, "a.jsonl");
+            tail := new lines_tail(path);
+            new file(path).write_text("one\ntw");
+            got := tail.read_new();
+            expect(got.size()).should_be(1);
+            expect(got.at(0)).should_be("one");
+            expect(tail.read_new().size()).should_be(0);
+            new file(path).append_text("o\nthree\nfo");
+            got = tail.read_new();
+            expect(got.size()).should_be(2);
+            expect(got.at(0)).should_be("two");
+            expect(got.at(1)).should_be("three");
+            new file(path).append_text("ur\n");
+            got = tail.read_new();
+            expect(got.size()).should_be(1);
+            expect(got.at(0)).should_be("four");
+        }
+
+        test "a line end of Windows is not part of the line, and empty lines are left out" {
+            folder := fresh_folder();
+            path := run_file(folder, "a.jsonl");
+            new file(path).write_text("one\r\n\r\ntwo\r\n");
+            got := new lines_tail(path).read_new();
+            expect(got.size()).should_be(2);
+            expect(got.at(0)).should_be("one");
+            expect(got.at(1)).should_be("two");
+        }
+
+        test "a file that was made again is read from its start" {
+            folder := fresh_folder();
+            path := run_file(folder, "a.jsonl");
+            tail := new lines_tail(path);
+            new file(path).write_text("a long first line\nanother long line\n");
+            expect(tail.read_new().size()).should_be(2);
+            new file(path).write_text("new\n");
+            got := tail.read_new();
+            expect(got.size()).should_be(1);
+            expect(got.at(0)).should_be("new");
+        }
+    }
+
+    tests "the_run" {
+        test "lines are read, the ones that are not what the file holds are counted and skipped" {
+            folder := fresh_folder();
+            now : _int64 = 1800000000000;
+            new file(run_file(folder, "server.jsonl")).write_text(server_text(now, 1) + "\nthis is not json\n" + server_text(now + 10000, 2) + "\n");
+            run := new soak_run(folder);
+            expect_true(run.refresh());
+            expect(run.servers.size()).should_be(2);
+            expect(run.skipped).should_be(1);
+            expect(run.loads.size()).should_be(0);
+            expect_true(!run.refresh());
+        }
+
+        test "numbers that are missing in a line are what a field starts with, and unknown names do no harm" {
+            folder := fresh_folder();
+            new file(run_file(folder, "server.jsonl")).write_text("{\"t\":1800000000000,\"requests\":7,\"something_new\":true}\n");
+            run := new soak_run(folder);
+            run.refresh();
+            expect(run.servers.size()).should_be(1);
+            expect(run.servers.at(0).requests).should_be(7);
+            expect(run.servers.at(0).rss_mb).should_be(0 - 1);
+            expect(run.servers.at(0).open_files).should_be(0 - 1);
+            expect(run.servers.at(0).users).should_be(0);
+        }
+
+        test "what changed since the line before is worked out, and a total that went down starts again from 0" {
+            folder := fresh_folder();
+            now : _int64 = 1800000000000;
+            new file(run_file(folder, "server.jsonl")).write_text(server_text(now, 3) + "\n" + server_text(now + 10000, 5) + "\n" + server_text(now + 20000, 1) + "\n");
+            new file(run_file(folder, "load.jsonl")).write_text(load_text(now, 3, "steady") + "\n" + load_text(now + 12000, 5, "steady") + "\n");
+            run := new soak_run(folder);
+            run.refresh();
+            expect(run.servers.at(0).requests_in).should_be(3000);              // the first line: all it says
+            expect(run.servers.at(1).requests_in).should_be(2000);
+            expect(run.servers.at(1).window_s).should_be(10);
+            expect(run.servers.at(1).errors_in).should_be(2);
+            expect(run.servers.at(1).young_in).should_be(10 - 0);               // 25 collections - 15, minus the full ones that came in
+            expect(run.servers.at(2).requests_in).should_be(1000);              // the program was started again: the total is the change
+            expect(run.loads.at(1).window_s).should_be(12);
+            expect(run.loads.at(1).failed_in).should_be(2);
+            expect(run.loads.at(1).timeouts_in).should_be(2);
+            expect(run.loads.at(0).actions.at_or_default("feed", 0)).should_be(4500);
+        }
+
+        test "events are kept, newest last, and only the newest ones when there are very many" {
+            folder := fresh_folder();
+            text : string = "";
+            for(i : _int64 = 0; i < 1000; i++) { text = text + event_text(1800000000000 + i * 1000, "error", "number " + i) + "\n"; }
+            new file(run_file(folder, "events.jsonl")).write_text(text);
+            run := new soak_run(folder);
+            run.refresh();
+            expect(run.events.size()).should_be_at_most(2 * soak_run.MOST_EVENTS);
+            expect(run.events.at(run.events.size() - 1).text).should_be("number 999");
+        }
+
+        test "a list that grew too long loses every second of its older half, the newest half stays whole" {
+            items := new list<event_line>();
+            for(i : _int64 = 0; i < 100; i++) {
+                one := new event_line();
+                one.t = i;
+                items.add(one);
+            }
+            kept := thinned<event_line>(items);
+            expect(kept.size()).should_be(75);
+            expect(kept.at(0).t).should_be(0);
+            expect(kept.at(1).t).should_be(2);
+            expect(kept.at(24).t).should_be(48);
+            expect(kept.at(25).t).should_be(50);                                // from here on, every line
+            expect(kept.at(26).t).should_be(51);
+            expect(kept.at(74).t).should_be(99);
+        }
+
+        test "the time between lines is the middle gap, a stall in the middle does not change it" {
+            folder := fresh_folder();
+            text : string = "";
+            now : _int64 = 1800000000000;
+            for(i : _int64 = 0; i < 30; i++) { text = text + load_text(now + i * 10000 + (i > 15 ? 300000 : 0), i + 1, "steady") + "\n"; }
+            new file(run_file(folder, "load.jsonl")).write_text(text);
+            run := new soak_run(folder);
+            run.refresh();
+            expect(run.interval()).should_be(10000);
+            expect(new soak_run(fresh_folder()).interval()).should_be(10000);
+        }
+    }
+
+    tests "the_buckets_of_a_chart" {
+        test "a day of lines becomes at most 150 buckets, and a short range keeps the width of one line" {
+            day : _int64 = 24 * 3600 * 1000;
+            all := timeline.of(0 + 1000, day, 0, 10000, 150);
+            expect(all.count).should_be_at_most(150);
+            expect(all.width).should_be_at_least(10000);
+            quarter := timeline.of(1000, day, 15 * 60 * 1000, 10000, 150);
+            expect(quarter.width).should_be(10000);
+            expect(quarter.count).should_be(91);
+            expect(quarter.start).should_be(day - 15 * 60 * 1000);
+        }
+
+        test "no data is one empty bucket, and a run shorter than the range is shown whole" {
+            empty := timeline.of(0, 0, 0, 10000, 150);
+            expect(empty.count).should_be(1);
+            short := timeline.of(5000, 65000, 3600 * 1000, 10000, 150);
+            expect(short.start).should_be(5000);
+            expect(short.count).should_be(7);
+            expect(short.place(5000)).should_be(0);
+            expect(short.place(65000)).should_be(6);
+            expect(short.place(65001)).should_be(6);
+            expect(short.place(4999)).should_be(0 - 1);
+            expect(short.place(75000)).should_be(0 - 1);
+        }
+
+        test "the words under the axis are the time since the start of the run" {
+            places := timeline.of(0, 7200 * 1000, 0, 10000, 150);
+            words := places.names(0, places.count);
+            expect(words[0]).should_be("0s");
+            expect(sizeof(words)).should_be(places.count);
+            expect(duration_text(45)).should_be("45s");
+            expect(duration_text(720)).should_be("12m");
+            expect(duration_text(765)).should_be("12m45s");
+            expect(duration_text(3 * 3600 + 20 * 60)).should_be("3h20");
+            expect(duration_text(3 * 3600 + 5 * 60)).should_be("3h05");
+            expect(duration_text(3 * 86400 + 4 * 3600)).should_be("3d04h");
+        }
+
+        test "numbers of a bucket: the mean, the largest, the sum, the last; an empty bucket holds or is 0, the newest never drops" {
+            places := new timeline();
+            places.start = 0;
+            places.width = 10000;
+            places.count = 5;
+            made := new bucket_series(places);
+            made.add(1000, 2);
+            made.add(2000, 6);                  // bucket 0: 2 and 6
+            made.add(15000, 10);                // bucket 1
+            made.add(15500, how_to_join.NO_VALUE);          // not known: left out
+            // bucket 2 and 3: nothing; bucket 4 (the newest): nothing yet
+            expect(made.values(how_to_join.MEAN, how_to_join.ZERO)[0]).should_be(4);
+            expect(made.values(how_to_join.MAX, how_to_join.ZERO)[0]).should_be(6);
+            expect(made.values(how_to_join.SUM, how_to_join.ZERO)[0]).should_be(8);
+            expect(made.values(how_to_join.LAST, how_to_join.ZERO)[0]).should_be(6);
+            hold := made.values(how_to_join.MEAN, how_to_join.HOLD);
+            expect(hold[1]).should_be(10);
+            expect(hold[2]).should_be(10);
+            expect(hold[3]).should_be(10);
+            zero := made.values(how_to_join.MEAN, how_to_join.ZERO);
+            expect(zero[1]).should_be(10);
+            expect(zero[2]).should_be(0);
+            expect(zero[3]).should_be(0);
+            expect(zero[4]).should_be(0 + 0 + 0);                // the newest bucket is not a stop: it holds what was before it
+            expect(zero[4]).should_be(zero[3]);
+        }
+
+        test "a series of a run has a number for every bucket, from the lines in it" {
+            folder := fresh_folder();
+            now : _int64 = 1800000000000;
+            write_run(folder, 20, now);
+            run := new soak_run(folder);
+            run.refresh();
+            places := run.timeline_for(0);
+            sent := run.load_series(places, { s: load_sample -> return s.sent; }, how_to_join.LAST, how_to_join.HOLD);
+            expect(sizeof(sent)).should_be(places.count);
+            expect(sent[0]).should_be(100000);
+            expect(sent[sizeof(sent) - 1]).should_be(2000000);
+            rates := run.server_series(places, { s: server_sample -> return s.requests_in / s.window_s; }, how_to_join.MEAN, how_to_join.ZERO);
+            expect(rates[3]).should_be(100);                      // 1000 requests in 10 seconds
+        }
+    }
+
+    tests "a_short_range" {
+        test "a short range looks at the newest lines only, and its first bucket is the line it begins with" {
+            folder := fresh_folder();
+            now : _int64 = 1800000000000;
+            write_run(folder, 400, now);
+            run := new soak_run(folder);
+            run.refresh();
+            expect(run.first_load_from(now - 100000)).should_be(389);          // the lines at now - 100 s ... now are the last 11 (389 to 399)
+            expect(run.first_load_from(now + 1)).should_be(400);
+            expect(run.first_server_from(0)).should_be(0);
+            places := run.timeline_for(15 * 60 * 1000);
+            expect(places.count).should_be(91);
+            sent := run.load_series(places, { s: load_sample -> return s.sent; }, how_to_join.LAST, how_to_join.HOLD);
+            expect(sent[sizeof(sent) - 1]).should_be(40000000);
+            expect(sent[0]).should_be(31000000);                              // 90 lines back from the newest, the one numbered 310 in the file
+        }
+    }
+
+    tests "the_newer_fields" {
+        test "the optional fields of a server line are read, and a line without them says not known" {
+            folder := fresh_folder();
+            now : _int64 = 1800000000000;
+            new file(run_file(folder, "server.jsonl")).write_text(server_text(now, 1) + "\n" + server_more_text(now + 10000, 2, 14, 1) + "\n");
+            run := new soak_run(folder);
+            run.refresh();
+            plain := run.servers.at(0);
+            expect(plain.gc_window_max_ms).should_be(0 - 1);
+            expect(plain.gc_slow_pauses).should_be(0 - 1);
+            expect(plain.srv_p99).should_be(0 - 1);
+            expect(plain.status.size()).should_be(0);
+            more := run.servers.at(1);
+            expect(more.gc_window_max_ms).should_be(12.5);
+            expect(more.gc_slow_pauses).should_be(2);
+            expect(more.srv_p50).should_be(0.25);
+            expect(more.srv_max).should_be(7.25);
+            expect(more.status.at_or_default("404", 0)).should_be(14);
+            expect(more.status.at_or_default("5xx", 0)).should_be(1);
+            expect_true(run.has_server_latency());
+            expect_true(run.has_gc_window());
+            expect_true(run.has_slow_pauses());
+            expect_true(run.has_status());
+        }
+
+        test "a run without them has none of the optional charts" {
+            folder := fresh_folder();
+            write_run(folder, 5, 1800000000000);
+            run := new soak_run(folder);
+            run.refresh();
+            expect_true(!run.has_server_latency());
+            expect_true(!run.has_gc_window());
+            expect_true(!run.has_slow_pauses());
+            expect_true(!run.has_status());
+            expect_true(!run.has_own());
+        }
+
+        test "the 4xx and 5xx of a window are the change of the totals, and the totals are the sum of the codes" {
+            folder := fresh_folder();
+            now : _int64 = 1800000000000;
+            new file(run_file(folder, "server.jsonl")).write_text(server_more_text(now, 1, 10, 1) + "\n" + server_more_text(now + 10000, 2, 14, 3) + "\n"
+                                                                  + server_more_text(now + 20000, 3, 14, 3) + "\n" + server_more_text(now + 30000, 4, 2, 0) + "\n");
+            run := new soak_run(folder);
+            run.refresh();
+            expect(run.servers.at(0).client_total).should_be(15);                // 400: 5 and 404: 10
+            expect(run.servers.at(0).server_total).should_be(1);
+            expect(run.servers.at(0).client_in).should_be(15);                   // the first line: all it says
+            expect(run.servers.at(1).client_in).should_be(4);
+            expect(run.servers.at(1).server_in).should_be(2);
+            expect(run.servers.at(2).client_in).should_be(0);
+            expect(run.servers.at(2).server_in).should_be(0);
+            expect(run.servers.at(3).client_in).should_be(7);                    // the totals went down (the server started again)
+            expect(run.servers.at(3).server_in).should_be(0);
+        }
+
+        test "the totals by status code are written in the order of the codes" {
+            codes := new hash_map<string, _int64>();
+            codes.put("404", 12);
+            codes.put("5xx", 0);
+            codes.put("200", 1204);
+            expect(soak_run.status_words(codes)).should_be("200: 1,204   404: 12   5xx: 0");
+        }
+
+        test "the generator's own processor time is the change of its total, and not known when a line does not say" {
+            folder := fresh_folder();
+            now : _int64 = 1800000000000;
+            new file(run_file(folder, "load.jsonl")).write_text(load_text(now, 1, "steady") + "\n" + load_more_text(now + 10000, 2) + "\n" + load_more_text(now + 20000, 3) + "\n");
+            run := new soak_run(folder);
+            run.refresh();
+            expect(run.loads.at(0).own_cpu_s).should_be(0 - 1);
+            expect(run.loads.at(0).own_memory_mb).should_be(0 - 1);
+            expect(run.loads.at(1).own_cpu_in).should_be(0 - 1);                 // the line before did not say: no change to work out
+            expect(run.loads.at(2).own_cpu_in).should_be(12);
+            expect(run.loads.at(2).own_threads).should_be(22);
+            expect(run.loads.at(2).own_gc_longest_ms).should_be(18.25);
+            expect_true(run.has_own());
+        }
+
+        test "the times of each action are read by name, and the table puts the slowest p99 first" {
+            folder := fresh_folder();
+            new file(run_file(folder, "load.jsonl")).write_text(load_more_text(1800000000000, 1) + "\n");
+            run := new soak_run(folder);
+            run.refresh();
+            rows := soak_run.action_rows(run.loads.at(0));
+            expect(rows.size()).should_be(3);
+            expect(rows.at(0).name).should_be("post");
+            expect(rows.at(0).p99).should_be(9.75);
+            expect(rows.at(0).count).should_be(1000);
+            expect(rows.at(1).name).should_be("search");
+            expect(rows.at(2).name).should_be("feed");
+            expect(rows.at(2).p50).should_be(0.7);
+        }
+
+        test "an action with no time goes last, one that only has a time is in the table too" {
+            last := new load_sample();
+            last.actions.put("a_few", 3);
+            last.actions.put("many", 900);
+            last.actions.put("timed", 50);
+            last.action_p99.put("timed", 2.5);
+            last.action_p99.put("only_timed", 8);
+            rows := soak_run.action_rows(last);
+            expect(rows.size()).should_be(4);
+            expect(rows.at(0).name).should_be("only_timed");
+            expect(rows.at(0).count).should_be(0);
+            expect(rows.at(1).name).should_be("timed");
+            expect(rows.at(2).name).should_be("many");                           // no time: by how many
+            expect(rows.at(3).name).should_be("a_few");
+            expect(rows.at(3).p99).should_be(0 - 1);
+        }
+
+        test "a time that was not given is left out of a chart, and the processor is a percent of one core" {
+            expect(soak_run.or_unknown(0 - 1)).should_be(how_to_join.NO_VALUE);
+            expect(soak_run.or_unknown(0)).should_be(0);
+            expect(soak_run.log_known(0 - 1)).should_be(how_to_join.NO_VALUE);
+            expect(soak_run.log_known(10)).should_be(1);
+            folder := fresh_folder();
+            now : _int64 = 1800000000000;
+            write_run(folder, 10, now);                                          // cpu_s: 3 seconds more every 10 seconds
+            run := new soak_run(folder);
+            run.refresh();
+            places := run.timeline_for(0);
+            busy := run.server_series(places, { s: server_sample -> return s.cpu_in / s.window_s * 100; }, how_to_join.MEAN, how_to_join.ZERO);
+            expect(busy[3]).should_be_near(30, 0.001);
+        }
+
+        test "the screen shows the new charts, the table of the actions and the generator's own health" {
+            folder := fresh_folder();
+            now : _int64 = 1800000000000;
+            servers : string = "";
+            loads : string = "";
+            for(i : _int64 = 0; i < 12; i++) {
+                servers = servers + server_more_text(now - 5000 - (11 - i) * 10000, i + 1, 10 + i, i / 4) + "\n";
+                loads = loads + load_more_text(now - 5000 - (11 - i) * 10000, i + 1) + "\n";
+            }
+            new file(run_file(folder, "server.jsonl")).write_text(servers);
+            new file(run_file(folder, "load.jsonl")).write_text(loads);
+            screen := new soak_screen(folder);
+            screen.fixed_now = now;
+            set_content(screen);
+            on_tag("card_status").should_exist();
+            on_tag("now_status").should_contain("200: ");
+            on_tag("now_status").should_contain("404: ");
+            on_tag("card_own_memory").should_exist();
+            on_tag("card_own_cpu").should_exist();
+            on_tag("now_own_cpu").should_contain("120 %");                       // 12 processor seconds in 10 seconds
+            on_tag("now_own_memory").should_contain("22 threads");
+            on_tag("now_latency").should_contain("server p50 0.25   p99 1.5 ms");
+            on_tag("now_pauses").should_contain("worst in this window 12.5");
+            on_tag("now_cpu").should_contain("30 % of one core");
+            on_tag("page").scroll_to(on_tag("actions_card"));
+            on_tag("p99_post").should_say("9.75");
+            on_tag("count_feed").should_say("4,500");
+            on_tag("p50_search").should_say("1.2");
+        }
+
+        test "a run of the first version shows none of them" {
+            folder := fresh_folder();
+            now : _int64 = 1800000000000;
+            write_run(folder, 12, now - 5000);
+            screen := new soak_screen(folder);
+            screen.fixed_now = now;
+            set_content(screen);
+            on_tag("card_status").should_not_exist();
+            on_tag("card_own_memory").should_not_exist();
+            on_tag("card_own_cpu").should_not_exist();
+            on_tag("card_latency").should_exist();
+            expect(screen.run.latest_server()!!.srv_p99).should_be(0 - 1);
+        }
+    }
+
+    tests "is_the_run_going" {
+        test "a line older than 30 seconds is a run that stopped, and a line that says done is an end" {
+            now : _int64 = 1800000000000;
+            expect(run_status.of(0, now, false)).should_be(run_status.WAITING);
+            expect(run_status.of(now - 5000, now, false)).should_be(run_status.RUNNING);
+            expect(run_status.of(now - 30000, now, false)).should_be(run_status.RUNNING);
+            expect(run_status.of(now - 30001, now, false)).should_be(run_status.STALE);
+            expect(run_status.of(now + 5000, now, false)).should_be(run_status.RUNNING);       // (a clock a little ahead is not a stop)
+            expect(run_status.of(now - 500000, now, true)).should_be(run_status.ENDED);
+            expect(run_status.words(run_status.STALE, now - 95000, now)).should_be("STALE: no new line for 1m35s (the run ended or stopped)");
+            expect(run_status.words(run_status.RUNNING, now, now)).should_be("RUNNING");
+        }
+    }
+
+    tests "the_screen" {
+        test "a run that is going: the status, the totals and the events" {
+            folder := fresh_folder();
+            now : _int64 = 1800000000000;
+            write_run(folder, 30, now - 5000);
+            new file(run_file(folder, "events.jsonl")).write_text(event_text(now - 100000, "error", "first") + "\n" + event_text(now - 50000, "wrong", "second") + "\n");
+            screen := new soak_screen(folder);
+            screen.fixed_now = now;
+            set_content(screen);
+            on_tag("status").should_say("RUNNING");
+            on_tag("sent").should_say("3,000,000");
+            on_tag("failed").should_say("30");
+            on_tag("rate").should_say("9,990.5 / 10,000");
+            on_tag("phase").should_say("steady");
+            on_tag("requests").should_say("30,000");
+            on_tag("card_throughput").should_exist();
+            on_tag("now_latency").should_contain("p99 3.2");
+            on_tag("page").scroll_to(on_tag("event_0"));
+            on_tag("event_0").on_text("second").should_be_shown();
+        }
+
+        test "the same run with no new line for a minute is STALE, and new lines make it run again" {
+            folder := fresh_folder();
+            now : _int64 = 1800000000000;
+            write_run(folder, 12, now - 5000);
+            screen := new soak_screen(folder);
+            screen.fixed_now = now;
+            set_content(screen);
+            on_tag("status").should_say("RUNNING");
+            screen.fixed_now = now + 60000;
+            advance(5);
+            on_tag("status").should_contain("STALE: no new line for 1m5s");
+            new file(run_file(folder, "load.jsonl")).append_text(load_text(now + 59000, 13, "steady") + "\n");
+            advance(5);
+            on_tag("status").should_say("RUNNING");
+            on_tag("sent").should_say("1,300,000");
+        }
+
+        test "a line that says done is a run that ended" {
+            folder := fresh_folder();
+            now : _int64 = 1800000000000;
+            write_run(folder, 5, now - 5000);
+            new file(run_file(folder, "load.jsonl")).append_text(load_text(now, 6, "done") + "\n");
+            screen := new soak_screen(folder);
+            screen.fixed_now = now + 600000;
+            set_content(screen);
+            on_tag("status").should_say("RUN ENDED");
+        }
+
+        test "no files yet: it waits, and it says what is missing" {
+            screen := new soak_screen(fresh_folder());
+            screen.fixed_now = 1800000000000;
+            set_content(screen);
+            on_tag("status").should_say("WAITING for the first line");
+            on_tag("waiting").should_exist();
+            on_tag("no_load").should_exist();
+            on_tag("no_server").should_exist();
+        }
+
+        test "the time range can be changed" {
+            folder := fresh_folder();
+            now : _int64 = 1800000000000;
+            write_run(folder, 400, now - 1000);
+            screen := new soak_screen(folder);
+            screen.fixed_now = now;
+            set_content(screen);
+            expect(screen.range_ms()).should_be(15 * 60 * 1000);
+            on_tag("range_1h").click();
+            expect(screen.range_ms()).should_be(3600 * 1000);
+            on_tag("range_6h").click();
+            expect(screen.range_ms()).should_be(6 * 3600 * 1000);
+            on_tag("range_all").click();
+            expect(screen.range_ms()).should_be(0);
+            on_tag("card_memory").should_exist();
+        }
+
+        test "lines that cannot be read are said, not hidden" {
+            folder := fresh_folder();
+            now : _int64 = 1800000000000;
+            write_run(folder, 3, now - 5000);
+            new file(run_file(folder, "load.jsonl")).append_text("{ half a line\n");
+            screen := new soak_screen(folder);
+            screen.fixed_now = now;
+            set_content(screen);
+            on_tag("skipped").should_contain("1 lines could not be read");
+        }
+    }
+}

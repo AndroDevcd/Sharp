@@ -1,0 +1,194 @@
+mod soak.shared;
+
+import ( std.io, std.json, std.metrics, std.system, std.time, std.c, platform )
+
+/**
+ * THE FILES OF A RUN. Each is a JSON-lines file in the run's folder, one object a line, written by appending and closed
+ * again at once, so that a crash of the program leaves everything up to the last line (the monitor reads them while the
+ * run goes on): server.jsonl (what the server sees of itself), load.jsonl (what the load generator saw), events.jsonl
+ * (what went wrong, and what was done to it).
+ */
+@json
+class server_sample {
+    t : _int64 = 0;                 // milliseconds since 1970
+    up : _int64 = 0;                // seconds since the server started
+    requests : _int64 = 0;          // totals
+    errors : _int64 = 0;            // answers with a status of 500 or more
+    memory_mb : decimal = 0;
+    memory_limit_mb : decimal = 0;
+    pressure : decimal = 0;
+    rss_mb : decimal = 0 - 1;       // the system's figure for the process; -1: not known here
+    threads : _int64 = 0 - 1;
+    open_files : _int64 = 0 - 1;
+    gc_collections : _int64 = 0;
+    gc_full : _int64 = 0;
+    gc_longest_ms : decimal = 0;
+    gc_last_ms : decimal = 0;
+    gc_total_ms : decimal = 0;
+    gc_window_max_ms : decimal = 0;     // the worst pause noted in this window (a lower bound: gc_watch)
+    gc_slow_pauses : _int64 = 0;        // pauses over 10 ms noted in this window
+    srv_p50 : decimal = 0;              // the server's own time for a request (milliseconds), this window
+    srv_p90 : decimal = 0;
+    srv_p99 : decimal = 0;
+    srv_p999 : decimal = 0;
+    srv_max : decimal = 0;
+    status : dictionary<string, _int64> = { as <string, _int64> : };    // answers so far by status code
+    cpu_s : decimal = 0 - 1;
+    users : _int64 = 0;
+    posts : _int64 = 0;
+    follows : _int64 = 0;
+    comments : _int64 = 0;
+    likes : _int64 = 0;
+    sessions : _int64 = 0;
+}
+
+@json
+class load_sample {
+    t : _int64 = 0;
+    elapsed : _int64 = 0;
+    phase : string = "steady";
+    target : _int64 = 0;
+    rate : decimal = 0;
+    sent : _int64 = 0;
+    ok : _int64 = 0;
+    failed : _int64 = 0;
+    timeouts : _int64 = 0;
+    wrong : _int64 = 0;
+    behind_ms : decimal = 0;
+    p50 : decimal = 0;
+    p90 : decimal = 0;
+    p99 : decimal = 0;
+    p999 : decimal = 0;
+    max : decimal = 0;
+    users : _int64 = 0;
+    actions : dictionary<string, _int64> = { as <string, _int64> : };
+    action_p50 : dictionary<string, decimal> = { as <string, decimal> : };      // milliseconds, this window
+    action_p99 : dictionary<string, decimal> = { as <string, decimal> : };
+    own_memory_mb : decimal = 0;        // the load generator's own health
+    own_rss_mb : decimal = 0 - 1;
+    own_threads : _int64 = 0 - 1;
+    own_cpu_s : decimal = 0 - 1;
+    own_gc_window_max_ms : decimal = 0;
+    own_gc_longest_ms : decimal = 0;
+}
+
+@json
+class run_event {
+    t : _int64 = 0;
+    kind : string = "info";
+    text : string = "";
+}
+
+class run_files {
+    static def now() : _int64 {
+        return system_clock.instance.millis() as _int64;
+    }
+
+    /** one line at the end of the file; a failure to write is printed, never thrown (the run goes on) */
+    static def append(folder: string, name: string, line: string) {
+        try {
+            file_utils.append_text(folder + "/" + name, line + "\n");
+        } catch(failed: throwable) {
+            println("cannot write " + name + ": " + failed.get_message());
+        }
+    }
+
+    static def event(folder: string, kind: string, text: string) {
+        note := new run_event();
+        note.t = now();
+        note.kind = kind;
+        note.text = text;
+        append(folder, "events.jsonl", note.to_json());
+        println("[" + kind + "] " + text);
+    }
+}
+
+/** what the system knows of this process: working set and threads (Windows and Linux; -1 where it is not known) */
+class process_stats {
+    extern "windows:kernel32" {
+        private static def GetCurrentProcess() : pointer;
+        private static def K32GetProcessMemoryInfo(process: pointer, counters: _int64[], size: c_int) : c_int;
+        private static def GetCurrentProcessId() : c_int;
+        private static def GetProcessHandleCount(process: pointer, count: _int64[]) : c_int;
+        private static def CreateToolhelp32Snapshot(flags: c_int, process: c_int) : pointer;
+        private static def Thread32First(snapshot: pointer, entry: _int64[]) : c_int;
+        private static def Thread32Next(snapshot: pointer, entry: _int64[]) : c_int;
+        private static def CloseHandle(handle: pointer) : c_int;
+    }
+
+    /** the working set in megabytes, or -1 */
+    static def rss_mb() : decimal {
+        try {
+            if(build.is_windows()) {
+                counters := new _int64[9];
+                counters[0] = 72;                       // cb: the size of the structure (the low half of the first word)
+                if(K32GetProcessMemoryInfo(GetCurrentProcess(), counters, 72) == 0) { return 0 - 1; }
+                return counters[2] / 1048576.0;         // WorkingSetSize
+            }
+            kilo : decimal = status_number("VmRSS:");
+            if(kilo < 0) { return kilo; }
+            return kilo / 1024.0;
+        } catch(unknown: throwable) {
+            return 0 - 1;
+        }
+    }
+
+    static def threads() : _int64 {
+        if(build.is_windows()) { return windows_threads(); }
+        return status_number("Threads:") as _int64;
+    }
+
+    /** open handles on Windows, open files and sockets on Linux; -1 when not known */
+    static def open_things() : _int64 {
+        try {
+            if(build.is_windows()) {
+                count := new _int64[1];
+                if(GetProcessHandleCount(GetCurrentProcess(), count) == 0) { return 0 - 1; }
+                return count[0] & 0xffffffff;
+            }
+            return process_metrics.open_files() as _int64;
+        } catch(unknown: throwable) {
+            return 0 - 1;
+        }
+    }
+
+    /** the threads of this process, counted from a snapshot of the system's threads (THREADENTRY32: 28 bytes) */
+    private static def windows_threads() : _int64 {
+        try {
+            mine : _int64 = GetCurrentProcessId() & 0xffffffff;
+            snapshot := CreateToolhelp32Snapshot(4, 0);              // TH32CS_SNAPTHREAD
+            entry := new _int64[4];
+            found : _int64 = 0;
+            entry[0] = 28;
+            ok : c_int = Thread32First(snapshot, entry);
+            while(ok != 0) {
+                if(((entry[1] >> 32) & 0xffffffff) == mine) { found++; }
+                entry[0] = 28;
+                ok = Thread32Next(snapshot, entry);
+            }
+            CloseHandle(snapshot);
+            return found;
+        } catch(unknown: throwable) {
+            return 0 - 1;
+        }
+    }
+
+    private static def status_number(key: string) : decimal {
+        try {
+            reading := file_stream.open("/proc/self/status", "r");
+            text : string = reading.read_text(16384);
+            reading.close();
+            foreach(line in io_strings.split_lines(text)) {
+                if(line.starts_with(key)) {
+                    rest : string = io_strings.trim(line.substring(key.size(), line.size()));
+                    space : _int64 = io_strings.index_of(rest, ' ');
+                    if(space > 0) { rest = rest.substring(0, space); }
+                    if(io_strings.is_int(rest)) { return io_strings.parse_int(rest); }
+                }
+            }
+        } catch(unknown: throwable) {
+            return 0 - 1;
+        }
+        return 0 - 1;
+    }
+}

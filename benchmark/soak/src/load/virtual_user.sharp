@@ -1,0 +1,364 @@
+mod soak.load;
+
+import ( std.io, std.net, std.net.api, soak.api, soak.shared )
+
+/** an answer that is not what the load generator's own record of the account says it must be */
+class wrong_answer base exception {
+    public wrong_answer(message : string?) -> base(message) {}
+}
+
+/**
+ * ONE ACCOUNT AND ITS DAY. A virtual user owns an account (nobody else touches it), a connection, and a record of what
+ * it has done to the account: whom it follows, which posts it has made (the server keeps the newest 30), which it
+ * liked. Because nobody else changes those, the record is exact and every answer about them is checked against it.
+ *
+ * A CYCLE is `me` (always), then three to six actions drawn by weight from the table below - the way a person uses a
+ * feed: mostly looking, sometimes posting, liking, following. Every action is ONE request (a re-login is two, a
+ * delete is two: the second proves it).
+ */
+class virtual_user {
+    static const ME : _int64 = 0;
+    static const FEED : _int64 = 1;
+    static const PROFILE : _int64 = 2;
+    static const USER_POSTS : _int64 = 3;
+    static const SEARCH_USERS : _int64 = 4;
+    static const SEARCH_POSTS : _int64 = 5;
+    static const ADD_POST : _int64 = 6;
+    static const VIEW_POST : _int64 = 7;
+    static const LIKE : _int64 = 8;
+    static const UNLIKE : _int64 = 9;
+    static const COMMENT : _int64 = 10;
+    static const COMMENTS : _int64 = 11;
+    static const FOLLOW : _int64 = 12;
+    static const UNFOLLOW : _int64 = 13;
+    static const EDIT_PROFILE : _int64 = 14;
+    static const DELETE_POST : _int64 = 15;
+    static const RELOGIN : _int64 = 16;
+    static const ACTIONS : _int64 = 17;
+    static const NAMES : string[] = {
+        "me", "feed", "profile", "user_posts", "search_users", "search_posts", "add_post", "view_post", "like", "unlike",
+        "comment", "comments", "follow", "unfollow", "edit_profile", "delete_post", "relogin"
+    };
+    /** the weights of the random actions, in the order of the constants from FEED on (they add up to 100) */
+    static const WEIGHTS : _int32[] = { 0, 24, 14, 8, 8, 6, 6, 9, 8, 3, 4, 3, 3, 2, 1, 1, 0 };
+
+    static const MOST_POSTS : _int64 = 30;
+    static const MOST_FOLLOWING : _int64 = 100;
+    /** a user signs in again after this many cycles (a new token; the old must stop working) */
+    static relogin_every : _int64 = 400;
+
+    id : _int64;
+    accounts : _int64;
+    name : string;
+    api : social_api;
+    rng : seeded_random;
+    token : string = "";
+
+    following : list<_int64> = new list<_int64>();
+    mine : list<_int64> = new list<_int64>();
+    texts : dictionary<_int64, string> = { as <_int64, string> : };
+    liked : list<_int64> = new list<_int64>();
+    seen : list<_int64> = new list<_int64>();
+
+    queue : _int64[] = new _int64[8];
+    queued : _int64 = 0;
+    next_in_queue : _int64 = 0;
+    cycles : _int64 = 0;
+    conflicts : _int64 = 0;          // answers the record could not foretell (409, 404 of a post that was gone), counted
+
+    virtual_user(own: _int64, total_accounts: _int64, url: string, seed: _int64) {
+        id = own;
+        accounts = total_accounts;
+        name = names.user_name(own);
+        api = new social_api();
+        api.base_url(url);
+        api.timeout(5000);
+        rng = new seeded_random(seed * 7919 + own);
+    }
+
+    def sign_in() {
+        who := new credentials();
+        who.name = name;
+        answered := api.login(who);
+        check(answered.id == id, "login gave id " + answered.id);
+        token = answered.token;
+    }
+
+    // ================================================================ what to do next
+
+    /** the next action of the cycle; a new cycle begins with `me` */
+    def next_action() : _int64 {
+        if(next_in_queue >= queued) { begin_cycle(); }
+        action : _int64 = queue[next_in_queue];
+        next_in_queue++;
+        return substitute(action);
+    }
+
+    private def begin_cycle() {
+        cycles++;
+        queued = 0;
+        next_in_queue = 0;
+        queue[queued] = ME;
+        queued++;
+        count : _int64 = rng.next_int(3, 6);
+        for(i : _int64 = 0; i < count; i++) {
+            queue[queued] = draw();
+            queued++;
+        }
+        if(relogin_every > 0 && cycles % relogin_every == 0) {
+            queue[queued] = RELOGIN;
+            queued++;
+        }
+    }
+
+    private def draw() : _int64 {
+        pick : _int64 = rng.next_int(0, 99);
+        for(action : _int64 = 1; action < ACTIONS; action++) {
+            pick -= WEIGHTS[action];
+            if(pick < 0) { return action; }
+        }
+        return FEED;
+    }
+
+    /** an action that has nothing to work on yet becomes one that makes it */
+    private def substitute(action: _int64) : _int64 {
+        if(action == UNFOLLOW && following.size() == 0) { return FOLLOW; }
+        if(action == UNLIKE && liked.size() == 0) { return substitute(LIKE); }
+        if(action == DELETE_POST && mine.size() == 0) { return ADD_POST; }
+        if((action == LIKE || action == COMMENT || action == COMMENTS) && seen.size() == 0) { return FEED; }
+        if(action == VIEW_POST && mine.size() == 0 && seen.size() == 0) { return FEED; }
+        return action;
+    }
+
+    // ================================================================ doing it
+
+    /** run one action: an exception that comes out is a failure (a wrong answer, a status nobody foresaw, a timeout) */
+    def perform(action: _int64) {
+        if(action == ME) { do_me(); }
+        else if(action == FEED) { do_feed(); }
+        else if(action == PROFILE) { do_profile(); }
+        else if(action == USER_POSTS) { do_user_posts(); }
+        else if(action == SEARCH_USERS) { do_search_users(); }
+        else if(action == SEARCH_POSTS) { do_search_posts(); }
+        else if(action == ADD_POST) { do_add_post(); }
+        else if(action == VIEW_POST) { do_view_post(); }
+        else if(action == LIKE) { do_like(); }
+        else if(action == UNLIKE) { do_unlike(); }
+        else if(action == COMMENT) { do_comment(); }
+        else if(action == COMMENTS) { do_comments(); }
+        else if(action == FOLLOW) { do_follow(); }
+        else if(action == UNFOLLOW) { do_unfollow(); }
+        else if(action == EDIT_PROFILE) { do_edit_profile(); }
+        else if(action == DELETE_POST) { do_delete_post(); }
+        else if(action == RELOGIN) { do_relogin(); }
+    }
+
+    private static def check(condition: bool, what: string) {
+        if(!condition) { throw new wrong_answer(what); }
+    }
+
+    private def other_user() : _int64 {
+        return rng.next_int(0, accounts - 1);
+    }
+
+    private def remember(post_id: _int64) {
+        if(seen.contains(post_id)) { return; }
+        seen.add(post_id);
+        if(seen.size() > 50) { seen.remove_at(0); }
+    }
+
+    private def do_me() {
+        answered := api.me(token);
+        check(answered.id == id, "me: id " + answered.id);
+        check(answered.name == name, "me: name " + answered.name);
+        check(answered.following == following.size(), "me: following " + answered.following + ", the record says " + following.size());
+        check(answered.posts == mine.size(), "me: posts " + answered.posts + ", the record says " + mine.size());
+    }
+
+    private def do_feed() {
+        found := api.feed(20, token);
+        check(found.size() <= 20, "feed: " + found.size() + " posts");
+        newest : _int64 = 0;
+        for(i : _int64 = 0; i < found.size(); i++) {
+            one := found.at(i);
+            check(one.author == id || following.contains(one.author), "feed: a post of " + one.author + ", who is not followed");
+            if(i > 0) { check(one.created <= newest, "feed: not newest first"); }
+            newest = one.created;
+            remember(one.id);
+        }
+    }
+
+    private def do_profile() {
+        wanted : _int64 = other_user();
+        found := api.user(wanted);
+        check(found != null, "profile: no account " + wanted);
+        check(found!!.id == wanted && found!!.name == names.user_name(wanted), "profile: the wrong account");
+    }
+
+    private def do_user_posts() {
+        wanted : _int64 = other_user();
+        found := api.posts_of(wanted, 10);
+        check(found.size() <= 10, "user_posts: " + found.size());
+        for(i : _int64 = 0; i < found.size(); i++) {
+            check(found.at(i).author == wanted, "user_posts: a post of " + found.at(i).author);
+            if(i > 0) { check(found.at(i).created < found.at(i - 1).created, "user_posts: not newest first"); }
+            remember(found.at(i).id);
+        }
+    }
+
+    private def do_search_users() {
+        target : string = names.user_name(other_user());
+        length : _int64 = rng.next_int(2, target.size());
+        prefix : string = target.substring(0, length);
+        found := api.search_users(prefix, 10);
+        check(found.size() >= 1 && found.size() <= 10, "search_users: " + found.size() + " for " + prefix);
+        for(i : _int64 = 0; i < found.size(); i++) {
+            check(found.at(i).name.starts_with(prefix), "search_users: " + found.at(i).name + " for " + prefix);
+        }
+    }
+
+    private def do_search_posts() {
+        word : string = names.WORDS[rng.next_int(0, sizeof(names.WORDS) - 1)];
+        found := api.search_posts(word, 10);
+        check(found.size() <= 10, "search_posts: " + found.size());
+        for(i : _int64 = 0; i < found.size(); i++) {
+            check(found.at(i).text.contains(word), "search_posts: `" + found.at(i).text + "` for " + word);
+            remember(found.at(i).id);
+        }
+    }
+
+    private def do_add_post() {
+        wanted := new new_post();
+        wanted.text = names.text_of(rng.next_int(0, 1000000), rng.next_int(3, 8));
+        made := api.add_post(wanted, token);
+        check(made.author == id && made.text == wanted.text && made.id > 0, "add_post: the post that came back is not the one sent");
+        mine.add(made.id);
+        texts[made.id] = made.text;
+        while(mine.size() > MOST_POSTS) {
+            texts.remove(mine.at(0));
+            mine.remove_at(0);
+        }
+    }
+
+    private def do_view_post() {
+        if(mine.size() > 0 && (seen.size() == 0 || rng.next_int(0, 1) == 0)) {
+            wanted : _int64 = mine.at(rng.next_int(0, mine.size() - 1));
+            found := api.one_post(wanted);
+            check(found != null, "view_post: my post " + wanted + " is gone");
+            check(found!!.text == texts[wanted], "view_post: my post " + wanted + " has other text");
+            return;
+        }
+        wanted : _int64 = seen.at(rng.next_int(0, seen.size() - 1));
+        found := api.one_post(wanted);
+        if(found == null) { conflicts++; return; }
+        check(found!!.id == wanted, "view_post: the wrong post");
+    }
+
+    private def do_like() {
+        wanted : _int64 = seen.at(rng.next_int(0, seen.size() - 1));
+        try {
+            answered := api.like(wanted, token);
+            check(answered.id == wanted, "like: the wrong post");
+            check(!liked.contains(wanted), "like: liked twice");
+            liked.add(wanted);
+        } catch(refused: http_status_exception) {
+            if(refused.status != 404 && refused.status != 409) { throw refused; }
+            if(refused.status == 409 && !liked.contains(wanted) && refused.body_text().contains("already")) {
+                throw new wrong_answer("like: already liked, and the record has no like of " + wanted);
+            }
+            conflicts++;
+        }
+    }
+
+    private def do_unlike() {
+        wanted : _int64 = liked.at(rng.next_int(0, liked.size() - 1));
+        try {
+            api.unlike(wanted, token);
+        } catch(refused: http_status_exception) {
+            // (404: the post is gone, its author deleted or replaced it; a 409 "not liked" would be a wrong answer)
+            if(refused.status != 404) { throw refused; }
+            conflicts++;
+        }
+        liked.remove(wanted);
+    }
+
+    private def do_comment() {
+        wanted : _int64 = seen.at(rng.next_int(0, seen.size() - 1));
+        text : string = names.text_of(rng.next_int(0, 1000000), rng.next_int(2, 6));
+        try {
+            made := api.add_comment(wanted, new_comment_of(text), token);
+            check(made.author == id && made.text == text, "comment: the comment that came back is not the one sent");
+        } catch(refused: http_status_exception) {
+            if(refused.status != 404) { throw refused; }
+            conflicts++;
+        }
+    }
+
+    private def new_comment_of(text: string) : new_comment {
+        made := new new_comment();
+        made.text = text;
+        return made;
+    }
+
+    private def do_comments() {
+        wanted : _int64 = seen.at(rng.next_int(0, seen.size() - 1));
+        try {
+            found := api.comments_of(wanted);
+            check(found.size() <= 20, "comments: " + found.size());
+        } catch(refused: http_status_exception) {
+            if(refused.status != 404) { throw refused; }
+            conflicts++;
+        }
+    }
+
+    private def do_follow() {
+        wanted : _int64 = other_user();
+        if(wanted == id) { wanted = (id + 1) % accounts; }
+        should_work : bool = !following.contains(wanted) && following.size() < MOST_FOLLOWING;
+        try {
+            answered := api.follow(wanted, token);
+            check(should_work, "follow: worked, and the record says it could not");
+            check(answered.id == wanted, "follow: the wrong account");
+            following.add(wanted);
+        } catch(refused: http_status_exception) {
+            if(refused.status != 409 || should_work) { throw refused; }
+            conflicts++;
+        }
+    }
+
+    private def do_unfollow() {
+        wanted : _int64 = following.at(rng.next_int(0, following.size() - 1));
+        answered := api.unfollow(wanted, token);
+        check(answered.id == wanted, "unfollow: the wrong account");
+        following.remove(wanted);
+    }
+
+    private def do_edit_profile() {
+        change := new profile_change();
+        change.bio = names.text_of(rng.next_int(0, 1000000), rng.next_int(2, 10));
+        answered := api.change_profile(change, token);
+        check(answered.bio == change.bio, "edit_profile: the bio did not stay");
+    }
+
+    private def do_delete_post() {
+        wanted : _int64 = mine.at(rng.next_int(0, mine.size() - 1));
+        api.remove_post(wanted, token);
+        mine.remove(wanted);
+        texts.remove(wanted);
+        gone := api.one_post(wanted);
+        check(gone == null, "delete_post: post " + wanted + " is still there");
+    }
+
+    private def do_relogin() {
+        old : string = token;
+        sign_in();
+        check(token != old, "relogin: the same token again");
+        stale := false;
+        try {
+            api.me(old);
+        } catch(refused: http_status_exception) {
+            stale = refused.status == 401;
+        }
+        check(stale, "relogin: the old token still works");
+    }
+}

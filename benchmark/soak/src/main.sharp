@@ -1,0 +1,32 @@
+mod main;
+
+import ( std.io, soak.server, soak.load, soak.monitor, soak.shared )
+
+/**
+ * The soak test: a social web service, the crowd that uses it, and (monitor) the window that shows how it goes.
+ *
+ *      soak server <folder> [port] [accounts]     the service (port 8080, 5000 accounts), writes <folder>/server.jsonl
+ *      soak load <folder> [name=value ...]        the users (load/load_config.sharp lists the settings), writes <folder>/load.jsonl
+ *      soak summary <folder>                      one page about the run: summary.md (also written when run.ps1 ends)
+ *      soak monitor <folder>                      the window: charts of the files in the folder, as they grow
+ */
+def main(args: string[]) {
+    if(sizeof(args) >= 2 && args[0] == "server") {
+        port : _int64 = 8080;
+        users : _int64 = 5000;
+        if(sizeof(args) > 2) { port = io_strings.parse_int(args[2]); }
+        if(sizeof(args) > 3) { users = io_strings.parse_int(args[3]); }
+        run_server.run(args[1], port, users);
+    } else if(sizeof(args) >= 2 && args[0] == "load") {
+        run_load.run(load_config.parse(args));
+    } else if(sizeof(args) >= 2 && args[0] == "summary") {
+        run_summary.write(args[1]);
+    } else if(sizeof(args) >= 2 && args[0] == "monitor") {
+        run_monitor(args[1]);
+    } else {
+        println("soak server <folder> [port] [accounts]");
+        println("soak summary <folder>");
+        println("soak monitor <folder>");
+        println("soak load <folder> [rate=10000] [users=1000] [seconds=86400] ... (see src/load/load_config.sharp)");
+    }
+}

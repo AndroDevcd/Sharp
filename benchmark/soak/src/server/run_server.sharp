@@ -1,0 +1,126 @@
+mod soak.server;
+
+import ( std.io, std.net, std.net.api, std.system, std.metrics, std.time, soak.api, soak.shared )
+
+/**
+ * `soak server <folder> [port] [accounts]`: the service on the port (8080), with `accounts` accounts (5000), and a thread
+ * that writes what the server sees of itself to <folder>/server.jsonl every 10 seconds, whatever happens to the rest.
+ *
+ * What it counts: every request (a hook before the route), every answer by status (a hook after it), and the server's own
+ * time for each request - from the hook before to the hook after, a start time carried in a header of the request -
+ * in a time_histogram, so a window of it gives the server's p50 ... max beside the client's.
+ */
+class run_server {
+    static const STARTED_HEADER : string = "X-Soak-Start";
+    static const KNOWN : _int32[] = { 200, 201, 204, 400, 401, 403, 404, 409, 422, 429 };
+
+    static requests : atomic_int = new atomic_int();
+    static errors : atomic_int = new atomic_int();
+    static statuses : atomic_int[] = new atomic_int[600];
+    static times : atomic_histogram = new atomic_histogram();
+    static watched : store?;
+    static folder_of_run : string = "";
+    static started : _int64 = 0;
+
+    static def run(folder: string, port: _int64, users: _int64) {
+        for(i : _int64 = 0; i < sizeof(statuses); i++) { statuses[i] = new atomic_int(); }
+        data := new store(users);
+        served := new social_server(new social_app(data));
+        served.before { asked: http_exchange ->
+            requests.increment();
+            asked.headers().put(STARTED_HEADER, "" + nano_time().value);
+        };
+        served.after { answered: http_exchange ->
+            code : _int64 = answered.answered_status();
+            if(code >= 500) { errors.increment(); }
+            if(code >= 0 && code < sizeof(statuses)) { statuses[code].increment(); }
+            began := answered.header(STARTED_HEADER);
+            if(began != null && io_strings.is_int(began!!)) {
+                times.add((nano_time().value - io_strings.parse_int(began!!)) / 1000);
+            }
+        };
+        run_files.event(folder, "info", "server starting on port " + port + ", " + users + " accounts, started at " + run_files.now());
+
+        watched = data;
+        folder_of_run = folder;
+        started = nano_time().value;
+        gc_watch.start();
+        sampler := new thread("sampler", 1, run_server.sample);
+        sampler.start();
+
+        served.serve(port);
+    }
+
+    /** the answers so far by status code: the codes the service uses one by one, the 5xx together, the rest as "other" */
+    private static def status_totals() : dictionary<string, _int64> {
+        found := { as <string, _int64> : };
+        total : _int64 = 0;
+        listed : _int64 = 0;
+        for(i : _int64 = 0; i < sizeof(statuses); i++) { total += statuses[i].read(); }
+        for(i : _int64 = 0; i < sizeof(KNOWN); i++) {
+            count : _int64 = statuses[KNOWN[i]].read();
+            found["" + KNOWN[i]] = count;
+            listed += count;
+        }
+        fives : _int64 = 0;
+        for(code : _int64 = 500; code < 600; code++) { fives += statuses[code].read(); }
+        found["5xx"] = fives;
+        none : _int64 = statuses[0].read();
+        found["none"] = none;                       // answered without a status of its own (the 204 of a function that gives nothing?)
+        found["other"] = total - listed - fives - none;
+        return found;
+    }
+
+    /** the sampler thread: a line every 10 seconds */
+    static def sample(args: object[]) : int {
+        data : store = watched!!;
+        folder : string = folder_of_run;
+        last := new time_histogram();
+        while(true) {
+            thread.sleep(10000);
+            try {
+                line := new server_sample();
+                line.t = run_files.now();
+                line.up = (nano_time().value - started) / 1000000000;
+                line.requests = requests.read();
+                line.errors = errors.read();
+                stats := gc.stats();
+                line.memory_mb = stats.memory_in_use / 1048576.0;
+                line.memory_limit_mb = stats.memory_limit / 1048576.0;
+                line.pressure = stats.pressure();
+                line.rss_mb = process_stats.rss_mb();
+                line.threads = process_stats.threads();
+                line.open_files = process_stats.open_things();
+                line.gc_collections = stats.collections;
+                line.gc_full = stats.full_collections;
+                line.gc_longest_ms = stats.longest_pause;
+                line.gc_last_ms = stats.last_pause;
+                line.gc_total_ms = stats.total_pause;
+                line.gc_window_max_ms = gc_watch.take_worst();
+                line.gc_slow_pauses = gc_watch.take_slow();
+                line.cpu_s = process_metrics.cpu_seconds();
+                now := times.snapshot();
+                window := time_histogram.window(now, last);
+                last = now;
+                line.srv_p50 = window.percentile(500);
+                line.srv_p90 = window.percentile(900);
+                line.srv_p99 = window.percentile(990);
+                line.srv_p999 = window.percentile(999);
+                line.srv_max = window.highest();
+                line.status = status_totals();
+                lock(data.guard) {
+                    line.users = data.user_count();
+                    line.posts = data.post_count();
+                    line.follows = data.follows;
+                    line.comments = data.comments;
+                    line.likes = data.likes;
+                    line.sessions = data.session_count();
+                }
+                run_files.append(folder, "server.jsonl", line.to_json());
+            } catch(failed: throwable) {
+                println("sampler: " + failed.get_message());
+            }
+        }
+        return 0;
+    }
+}

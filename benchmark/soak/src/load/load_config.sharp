@@ -1,0 +1,91 @@
+mod soak.load;
+
+import ( std.io )
+
+/**
+ * What a run is told, as `name=value` words after the folder: `soak load <folder> rate=10000 users=1000 seconds=86400`.
+ *
+ *   url          where the server is (http://127.0.0.1:8080)
+ *   rate         requests a second, all together, in the steady phase (10000)
+ *   users        virtual users (1000); each is one account with one connection
+ *   accounts     accounts the server has (5000); users are spread over them
+ *   workers      threads that send (16)
+ *   seconds      how long the run lasts (86400: a day)
+ *   seed         the random numbers' start (1): the same seed makes the same sequence of actions per user
+ *   burst_every, burst_for, burst_x     every `burst_every` seconds the rate is x times as high for `burst_for` seconds (3600, 120, 3; 0: never)
+ *   quiet_every, quiet_for              every `quiet_every` seconds nothing is sent for `quiet_for` seconds (21600, 120; 0: never)
+ *   chaos        seconds between two hostile clients (7; 0: none)
+ *   report       seconds between two lines of load.jsonl (10)
+ *   relogin      cycles after which a user signs in again, and the old token must be refused (400; 0: never)
+ */
+class load_config {
+    folder : string = "";
+    url : string = "http://127.0.0.1:8080";
+    rate : _int64 = 10000;
+    users : _int64 = 1000;
+    accounts : _int64 = 5000;
+    workers : _int64 = 16;
+    seconds : _int64 = 86400;
+    seed : _int64 = 1;
+    burst_every : _int64 = 3600;
+    burst_for : _int64 = 120;
+    burst_x : _int64 = 3;
+    quiet_every : _int64 = 21600;
+    quiet_for : _int64 = 120;
+    chaos : _int64 = 7;
+    report : _int64 = 10;
+    relogin : _int64 = 400;
+
+    /** the words after `soak load`; a word that is not understood ends the program with a message */
+    static def parse(args: string[]) : load_config {
+        config := new load_config();
+        config.folder = args[1];
+        for(i : _int64 = 2; i < sizeof(args); i++) {
+            word : string = args[i];
+            cut : _int64 = io_strings.index_of(word, '=');
+            if(cut <= 0) { throw new illegal_argument_exception("expected name=value, got `" + word + "`"); }
+            name : string = word.substring(0, cut);
+            value : string = word.substring(cut + 1, word.size());
+            if(name == "url") { config.url = value; }
+            else if(name == "rate") { config.rate = number(name, value); }
+            else if(name == "users") { config.users = number(name, value); }
+            else if(name == "accounts") { config.accounts = number(name, value); }
+            else if(name == "workers") { config.workers = number(name, value); }
+            else if(name == "seconds") { config.seconds = number(name, value); }
+            else if(name == "seed") { config.seed = number(name, value); }
+            else if(name == "burst_every") { config.burst_every = number(name, value); }
+            else if(name == "burst_for") { config.burst_for = number(name, value); }
+            else if(name == "burst_x") { config.burst_x = number(name, value); }
+            else if(name == "quiet_every") { config.quiet_every = number(name, value); }
+            else if(name == "quiet_for") { config.quiet_for = number(name, value); }
+            else if(name == "chaos") { config.chaos = number(name, value); }
+            else if(name == "report") { config.report = number(name, value); }
+            else if(name == "relogin") { config.relogin = number(name, value); }
+            else { throw new illegal_argument_exception("unknown setting `" + name + "`"); }
+        }
+        if(config.users > config.accounts) { config.users = config.accounts; }
+        if(config.workers > config.users) { config.workers = config.users; }
+        if(config.workers < 1) { config.workers = 1; }
+        return config;
+    }
+
+    private static def number(name: string, value: string) : _int64 {
+        if(!io_strings.is_int(value)) { throw new illegal_argument_exception(name + " must be a whole number, got `" + value + "`"); }
+        return io_strings.parse_int(value);
+    }
+
+    /** the phase `seconds` into the run: "quiet", "burst" or "steady" */
+    def phase_at(elapsed: _int64) : string {
+        if(quiet_every > 0 && elapsed >= quiet_every && elapsed % quiet_every < quiet_for) { return "quiet"; }
+        if(burst_every > 0 && elapsed >= burst_every && elapsed % burst_every < burst_for) { return "burst"; }
+        return "steady";
+    }
+
+    /** the rate at that moment of the run */
+    def rate_at(elapsed: _int64) : _int64 {
+        phase : string = phase_at(elapsed);
+        if(phase == "quiet") { return 0; }
+        if(phase == "burst") { return rate * burst_x; }
+        return rate;
+    }
+}

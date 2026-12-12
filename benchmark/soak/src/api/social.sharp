@@ -1,0 +1,124 @@
+mod soak.api;
+
+import ( std.json, std.net.api )
+
+/**
+ * THE SOAK TEST'S WEB API: a small social service, written as ONE interface. `@api` writes the client the load
+ * generator uses (`social_api`) and `@server` writes the server (`social_server`, which asks an object of the
+ * interface: server/social_app.sharp), so the two sides cannot say different things.
+ *
+ * Every function that changes something or reads what is private takes the session token in the Authorization
+ * header (`login` gives it).
+ */
+
+@json
+class credentials {
+    name : string = "";
+}
+
+@json
+class sign_in {
+    token : string = "";
+    id : _int64 = 0;
+}
+
+@json
+class account {
+    id : _int64 = 0;
+    name : string = "";
+    bio : string = "";
+    followers : _int64 = 0;
+    following : _int64 = 0;
+    posts : _int64 = 0;
+}
+
+@json
+class profile_change {
+    bio : string = "";
+}
+
+@json
+class new_post {
+    text : string = "";
+}
+
+@json
+class post {
+    id : _int64 = 0;
+    author : _int64 = 0;
+    text : string = "";
+    likes : _int64 = 0;
+    comments : _int64 = 0;
+    created : _int64 = 0;
+}
+
+@json
+class new_comment {
+    text : string = "";
+}
+
+@json
+class comment {
+    id : _int64 = 0;
+    author : _int64 = 0;
+    text : string = "";
+}
+
+@api(base_url: "http://127.0.0.1:8080")
+@server
+@headers({ "Accept: application/json" })
+interface social {
+    @POST("/login")
+    def login(who: credentials) : sign_in;
+
+    @GET("/me")
+    def me(@header("Authorization") token: string) : account;
+
+    @PUT("/me")
+    def change_profile(change: profile_change, @header("Authorization") token: string) : account;
+
+    @GET("/users/{id}")
+    def user(id: _int64) : account?;
+
+    @GET("/users/{id}/posts")
+    def posts_of(id: _int64, limit: _int64) : list<post>;
+
+    @GET("/search/users")
+    def search_users(q: string, limit: _int64) : list<account>;
+
+    @GET("/search/posts")
+    def search_posts(q: string, limit: _int64) : list<post>;
+
+    @GET("/feed")
+    def feed(limit: _int64, @header("Authorization") token: string) : list<post>;
+
+    @POST("/posts") @status(201)
+    def add_post(wanted: new_post, @header("Authorization") token: string) : post;
+
+    @GET("/posts/{id}")
+    def one_post(id: _int64) : post?;
+
+    @DELETE("/posts/{id}")
+    def remove_post(id: _int64, @header("Authorization") token: string);
+
+    @POST("/posts/{id}/likes")
+    def like(id: _int64, @header("Authorization") token: string) : post;
+
+    @DELETE("/posts/{id}/likes")
+    def unlike(id: _int64, @header("Authorization") token: string) : post;
+
+    @POST("/posts/{id}/comments") @status(201)
+    def add_comment(id: _int64, wanted: new_comment, @header("Authorization") token: string) : comment;
+
+    @GET("/posts/{id}/comments")
+    def comments_of(id: _int64) : list<comment>;
+
+    @POST("/following/{id}")
+    def follow(id: _int64, @header("Authorization") token: string) : account;
+
+    @DELETE("/following/{id}")
+    def unfollow(id: _int64, @header("Authorization") token: string) : account;
+
+    @GET("/health")
+    def health() : string;
+}
