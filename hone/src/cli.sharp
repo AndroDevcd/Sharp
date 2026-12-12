@@ -5,12 +5,16 @@ import ( std.io, platform, hone.packages, hone.versions )
 /**
  * THE COMMAND LINE: which command was typed, with what.
  *
- *      hone install <package>[@version]      add a package to the project and download it
- *      hone install                          download everything the project already lists
- *      hone uninstall <package>              take it out
- *      hone update [package]                 the newest version of the same major number (all, with no name)
+ *      ON THIS MACHINE (no project needed):
+ *      hone install <package>[@version]      download it, and what it needs (the newest version when none is named)
+ *      hone uninstall <package>[@version]    take that version off the machine (every version when none is named)
+ *      hone update [package]                 the newest version of what is installed (asks before a new major version)
+ *      hone packages                         everything installed on this machine
+ *      IN A PROJECT:
+ *      hone add <package>[@version]          use an installed package in this project (settings.json and packages.lock)
+ *      hone remove <package>                 stop using it here (it stays installed)
+ *      hone install [--locked]               in a project: download everything its lock lists (a fresh checkout); --locked: the lock is the truth, an error when it disagrees, never written
  *      hone list                             the packages of this project, with what each one needed under it
- *      hone packages                         every package downloaded on this machine
  *      hone link <package> <folder>          use the copy in <folder> instead
  *      hone unlink <package>                 go back to the published one
  *      hone check                            in a package's folder: is it ready to publish?
@@ -24,12 +28,16 @@ class hone_cli {
     static def usage() : string {
         return "hone " + version() + ": packages for Sharp\n"
             + "\n"
-            + "  hone install <package>[@version]   add a package to the project and download it\n"
-            + "  hone install                       download everything the project already lists\n"
-            + "  hone uninstall <package>           take it out\n"
-            + "  hone update [package]              newest version of the same major number (all, with no name)\n"
+            + "  on this machine (no project needed):\n"
+            + "  hone install <package>[@version]   download it, and what it needs (the newest version with no @)\n"
+            + "  hone uninstall <package>[@version] take that version off the machine (all of them with no @)\n"
+            + "  hone update [package]              the newest version of what is installed (asks before a new major version)\n"
+            + "  hone packages                      everything installed on this machine\n"
+            + "  in a project:\n"
+            + "  hone add <package>[@version]       use an installed package here (the newest installed with no @)\n"
+            + "  hone remove <package>              stop using it here (it stays installed)\n"
+            + "  hone install [--locked]            download everything this project's lock lists (--locked: an error when the lock disagrees; never writes it)\n"
             + "  hone list                          the packages of this project, with what each one needed under it\n"
-            + "  hone packages                      every package downloaded on this machine\n"
             + "  hone link <package> <folder>       use the copy in <folder> instead (you are writing the package)\n"
             + "  hone unlink <package>              go back to the published one\n"
             + "  hone check                         in a package's folder: is it ready to publish?\n"
@@ -38,7 +46,7 @@ class hone_cli {
             + "  hone config [get|set|unset] [key] [value]   settings of the tools, such as sharpc.memory 1gb\n"
             + "\n"
             + "  -p <project>                      the project's folder (default: this folder)\n"
-            + "  a package is a GitHub repository: github.com/<owner>/<repo>; a version is a tag v1.2.3";
+            + "  a package is a GitHub repository: github.com/<owner>/<repo> (or just <owner>/<repo>); a version is a tag v1.2.3";
     }
 
     static def version() : string {
@@ -63,6 +71,7 @@ class hone_cli {
     private static def go(args: string[], context: hone_context) {
         project : string = ".";
         use_it : bool = false;
+        locked : bool = false;
         words := new list<string>();
         for(i : _int64 = 0; i < sizeof(args); i++) {
             word : string = args[i];
@@ -78,6 +87,8 @@ class hone_cli {
                 context.verbose = true;
             } else if(word == "--use") {
                 use_it = true;
+            } else if(word == "--locked") {
+                locked = true;
             } else if(word == "--platform") {
                 if(i + 1 >= sizeof(args)) { throw new hone_error("--platform needs a platform: --platform linux-arm64"); }
                 i++;
@@ -109,12 +120,19 @@ class hone_cli {
         commands := new hone_commands(context, project);
         count : _int64 = words.size() - 1;
         if(command == "install") {
-            if(count == 0) { commands.install_all(); }
+            if(count == 0) { commands.install_all(locked); }
+            else if(locked) { throw new hone_error("--locked is for `hone install` with no package: it installs what packages.lock says"); }
             else if(count == 1) { commands.install_package(words.at(1)); }
             else { throw new hone_error("install takes one package: hone install <package>[@version]"); }
         } else if(command == "uninstall") {
-            need(command, count, 1, "<package>");
+            need(command, count, 1, "<package>[@version]");
             commands.uninstall(words.at(1));
+        } else if(command == "add") {
+            need(command, count, 1, "<package>[@version]");
+            commands.add(words.at(1));
+        } else if(command == "remove") {
+            need(command, count, 1, "<package>");
+            commands.remove(words.at(1));
         } else if(command == "update") {
             if(count > 1) { throw new hone_error("update takes one package, or none for all of them: hone update [package]"); }
             if(count == 0) { commands.update(null); } else { commands.update(words.at(1)); }

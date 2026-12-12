@@ -42,7 +42,7 @@ class github_host : package_host {
         }
         status : _int64 = answer!!.status;
         if(status == 404 || status == 401) { throw not_found(address); }
-        if(status == 403 || status == 429) { throw limit_used_up(); }
+        if(status == 403 || status == 429) { throw limit_used_up(answer); }
         if(!answer!!.ok()) { return tags_from_api(address, "github.com answered " + status); }
         return tags_of_refs(answer!!.text());
     }
@@ -105,7 +105,7 @@ class github_host : package_host {
         }
         status : _int64 = answer!!.status;
         if(status == 404) { throw not_found(address); }
-        if(status == 403 || status == 429) { throw limit_used_up(); }
+        if(status == 403 || status == 429) { throw limit_used_up(answer); }
         if(!answer!!.ok()) { throw new hone_error(why + "; the API answered " + status); }
         found := new list<string>();
         listed := answer!!.json();
@@ -128,7 +128,7 @@ class github_host : package_host {
         if(status == 404) {
             throw new hone_error(address.text() + " has no tag `" + tag + "`").with_help("tags are listed at " + base_address + "/" + address.owner + "/" + address.repo + "/tags");
         }
-        if(status == 403 || status == 429) { throw limit_used_up(); }
+        if(status == 403 || status == 429) { throw limit_used_up(answer); }
         if(!answer!!.ok()) { throw new hone_error("github.com answered " + status + " for " + address.text() + " " + tag); }
         unpack(address, tag, answer!!.bytes(), into);
     }
@@ -250,10 +250,23 @@ class github_host : package_host {
             .with_help("is the address right, and the repository public? (only public repositories are supported)");
     }
 
-    private def limit_used_up() : hone_error {
-        if(token == null) {
-            return new hone_error("GitHub's anonymous limit is used up").with_help("try later, or run `hone login` to use your own GitHub token");
+    /** GitHub said no because of how often it was asked: how long to wait, when GitHub says (Retry-After), and what helps */
+    private def limit_used_up(answer: http_response?) : hone_error {
+        wait : string = "";
+        if(answer != null) {
+            after := answer!!.header("Retry-After");
+            if(after != null && after!!.trim().size() > 0) { wait = " - it allows requests again in " + waiting_text(after!!.trim().to_int()); }
         }
-        return new hone_error("GitHub's limit is used up, even with your token").with_help("try again later");
+        if(token == null) {
+            return new hone_error("GitHub's anonymous limit is used up" + wait).with_help("try later, or run `hone login` to use your own GitHub token (5000 requests an hour)");
+        }
+        return new hone_error("GitHub's limit is used up, even with your token" + wait).with_help("try again later");
+    }
+
+    /** "45 seconds", "2 minutes" */
+    static def waiting_text(seconds: _int64) : string {
+        if(seconds < 90) { return "" + seconds + " second" + (seconds == 1 ? "" : "s"); }
+        minutes : _int64 = (seconds + 59) / 60;
+        return "" + minutes + " minutes";
     }
 }

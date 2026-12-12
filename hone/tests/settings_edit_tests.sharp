@@ -134,10 +134,10 @@ tests "hone.settings_editor" {
         app := fx.root + "/hand";
         before := "{\n    \"name\": \"app\",\n    \"native\": { \"flags\": [ \"-O2\", \"-Inative\" ] },\n\n    \"output\": \"app\"\n}";
         file_utils.write_text(app + "/settings.json", before);
-        fx.commands(app).install_package("github.com/a/b");
+        fx.adopt(app, "github.com/a/b");
         expect(file_utils.read_text(app + "/settings.json")).should_be(
             "{\n    \"name\": \"app\",\n    \"native\": { \"flags\": [ \"-O2\", \"-Inative\" ] },\n\n    \"output\": \"app\",\n    \"packages\": {\n        \"github.com/a/b\": \"1.0.0\"\n    }\n}");
-        fx.commands(app).uninstall("github.com/a/b");
+        fx.commands(app).remove("github.com/a/b");
         expect(file_utils.read_text(app + "/settings.json")).should_be(before);
     }
 }

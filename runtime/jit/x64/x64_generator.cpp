@@ -55,6 +55,18 @@ bool X64Generator::generate() {
     labels.resize(count);
     for(Int at = 0; at < count; at++)
         labels[at] = a.newLabel();
+    find_proven_elements();
+    // [LOOP-ALIGN] where a loop begins: the target of a jump back (the same walk as pick_slot_homes' loop depths)
+    loopHead.assign((size_t)count + 1, false);
+    for(Int at = 0; at < count; at += instruction_length(GET_OP(code[at]))) {
+        const uint32_t word = code[at];
+        const int o = GET_OP(word);
+        Int target = -1;
+        if(o == Opcode::JMP || o == Opcode::JE || o == Opcode::JNE) target = GET_Da(word);
+        else if(((o >= Opcode::JLT_S && o <= Opcode::DJNE_S) || o == Opcode::JNZ_S || o == Opcode::JZ_S || o == Opcode::JNULL_S
+                 || (o >= Opcode::JLT_K && o <= Opcode::DJNE_K)) && at + 1 < count) target = (int32_t)code[at + 1];
+        if(target >= 0 && target <= at) loopHead[(size_t)target] = true;
+    }
 
     directEntry = a.newLabel();
     doorEntry = a.newLabel();
@@ -71,6 +83,10 @@ bool X64Generator::generate() {
     declineFromRegisters = a.newLabel();
     callNotFinished = a.newLabel();
 
+    // FOR MEASURING: SHARP_X64_SHIFT=n puts n nops in front of everything, so every loop of the function lands n bytes further on
+    // (where a loop lies in the fetch lines changes its speed by up to 20 %, whatever the code is: compare the average of several shifts)
+    static const int shift = getenv("SHARP_X64_SHIFT") ? atoi(getenv("SHARP_X64_SHIFT")) : 0;
+    for(int i = 0; i < shift; i++) a.nop();
     pick_slot_homes();
     decide_tracking();                          // [REG-TRACK] register_tracking.cpp
     factWasWrong = a.newLabel();
@@ -87,6 +103,9 @@ bool X64Generator::generate() {
             if(enteredFromElsewhere[(size_t)pc]) forget_everything();
             knownAtStart[(size_t)pc] = known;
         }
+        // [LOOP-ALIGN] a loop that begins in the middle of a fetch line runs slower than the same code that does not (measured: the
+        // same machine code, 0.37 and 0.73 ns an element); the few nops in front are run once, on the way in
+        if(loopHead[(size_t)pc] && loop_alignment() > 0) a.align(asmjit::AlignMode::kCode, (uint32_t)loop_alignment());
         a.bind(labels[pc]);
         if(!emit_instruction())
             return false;
@@ -106,6 +125,47 @@ bool X64Generator::generate() {
     emit_exception();
     emit_exits();
     return true;
+}
+
+/**
+ * [PROVEN-ELEMENT] Which element instructions follow a PROVEN_ELEMENT nop (opcode.h). The nop must be an instruction
+ * of its own - not the second word of one, and not a number of a VTAB_S table, which sits in the same bits.
+ */
+void X64Generator::find_proven_elements() {
+    provenElement.assign((size_t)count + 1, false);
+    if(unchecked_mode() == 0) return;
+    std::vector<bool> tableWord((size_t)count + 1, false);
+    for(Int at = 0; at < count; at += instruction_length(GET_OP(code[at]))) {
+        if(GET_OP(code[at]) != Opcode::VTAB_S || at + 4 >= count) continue;
+        const Int entries = (Int)(uint32_t)code[at + 3];
+        for(Int i = 0; i < entries && at + 5 + i < count; i++) tableWord[(size_t)(at + 5 + i)] = true;
+    }
+    for(Int at = 1; at < count; at++) {
+        if(!starts[(size_t)at] || !starts[(size_t)(at - 1)] || tableWord[(size_t)(at - 1)]) continue;
+        const int o = GET_OP(code[at]);
+        if(o < Opcode::ALOAD8_S || o > Opcode::ASTORE64_S) continue;
+        const uint32_t before = (uint32_t)code[at - 1];
+        if(GET_OP(before) == Opcode::NOP && (before >> 8) == Opcode::PROVEN_ELEMENT) provenElement[(size_t)at] = true;
+    }
+}
+
+int X64Generator::loop_alignment() {
+    static const int bytes = [] {
+        const char *text = getenv("SHARP_X64_LOOP_ALIGN");
+        return text == nullptr ? 0 : atoi(text);
+    }();
+    return bytes;
+}
+
+int X64Generator::unchecked_mode() {
+    static const int mode = [] {
+        const char *text = getenv("SHARP_X64_UNCHECKED");
+        if(text == nullptr) return 1;
+        if(text[0] == '0') return 0;
+        if(text[0] == 'c') return 2;
+        return 1;
+    }();
+    return mode;
 }
 
 /** take the instruction at `pc` apart (the interpreter's single_arg, dual_arg1 ... macros) */
@@ -345,8 +405,8 @@ void X64Generator::from_agreed_registers() {
 // by pick_slot_homes(), inner loops first - get a CPU register each for as long as the function's
 // machine code runs:
 //
-//      r8 r9 r10 r11           four slots used as whole numbers
-//      xmm2 xmm3 xmm4 xmm5     four slots used as decimals
+//      r8 r9 r10 r11           four slots used as whole numbers (rsi, rdi: six, see below)
+//      xmm2 .. xmm11          ten slots used as decimals (on Windows xmm6 .. xmm11 are saved by the C++ door: [TEN-DECIMALS])
 //
 // THE HOME OWNS THE NUMBER while the function's machine code runs: a write goes to the home only
 // (store_slot, store_slot_decimal, store_slot_constant), and the slot in memory is behind until

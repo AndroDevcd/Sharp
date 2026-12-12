@@ -116,6 +116,18 @@ void X64Generator::slot_object_or_throw(Int slot) {
 
 /** ... and rcx = the index in slot `index`, inside the array or the bounds exception */
 void X64Generator::slot_element_or_throw(Int array, Int index) {
+    if(is_proven_element()) {                   // [PROVEN-ELEMENT] (opcode.h): nothing to test, or in check mode a ud2
+        a.mov(rax, local_object(array));
+        a.emit(x86::Inst::kIdMov, rcx, slot_operand(index));
+        if(unchecked_mode() == 2) {
+            a.test(rax, rax);
+            a.jz(factWasWrong);
+            a.mov(x86::edx, x86::dword_ptr(rax, OBJECT_COUNT_OFFSET));
+            a.cmp(rcx, rdx);
+            a.jae(factWasWrong);
+        }
+        return;
+    }
     slot_object_or_throw(array);
     a.emit(x86::Inst::kIdMov, rcx, slot_operand(index));
     a.mov(x86::edx, x86::dword_ptr(rax, OBJECT_COUNT_OFFSET));

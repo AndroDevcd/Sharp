@@ -99,6 +99,8 @@ const MAX_ROUNDS : _int64 = 8;
 const MAX_INLINE_ROUNDS : _int64 = 3;
 /** how many times loop-invariant code motion looks at one function (each time one loop level further out) */
 const MAX_INVARIANT_ROUNDS : _int64 = 3;
+/** how many loops of one function get a guard and a copy (array-guards) */
+const MOST_GUARDED_LOOPS : _int64 = 8;
 /** a function larger than this is left as it is: its analyses would cost more than they give */
 const MAX_OPTIMIZED_INSTRUCTIONS : _int64 = 40000;
 
@@ -444,7 +446,7 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         for(i : _int64 = 0; i < chosen.size(); i++) {
             for(round : _int64 = 0; round < MAX_INVARIANT_ROUNDS; round++) {
                 started : _int64 = now();
-                moved : _int64 = move_loop_invariants(kept.at(i));
+                moved : _int64 = move_loop_invariants(kept.at(i), 0);
                 report.took("loop-invariants", started);
                 if(moved == 0) { break; }
                 report.count("loop-invariants", moved, 0);
@@ -525,6 +527,25 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         }
     }
 
+    // ---- a loop that reads and writes arrays at positions made from its counter looks at the arrays once, in
+    // front of it: a guard, and a copy of the loop whose elements need no test (before rotation: it wants the
+    // test at the top; after the passes that remove or fold loops, which would only make it copy for nothing)
+    if(settings.runs("array-guards")) {
+        for(i : _int64 = 0; i < chosen.size(); i++) {
+            for(round : _int64 = 0; round < MOST_GUARDED_LOOPS; round++) {
+                started : _int64 = now();
+                versioned : _int64 = guard_array_loops(kept.at(i));
+                report.took("array-guards", started);
+                if(versioned == 0) { break; }
+                report.count("array-guards", versioned, 0);
+                show_trace(passes, chosen.at(i).ir!!, "array-guards");
+                // (no local passes now: the copy's exit label stays right behind its jump back, which loop rotation
+                //  looks for, and what was made is in the form the passes leave it)
+                changed.replace(i, 1);
+            }
+        }
+    }
+
     // ---- loops: the test to the bottom
     if(settings.runs("loop-rotation")) {
         for(i : _int64 = 0; i < chosen.size(); i++) {
@@ -548,13 +569,29 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
                 // body runs: what the body begins with can move there now (loop_rotation.sharp)
                 for(round : _int64 = 0; rotation.guarded > 0 && round < MAX_INVARIANT_ROUNDS; round++) {
                     started = now();
-                    moved : _int64 = move_loop_invariants(kept.at(i));
+                    moved : _int64 = move_loop_invariants(kept.at(i), 0);
                     report.took("loop-invariants", started);
                     if(moved == 0) { break; }
                     report.count("loop-invariants", moved, 0);
                     show_trace(passes, code, "loop-invariants (after the guards)");
                     run_local_passes(kept.at(i), passes, report);
                 }
+                changed.replace(i, 1);
+            }
+        }
+    }
+
+    // ---- a decimal constant a loop uses is made once in front of the loop, not in every round (after the
+    // passes that change a loop's shape: unrolling and rotation copy the constants too)
+    if(settings.runs("loop-constants")) {
+        for(i : _int64 = 0; i < chosen.size(); i++) {
+            started : _int64 = now();
+            moved : _int64 = move_loop_invariants(kept.at(i), 1);
+            report.took("loop-constants", started);
+            if(moved > 0) {
+                report.count("loop-constants", moved, 0);
+                show_trace(passes, chosen.at(i).ir!!, "loop-constants");
+                run_local_passes(kept.at(i), passes, report);
                 changed.replace(i, 1);
             }
         }

@@ -61,9 +61,61 @@ class package_cache {
         return download(host, address, version);
     }
 
-    /** take a version out of the cache */
+    /** every version in the cache, in name order (the folders are `<site>/<owner>/<repo>/<version>`; a folder that starts with a dot is a download in progress) */
+    def installed() : list<cached_version> {
+        found := new list<cached_version>();
+        top := new file(root);
+        if(!top.is_directory()) { return found; }
+        foreach(site in top.list_files()) {
+            if(!site.is_directory() || site.name().starts_with(".")) { continue; }
+            foreach(owner in site.list_files()) {
+                if(!owner.is_directory()) { continue; }
+                foreach(repo in owner.list_files()) {
+                    if(!repo.is_directory()) { continue; }
+                    foreach(version in repo.list_files()) {
+                        if(!version.is_directory() || version.name().starts_with(".")) { continue; }
+                        found.add(new cached_version(site.name() + "/" + owner.name() + "/" + repo.name(), version.name(), version.path));
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
+    /** the versions of one package that are in the cache */
+    def versions_of(address: package_address) : list<semver> {
+        found := new list<semver>();
+        foreach(item in installed()) {
+            if(item.address != address.text()) { continue; }
+            parsed := semver.parse(item.version);
+            if(parsed != null) { found.add(parsed!!); }
+        }
+        return found;
+    }
+
+    /** take a version out of the cache, and the folders of the package that are empty then */
     def remove(address: package_address, version: string) {
         file_utils.delete_tree(folder_of(address, version));
+        place : string = root + "/" + address.text();
+        for(level : _int64 = 0; level < 3; level++) {
+            folder := new file(place);
+            if(!folder.is_directory() || folder.list_files().size() > 0) { return; }
+            file_utils.delete_tree(place);
+            place = path.parent(place);
+        }
+    }
+}
+
+/** one version of a package that is in the cache: `github.com/owner/repo`, `1.2.0`, and the folder it is in */
+class cached_version {
+    address : string;
+    version : string;
+    folder : string;
+
+    cached_version(address: string, version: string, folder: string) {
+        self->address = address;
+        self->version = version;
+        self->folder = folder;
     }
 }
 

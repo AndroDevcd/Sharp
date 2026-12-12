@@ -11,6 +11,8 @@ class loaded_package {
     sha256 : string = "";
     /** a link: the folder is the person's own, not a download, and there is no hash */
     linked : bool = false;
+    /** the version is not in the cache and the resolver was told it may be missing (hone list): nothing is known of its needs */
+    missing : bool = false;
     /** the packages it needs: address to the version it asks for */
     dependencies : dictionary<string, string> = new dictionary<string, string>();
 
@@ -58,16 +60,18 @@ class resolution {
         return null;
     }
 
-    /** the lock this answer makes: a line for every package that is downloaded; a link keeps the line it had */
+    /** the lock this answer makes: a line for every package that is downloaded; a link, or a package that is not installed here, keeps the line it had */
     def to_lock(before: dictionary<string, lock_entry>) : list<lock_entry> {
         made := new list<lock_entry>();
         foreach(item in items) {
             address : string = item.package.address.text();
-            if(item.package.linked) {
+            if(item.package.linked || item.package.missing) {
                 kept := before.at(address);
                 if(kept != null) { made.add(kept!!); }
             } else {
-                made.add(new lock_entry(address, item.package.version.text(), item.package.sha256));
+                line := new lock_entry(address, item.package.version.text(), item.package.sha256);
+                line.url = item.package.address.web_address(line.version);
+                made.add(line);
             }
         }
         return made;
@@ -90,7 +94,7 @@ class resolution {
  * stops, the higher version becomes the least that may be chosen (`floors`), and the pass starts again (what the
  * lower version needed is then not asked for). The floors only go up, so it ends.
  *
- * Nothing in the project is changed here; what the resolver does touch is the cache (downloads) and the memory.
+ * Nothing in the project is changed here. It downloads into the cache only when told to (`downloads`: hone install, hone update, and the restore of a lock); otherwise a package that is not installed is an error that says which `hone install` to run (`missing_ok`: hone list shows it instead).
  */
 class resolver {
     private context : hone_context;
@@ -102,6 +106,10 @@ class resolver {
     private floors : dictionary<string, semver> = new dictionary<string, semver>();
     /** the packages already unpacked and read: "address@version" */
     private known : dictionary<string, loaded_package> = new dictionary<string, loaded_package>();
+    /** true: a package that is not in the cache is downloaded (hone install, hone update); false: it is an error that says what to install */
+    downloads : bool = false;
+    /** true: a package that is not in the cache is carried as `missing` instead of an error (hone list shows it) */
+    missing_ok : bool = false;
 
     resolver(context: hone_context, files: project_files, locked: dictionary<string, lock_entry>, links: dictionary<string, string>) {
         self->context = context;
@@ -195,9 +203,16 @@ class resolver {
         folder : string = "";
         if(context.cache.has(address, version.text())) {
             folder = context.cache.folder_of(address, version.text());
-        } else {
+        } else if(downloads) {
             folder = context.cache.download(context.host, address, version.text());
             fresh = true;
+        } else if(missing_ok) {
+            absent := new loaded_package(address, version, "");
+            absent.missing = true;
+            return absent;
+        } else {
+            throw new hone_error(name + " " + version.text() + " is not installed")
+                .with_help("hone install " + name + "@" + version.text());
         }
         hash : string = tree_hash.of(folder);
         entry := locked.at(name);

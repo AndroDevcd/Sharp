@@ -57,7 +57,14 @@ void X64Generator::emit_entry() {
 #endif
     // 6 pushes + the return address = 56 bytes; 8 more make rsp a multiple of 16
     // (those 8 bytes hold the call's place in the list of callers while the body runs: [LAZY-STATE])
+#ifdef _WIN32
+    // ... and xmm6 .. xmm11, which belong to the caller on Windows and are the decimal homes of the body ([TEN-DECIMALS]):
+    // 6 x 16 bytes above the 8-byte slot, which stays at [rsp] (return_to_cpp reads it there). 8 + 96 keeps rsp a multiple of 16.
+    a.sub(x86::rsp, 8 + 16 * WINDOWS_SAVED_XMM);
+    for(int i = 0; i < WINDOWS_SAVED_XMM; i++) a.movups(x86::xmmword_ptr(x86::rsp, 8 + 16 * i), x86::xmm(6 + i));
+#else
     a.sub(x86::rsp, 8);
+#endif
 
 #ifdef _WIN32
     a.mov(THREAD, rcx);                 // Windows hands over (thread, fun, registers) in rcx, rdx, r8
@@ -117,10 +124,13 @@ void X64Generator::emit_entry() {
 #endif
 
     a.bind(wrapperExit);
-    a.add(x86::rsp, 8);
 #ifdef _WIN32
+    for(int i = 0; i < WINDOWS_SAVED_XMM; i++) a.movups(x86::xmm(6 + i), x86::xmmword_ptr(x86::rsp, 8 + 16 * i));
+    a.add(x86::rsp, 8 + 16 * WINDOWS_SAVED_XMM);
     a.pop(x86::rdi);
     a.pop(x86::rsi);
+#else
+    a.add(x86::rsp, 8);
 #endif
     a.pop(x86::r15);
     a.pop(x86::r14);

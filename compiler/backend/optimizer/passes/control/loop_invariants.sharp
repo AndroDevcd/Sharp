@@ -63,8 +63,19 @@ import (
  *      The method is the textbook's (the dragon book 9.5; Muchnick 13.2);
  *      LLVM's LICM does it on SSA form with the same two questions:
  *      "is it invariant" and "is it safe to run before the loop".
+ *
+ * DECIMAL CONSTANTS (`constants` = 1, the pass "loop-constants", last before the slots are packed): a decimal
+ * constant written into a temporary inside a loop is built again in every round (`ldc` and a move into the slot:
+ * two instructions, one of them from a whole-number register to a decimal one). This mode moves ONLY those, and each
+ * distinct value once: the constants of a loop that are the same share one slot, and a loop hoists at most
+ * MOST_HOISTED_CONSTANTS different ones (every one is a slot that lives through the whole loop). The
+ * constant must be a TEMPORARY value (is_temporary_value: used and written over again within its block, or dead at its end);
+ * what a variable is set to stays. Where the constant was a copy is left, which copy propagation takes away. The ordinary
+ * run leaves constants where they are: copy propagation could put them back at once.
  */
-def move_loop_invariants(analyses: function_analyses) : _int64 {
+const MOST_HOISTED_CONSTANTS : _int64 = 8;
+
+def move_loop_invariants(analyses: function_analyses, constants: _int64) : _int64 {
     code := analyses.code;
     if(code.tries.size() > 0) { return 0; }
     graph := analyses.graph();
@@ -86,6 +97,10 @@ def move_loop_invariants(analyses: function_analyses) : _int64 {
     // ---- per loop: is each of its instructions invariant, and may it move?
     moved_to := new _int64[total + 1];              // per instruction: the loop it moves out of, -1 stays
     for(i : _int64 = 0; i < total; i++) { moved_to[i] = 0 - 1; }
+    same_as := new _int64[total + 1];               // constants: the earlier instruction of the loop with the same value, -1 none
+    for(i : _int64 = 0; i < total; i++) { same_as[i] = 0 - 1; }
+    liveness_of : liveness? = null;                 // constants: which slots are still wanted at the end of a block
+    if(constants == 1) { liveness_of = analyses.live(); }
     not_null : not_null_facts? = null;             // made when the first field read asks
     written := new slot_set(code.slot_count());
     in_loop := new _int64[blocks + 1];
@@ -113,6 +128,13 @@ def move_loop_invariants(analyses: function_analyses) : _int64 {
             begins_the_loop : _int64 = b == header;
             for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
                 made := code.instructions.at(i);
+                if(constants == 1) {
+                    if(made.kind == IR_DECIMAL_CONSTANT && made.target >= 0 && is_temporary_value(code, graph, liveness_of!!, b, i)) {
+                        moved_to[i] = l;
+                        found++;
+                    }
+                    continue;
+                }
                 if(is_expression(code, made) && made.in_range == 0 && is_invariant(code, made, written, writers)) {
                     safe : _int64 = never_raises_and_ends(made);
                     if(safe == 0 && made.kind == IR_GET_FIELD && made.first >= 0) {
@@ -130,12 +152,59 @@ def move_loop_invariants(analyses: function_analyses) : _int64 {
             }
         }
     }
+    if(constants == 1 && found > 0) {
+        // the same value in one loop is one slot (a zero is never shared: +0 and -0 are not the same number);
+        // a loop moves at most MOST_HOISTED_CONSTANTS different values, the first ones in the code's order
+        for(l : _int64 = 0; l < forest.count; l++) {
+            distinct : _int64 = 0;
+            for(i : _int64 = 0; i < total; i++) {
+                if(moved_to[i] != l) { continue; }
+                value : decimal = code.instructions.at(i).real;
+                for(j : _int64 = 0; j < i && same_as[i] < 0; j++) {
+                    if(moved_to[j] == l && same_as[j] < 0 && value != 0 && code.instructions.at(j).real == value) { same_as[i] = j; }
+                }
+                if(same_as[i] >= 0) { continue; }
+                if(distinct < MOST_HOISTED_CONSTANTS) { distinct++; }
+                else { moved_to[i] = 0 - 1; found--; }
+            }
+        }
+    }
+    // constants: made at the end of each block outside the loop that leads into its header (a loop already turned
+    // around has its test at the bottom, which the body falls into: in front of the header would be inside the loop)
+    entry_block := new number_list();
+    entry_loop := new number_list();
+    if(constants == 1 && found > 0) {
+        for(l : _int64 = 0; l < forest.count; l++) {
+            if(moves_something(moved_to, total, l) == 0) { continue; }
+            header : _int64 = forest.headers.at(l);
+            first_here : _int64 = entry_block.count;
+            usable : _int64 = 1;
+            for(k : _int64 = graph.first_predecessor[header]; k < graph.first_predecessor[header + 1]; k++) {
+                p : _int64 = graph.predecessors[k];
+                if(forest.has(l, p) == 1) { continue; }
+                last := code.instructions.at(graph.ends[p] - 1);
+                // (entered by a jump, or by falling in: anything else is not a place to put code)
+                if(is_jump(last) == 0 && graph.falls_to[p] != header) { usable = 0; }
+                if(graph.ends_in_table(p) == 1) { usable = 0; }
+                entry_block.add(p);
+                entry_loop.add(l);
+            }
+            if(entry_block.count == first_here || usable == 0) {
+                entry_block.count = first_here;
+                entry_loop.count = first_here;
+                for(i : _int64 = 0; i < total; i++) {
+                    if(moved_to[i] == l) { moved_to[i] = 0 - 1; found--; }
+                }
+            }
+        }
+    }
     if(found == 0) { return 0; }
 
     // ---- the code again: in front of each header what moves out of its loop; where it was, a copy
     own_slot := new _int64[total + 1];
     for(i : _int64 = 0; i < total; i++) {
         if(moved_to[i] < 0) { continue; }
+        if(same_as[i] >= 0) { own_slot[i] = own_slot[same_as[i]]; continue; }
         own_slot[i] = code.slot_kinds.count;
         code.slot_kinds.add(code.slot_kinds.at(code.instructions.at(i).target));
     }
@@ -148,7 +217,7 @@ def move_loop_invariants(analyses: function_analyses) : _int64 {
     made_list := new list<ir_instruction>();
     for(b : _int64 = 0; b < blocks; b++) {
         l : _int64 = loop_of_header[b];
-        if(l >= 0 && moves_something(moved_to, total, l)) {
+        if(constants == 0 && l >= 0 && moves_something(moved_to, total, l)) {
             top := code.instructions.at(graph.starts[b]);
             if(top.kind == IR_LABEL) {
                 new_label[l] = code.label_count;
@@ -158,14 +227,19 @@ def move_loop_invariants(analyses: function_analyses) : _int64 {
                 made_list.add(entry);
             }
             for(i : _int64 = 0; i < total; i++) {
-                if(moved_to[i] != l) { continue; }
+                if(moved_to[i] != l || same_as[i] >= 0) { continue; }
                 out := copy_of_instruction(code.instructions.at(i));
                 out.target = own_slot[i];
                 made_list.add(out);
             }
         }
+        entering : _int64 = constants == 1 && graph.ends[b] > graph.starts[b] && is_entry_block(entry_block, b) == 1;
         for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
             made := code.instructions.at(i);
+            if(entering == 1 && i == graph.ends[b] - 1 && is_jump(made) == 1) {
+                add_constants_of_loops_entered(code, entry_block, entry_loop, b, moved_to, same_as, own_slot, made_list);
+                entering = 0;
+            }
             if(moved_to[i] >= 0) {
                 copy := new ir_instruction(IR_COPY);
                 copy.target = made.target;
@@ -176,6 +250,7 @@ def move_loop_invariants(analyses: function_analyses) : _int64 {
                 made_list.add(made);
             }
         }
+        if(entering == 1) { add_constants_of_loops_entered(code, entry_block, entry_loop, b, moved_to, same_as, own_slot, made_list); }
     }
     // (the jumps are sent on after the list is made: `new_label` is only complete now)
     for(b : _int64 = 0; b < blocks; b++) {
@@ -196,6 +271,42 @@ def move_loop_invariants(analyses: function_analyses) : _int64 {
     code.instructions = made_list;
     analyses.changed();
     return found;
+}
+
+/**
+ * Is the value instruction `i` (of block `b`) writes only a temporary: the slot is written again in the same block, or is
+ * not read after the block? (A variable's value, which a later round or a later block reads, is not.)
+ */
+def is_temporary_value(code: ir_function, graph: flow_graph, facts: liveness, b: _int64, i: _int64) : _int64 {
+    target : _int64 = slot_written(code.instructions.at(i));
+    for(j : _int64 = i + 1; j < graph.ends[b]; j++) {
+        if(slot_written(code.instructions.at(j)) == target) { return 1; }
+    }
+    return facts.out_of(b).has(target) == 0;
+}
+
+/** is block `b` one that leads into a loop from outside (in `entry_block`)? */
+def is_entry_block(entry_block: number_list, b: _int64) : _int64 {
+    for(k : _int64 = 0; k < entry_block.count; k++) {
+        if(entry_block.at(k) == b) { return 1; }
+    }
+    return 0;
+}
+
+/** the constants of every loop block `b` leads into: made here, once for each value */
+def add_constants_of_loops_entered(code: ir_function, entry_block: number_list, entry_loop: number_list, b: _int64,
+                                   moved_to: _int64[], same_as: _int64[], own_slot: _int64[], made_list: list<ir_instruction>) {
+    total : _int64 = code.instructions.size();
+    for(k : _int64 = 0; k < entry_block.count; k++) {
+        if(entry_block.at(k) != b) { continue; }
+        l : _int64 = entry_loop.at(k);
+        for(i : _int64 = 0; i < total; i++) {
+            if(moved_to[i] != l || same_as[i] >= 0) { continue; }
+            out := copy_of_instruction(code.instructions.at(i));
+            out.target = own_slot[i];
+            made_list.add(out);
+        }
+    }
 }
 
 /** does anything move out of loop `l`? */

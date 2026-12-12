@@ -125,12 +125,12 @@ const int SLOT_HOME_COUNT = 4;
 // ... and six whole numbers in a function that takes rsi and rdi for its numbers too: its two VM
 // registers then live in the register array ("SIX WHOLE NUMBERS" in x64_generator.cpp)
 const int MOST_WHOLE_HOMES = 6;
-// (decimals have more registers to live in where the system lets a function use them freely: on
-//  Windows xmm6 and up belong to the caller, and saving them would cost every entry and exit)
-#ifdef _WIN32
-const int DECIMAL_HOME_COUNT = 4;
-#else
+// ... and ten decimals, xmm2 .. xmm11 [TEN-DECIMALS]. On Windows xmm6 .. xmm15 belong to the caller: the C++ door
+// (sections/entry.cpp) saves xmm6 .. xmm11 when it is entered from C++ and puts them back when it returns, once per
+// entry from C++ - a call from one compiled function to another saves nothing. (C++ itself keeps them across a call out.)
 const int DECIMAL_HOME_COUNT = 10;
+#ifdef _WIN32
+const int WINDOWS_SAVED_XMM = 6;        // xmm6 .. xmm11
 #endif
 
 // ---- our slot in the machine frame (sections/entry.cpp) ----
@@ -275,6 +275,13 @@ private:
     std::vector<register_facts> knownAtStart;   // per pc: what is known when its instruction starts
     asmjit::Label factWasWrong;                // ud2 - only reached if a fact turns out wrong
 
+    // ---- elements the compiler proved (opcode.h, PROVEN_ELEMENT): no null test, no length test [PROVEN-ELEMENT] ----
+    std::vector<bool> loopHead;                 // per pc: the target of a jump back: where a loop begins [LOOP-ALIGN]
+    static int loop_alignment();                // SHARP_X64_LOOP_ALIGN (bytes; default 0 = off: a tool for measuring how much the place of a loop matters)
+    std::vector<bool> provenElement;            // per pc: the element instruction there follows a PROVEN_ELEMENT nop
+    void find_proven_elements();
+    bool is_proven_element() const { return (size_t)pc < provenElement.size() && provenElement[(size_t)pc]; }
+    static int unchecked_mode();                // SHARP_X64_UNCHECKED: 1 on (default), 0 off, 2 check
     void decide_tracking();
     void find_entry_points();
     void forget_everything();

@@ -354,6 +354,14 @@ public:
     //                          (signed): so everything that walks a function still sees only instructions,
     //                          and running on from VTAB_S passes over them. No jump is made at all.
     static const uint8_t VTAB_S       = 0xfa;
+    // ---- an element that needs no check ---------------------------------------------
+    //      A NOP whose 24 free bits hold PROVEN_ELEMENT, right before an element instruction (ALOAD8_S ..
+    //      ALOAD64_S, ASTORE8_S .. ASTORE64_S), says: the compiler has PROVEN that the array is not null and the
+    //      position is inside it (compiler/backend/optimizer: bounds-checks, array-guards). The interpreter runs the
+    //      NOP and checks as ever; the x64 machine-code compiler leaves the null test and the length test out
+    //      (SHARP_X64_UNCHECKED=0: checks everywhere; =check: the checks stay and a wrong proof is a crash).
+    //      (A NOP of a VTAB_S table holds a number of its own in the same bits: those words are never taken for it.)
+    static const uint32_t PROVEN_ELEMENT = 0x7a5e1d;
     // ---- a division by a number written in the program ------------------------------
     //      IDIV_S d, a; k      fp[d] = fp[a] / k on whole numbers, toward zero     (k: the second word)
     //      IMOD_S d, a; k      fp[d] = fp[a] % k

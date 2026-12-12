@@ -1,0 +1,240 @@
+mod suite.jit.optimizer_inline_arithmetic;
+
+import ( std.testing )
+
+/**
+ * Functions that only compute, longer than the usual inlining limit (14 operations) and at most 40, are copied into a call that
+ * stands in a loop (the optimizer's INLINE_IN_LOOPS_ONLY, passes/calls/inline_calls.sharp) and left a call everywhere else. Every
+ * function here has a twin marked @unoptimized, which is never copied anywhere: the results of the two must be the same, in the
+ * loop and out of it, and so must the exception that comes out of one when an operation in it raises.
+ */
+
+def popcount(x: _int64) : _int64 {
+    c : _int64 = x - ((x >> 1) & 0x55555555);
+    c = (c & 0x33333333) + ((c >> 2) & 0x33333333);
+    c = (c + (c >> 4)) & 0x0F0F0F0F;
+    c = c + (c >> 8);
+    c = c + (c >> 16);
+    return c & 63;
+}
+
+@unoptimized
+def popcount_twin(x: _int64) : _int64 {
+    c : _int64 = x - ((x >> 1) & 0x55555555);
+    c = (c & 0x33333333) + ((c >> 2) & 0x33333333);
+    c = (c + (c >> 4)) & 0x0F0F0F0F;
+    c = c + (c >> 8);
+    c = c + (c >> 16);
+    return c & 63;
+}
+
+/** a decimal polynomial with a branch */
+def curve(x: decimal) : decimal {
+    a : decimal = x * x * 0.5 - x * 3.0 + 7.25;
+    b : decimal = a * x - a * 0.125 + x * x * x * 0.0625;
+    c : decimal = b - a * 2.0 + 1.5 * x;
+    if(c < 0) { c = 0 - c; }
+    d : decimal = c * 0.5 + b * 0.25 - a * 0.125;
+    return d + x * 0.015625 - 3.5;
+}
+
+@unoptimized
+def curve_twin(x: decimal) : decimal {
+    a : decimal = x * x * 0.5 - x * 3.0 + 7.25;
+    b : decimal = a * x - a * 0.125 + x * x * x * 0.0625;
+    c : decimal = b - a * 2.0 + 1.5 * x;
+    if(c < 0) { c = 0 - c; }
+    d : decimal = c * 0.5 + b * 0.25 - a * 0.125;
+    return d + x * 0.015625 - 3.5;
+}
+
+/** a division in the middle: by zero it raises */
+def mix_divide(a: _int64, b: _int64) : _int64 {
+    p : _int64 = a * 31 + b * 17 + 5;
+    q : _int64 = (p ^ (p >> 3)) + a;
+    r : _int64 = q / b;
+    s : _int64 = (r * 7 + q % 11) ^ (b << 2);
+    t : _int64 = s + p - q + r;
+    u : _int64 = (t & 0xffff) + (s >> 4) - (a | b);
+    return u * 3 + t % 13 - r;
+}
+
+@unoptimized
+def mix_divide_twin(a: _int64, b: _int64) : _int64 {
+    p : _int64 = a * 31 + b * 17 + 5;
+    q : _int64 = (p ^ (p >> 3)) + a;
+    r : _int64 = q / b;
+    s : _int64 = (r * 7 + q % 11) ^ (b << 2);
+    t : _int64 = s + p - q + r;
+    u : _int64 = (t & 0xffff) + (s >> 4) - (a | b);
+    return u * 3 + t % 13 - r;
+}
+
+/** reads two elements of an array: null raises, a position outside it raises */
+def two_of(a: _int64[], i: _int64) : _int64 {
+    x : _int64 = a[i];
+    y : _int64 = a[i + 1];
+    p : _int64 = x * 3 + y * 5 + (x ^ y);
+    q : _int64 = (p << 2) - (p >> 1) + x;
+    r : _int64 = q * 7 - y * 3 + (p & 255);
+    s : _int64 = (r ^ q) + (p | 1);
+    return s - (s >> 3) + x * y % 97;
+}
+
+@unoptimized
+def two_of_twin(a: _int64[], i: _int64) : _int64 {
+    x : _int64 = a[i];
+    y : _int64 = a[i + 1];
+    p : _int64 = x * 3 + y * 5 + (x ^ y);
+    q : _int64 = (p << 2) - (p >> 1) + x;
+    r : _int64 = q * 7 - y * 3 + (p & 255);
+    s : _int64 = (r ^ q) + (p | 1);
+    return s - (s >> 3) + x * y % 97;
+}
+
+def outcome(body: ()()) : string {
+    try { body(); } catch(e: exception) { return "threw: " + e.get_message(); }
+    return "ok";
+}
+
+class box { total : _int64 = 0; text : string = ""; }
+
+def sum_popcounts(n: _int64) : _int64 {
+    total : _int64 = 0;
+    x : _int64 = 2463534242;
+    for(i : _int64 = 0; i < n; i++) {
+        x = (x ^ (x << 13)) & 0xFFFFFFFF;
+        x = x ^ (x >> 17);
+        x = (x ^ (x << 5)) & 0xFFFFFFFF;
+        total += popcount(x);
+    }
+    return total;
+}
+
+@unoptimized
+def sum_popcounts_twin(n: _int64) : _int64 {
+    total : _int64 = 0;
+    x : _int64 = 2463534242;
+    for(i : _int64 = 0; i < n; i++) {
+        x = (x ^ (x << 13)) & 0xFFFFFFFF;
+        x = x ^ (x >> 17);
+        x = (x ^ (x << 5)) & 0xFFFFFFFF;
+        total += popcount_twin(x);
+    }
+    return total;
+}
+
+def sum_curve(n: _int64) : decimal {
+    s : decimal = 0;
+    for(i : _int64 = 0; i < n; i++) { s += curve(i * 0.25 - 40.0); }
+    return s;
+}
+
+@unoptimized
+def sum_curve_twin(n: _int64) : decimal {
+    s : decimal = 0;
+    for(i : _int64 = 0; i < n; i++) { s += curve_twin(i * 0.25 - 40.0); }
+    return s;
+}
+
+/** the same call out of any loop: it stays a call, and gives the same answer */
+def once(x: _int64) : _int64 { return popcount(x) * 2 + popcount(x >> 7); }
+
+@unoptimized
+def once_twin(x: _int64) : _int64 { return popcount_twin(x) * 2 + popcount_twin(x >> 7); }
+
+/** a loop inside a loop, the call in the inner one, and another function that calls it in a loop too */
+def nested(n: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < n; i++) {
+        for(j : _int64 = 0; j < 20; j++) { total += popcount(i * 31 + j * 7); }
+        total += sum_popcounts(5);
+    }
+    return total;
+}
+
+@unoptimized
+def nested_twin(n: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < n; i++) {
+        for(j : _int64 = 0; j < 20; j++) { total += popcount_twin(i * 31 + j * 7); }
+        total += sum_popcounts_twin(5);
+    }
+    return total;
+}
+
+def divisions(box: box, n: _int64, zero_at: _int64) {
+    for(i : _int64 = 1; i <= n; i++) {
+        box.total += mix_divide(i, i == zero_at ? 0 : i % 5 + 1);
+        box.text = "at " + i;
+    }
+}
+
+@unoptimized
+def divisions_twin(box: box, n: _int64, zero_at: _int64) {
+    for(i : _int64 = 1; i <= n; i++) {
+        box.total += mix_divide_twin(i, i == zero_at ? 0 : i % 5 + 1);
+        box.text = "at " + i;
+    }
+}
+
+def reads(box: box, a: _int64[], n: _int64) {
+    for(i : _int64 = 0; i < n; i++) { box.total += two_of(a, i); box.text = "at " + i; }
+}
+
+@unoptimized
+def reads_twin(box: box, a: _int64[], n: _int64) {
+    for(i : _int64 = 0; i < n; i++) { box.total += two_of_twin(a, i); box.text = "at " + i; }
+}
+
+tests "suite.jit.optimizer_inline_arithmetic" {
+    test "a popcount called in a loop gives the sums of the twin" {
+        expect(sum_popcounts(100000)).should_be(sum_popcounts_twin(100000));
+        expect(sum_popcounts(0)).should_be(0);
+    }
+
+    test "a decimal polynomial with a branch" {
+        expect(sum_curve(3000)).should_be(sum_curve_twin(3000));
+    }
+
+    test "the same function out of a loop stays a call and gives the same answer" {
+        for(x : _int64 = 0; x < 2000; x += 7) { expect(once(x * 12345)).should_be(once_twin(x * 12345)); }
+    }
+
+    test "a loop inside a loop, and a function that has the loop itself" {
+        expect(nested(300)).should_be(nested_twin(300));
+    }
+
+    test "an exception raised inside the copied body comes out the same, after the same rounds" {
+        for(zero_at : _int64 = 0; zero_at < 12; zero_at += 3) {
+            mine := new box();
+            theirs := new box();
+            first : string = outcome() { divisions(mine, 30, zero_at); };
+            second : string = outcome() { divisions_twin(theirs, 30, zero_at); };
+            expect(first).should_be(second);
+            expect(mine.total).should_be(theirs.total);
+            expect(mine.text).should_be(theirs.text);
+        }
+    }
+
+    test "a null array and a position outside it raise in the copied body as in the call" {
+        data := new _int64[50];
+        for(k : _int64 = 0; k < 50; k++) { data[k] = k * 7 % 31; }
+        for(size : _int64 = 0; size < 4; size++) {
+            mine := new box();
+            theirs := new box();
+            n : _int64 = size == 0 ? 49 : size == 1 ? 50 : size == 2 ? 10 : 0;
+            first : string = outcome() { reads(mine, data, n); };
+            second : string = outcome() { reads_twin(theirs, data, n); };
+            expect(first).should_be(second);
+            expect(mine.total).should_be(theirs.total);
+            expect(mine.text).should_be(theirs.text);
+        }
+        mine := new box();
+        theirs := new box();
+        nothing : _int64[]? = null;
+        first : string = outcome() { reads(mine, nothing!!, 5); };
+        second : string = outcome() { reads_twin(theirs, nothing!!, 5); };
+        expect(first).should_be(second);
+    }
+}

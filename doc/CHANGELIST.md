@@ -22,6 +22,60 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
 
+##### Version 0.7.2 (December 11, 2026)
+    # Tools
+        * hone 0.2.1: what is done on the machine and what is done in a project are two sets of commands, so a package can be installed from any folder.
+          `hone install <package>[@version]` downloads it (and what it needs) onto the machine and changes no project, `hone uninstall <package>[@version]`
+          takes that version off the machine (every version when none is named; it says what it removes, which installed packages still need it, and
+          asks first), `hone update [package]` installs the NEWEST version of what is installed beside the old one (a new major version is shown with a
+          warning and asked about; with no name it shows everything and asks once), `hone packages` lists what is installed. Old versions stay until
+          they are uninstalled, so a project locked to one keeps building.
+        * hone 0.2.1: `hone install --locked` (no name, in a project) installs exactly what `packages.lock` says and never writes it: when `settings.json`
+          wants another version than the lock, the lock is missing a package (also one that came in through another) or lists one nothing needs, it stops
+          with an error that says where. For a build server, or after pulling a teammate's change. Plain `hone install` still fixes the lock.
+        * hone 0.2.1: a package can be written as `owner/repo` (`hone install androdevcd/yaml@1.2.0`): GitHub is the only host, so `github.com/` may be
+          left out in the commands. It is written out in full in `settings.json` and `packages.lock`.
+        * hone 0.2.1: when GitHub says it is asked too often hone says how long to wait, when GitHub tells (Retry-After).
+        * hone 0.2.1: every line of `packages.lock` now has the `url` of the package's code at that version (`https://github.com/<owner>/<repo>/tree/v<version>`),
+          the packages that came in through others too. A lock written before this is read as it is and gets the urls with its next write.
+        * hone 0.2.1: in a project, `hone add <package>[@version]` puts an installed package into `settings.json` and `packages.lock` (the newest installed
+          one when no version is named; moving to another major version is warned about and asked), `hone remove <package>` takes it out again, and
+          `hone install` with no name restores everything the lock lists (a fresh checkout). `hone list` marks a package that is not installed and one that
+          has a newer version installed. `hone add`, `hone list` and builds never download: a package that is not installed is an error that says
+          which `hone install` to run. (`hone install <package>` used to add the package to the project, `hone uninstall` to take it out, and
+          `hone update` to move the project: those are now `add`, `remove` and `update` then `add`.)
+
+    # Compiler
+        * With `-O`, a decimal number that a loop uses (`x = x + 0.5`) is made once in front of the loop, not in every round (before: a load of
+          the number and a move into a decimal register, twice for every use, each time round, and a register held for it). The same numbers in
+          one loop share a slot; a loop moves at most eight different ones. Pass `loop-constants` (`-nloop-constants` leaves it out).
+        * With `-O`, a loop that reads and writes arrays at positions made from its counter (`a[i]`, `a[i + 1]`, `a[i - 1]`, `a[row + j]`,
+          `a[j - shift]`, counting up or down, `i < n`, `i <= n`, `j >= 0`) looks at the arrays once, before the loop: if no array is null, none is
+          too short, and the counter starts inside, the loop that runs has no null test and no length test in its elements; if not, the loop runs as
+          it was, the exception comes in the same round as before, and everything the loop did before it is the same. The code grows by one copy
+          of the loop (only loops of at most 120 instructions). Pass `array-guards` (`-narray-guards` leaves it out). The elements this proves are
+          marked in the bytecode by a `nop` in front of them; the interpreter and the ARM machine code ignore it and check as ever.
+          (The older proof for `i < sizeof(a)` marks its elements the same way, which it never did for the instructions the VM runs fastest.)
+
+        * With `-O`, a function that only computes (whole numbers, decimals, comparisons, reads of fields and elements, jumps forward; no call,
+          no `new`, no store, no loop, no `throw`) of up to 40 instructions is copied into a call that stands in a loop - and stays a call
+          elsewhere. The usual limit of 14 is unchanged for calls out of loops. A 17-operation popcount called in a loop got 2.2 times faster.
+    # The virtual machine
+        * The x64 machine code leaves the null test and the length test out of an element the compiler marked as proved (a `nop` with the number
+          0x7a5e1d in front of it). `SHARP_X64_UNCHECKED=0` makes it check every element as before; `SHARP_X64_UNCHECKED=check` keeps the checks and stops
+          the program with a crash (SIGILL, with the stack) if a proof was ever wrong - the tests run that way too.
+        * On Windows a function may keep ten decimals in registers (xmm2 to xmm11), as on Linux; before it was four. A loop with five to ten decimals alive
+          (sums, a stencil, a dot product with several accumulators) no longer keeps all but four of them in memory: 2.9 times faster for four to eight sums.
+          The door from C++ into compiled code saves xmm6 to xmm11 (they belong to the caller on Windows) and puts them back, once for each entry from C++.
+        * Two switches for measuring, off by default: `SHARP_X64_LOOP_ALIGN=<bytes>` puts the head of every loop on that boundary, and `SHARP_X64_SHIFT=<n>`
+          moves all the machine code of a function n bytes (where a loop lies in the fetch lines changes its speed by up to 20 %: compare averages of several shifts).
+
+    runtime version: 4.1.1r19
+    compiler version: 0.7.2
+    debugger (sdb) version: 0.3.3
+
+    Backwards compatibility support tested Version: 0.6.23
+
 ##### Version 0.7.1 (December 11, 2026)
     # Tools
         * The tools have a memory setting: `sharpc` and `hone` may use 512 MB, `sdb` 1 GB (before, the compiler got a quarter of the machine's

@@ -1017,7 +1017,7 @@ and `x86` / `arm` hold the same keys and count only on that system or processor 
 The old `toolchain` and `c_libraries` settings are gone.
 
 A **package** is someone else's Sharp library, a GitHub repository brought in by `hone` (`hone install
-github.com/owner/name`): `settings.json` lists it under `packages`, `hone` writes `packages.lock`, and `sharpc -p`
+github.com/owner/name` puts it on the machine, `hone add github.com/owner/name` into the project): `settings.json` lists it under `packages`, `hone` writes `packages.lock`, and `sharpc -p`
 builds the project with it - from the packages folder of this machine, never from the network. Every build checks that each package from that folder is the very code `hone` locked (its hash is in `packages.lock`) and stops if it is not (`run: hone install`); a linked folder is your working copy and is not checked. `"kind": "package"`
 in a settings.json makes the project itself a package (no `main`; its tests run with `-tests`). A package's own C++ becomes `<repository name>.dll` / `.so` beside the program (`load_library(program_folder() + "/yaml")`). [`doc/HONE.md`](doc/HONE.md)
 has all of it.
@@ -1113,7 +1113,7 @@ the compiler says so. `@keep` in front of it keeps it.
 - [The GUI guide](doc/gui_guide.md) goes through screens, layout, widgets, view models and
   UI tests; [the sdb guide](debugger/doc/sdb.md) covers the debugger, code coverage and the
   profiler.
-- [hone](doc/HONE.md) adds other people's libraries to a project (`hone install github.com/owner/repo`) and manages Sharp versions.
+- [hone](doc/HONE.md) adds other people's libraries to a project (`hone install github.com/owner/repo`, then `hone add` in the project) and manages Sharp versions.
 - [The change list](doc/CHANGELIST.md) says what changed in each version. The library's manuals are in [`doc`](doc):
   databases and Keystone, HTTPS and networking, cryptography, compression, logging and more.
 - [`examples`](examples) has sample programs; [`examples/gui`](examples/gui) goes from a

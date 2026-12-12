@@ -12,6 +12,10 @@ class listed_package {
     bytes : _int64;
     prefix : string;
     columns : _int64;
+    /** the package is in the project but not on this machine: its size says so */
+    missing : bool = false;
+    /** a few words after the size (`newer installed: 1.9.0`) */
+    note : string = "";
 
     listed_package(name: string, version: string, bytes: _int64, prefix: string, columns: _int64) {
         self->name = name;
@@ -81,18 +85,24 @@ class package_listing {
         name_width : _int64 = "PACKAGE".size();
         version_width : _int64 = "VERSION".size();
         total : _int64 = 0;
+        absent : _int64 = 0;
         foreach(row in rows) {
             if(row.columns + row.name.size() > name_width) { name_width = row.columns + row.name.size(); }
             if(row.version.size() > version_width) { version_width = row.version.size(); }
             total = total + row.bytes;
+            if(row.missing) { absent++; }
         }
         context.out.say("  PACKAGE" + spaces(name_width - "PACKAGE".size() + 3) + "VERSION" + spaces(version_width - "VERSION".size() + 3) + "SIZE");
         foreach(row in rows) {
             context.out.say("  " + row.prefix + row.name + spaces(name_width - row.columns - row.name.size() + 3)
-                + row.version + spaces(version_width - row.version.size() + 3) + size_text(row.bytes));
+                + row.version + spaces(version_width - row.version.size() + 3) + (row.missing ? "not installed" : size_text(row.bytes)) + (row.note.size() > 0 ? "   (" + row.note + ")" : ""));
         }
         context.out.say("");
         context.out.say("  total " + size_text(total));
+        if(absent > 0) {
+            context.out.say("");
+            context.out.say("  " + count_text(absent) + " not installed: hone install");
+        }
         return true;
     }
 }

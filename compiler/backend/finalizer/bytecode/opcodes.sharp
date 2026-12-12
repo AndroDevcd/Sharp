@@ -16,6 +16,12 @@ import (
  * never references, and no register keeps its value across a call (4.1).
  */
 const OP_NOP             : _int64 = 0x00;
+/**
+ * A NOP with this number in its 24 free bits, right before an element instruction of the slot forms (aload8_s ..
+ * astore64_s), says the optimizer PROVED the array is not null and the position inside it: the x64 machine code leaves
+ * its two tests out (runtime/opcode/opcode.h, PROVEN_ELEMENT). The interpreter runs the NOP and checks as ever.
+ */
+const PROVEN_ELEMENT     : _int64 = 0x7a5e1d;
 const OP_INT             : _int64 = 0x01;
 const OP_MOVI            : _int64 = 0x02;
 const OP_RET             : _int64 = 0x03;

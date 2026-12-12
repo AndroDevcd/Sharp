@@ -33,6 +33,33 @@ void X64Generator::element_ready(Int array, Int index) {
         return;
     }
 
+    // [PROVEN-ELEMENT] the compiler proved it: no null test, no length test. In check mode they are made, and a wrong
+    // proof is a ud2 (a crash with a stack trace) instead of a wrong answer.
+    if(is_proven_element()) {
+        x86::Gp object = object_of_slot(array, false);
+        if(object.id() == rdx.id()) {
+            a.mov(rax, rdx);
+            object = rax;
+        }
+        if(known.indexInRcx != index) a.emit(x86::Inst::kIdMov, rcx, slot_operand(index));
+        if(unchecked_mode() == 2) {
+            a.test(rax, rax);
+            a.jz(factWasWrong);
+            a.mov(x86::edx, x86::dword_ptr(rax, OBJECT_COUNT_OFFSET));
+            a.cmp(rcx, rdx);
+            a.jae(factWasWrong);
+        }
+        a.lea(rdx, x86::qword_ptr(rax, OBJECT_DATA_OFFSET));
+        known.objectInRax = array;
+        known.raxObjectNotNull = true;
+        known.fieldsInRcx = -1;
+        known.indexInRcx = index;
+        known.objectInRdx = -1;
+        known.elementsInRdx = array;
+        known.checkedArray = array;
+        return;
+    }
+
     x86::Gp object = object_of_slot(array, true);
     if(object.id() == rdx.id()) {               // rdx is wanted for the elements: the object goes to rax
         a.mov(rax, rdx);

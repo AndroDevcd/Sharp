@@ -1,0 +1,172 @@
+mod suite.jit.optimizer_loop_constants;
+
+import ( std.testing )
+
+/**
+ * Decimal constants used in loops (the optimizer's "loop-constants": a constant is made once in front of the
+ * loop, at the end of each block that leads into it, not in every round). Every result here is a number a decimal
+ * holds exactly and is worked out by hand, so a constant that moved to a wrong place, was shared when it should not
+ * have been, or was not made on one of the ways into the loop gives another number.
+ */
+
+/** the same three constants in every round */
+def three_constants(n: _int64) : decimal {
+    a0 : decimal = 0;
+    a1 : decimal = 0;
+    a2 : decimal = 0;
+    for(i : _int64 = 0; i < n; i++) { a0 = a0 + 0.5; a1 = a1 + 1.5; a2 = a2 + 2.5; }
+    return a0 + a1 * 10 + a2 * 100;
+}
+
+/** a loop that never runs: nothing may come of a constant made in front of it */
+def never_runs(n: _int64) : decimal {
+    x : decimal = 7.25;
+    for(i : _int64 = 0; i < n; i++) { x = x + 0.5; }
+    return x;
+}
+
+/** two loops one after the other: what the first one's constants were must not leak into the second's */
+def two_loops(n: _int64) : decimal {
+    x : decimal = 0;
+    for(i : _int64 = 0; i < n; i++) { x = x + 0.5; }
+    y : decimal = 0;
+    for(j : _int64 = 0; j < n; j++) { y = y + 0.25; x = x + 2.0; }
+    return x * 1000 + y;
+}
+
+/** nested loops: constants of the inner loop and of the outer one */
+def nested(n: _int64, m: _int64) : decimal {
+    total : decimal = 0;
+    for(i : _int64 = 0; i < n; i++) {
+        total = total + 1.5;
+        for(j : _int64 = 0; j < m; j++) {
+            total = total + 0.5 + 0.25;
+        }
+        total = total - 0.125;
+    }
+    return total;
+}
+
+/** a variable that is set to a constant inside the loop and read after it is changed */
+def set_in_the_loop(n: _int64) : decimal {
+    total : decimal = 0;
+    for(i : _int64 = 0; i < n; i++) {
+        s : decimal = 0.5;
+        for(k : _int64 = 0; k < 3; k++) { s = s + 0.25; }
+        total = total + s;
+    }
+    return total;
+}
+
+/** a loop entered from two different places */
+def two_ways_in(flag: _int64, n: _int64) : decimal {
+    x : decimal = 0;
+    if(flag == 1) { x = 100.5; } else { x = 200.5; }
+    for(i : _int64 = 0; i < n; i++) { x = x + 0.5; }
+    return x;
+}
+
+/** break and continue in the body */
+def with_break_and_continue(n: _int64) : decimal {
+    x : decimal = 0;
+    for(i : _int64 = 0; i < n; i++) {
+        if(i % 3 == 0) { continue; }
+        x = x + 0.5;
+        if(i > 100) { break; }
+        x = x + 0.25;
+    }
+    return x;
+}
+
+/** more different constants than a loop moves (eight): the others are made in the loop as before */
+def many_constants(n: _int64) : decimal {
+    x : decimal = 0;
+    for(i : _int64 = 0; i < n; i++) {
+        x = x + 0.5; x = x + 1.5; x = x + 2.5; x = x + 3.5; x = x + 4.5; x = x + 5.5;
+        x = x + 6.5; x = x + 7.5; x = x + 8.5; x = x + 9.5; x = x + 10.5; x = x + 11.5;
+    }
+    return x;
+}
+
+/** zero and minus zero are two constants: the sign of an infinity tells which one is which */
+def signs_of_zero(n: _int64) : _int64 {
+    wrong : _int64 = 0;
+    for(i : _int64 = 0; i < n; i++) {
+        plus : decimal = 0.0;
+        minus : decimal = 0.0 * (0.0 - 1.0);
+        one : decimal = 1.0;
+        if(one / plus < 0) { wrong++; }
+        if(one / minus > 0) { wrong++; }
+    }
+    return wrong;
+}
+
+/** a decimal the loop keeps and one it makes: the numbers of 1e300 and 1e-300 come out as they went in */
+def big_and_small(n: _int64) : decimal {
+    x : decimal = 0;
+    for(i : _int64 = 0; i < n; i++) {
+        x = x + 1.0e300;
+        x = x - 1.0e300;
+        x = x + 1.0e-300;
+    }
+    return x * 1.0e300;
+}
+
+/** a loop with a try in the function: the loops are left as they are, and give the same answer */
+def with_a_try(n: _int64) : decimal {
+    x : decimal = 0;
+    try {
+        for(i : _int64 = 0; i < n; i++) { x = x + 0.5; }
+    } catch(e: illegal_state_exception) {
+        x = 0.0 - 1.0;
+    }
+    return x;
+}
+
+def recursive(depth: _int64) : decimal {
+    if(depth == 0) { return 0.5; }
+    total : decimal = 0;
+    for(i : _int64 = 0; i < 3; i++) { total = total + 0.25 + recursive(depth - 1); }
+    return total;
+}
+
+/** a decimal loop counter and a constant limit */
+def decimal_counter() : decimal {
+    steps : decimal = 0;
+    for(d : decimal = 0; d < 10.5; d = d + 0.5) { steps = steps + 1.0; }
+    return steps;
+}
+
+tests "suite.jit.optimizer_loop_constants" {
+    test "three constants, 100000 rounds" {
+        expect(three_constants(100000)).should_be(100000.0 * (0.5 + 15.0 + 250.0));
+    }
+    test "a loop that never runs" { expect(never_runs(0)).should_be(7.25); }
+    test "one round" { expect(three_constants(1)).should_be(265.5); }
+    test "two loops one after the other" { expect(two_loops(1000)).should_be((500.0 + 2000.0) * 1000 + 250.0); }
+    test "nested loops" { expect(nested(300, 400)).should_be(300.0 * (1.5 + 400 * 0.75 - 0.125)); }
+    test "a variable set to a constant inside the loop" { expect(set_in_the_loop(1000)).should_be(1000.0 * 1.25); }
+    test "a loop entered from two places: first way" { expect(two_ways_in(1, 1000)).should_be(100.5 + 500.0); }
+    test "a loop entered from two places: second way" { expect(two_ways_in(2, 1000)).should_be(200.5 + 500.0); }
+    test "break and continue" {
+        // i = 0 .. 101 are looked at; the multiples of 3 are skipped; i = 101 ends it after the first half
+        full_rounds : decimal = 0;
+        halves : decimal = 0;
+        for(i : _int64 = 0; i <= 101; i++) {
+            if(i % 3 == 0) { continue; }
+            if(i > 100) { halves++; break; }
+            full_rounds++;
+        }
+        expect(with_break_and_continue(1000)).should_be(full_rounds * 0.75 + halves * 0.5);
+    }
+    test "twelve different constants" { expect(many_constants(50000)).should_be(50000.0 * 72.0); }
+    test "zero and minus zero stay two numbers" { expect(signs_of_zero(1000)).should_be(0); }
+    // (1e300 swallows the small one, and goes again: x is 1e-300 after every round)
+    test "big and small" { expect(big_and_small(1000)).should_be(1.0e-300 * 1.0e300); }
+    test "a function with a try" { expect(with_a_try(1000)).should_be(500.0); }
+    test "recursion with a loop in each call" {
+        // r(0) = 0.5, r(d) = 3 * (0.25 + r(d - 1))
+        expect(recursive(6)).should_be(3.0 * (0.25 + 3.0 * (0.25 + 3.0 * (0.25 + 3.0 * (0.25 + 3.0 * (0.25 + 3.0 * (0.25 + 0.5)))))));
+    }
+    test "a decimal counter against a constant" { expect(decimal_counter()).should_be(21); }
+}

@@ -1,0 +1,39 @@
+mod hone_tests;
+
+import ( std.io, std.net, std.testing, hone, hone.hosts, hone.packages )
+
+/** GitHub's "you have asked too often": how long to wait is said when GitHub says it (the Retry-After header) */
+tests "hone.limit" {
+    net : mock_network_hal;
+    before_each { net = test_network(); }
+    after_each { temp_files.cleanup(); }
+
+    test "a 429 with Retry-After says how long to wait, and what helps" {
+        direct := net.tcp("github.com", 443);
+        direct.on_data { it.respond.text("HTTP/1.1 429 Too Many Requests\r\nRetry-After: 45\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); };
+        said : string = "";
+        try {
+            new github_host(null).tags(package_address.parse("github.com/o/r"));
+        } catch(refused: hone_error) {
+            said = refused.get_message() + "\n" + refused.help;
+        }
+        expect(said).should_contain("GitHub's anonymous limit is used up - it allows requests again in 45 seconds");
+        expect(said).should_contain("hone login");
+    }
+
+    test "the wait is told in minutes when it is long" {
+        expect(github_host.waiting_text(1)).should_be("1 second");
+        expect(github_host.waiting_text(45)).should_be("45 seconds");
+        expect(github_host.waiting_text(600)).should_be("10 minutes");
+    }
+
+    test "without Retry-After the message is as before" {
+        direct := net.tcp("github.com", 443);
+        direct.on_data { it.respond.text("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); };
+        said : string = "";
+        try {
+            new github_host(null).tags(package_address.parse("github.com/o/r"));
+        } catch(refused: hone_error) { said = refused.get_message(); }
+        expect(said).should_be("GitHub's anonymous limit is used up");
+    }
+}

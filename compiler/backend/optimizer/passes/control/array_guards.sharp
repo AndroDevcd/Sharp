@@ -1,0 +1,628 @@
+mod backend.optimizer.passes.control;
+
+import (
+    std.io,
+    backend.finalizer.ir,
+    backend.optimizer.analysis
+)
+
+/**
+ * ARRAY GUARDS: the array of a loop is looked at ONCE, in front of it, not at every element
+ *
+ * An element instruction looks at the array (null?), at the position (inside it?) and then reads or writes. In a loop
+ * that is the same two questions every round, and the answers are almost always the same. When a loop counts, tests the
+ * counter against a limit at its top, and reads or writes `a[i]` (or `a[i + k]`, `a[i + base]`, `a[i - base + k]`), then
+ * ONE test before the loop says that every position it will use is inside `a`:
+ *
+ *          for(j = 0; j < len; j++) { dst[j] += x * w[j]; }       what it is
+ *
+ *          if(dst != null && w != null && 0 <= j && len <= sizeof(dst) && len <= sizeof(w)) {
+ *              the loop, its elements marked `in_range`: no null test, no length test      the fast loop
+ *          } else {
+ *              the loop as it was                                                        the slow loop
+ *          }
+ *
+ * The slow loop is the original, so every case the guard turns down - a null array, a position that is out of range
+ * - behaves exactly as before, down to the round the exception comes in. Both loops are in the code (it grows by
+ * one copy of the loop, and only for a loop of at most MOST_GUARDED_LOOP_SIZE instructions).
+ *
+ * WHAT IS LOOKED FOR: a loop that is the only one at its place (it has no loop inside), whose first block (the header)
+ * ends with `int_compare <how> %c, %j, %n ; jump_unless %c, <out of the loop>` (`how` is lt or le for a counter that
+ * counts up, gt or ge for one that counts down, and the two operands may be written either way round), where
+ *
+ *   - `n` is not written in the loop, and `j` is written only by `j = j + k` (up) or `j = j - k` (down), k a constant of 1 or more;
+ *   - the array slots of the elements are not written in the loop (an array never changes its length);
+ *   - the position is `j`, or `j + b`, `j - b` with `b` a slot the loop does not write (`i * n + j`, the product taken out of the
+ *     loop by loop-invariants), or any of those with a constant added, also made in steps (`row + j` and then `- 1`).
+ *
+ * WHAT THE GUARD SAYS. `off` is what is added to the counter to make the position (`b`, `-b`, a constant, or the sum of two);
+ * j0 is the counter on the way in, `last` the limit (the counter's value at the end) and `len` the length of the array:
+ *
+ *      the array is not null
+ *      counting up:    j0 >= 0;   last <= len  (< for `le`);   0 <= b <= len;   j0 + off >= 0;   last + off <= len (< for `le`)
+ *      counting down:  j0 <= len; last >= -2^31 (> for `gt` is +1 from it); 0 <= b <= len;   last + off >= 0;   j0 + off < len
+ *
+ * (Every number in these sums is between -2^33 and 2^33 once the tests before it passed, so no sum wraps round to one that
+ * passes: where a sum could be too large the test fails, and the slow loop runs.) Then every position of every round that
+ * gets past the loop's test is inside the array.
+ *
+ * WHICH ELEMENTS: those on every path from the header's passed test, with nothing written between the test and the
+ * element that the position is made of (an "all paths" data flow over the loop's blocks, like mark_elements in
+ * bounds_checks.sharp, with one more fact for each position the loop makes from the counter). The others keep their checks.
+ * Arrays of objects are left alone.
+ *
+ * The bytecode step writes a nop in front of each proved element (PROVEN_ELEMENT); the x64 machine code then leaves
+ * the two tests out. Where it does not (the interpreter, ARM), the checks stay and nothing is different.
+ *
+ *      C++ comparison: HotSpot's C2 splits a counted loop into pre, main and post loops so that the main one needs no
+ *      range checks ("range check elimination"); LLVM's IRCE does the same. This is the same idea with one fast
+ *      loop and one slow loop, which is all a guard that can only be decided on entry needs.
+ */
+const MOST_GUARDED_LOOP_SIZE : _int64 = 120;
+const MOST_FUNCTION_SIZE_FOR_GUARDS : _int64 = 3000;
+const MOST_INDEX_FORMS : _int64 = 12;
+const SMALLEST_GUARDED_NUMBER : _int64 = 0 - 2147483648;
+
+/**
+ * how a slot's value is made from the loop's counter: `counter + sign * plus + constant`, written by instruction `at` of the
+ * loop (-1 for the counter itself) from the form `source` (an index of the list of forms, -1 for the counter)
+ */
+class index_form {
+    slot : _int64;          // the slot that holds the value
+    source : _int64;
+    at : _int64;
+    plus : _int64;          // the slot added or subtracted, -1: none
+    sign : _int64;          // 1 or -1 when there is a plus slot, else 0
+    constant : _int64;
+
+    index_form(slot: _int64, source: _int64, at: _int64, plus: _int64, sign: _int64, constant: _int64) {
+        self->slot = slot;
+        self->source = source;
+        self->at = at;
+        self->plus = plus;
+        self->sign = sign;
+        self->constant = constant;
+    }
+}
+
+/** versions at most one loop: returns 1 when it did (the analyses are then out of date), else 0 */
+def guard_array_loops(analyses: function_analyses) : _int64 {
+    code := analyses.code;
+    if(code.tries.size() > 0) { return 0; }
+    total : _int64 = code.instructions.size();
+    if(total > MOST_FUNCTION_SIZE_FOR_GUARDS) { return 0; }
+    wanted : _int64 = 0;
+    for(i : _int64 = 0; i < total && wanted == 0; i++) {
+        if(is_guardable_element(code.instructions.at(i))) { wanted = 1; }
+    }
+    if(wanted == 0) { return 0; }
+    graph := analyses.graph();
+    forest := find_loops(graph);
+    if(forest.valid == 0 || forest.count == 0) { return 0; }
+    for(l : _int64 = 0; l < forest.count; l++) {
+        innermost : _int64 = 1;
+        for(m : _int64 = 0; m < forest.count; m++) {
+            if(m != l && forest.has(l, forest.headers.at(m)) == 1) { innermost = 0; }
+        }
+        if(innermost == 0) { continue; }
+        if(guard_loop(analyses, graph, forest, l) == 1) { return 1; }
+    }
+    return 0;
+}
+
+/** an element of a number array that nothing has proved and no one has looked at yet */
+def is_guardable_element(made: ir_instruction) : bool {
+    return (made.kind == IR_GET_ELEMENT || made.kind == IR_SET_ELEMENT) && made.in_range == 0 && made.guarded == 0
+           && made.number != ELEMENT_REFERENCE;
+}
+
+def guard_loop(analyses: function_analyses, graph: flow_graph, forest: loop_forest, l: _int64) : _int64 {
+    code := analyses.code;
+    header : _int64 = forest.headers.at(l);
+    first : _int64 = forest.first_block(l);
+    last : _int64 = forest.last_block(l);
+    // ---- the loop is one stretch of the code, beginning with its header, small, and begins with a label
+    if(first != header || last - first + 1 != forest.size(l)) { return 0; }
+    if(graph.ends[last] - graph.starts[first] > MOST_GUARDED_LOOP_SIZE) { return 0; }
+    top := code.instructions.at(graph.starts[header]);
+    if(top.kind != IR_LABEL) { return 0; }
+    header_label : _int64 = top.number;
+
+    // ---- the header ends with `int_compare <how> %c, %j, %n ; jump_unless %c, <out>`
+    if(graph.ends[header] - graph.starts[header] < 2) { return 0; }
+    jump := code.instructions.at(graph.ends[header] - 1);
+    if(jump.kind != IR_JUMP_UNLESS || graph.falls_to[header] < 0 || forest.has(l, graph.falls_to[header]) == 0) { return 0; }
+    if(graph.jumps_to[header] < 0 || forest.has(l, graph.jumps_to[header]) == 1) { return 0; }
+    test_at : _int64 = 0 - 1;
+    for(i : _int64 = graph.ends[header] - 2; i >= graph.starts[header] && test_at < 0; i--) {
+        if(slot_written(code.instructions.at(i)) == jump.first) { test_at = i; }
+    }
+    if(test_at < 0) { return 0; }
+    test := code.instructions.at(test_at);
+    if(test.kind != IR_INT_COMPARE || test.first == test.second) { return 0; }
+    // the test as `counter <how> limit`: written the other way round, it is turned. A side that the header sets to a constant
+    // just before the test (`while(j >= 0)`, `j < 199`) is the limit: the slot may be one the test's answer goes to, or one the
+    // loop uses for other things, but the test always reads that number
+    counter : _int64 = test.first;
+    limit : _int64 = test.second;
+    how : _int64 = test.number;
+    if(how != CMP_LT && how != CMP_LE && how != CMP_GT && how != CMP_GE) { return 0; }
+    first_value : _int64 = constant_before(code, graph.starts[header], test_at, test.first);
+    second_value : _int64 = constant_before(code, graph.starts[header], test_at, test.second);
+    limit_is_constant : _int64 = 0;
+    limit_value : _int64 = 0;
+    flip : _int64 = 0;
+    if(first_value != NOT_A_CONSTANT && second_value != NOT_A_CONSTANT) { return 0; }
+    if(second_value != NOT_A_CONSTANT) {
+        limit_is_constant = 1;
+        limit_value = second_value;
+    } else if(first_value != NOT_A_CONSTANT) {
+        limit_is_constant = 1;
+        limit_value = first_value;
+        flip = 1;
+    } else {
+        // (neither: the one the loop steps is the counter)
+        steps_first : _int64 = 0;
+        steps_second : _int64 = 0;
+        for(b : _int64 = first; b <= last; b++) {
+            for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
+                target : _int64 = slot_written(code.instructions.at(i));
+                if(target == test.first) { steps_first = 1; }
+                if(target == test.second) { steps_second = 1; }
+            }
+        }
+        if(steps_first == 0 && steps_second == 1) { flip = 1; }
+        else if(steps_first == 0 || steps_second == 1) { return 0; }
+    }
+    if(flip == 1) {
+        counter = test.second;
+        limit = test.first;
+        if(how == CMP_LT) { how = CMP_GT; } else if(how == CMP_GT) { how = CMP_LT; }
+        else if(how == CMP_LE) { how = CMP_GE; } else { how = CMP_LE; }
+    }
+    down : _int64 = how == CMP_GT || how == CMP_GE;
+    inclusive : _int64 = how == CMP_LE || how == CMP_GE;
+    if(counter == jump.first || (limit == jump.first && limit_is_constant == 0)) { return 0; }
+    for(i : _int64 = test_at + 1; i < graph.ends[header] - 1; i++) {
+        if(slot_written(code.instructions.at(i)) == counter) { return 0; }
+    }
+
+    // ---- what the loop writes: the limit never, the counter only by a constant of 1 or more in the one direction
+    written := new slot_set(code.slot_count());
+    for(i : _int64 = graph.starts[first]; i < graph.ends[last]; i++) {
+        made := code.instructions.at(i);
+        target : _int64 = slot_written(made);
+        if(target < 0) { continue; }
+        written.add(target);
+        if(target == limit && limit_is_constant == 0) { return 0; }
+        if(target == counter) {
+            if(made.kind != IR_INT_IMMEDIATE || made.first != counter) { return 0; }
+            step : _int64 = 0;
+            if(made.number == ARITH_ADD) { step = made.detail; }
+            else if(made.number == ARITH_SUB) { step = 0 - made.detail; }
+            if(down == 0 && step < 1) { return 0; }
+            if(down == 1 && step > 0 - 1) { return 0; }
+            if(step == 0) { return 0; }
+        }
+    }
+
+    // ---- the positions the loop makes from the counter
+    forms := new list<index_form>();
+    forms.add(new index_form(counter, 0 - 1, 0 - 1, 0 - 1, 0, 0));
+    find_forms(code, graph, first, last, header, written, counter, forms);
+    accesses := new number_list();
+    access_mask := new number_list();
+    for(b : _int64 = first; b <= last; b++) {
+        if(b == header) { continue; }
+        for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
+            made := code.instructions.at(i);
+            if(!is_guardable_element(made)) { continue; }
+            if(written.has(made.first) == 1) { continue; }
+            mask : _int64 = 0;
+            for(f : _int64 = 0; f < forms.size(); f++) {
+                if(forms.at(f).slot == made.second) { mask = mask | (1 << f); }
+            }
+            if(mask == 0) { continue; }
+            accesses.add(i);
+            access_mask.add(mask);
+        }
+    }
+    if(accesses.count == 0) { return 0; }
+
+    // ---- which of them are proved: on every path from the passed test, nothing the position is made of was written
+    proved := prove_positions(code, graph, forest, l, header, counter, forms, accesses, access_mask);
+    count_proved : _int64 = 0;
+    for(k : _int64 = 0; k < accesses.count; k++) { count_proved = count_proved + proved.at(k); }
+    if(count_proved == 0) { return 0; }
+
+    // ---- the guard
+    slow : _int64 = header_label;
+    guard := new list<ir_instruction>();
+    zero : _int64 = new_int_slot(code);
+    guard.add(constant_instruction(zero, 0));
+    lowest : _int64 = new_int_slot(code);
+    guard.add(constant_instruction(lowest, SMALLEST_GUARDED_NUMBER));
+    if(limit_is_constant == 1) {
+        // (the guard has the number in a slot of its own: the loop's is not set yet)
+        limit = new_int_slot(code);
+        guard.add(constant_instruction(limit, limit_value));
+    }
+    arrays := new number_list();
+    lengths := new number_list();
+    for(k : _int64 = 0; k < accesses.count; k++) {
+        if(proved.at(k) == 0) { continue; }
+        array : _int64 = code.instructions.at(accesses.at(k)).first;
+        seen : _int64 = 0;
+        for(a : _int64 = 0; a < arrays.count; a++) { if(arrays.at(a) == array) { seen = 1; } }
+        if(seen == 1) { continue; }
+        arrays.add(array);
+        isnull := new ir_instruction(IR_IS_NULL);
+        isnull.target = new_int_slot(code);
+        isnull.first = array;
+        guard.add(isnull);
+        guard.add(jump_if(isnull.target, slow));
+        measured := new ir_instruction(IR_LENGTH);
+        measured.target = new_int_slot(code);
+        measured.first = array;
+        guard.add(measured);
+        lengths.add(measured.target);
+    }
+    // the counter on the way in and the limit are in a range where the sums below cannot wrap round
+    if(down == 0) {
+        refuse_if(code, guard, CMP_LT, counter, zero, slow);                    // j0 >= 0
+    } else {
+        refuse_if(code, guard, CMP_LT, limit, lowest, slow);                    // last >= -2^31
+    }
+    pairs := new number_list();             // array * 100 + form, once each
+    for(k : _int64 = 0; k < accesses.count; k++) {
+        if(proved.at(k) == 0) { continue; }
+        array : _int64 = code.instructions.at(accesses.at(k)).first;
+        length : _int64 = 0 - 1;
+        for(a : _int64 = 0; a < arrays.count; a++) { if(arrays.at(a) == array) { length = lengths.at(a); } }
+        // (every form the position may have had - the one that proved it is not known here - is guarded)
+        for(which : _int64 = 0; which < forms.size(); which++) {
+            if((access_mask.at(k) & (1 << which)) == 0) { continue; }
+            key : _int64 = array * 100 + which;
+            seen : _int64 = 0;
+            for(p : _int64 = 0; p < pairs.count; p++) { if(pairs.at(p) == key) { seen = 1; } }
+            if(seen == 1) { continue; }
+            pairs.add(key);
+            guard_form(code, guard, forms.at(which), counter, limit, down, inclusive, zero, length, slow);
+        }
+    }
+
+    // ---- the fast copy of the loop: its own labels, the proved elements marked, and a jump to where the loop falls through
+    label_map := new _int64[code.label_count + 1];
+    for(i : _int64 = 0; i < sizeof(label_map); i++) { label_map[i] = 0 - 1; }
+    for(i : _int64 = graph.starts[first]; i < graph.ends[last]; i++) {
+        made := code.instructions.at(i);
+        if(made.kind == IR_LABEL) {
+            label_map[made.number] = code.label_count;
+            code.label_count = code.label_count + 1;
+        }
+    }
+    entry_label : _int64 = code.label_count;
+    code.label_count = code.label_count + 1;
+    clone := new list<ir_instruction>();
+    for(i : _int64 = graph.starts[first]; i < graph.ends[last]; i++) {
+        made := code.instructions.at(i);
+        copy := copy_of_instruction(made);
+        if(made.kind == IR_LABEL) { copy.number = label_map[made.number]; }
+        for(k : _int64 = 0; k < targets_of(made); k++) {
+            to : _int64 = target_of(made, k);
+            if(to >= 0 && to < sizeof(label_map) && label_map[to] >= 0) { set_target(copy, k, label_map[to]); }
+        }
+        if(made.kind == IR_GET_ELEMENT || made.kind == IR_SET_ELEMENT) { copy.guarded = 1; }
+        clone.add(copy);
+    }
+    for(k : _int64 = 0; k < accesses.count; k++) {
+        if(proved.at(k) == 1) { clone.at(accesses.at(k) - graph.starts[first]).in_range = 1; }
+    }
+    // (the loop's last block may fall through to what follows: the copy is not there, so it jumps)
+    after : _int64 = graph.falls_to[last];
+    after_label : _int64 = 0 - 1;
+    if(after >= 0) {
+        start_of_after := code.instructions.at(graph.starts[after]);
+        if(start_of_after.kind == IR_LABEL) {
+            after_label = start_of_after.number;
+        } else {
+            after_label = code.label_count;
+            code.label_count = code.label_count + 1;
+        }
+        leave := new ir_instruction(IR_JUMP);
+        leave.number = after_label;
+        clone.add(leave);
+    }
+    // (the copy's own exit comes right after its jump back, which is what loop rotation looks for; it goes on to the
+    //  place the header's test went to)
+    copy_exit : _int64 = code.label_count;
+    code.label_count = code.label_count + 1;
+    clone.at(graph.ends[header] - 1 - graph.starts[first]).number = copy_exit;
+    placed_exit := new ir_instruction(IR_LABEL);
+    placed_exit.number = copy_exit;
+    clone.add(placed_exit);
+    on := new ir_instruction(IR_JUMP);
+    on.number = jump.number;
+    clone.add(on);
+
+    // ---- the code again: jumps from outside go to the guard; guard and copy in front of the header
+    total : _int64 = code.instructions.size();
+    for(i : _int64 = 0; i < total; i++) {
+        if(i >= graph.starts[first] && i < graph.ends[last]) { continue; }
+        outside := code.instructions.at(i);
+        for(k : _int64 = 0; k < targets_of(outside); k++) {
+            if(target_of(outside, k) == header_label) { set_target(outside, k, entry_label); }
+        }
+    }
+    for(i : _int64 = graph.starts[first]; i < graph.ends[last]; i++) {
+        made := code.instructions.at(i);
+        if(made.kind == IR_GET_ELEMENT || made.kind == IR_SET_ELEMENT) { made.guarded = 1; }
+    }
+    made_list := new list<ir_instruction>();
+    for(i : _int64 = 0; i < total; i++) {
+        if(i == graph.starts[first]) {
+            entry := new ir_instruction(IR_LABEL);
+            entry.number = entry_label;
+            made_list.add(entry);
+            for(k : _int64 = 0; k < guard.size(); k++) { made_list.add(guard.at(k)); }
+            for(k : _int64 = 0; k < clone.size(); k++) { made_list.add(clone.at(k)); }
+        }
+        if(after >= 0 && i == graph.starts[after] && code.instructions.at(i).kind != IR_LABEL) {
+            placed := new ir_instruction(IR_LABEL);
+            placed.number = after_label;
+            made_list.add(placed);
+        }
+        made_list.add(code.instructions.at(i));
+    }
+    code.instructions = made_list;
+    analyses.changed();
+    return 1;
+}
+
+/** the number `slot` holds when the instruction `at` reads it, if the last write before it in these instructions (`from` .. `at` - 1) is a constant: else this */
+const NOT_A_CONSTANT : _int64 = 0 - 9223372036854775807;
+
+def constant_before(code: ir_function, from: _int64, at: _int64, slot: _int64) : _int64 {
+    for(i : _int64 = at - 1; i >= from; i--) {
+        made := code.instructions.at(i);
+        if(slot_written(made) != slot) { continue; }
+        if(made.kind == IR_INT_CONSTANT) { return made.number; }
+        return NOT_A_CONSTANT;
+    }
+    return NOT_A_CONSTANT;
+}
+
+/** a slot for a whole number of the guard's */
+def new_int_slot(code: ir_function) : _int64 {
+    made : _int64 = code.slot_kinds.count;
+    code.slot_kinds.add(SLOT_INT);
+    return made;
+}
+
+def constant_instruction(slot: _int64, value: _int64) : ir_instruction {
+    made := new ir_instruction(IR_INT_CONSTANT);
+    made.target = slot;
+    made.number = value;
+    return made;
+}
+
+def jump_if(condition: _int64, label: _int64) : ir_instruction {
+    made := new ir_instruction(IR_JUMP_IF);
+    made.first = condition;
+    made.number = label;
+    return made;
+}
+
+/** "if a <how> b, the guard fails": a compare and a jump to the slow loop */
+def refuse_if(code: ir_function, guard: list<ir_instruction>, how: _int64, a: _int64, b: _int64, slow: _int64) {
+    compared := new ir_instruction(IR_INT_COMPARE);
+    compared.target = new_int_slot(code);
+    compared.first = a;
+    compared.second = b;
+    compared.number = how;
+    guard.add(compared);
+    guard.add(jump_if(compared.target, slow));
+}
+
+/** `target = a <op> b` on whole numbers, in a new slot */
+def sum_of(code: ir_function, guard: list<ir_instruction>, op: _int64, a: _int64, b: _int64) : _int64 {
+    made := new ir_instruction(IR_INT_BINARY);
+    made.target = new_int_slot(code);
+    made.first = a;
+    made.second = b;
+    made.number = op;
+    guard.add(made);
+    return made.target;
+}
+
+/** `target = a + constant`, in a new slot (the constant a 32-bit number) */
+def sum_with(code: ir_function, guard: list<ir_instruction>, a: _int64, value: _int64) : _int64 {
+    made := new ir_instruction(IR_INT_IMMEDIATE);
+    made.target = new_int_slot(code);
+    made.first = a;
+    made.number = ARITH_ADD;
+    made.detail = value;
+    guard.add(made);
+    return made.target;
+}
+
+/**
+ * The guard's tests for one form of position (see the top of the file), for an array of length `length`. Counting up:
+ * the lowest position is `j0 + off`, the highest `last + off - 1` (`last` is the limit, one more for `le`); down: the
+ * highest is `j0 + off`, the lowest `last + off` (one more for `gt`).
+ */
+def guard_form(code: ir_function, guard: list<ir_instruction>, form: index_form, counter: _int64, limit: _int64, down: _int64,
+               inclusive: _int64, zero: _int64, length: _int64, slow: _int64) {
+    if(form.plus >= 0) {
+        refuse_if(code, guard, CMP_LT, form.plus, zero, slow);
+        refuse_if(code, guard, CMP_GT, form.plus, length, slow);
+    }
+    operation : _int64 = form.sign < 0 ? ARITH_SUB : ARITH_ADD;
+    if(down == 0) {
+        // the limit is inside the array (and, for `le`, one short of its end) - before anything is added to it, so no sum can wrap
+        refuse_if(code, guard, inclusive == 1 ? CMP_GE : CMP_GT, limit, length, slow);
+        // the lowest: j0 + off >= 0 (nothing to test when off cannot be below 0)
+        if(form.sign < 0 || form.constant < 0) {
+            low : _int64 = counter;
+            if(form.plus >= 0) { low = sum_of(code, guard, operation, low, form.plus); }
+            if(form.constant != 0) { low = sum_with(code, guard, low, form.constant); }
+            refuse_if(code, guard, CMP_LT, low, zero, slow);
+        }
+        // the same with off added (for the counter itself, off is 0 and the test above is all there is)
+        if(form.plus >= 0 || form.constant != 0) {
+            high : _int64 = limit;
+            if(form.plus >= 0) { high = sum_of(code, guard, operation, high, form.plus); }
+            if(form.constant != 0) { high = sum_with(code, guard, high, form.constant); }
+            refuse_if(code, guard, inclusive == 1 ? CMP_GE : CMP_GT, high, length, slow);
+        }
+    } else {
+        // the highest: j0 + off < len, and j0 itself is not above the array (so the sum cannot wrap)
+        refuse_if(code, guard, CMP_GT, counter, length, slow);
+        top : _int64 = counter;
+        if(form.plus >= 0) { top = sum_of(code, guard, operation, top, form.plus); }
+        if(form.constant != 0) { top = sum_with(code, guard, top, form.constant); }
+        refuse_if(code, guard, CMP_GE, top, length, slow);
+        // the lowest: last + off >= 0 (for `gt` the counter stays above the limit: one more)
+        bottom : _int64 = limit;
+        if(inclusive == 0) { bottom = sum_with(code, guard, bottom, 1); }
+        if(form.plus >= 0) { bottom = sum_of(code, guard, operation, bottom, form.plus); }
+        if(form.constant != 0) { bottom = sum_with(code, guard, bottom, form.constant); }
+        refuse_if(code, guard, CMP_LT, bottom, zero, slow);
+    }
+}
+
+/**
+ * The positions the loop makes from the counter, found by going over its instructions until no new one turns up: a
+ * form is a slot written by one instruction of the loop (not the header) as `source + slot`, `source - slot` or `source +
+ * constant`, from the counter or from another form, with the slot one the loop does not write (and a form with a slot
+ * is not made into another one with a slot: two sums would need a slot of their own).
+ */
+def find_forms(code: ir_function, graph: flow_graph, first: _int64, last: _int64, header: _int64, written: slot_set, counter: _int64,
+               forms: list<index_form>) {
+    changed : bool = true;
+    while(changed && forms.size() < MOST_INDEX_FORMS) {
+        changed = false;
+        for(b : _int64 = first; b <= last; b++) {
+            if(b == header) { continue; }
+            for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
+                made := code.instructions.at(i);
+                target : _int64 = slot_written(made);
+                if(target < 0 || target == counter) { continue; }
+                count : _int64 = forms.size();
+                for(s : _int64 = 0; s < count && forms.size() < MOST_INDEX_FORMS; s++) {
+                    source := forms.at(s);
+                    plus : _int64 = 0 - 2;          // -2: this instruction does not make one from `source`
+                    sign : _int64 = 0;
+                    constant : _int64 = source.constant;
+                    if(made.kind == IR_INT_IMMEDIATE && made.first == source.slot && (made.number == ARITH_ADD || made.number == ARITH_SUB)) {
+                        plus = source.plus;
+                        sign = source.sign;
+                        constant = made.number == ARITH_ADD ? constant + made.detail : constant - made.detail;
+                    } else if(made.kind == IR_INT_BINARY && source.plus < 0) {
+                        other : _int64 = 0 - 1;
+                        if(made.first == source.slot && made.second != source.slot) { other = made.second; }
+                        else if(made.second == source.slot && made.first != source.slot && made.number == ARITH_ADD) { other = made.first; }
+                        if(other >= 0 && other != counter && written.has(other) == 0) {
+                            if(made.number == ARITH_ADD) { plus = other; sign = 1; }
+                            else if(made.number == ARITH_SUB && made.first == source.slot) { plus = other; sign = 0 - 1; }
+                        }
+                    }
+                    if(plus == 0 - 2) { continue; }
+                    if(constant > 1000000000 || constant < 0 - 1000000000) { continue; }
+                    known : _int64 = 0;
+                    for(f : _int64 = 0; f < forms.size(); f++) {
+                        if(forms.at(f).at == i && forms.at(f).source == s) { known = 1; }
+                    }
+                    if(known == 1) { continue; }
+                    forms.add(new index_form(target, s, i, plus, sign, constant));
+                    changed = true;
+                }
+            }
+        }
+    }
+}
+
+/** what is known after `made` (instruction number `i`), from what was known before: bit f is "the slot of form f holds that form now" (bit 0: the counter passed the test) */
+def step_facts(made: ir_instruction, i: _int64, forms: list<index_form>, counter: _int64, state: _int64) : _int64 {
+    written : _int64 = slot_written(made);
+    now : _int64 = state;
+    if(written == counter) {
+        now = 0;
+    } else if(written >= 0) {
+        for(f : _int64 = 1; f < forms.size(); f++) {
+            if(forms.at(f).slot == written) { now = now & (0 - 1 - (1 << f)); }
+        }
+    }
+    for(f : _int64 = 1; f < forms.size(); f++) {
+        form := forms.at(f);
+        if(form.at == i && (now & (1 << form.source)) != 0) { now = now | (1 << f); }
+    }
+    return now;
+}
+
+/**
+ * For each of the accesses (indexes in `accesses`, with the set of forms its position may have in `access_mask`): 1 when, on
+ * EVERY path from the header's passed test to it, the counter and what its position is made of were not written since. An
+ * "all paths" data flow, as in mark_elements (bounds_checks.sharp): the header's passed-test edge starts with fact 0;
+ * a block's state on entry is the AND of what every way in carries; starting from "everything known" and lowering
+ * until nothing changes gives the largest state that holds on every path.
+ */
+def prove_positions(code: ir_function, graph: flow_graph, forest: loop_forest, l: _int64, header: _int64, counter: _int64,
+                    forms: list<index_form>, accesses: number_list, access_mask: number_list) : number_list {
+    blocks : _int64 = graph.blocks;
+    all : _int64 = (1 << forms.size()) - 1;
+    from : _int64 = graph.falls_to[header];
+    entered := new _int64[blocks + 1];
+    leaves := new _int64[blocks + 1];
+    in_loop := new _int64[blocks + 1];
+    for(m : _int64 = forest.first_member.at(l); m < forest.first_member.at(l + 1); m++) { in_loop[forest.members.at(m)] = 1; }
+    for(b : _int64 = 0; b < blocks; b++) {
+        if(in_loop[b] == 1 && b != header) {
+            entered[b] = all;
+            leaves[b] = state_after_block(code, graph, b, forms, counter, all);
+        }
+    }
+    changed : bool = true;
+    while(changed) {
+        changed = false;
+        for(b : _int64 = 0; b < blocks; b++) {
+            if(in_loop[b] == 0 || b == header) { continue; }
+            entry : _int64 = all;
+            for(k : _int64 = graph.first_predecessor[b]; k < graph.first_predecessor[b + 1]; k++) {
+                p : _int64 = graph.predecessors[k];
+                if(p == header) {
+                    if(b == from && graph.jumps_to[header] != b) { entry = entry & 1; } else { entry = 0; }
+                } else if(in_loop[p] == 1) {
+                    entry = entry & leaves[p];
+                } else {
+                    entry = 0;
+                }
+            }
+            if(entry != entered[b]) {
+                entered[b] = entry;
+                leaves[b] = state_after_block(code, graph, b, forms, counter, entry);
+                changed = true;
+            }
+        }
+    }
+    // the state at each access: go through the block from its entry
+    proved := new number_list();
+    for(k : _int64 = 0; k < accesses.count; k++) { proved.add(0); }
+    for(b : _int64 = 0; b < blocks; b++) {
+        if(in_loop[b] == 0 || b == header) { continue; }
+        state : _int64 = entered[b];
+        for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
+            for(k : _int64 = 0; k < accesses.count; k++) {
+                if(accesses.at(k) == i && (state & access_mask.at(k)) != 0) { proved.replace(k, 1); }
+            }
+            state = step_facts(code.instructions.at(i), i, forms, counter, state);
+        }
+    }
+    return proved;
+}
+
+def state_after_block(code: ir_function, graph: flow_graph, b: _int64, forms: list<index_form>, counter: _int64, state: _int64) : _int64 {
+    now : _int64 = state;
+    for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) { now = step_facts(code.instructions.at(i), i, forms, counter, now); }
+    return now;
+}

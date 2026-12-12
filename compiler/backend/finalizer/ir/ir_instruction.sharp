@@ -34,6 +34,8 @@ class ir_instruction {
     in_range : _int64 = 0;              // get_element / set_element, 1: the array is known not to be null and the position
                                         // inside it, so the bytecode step writes no `checklen` (set by the optimizer:
                                         // passes/control/bounds_checks.sharp)
+    guarded : _int64 = 0;               // get_element / set_element, 1: loop versioning has looked at it (it was proved by a guard in
+                                        // front of the loop, or the loop was left as it was): never again (passes/control/array_guards.sharp)
     handed_on : _int64 = 0;             // 1: the value written is read by the next instruction and by nothing after it,
                                         // so the bytecode step may leave it in its register instead of storing it and
                                         // loading it again (set by the optimizer: passes/registers/register_hand_off.sharp)

@@ -34,6 +34,16 @@ tests "hone.address" {
         expect_throws<hone_error>() { package_address.parse(""); };
     }
 
+    test "owner/repo is a GitHub address: the host's name may be left out, with a version too" {
+        a := package_address.parse("AndroDevcd/Yaml");
+        expect(a.text()).should_be("github.com/androdevcd/yaml");
+        request := package_request.parse("androdevcd/yaml@1.2.0");
+        expect(request.address.text()).should_be("github.com/androdevcd/yaml");
+        expect(request.version!!).should_be("1.2.0");
+        expect_throws<hone_error>() { package_address.parse("gitlab.com/a"); };
+        expect_throws<hone_error>() { package_address.parse("onlyname"); };
+    }
+
     test "a request may name a version, with or without v" {
         plain := package_request.parse("github.com/A/B");
         expect_true(plain.version == null);

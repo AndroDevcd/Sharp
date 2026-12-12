@@ -37,7 +37,7 @@ This repository contains the compiler, the VM, the standard library, and the doc
 - **GUI apps in about 30 lines:** `std.guikit` is ready when you are. Change the state and the screen follows.
 - **Concurrency that scales:** Coroutines and channels run thousands of tasks on just a few threads.
 - **Modern by default:** Null safety, generics, closures and type inference from line one.
-- **Packages from GitHub:** `hone install github.com/owner/repo` adds a library to your project, locked by hash. No registry, no account.
+- **Packages from GitHub:** `hone install github.com/owner/repo` puts a library on your machine (anywhere), `hone add` uses it in a project, locked by hash. No registry, no account.
 - **Versions side by side:** `hone sharp install 0.7.0`, `hone sharp use`, `hone sharp update`: more than one Sharp on a machine, and a switch between them.
 - **A standard library with the batteries in:** cryptography, TLS and HTTPS servers, SQL drivers and a Room-style SQLite layer, compression, structured logging, time zones, images, IPC and more ([the manuals](#documentation)).
 

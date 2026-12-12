@@ -14,6 +14,8 @@ One command runs every test: `test.py` at the top of the repository (`python tes
 
 EVERY run ends with how long it took, as its very last line (`took 7 min 32 s`).
 
+THE OPTIMIZER'S PROOFS (array guards, bounds checks) take the null test and the length test out of the x64 machine code. A wrong proof is memory read or written outside an array, which shows nowhere. Test 24 (`test.py only 24`, part of `vm full` and the nightly) runs the suite's -O program with `SHARP_X64_UNCHECKED=check`: the tests stay in the code and a wrong proof is a crash (SIGILL, with the stack). The same switch by hand: `SHARP_X64_UNCHECKED=check test.py suite suite.jit O` (on Windows also `WSLENV=SHARP_X64_UNCHECKED`).
+
 Options of `check`: `--linux`, `--windows`, `--both`, `--all-groups`, `--plan` (say what would run, run nothing),
 `--files a b` (as if these files were the changed ones), `--groups` (list every group), or group names
 (`test.py check suite.library.net`). It prints the changed files, the groups picked and why, the estimate and the memory plan,
