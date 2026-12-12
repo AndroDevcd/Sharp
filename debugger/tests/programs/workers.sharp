@@ -29,7 +29,7 @@ def nap(time: _int64) {
 def main() {
     sleepers := new list<job>();
     for(i : _int64 = 0; i < 25; i++) {
-        sleepers.add(launch({ -> nap(600); }));
+        sleepers.add(launch({ -> nap(60000); }));     // (longer than the test's typing on any machine: every sleeper is still asleep at line 40)
     }
 
     helper := new thread("worker", worker);
