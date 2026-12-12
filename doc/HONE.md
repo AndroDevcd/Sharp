@@ -155,7 +155,7 @@ when links are in use. To test the package alone: `sharpc -p ../postgres -tests`
 ## GitHub's limits and the token
 
 `hone` does not use GitHub's REST API for the usual work (a version is a plain download; the tag list is git's own), so
-the limit for anonymous use is rarely met. If GitHub says it is, `hone` says so; then run `hone login`: it asks for a
+the limit for anonymous use is rarely met. If GitHub says it is, `hone` says so - and for how long to wait, when GitHub tells (`it allows requests again in 45 seconds`); then run `hone login`: it asks for a
 GitHub token (nothing is shown as you type), asks GitHub once whether it is good (`GET api.github.com/user`), and keeps it only when GitHub accepts it: "logged in to GitHub as <you>". A token GitHub refuses, or no network, stores nothing and ends with an error. `GITHUB_TOKEN` in the environment is used before the stored one.
 The token is sent to api.github.com and github.com only and is never printed. `hone logout` forgets it.
 

@@ -45,6 +45,14 @@ import (
  * that calls itself. A caller that has grown past
  * MAX_CALLER_INSTRUCTIONS_WHEN_TOLD takes in no more.
  *
+ * ARITHMETIC IN A LOOP (INLINE_IN_LOOPS_ONLY): a function that only computes - constants, copies, whole numbers and decimals,
+ * comparisons, conversions, math functions, reads of fields and elements, jumps forward; no call, no `new`, no store, no loop, no
+ * `throw` - and has at most MAX_INLINED_ARITHMETIC (40) instructions is copied in too, but ONLY into a call that stands in a loop of
+ * the caller. A call costs more than a dozen operations of arithmetic (the arguments are pushed, a frame is made, the result is popped:
+ * a popcount of 17 operations called in a loop ran 2.2 times slower than the same body written there), and in a loop the cost
+ * is paid at every round; out of a loop it is paid once, and the copy would only make the code bigger (the limit of 14 was
+ * raised for every call once and no benchmark got faster: 2026-12-03, below).
+ *
  * A function too large for that, or with a loop or a `throw`, may have a HOT
  * PART: the function with its rare way (the loop, the throw) made a call
  * (split_functions.sharp). When the hot part keeps to the same rules, it is
@@ -75,6 +83,9 @@ import (
 
 const MAX_INLINED_INSTRUCTIONS : _int64 = 14;
 const MAX_INLINED_SLOTS : _int64 = 24;
+/** a function that only computes may be this long when it is called in a loop */
+const MAX_INLINED_ARITHMETIC : _int64 = 40;
+const MAX_INLINED_ARITHMETIC_SLOTS : _int64 = 48;
 /** a caller that has grown past this many instructions takes in no more */
 const MAX_CALLER_INSTRUCTIONS : _int64 = 3000;
 /** ... of a function written with `inline`, which the programmer asked for: this many */
@@ -84,6 +95,7 @@ const MAX_CALLER_INSTRUCTIONS_WHEN_TOLD : _int64 = 20000;
 const INLINE_NOTHING  : _int64 = 0;
 const INLINE_WHOLE    : _int64 = 1;
 const INLINE_HOT_PART : _int64 = 2;
+const INLINE_IN_LOOPS_ONLY : _int64 = 3;     // the whole body, at a call in a loop only (a function that only computes)
 
 /** the extra slots of a caller that inlined bodies use, per kind of slot; shared by every place */
 class inline_slots {
@@ -135,6 +147,11 @@ class inline_choices {
         return callee.ir!!;
     }
 
+    /** is the function at `address` one that is only copied into a call in a loop (is_inlinable said yes)? */
+    def in_loops_only(address: _int64) : bool {
+        return address >= 0 && address < sizeof(known) && known[address] == INLINE_IN_LOOPS_ONLY;
+    }
+
     /** the function at `address` has changed: the answer for it is asked again */
     def forget(address: _int64) {
         known[address] = 0 - 1;
@@ -147,8 +164,9 @@ def inline_calls(caller: function_layout, choices: inline_choices) : _int64 {
     // first only looked for: most functions call nothing that is inlined, and then nothing is made
     wanted : _int64 = 0;
     total : _int64 = code.instructions.size();
+    in_loop : _int64[]? = loops_of_calls(code, caller, choices);
     for(i : _int64 = 0; i < total && wanted == 0; i++) {
-        if(callee_to_inline(code.instructions.at(i), caller, choices) != null) { wanted = 1; }
+        if(callee_to_inline(code.instructions.at(i), caller, choices, in_loop, i) != null) { wanted = 1; }
     }
     if(wanted == 0) { return 0; }
     shared := new inline_slots();
@@ -156,7 +174,7 @@ def inline_calls(caller: function_layout, choices: inline_choices) : _int64 {
     inlined : _int64 = 0;
     for(i : _int64 = 0; i < total; i++) {
         instruction := code.instructions.at(i);
-        callee := callee_to_inline(instruction, caller, choices);
+        callee := callee_to_inline(instruction, caller, choices, in_loop, i);
         most : _int64 = MAX_CALLER_INSTRUCTIONS;
         if(callee != null && callee!!.of.has(FLAG_INLINE)) { most = MAX_CALLER_INSTRUCTIONS_WHEN_TOLD; }
         if(callee == null || made.size() > most) {
@@ -173,12 +191,41 @@ def inline_calls(caller: function_layout, choices: inline_choices) : _int64 {
     return inlined;
 }
 
+/**
+ * Per instruction of `code`: 1 when it is in a loop. Made only when the function calls one that is copied in only in a loop
+ * (INLINE_IN_LOOPS_ONLY); null otherwise.
+ */
+def loops_of_calls(code: ir_function, caller: function_layout, choices: inline_choices) : _int64[]? {
+    total : _int64 = code.instructions.size();
+    wanted : _int64 = 0;
+    for(i : _int64 = 0; i < total && wanted == 0; i++) {
+        made := code.instructions.at(i);
+        if(made.kind != IR_CALL || made.number != CALL_HOW_DIRECT || made.declaration == null) { continue; }
+        address : _int64 = made.declaration!!.address;
+        if(address < 0 || address >= choices.layout.functions.size() || address == caller.address) { continue; }
+        if(choices.is_inlinable(address) == 1 && choices.in_loops_only(address)) { wanted = 1; }
+    }
+    if(wanted == 0) { return null; }
+    graph := build_flow_graph(code);
+    forest := find_loops(graph);
+    inside := new _int64[total + 1];
+    if(forest.valid == 0) { return inside; }
+    in_a_loop := new _int64[graph.blocks + 1];
+    for(m : _int64 = 0; m < forest.members.count; m++) { in_a_loop[forest.members.at(m)] = 1; }
+    for(i : _int64 = 0; i < total; i++) {
+        if(i < sizeof(graph.block_of) && graph.block_of[i] >= 0) { inside[i] = in_a_loop[graph.block_of[i]]; }
+    }
+    return inside;
+}
+
 /** the function a call instruction calls, when it is one to inline (the rules in the header); else null */
-def callee_to_inline(instruction: ir_instruction, caller: function_layout, choices: inline_choices) : function_layout? {
+def callee_to_inline(instruction: ir_instruction, caller: function_layout, choices: inline_choices, in_loop: _int64[]?, at: _int64) : function_layout? {
     if(instruction.kind != IR_CALL || instruction.number != CALL_HOW_DIRECT || instruction.declaration == null) { return null; }
     address : _int64 = instruction.declaration!!.address;
     if(address < 0 || address >= choices.layout.functions.size() || address == caller.address) { return null; }
     if(choices.is_inlinable(address) == 0) { return null; }
+    // (a function that only computes, and is longer than the usual limit: copied in only where the call is in a loop)
+    if(choices.in_loops_only(address) && (in_loop == null || in_loop!![at] == 0)) { return null; }
     callee := choices.layout.functions.at(address);
     // `self` (for a function that has one) and the parameters come first in its slots, then the call's arguments fill them
     if(instruction.arguments == null || instruction.arguments!!.count != (1 - callee.is_static) + callee.parameter_count()) { return null; }
@@ -215,7 +262,35 @@ def can_be_inlined(callee: function_layout) : _int64 {
     }
     if(can_be_taken_in(callee.ir!!) == 1) { return INLINE_WHOLE; }
     if(callee.hot_part != null && can_be_taken_in(callee.hot_part!!) == 1) { return INLINE_HOT_PART; }
+    if(only_computes_in_a_few(callee.ir!!) == 1) { return INLINE_IN_LOOPS_ONLY; }
     return INLINE_NOTHING;
+}
+
+/**
+ * A body that only computes (the header, "arithmetic in a loop"): at most MAX_INLINED_ARITHMETIC instructions of the kinds that
+ * calculate and read, jumps only forward, nothing else.
+ */
+def only_computes_in_a_few(body: ir_function) : _int64 {
+    if(body.tries.size() > 0 || body.slot_count() > MAX_INLINED_ARITHMETIC_SLOTS) { return 0; }
+    places := places_of_labels(body);
+    real : _int64 = 0;
+    total : _int64 = body.instructions.size();
+    for(i : _int64 = 0; i < total; i++) {
+        made := body.instructions.at(i);
+        kind : _int64 = made.kind;
+        if(kind == IR_LINE || kind == IR_LABEL) { continue; }
+        real++;
+        if(kind == IR_JUMP || kind == IR_JUMP_IF || kind == IR_JUMP_UNLESS) {
+            if(places.at(made.number) <= i) { return 0; }
+            continue;
+        }
+        if(kind == IR_INT_CONSTANT || kind == IR_DECIMAL_CONSTANT || kind == IR_COPY || kind == IR_CONVERT || kind == IR_INT_BINARY
+           || kind == IR_DECIMAL_BINARY || kind == IR_INT_COMPARE || kind == IR_DECIMAL_COMPARE || kind == IR_NEGATE || kind == IR_NOT
+           || kind == IR_INT_IMMEDIATE || kind == IR_MATH || kind == IR_RETURN || kind == IR_RETURN_VALUE || kind == IR_GET_FIELD
+           || kind == IR_GET_ELEMENT || kind == IR_LENGTH || kind == IR_IS_NULL || kind == IR_SAME_OBJECT) { continue; }
+        return 0;
+    }
+    return real <= MAX_INLINED_ARITHMETIC;
 }
 
 /**
