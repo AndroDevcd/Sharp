@@ -104,12 +104,19 @@ mutate waiter {
         }
     }
 
-    /** wall clock in milliseconds, as a native number */
+    /**
+     * The scheduler's clock in milliseconds, as a native number: the clock a
+     * delay goes by. Steady - it never steps back with the wall clock - and
+     * under the debugger it stands still while the program is held, so a
+     * deadline measured with it has the same time to go after the stop as
+     * before it. Its zero means nothing: for differences (deadlines, timeouts)
+     * only. The time of day is vm.time_in_nanoseconds() / `now()`.
+     */
     static def now_millis() : decimal {
         now : _int64 = 0;
 
         asm {
-            int 0xb
+            int 0x81
             smovr2 [now], bmr
         }
 

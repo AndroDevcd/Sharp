@@ -56,6 +56,7 @@ static const interrupt_row interrupt_rows[] = {
     // ---- time.cpp
     { OP_OS_TIME,               "os_time",              op_os_time },
     { OP_NAN_TIME,              "nano_time",            op_nano_time },
+    { OP_SCHED_TIME,            "sched_time",           op_sched_time },
     { OP_DELAY,                 "delay",                op_delay },
 
     // ---- numbers.cpp

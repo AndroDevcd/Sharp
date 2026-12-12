@@ -29,6 +29,7 @@ static const interrupt_signature signatures[] = {
     // ---- time
     { OP_OS_TIME,               "os_time",              "ebx:i",                "",             "bmr:i" },
     { OP_NAN_TIME,              "nano_time",            "",                     "",             "bmr:i" },
+    { OP_SCHED_TIME,            "sched_time",           "",                     "",             "bmr:i" },
     { OP_DELAY,                 "delay",                "ebx:i",                "",             "" },
 
     // ---- garbage collector, memory

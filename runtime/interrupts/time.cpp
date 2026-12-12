@@ -5,6 +5,7 @@
 // OP_NAN_TIME, OP_DELAY). See interrupt_internal.h for what a handler is.
 //
 #include "interrupt_internal.h"
+#include "../multitasking/scheduler/scheduler.h"
 
 //
 // os_time(which): a wall-clock time from the operating system (the `which`
@@ -20,6 +21,17 @@ void op_os_time(Int interrupt) {
 //
 void op_nano_time(Int interrupt) {
     registers[BMR].i = Clock::realTimeInNSecs();
+}
+
+//
+// sched_time(): the scheduler's clock in nanoseconds, returned in BMR - the clock a delay()
+// goes by. Steady (never steps back with the wall clock), and under the debugger it stands
+// still while the program is held (debugger/hooks.h, SDB_SCHEDULER_TIME): a deadline
+// measured with it keeps the time it had to go, however long the person at the prompt
+// took. For deadlines and timeouts (the library's waiter); nano_time() tells the time.
+//
+void op_sched_time(Int interrupt) {
+    registers[BMR].i = (Int) sched_now_micros() * 1000;
 }
 
 //
