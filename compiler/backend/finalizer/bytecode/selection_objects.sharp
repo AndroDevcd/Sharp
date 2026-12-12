@@ -143,9 +143,13 @@ def element_store(element: _int64) : _int64 {
  */
 def select_get_element(out: code_emitter, made: ir_instruction) {
     if(slots_in_reach(made.target, made.first, made.second)) {
-        // (the slot form always checks the position: two machine instructions, less than the loads it saves)
+        // (the slot form checks the position - unless the optimizer proved it: then a nop that says so comes first, and the
+        //  x64 machine code leaves the two tests out; the interpreter runs the nop and checks as ever)
         if(made.number == ELEMENT_REFERENCE) { out.class_b(OP_AGETOBJ_S, made.target, made.first, made.second); }
-        else { out.class_b(OP_ALOAD8_S + (element_load(made.number) - OP_ALOAD8), made.target, made.first, made.second); }
+        else {
+            if(made.in_range == 1) { out.raw(OP_NOP | (PROVEN_ELEMENT << 8)); }
+            out.class_b(OP_ALOAD8_S + (element_load(made.number) - OP_ALOAD8), made.target, made.first, made.second);
+        }
         return;
     }
     out.class_d(OP_MOVL, made.first);
@@ -171,6 +175,7 @@ def select_set_element(out: code_emitter, made: ir_instruction, context: selecti
         out.class_e(OP_POPOBJ);
     } else {
         if(slots_in_reach(made.first, made.second, made.detail)) {
+            if(made.in_range == 1) { out.raw(OP_NOP | (PROVEN_ELEMENT << 8)); }
             out.class_b(OP_ASTORE8_S + (element_store(made.number) - OP_ASTORE8), made.first, made.second, made.detail);
             return;
         }

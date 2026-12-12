@@ -2397,6 +2397,8 @@ the program, the function each call goes to, the kind of every slot.
 | common-subexpressions | passes/values/common_subexpressions.sharp, analysis/expressions.sharp | "available expressions" over the whole function: an expression (arithmetic, a test, a field / static / element read, a call of a function that changes nothing and gives a number) computed on every way to a point, with nothing in between that could change it, is not computed again there | - |
 | null-checks | passes/values/null_checks.sharp, analysis/not_null.sharp | `is_null` of a slot known not to hold null (just made, used before without raising, tested on the way) is 0; constant propagation then removes the branch | - |
 | loop-invariants | passes/control/loop_invariants.sharp | an expression no instruction of the loop can change is computed once in front of the loop (innermost loop first, three rounds). One that may raise moves only when the loop begins with it, or its object is known not to be null | - |
+| loop-constants | passes/control/loop_invariants.sharp (the same pass, `constants` mode) | a decimal constant a loop uses is made once in front of it instead of in every round (`ldc` + a move into a slot, two instructions and a transfer from a whole-number register to a decimal one, each time). The same values in one loop share a slot; at most eight different ones per loop; only a temporary that nothing else writes. Runs last, before the slots are packed, after unrolling and rotation have copied the loop bodies | - |
+| array-guards | passes/control/array_guards.sharp | a loop that reads and writes arrays at positions made from its counter (`a[i]`, `a[i + 1]`, `a[row + j]`, `a[j - k]`; up or down) gets a test in front of it - the arrays are not null, the limit and the first and last position are inside them, with sums that cannot wrap - and a copy of itself whose proved elements are marked `in_range`: the bytecode puts a `nop` (PROVEN_ELEMENT) before each, and the x64 machine code leaves the null and length tests out. When the test fails the original loop runs, exception and all. An "all paths" data flow decides which elements are proved. Runs before rotation. `SHARP_X64_UNCHECKED=check` keeps the tests and crashes on a wrong proof | - |
 | bounds-checks | passes/control/bounds_checks.sharp | `a[i]` reached from the passed test `i < sizeof(a)` of a loop whose `i` starts at 0 or more and only counts up is marked `in_range`: the bytecode step writes no `checklen` for it | - |
 | loop-formula | passes/control/loop_closed_form.sharp | a counting loop (`i < n`, `i++`) whose body is straight whole-number arithmetic and whose every written slot is the counter, an accumulator `s += f(i)` (f up to `i * i`) or dead afterwards is replaced by the sums' formulas. Exact for every `n`: 64-bit arithmetic that wraps gives the loop's result, and the two divisions are done so that they wrap rightly too | loop closed form (exact below 2^52 only, with the loop kept as the fallback) |
 | dead-loops | passes/control/dead_loops.sharp | a counting loop (`i < n` with `i += 1` once, `n` unchanged in it) whose body has no effect and none of whose slots is read afterwards is left at once: its leaving jump always leaves. It provably ends (the step of 1 cannot pass the largest number) - the conditions of LLVM's LoopDeletion; any other loop stays (dead-code keeps every loop) | (pass_dead_code removes unused loops assuming every loop ends) |
@@ -2479,12 +2481,17 @@ small, and that is what this VM is short of.
 **Since 2026-11-20 the slots do live in registers - in machine code.** The
 slot forms (4.10) took the registers out of the picture for the compiler: an
 IR instruction works on its slots directly. The x86-64 JIT then gives the
-slots a function uses most a CPU register each (four whole numbers, four
+slots a function uses most a CPU register each (four whole numbers, six where a function's loops need them, ten
 decimals; `runtime/jit/x64/x64_generator.cpp`, "LOCAL NUMBERS IN CPU
-REGISTERS"; the 64-bit ARM JIT does the same for four). Every write still
-goes to memory as well, so the interpreter, the collector and exceptions see
-the frame exactly as before - which is why this could be done in the JIT
-alone, without the compiler knowing.
+REGISTERS"; the 64-bit ARM JIT does the same for four). The register
+OWNS the number: a write goes to the register only, and the frame in memory is
+written back where anything else may read it (before C++ runs, before a call,
+at a return - `flush_slot_homes` in `x64_generator.cpp`), so the interpreter,
+the collector and exceptions see the frame right where they look - which is
+why this could be done in the JIT alone, without the compiler knowing.
+(`SHARP_X64_WRITE_THROUGH=1` brings the old way back: every write goes to memory
+too; it is slower.) The decimals have ten registers, xmm2 to xmm11, on Windows
+as on Linux; on Windows the door from C++ saves xmm6 to xmm11.
 
 ---
 

@@ -34,6 +34,8 @@ the library that were just built:
      22  annotation stress: a generated program of 5000 classes with annotations on every class,
          field and function - each read back as written; compile time, start-up time and memory
          printed beside the same program without annotations   tests/stress/annotations/run.sh
+     24  proof check: the -O program of 8 with the x64 machine code checking every element the optimizer proved
+         (SHARP_X64_UNCHECKED=check: a wrong proof is a crash)   (needs 8)   compiler/tests/proof_check.sh
      23  the ARM smoke: the JIT, the language, maths and the native areas under qemu on ARM 64 and 32, in fast
          mode - a few minutes (needs 8; 17 does not start when this one fails)   compiler/tests/arm_suite.sh
 
@@ -42,7 +44,7 @@ decided from the FREE memory (capacity.py: about 600 MB a compile; the run print
 inside each: 3.1 GB free`). These two are CAPS - never exceeded, never below 1:
     TEST_JOBS=<n>     compiles and programs at once inside a test
     TEST_GROUPS=<n>   tests at once                                  (1 = one after the other)
-7, 8, 9, 10, 23, 17 and 18 always run one after the other: they run the suite's program (two runs of it
+7, 8, 9, 10, 24, 23, 17 and 18 always run one after the other: they run the suite's program (two runs of it
 at once spoil each other's files), and 9, 10, 17 and 18 use what 8 built. (3 and 13 only compile the
 suite, each in a copy of its folder.) What each test printed: ~/sharp_work/out/test_logs/<number>.txt
 
@@ -78,7 +80,7 @@ W = places.WORK
 LOGS = places.REPO / "build" / "test"           # what test.py keeps of a run (the Windows side reads it too)
 
 SHORT = [1, 2, 4, 5, 12, 14, 15, 16, 20, 21]    # after any ordinary change, and what a release runs
-ALL = list(range(1, 24))
+ALL = list(range(1, 25))
 ARM_SMOKE = ["suite.jit", "suite.language", "suite.library.math", "suite.library.compress", "suite.library.crypto2.hashes",
              "suite.library.image.decode", "suite.library.text.patterns", "suite.library.data.json",
              "suite.library.basics.serialization"]    # test 23: the JIT, the language and the native areas, in fast mode
@@ -90,7 +92,7 @@ def numbered_tests_list():
     first = next(index for index, line in enumerate(lines) if line.lstrip().startswith("1  "))
     last = next(index for index, line in enumerate(lines) if line.startswith("SIDE BY SIDE"))
     return "\n".join(lines[first:last]).rstrip()
-ONE_AFTER_THE_OTHER = [7, 8, 9, 10, 23, 17, 18, 22]     # they run the suite's program, or use what 8 built; 22 measures time; 23 before 17
+ONE_AFTER_THE_OTHER = [7, 8, 9, 10, 24, 23, 17, 18, 22]     # they run the suite's program, or use what 8 built; 22 measures time; 23 before 17
 ALL_WAYS = "plain plain-nojit O O-nojit"
 
 
@@ -253,6 +255,9 @@ def _tests():
              _script(T / "arm_suite.sh", show=60)),
         23: (["the ARM smoke (the same, only the groups of ARM_SMOKE in testing.py, in fast mode: a few minutes)"],
              _script(T / "arm_suite.sh", *ARM_SMOKE, show=40, env={"SHARP_TEST_FAST": "1"})),
+        24: (["proof check (the -O program test 8 built, its machine code checking every element the optimizer proved:",
+              "   a wrong proof is a crash)"],
+             _script(T / "proof_check.sh", suite_runner / "O", show=40)),
         18: (["collector stress (the programs test 8 built, with a collection after every 40 new objects:",
               "   an object the collector does not find is freed while in use, and shows at once)"], _collector_stress),
         19: (["the accessors of an object (runtime/memory/sharp_object.h): no call, no branch, only the loads and",
@@ -357,7 +362,7 @@ class Part:
 PARTS = {
     "compiler": Part([4, 5, 20], [4, 5, 6, 7, 13, 20]),
     "library":  Part([2], [2, 3, 8]),
-    "vm":       Part([8, 15, 19], [8, 9, 10, 15, 23, 17, 18, 19, 22], windows="the suite on the Windows VM"),
+    "vm":       Part([8, 15, 19], [8, 9, 10, 24, 15, 23, 17, 18, 19, 22], windows="the suite on the Windows VM"),
     "debugger": Part([16], [16], windows="sdb on Windows"),
     "tools":    Part([12, 14], [12, 14], windows="the CLion plugin's tests"),
     "programs": Part([11, 21], [11, 21]),
