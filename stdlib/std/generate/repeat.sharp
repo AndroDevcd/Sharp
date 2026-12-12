@@ -1,0 +1,87 @@
+mod std.generate;
+
+/**
+ * A GENERATOR THAT RUNS AGAIN OVER WHAT LATER ROUNDS WRITE: `@repeat`
+ *
+ *      @repeat
+ *      class json_generator base generator<json> { ... }
+ *
+ * THE PROBLEM IT SOLVES. Generators run in rounds (ordering.sharp). A generator is handed the
+ * classes that have its annotation when its round starts. Then other generators run, in later
+ * rounds, and some of them WRITE classes - and may well put an annotation in front of what they
+ * write: a generator for `@apple` that writes `@json class apple_json { ... }` expects that class to
+ * get its `to_json()` like any other. But the json generator has run already. Left as it is, the
+ * written class would have `@json` and no `to_json()`: an annotation that quietly means nothing.
+ *
+ * `@repeat` says: whenever a round writes new classes with my annotation, run me again over THOSE.
+ * The compiler keeps going until a round writes nothing new - the "fixed point" - and then stops.
+ *
+ * WHAT A RUN IS. Every run is a fresh object of the generator class, handed only the classes that
+ * are new to it: `write` for each of them, then `on_written` once with those. Nothing is kept from one
+ * run to the next (a round changes the program, so a description read in an earlier run might no
+ * longer hold - the way Kotlin's KSP forbids keeping symbols across its rounds). A generator that
+ * needs to see every class with its annotation, old and new, asks the program: `declared_type.
+ * has_annotation(...)` and `is_class_with<x>()` see all of them. When everything is over, `on_finish`
+ * is called once, with every class the generator wrote for in any run - for a last word that
+ * needs them all (a registry, a table of contents). What `on_finish` writes is compiled, but it
+ * comes after the rounds: no generator runs over it, and a class with a generator's annotation
+ * written there is an error of the build - for every generator, `@repeat` or not.
+ *
+ * WHAT HAPPENS WITHOUT IT. A generator that is NOT `@repeat` runs once. If a later round then
+ * writes a class with its annotation, the build stops with an error at that class:
+ *
+ *      error[E0718]: `apple_json` was written with `@json` by `apple_generator`, after `json_generator`
+ *                    had already run: put `@repeat` on `json_generator` (it then runs again over what
+ *                    later rounds write), or `@after({ apple_generator })` on it (it then runs once,
+ *                    after)
+ *
+ * This is the rule that makes the rounds safe: nothing a generator writes is ever left out in
+ * silence, and the error names both ways to put it right. Which one is right depends on who owns
+ * what: `@repeat` is the json generator's own promise that it can run over code it did not see at
+ * first; `@after` is a decision of the program that uses both.
+ *
+ * WHY IT IS SAID BY THE GENERATOR, NOT BY THE PROGRAM. The generator that will run over GENERATED
+ * code is the one that must be ready for it: a class with no file of its own, a target whose
+ * `file` is the name of a written unit, an error that has to point at a generator instead of a
+ * line. So the generator declares it. The library's `json_generator` does; a generator written for
+ * one program usually need not.
+ *
+ * WHEN IT STOPS. The rounds end the first time a round writes nothing new - for most programs
+ * after one, two or three rounds. A generator whose output always carries its own annotation
+ * (an `@apple` generator that writes `@apple class ...` every time) would never stop; the compiler
+ * allows TEN repeat rounds and then stops with an error that names the generator and the last
+ * class it wrote:
+ *
+ *      error[E0718]: `apple_generator` keeps writing classes with its own annotation: ten rounds,
+ *                    the last one wrote `apple_apple_apple_apple_apple_apple_apple_apple_apple_json`
+ *
+ * Ten is a guard against a runaway, not a budget: rounds that come from `@after` chains do not
+ * count against it (a chain cannot loop), only rounds that `@repeat` asked for.
+ *
+ * A SMALL EXAMPLE
+ *
+ *      annotation apple on class
+ *      annotation tagged on class
+ *
+ *      class apple_generator base generator<apple> {             // writes a class with @tagged in front
+ *          override def write(target: declared, code: generated_code) {
+ *              code.add(`@tagged class ${target.name}_tag { }`);
+ *          }
+ *      }
+ *
+ *      @repeat
+ *      class tag_generator base generator<tagged> {              // runs over every @tagged class, the written ones too
+ *          override def write(target: declared, code: generated_code) {
+ *              code.add_to(target, "tag_generator", `static def tag() : std#string { return ${generated_code.literal(target.name)}; }`);
+ *          }
+ *          override def on_finish(all: list<declared>, code: generated_code) {
+ *              // every @tagged class there ever was, written or not: a last word about them all
+ *          }
+ *      }
+ *
+ *      @apple class fuji { }       the program then has `fuji_tag.tag()` - round 1 wrote fuji_tag,
+ *                                  round 2 ran tag_generator over it
+ */
+
+/** this generator runs again, over the new ones, whenever a later round writes classes with its annotation */
+annotation repeat on class

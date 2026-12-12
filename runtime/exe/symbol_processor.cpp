@@ -104,6 +104,7 @@ void process_symbols(KeyPair<int, string> &result) {
             sc->totalFieldCount = sc->staticFields + sc->instanceFields;
             sc->methodCount = next_int32();
             sc->interfaceCount = next_int32();
+            sc->flags = next_int32();
 
             if(sc->fullName == "std#int" || sc->address == 9) {
                 int i = 0;

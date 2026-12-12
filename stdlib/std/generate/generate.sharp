@@ -34,7 +34,8 @@ import ( std.io, std.reflect )
  *   1. builds the generator, with the module it is in and what that module
  *      imports, as a small program of its own, and runs it;
  *   2. calls `write` once for every such class, handing it what the class
- *      declares (`declared`), and `finish` once at the end with all of them.
+ *      declares (`declared`), `on_written` once with all of them, and `finish` once when
+ *      every round is over (below: WHEN IT RUNS).
  *      A class counts when the annotation is on the class itself OR on a
  *      field, a function or a parameter of it. A function that has it and
  *      stands outside every class brings its MODULE: `kind` is "module", and
@@ -64,6 +65,13 @@ import ( std.io, std.reflect )
  * made without arguments (`new json_generator()`), and its module - with
  * whatever that imports - must not need the code that generators write.
  *
+ * THE NAMES IT WRITES. What the user calls is named plainly (`to_json()`) and
+ * refused when the class has it already. What the user never names - a field
+ * the generator keeps for itself, a local in a written body - starts with `__`
+ * and says what it is: `__plan`, `__request`; when that name is taken, one
+ * underscore more, until it is free (helpers.sharp: `target.internal_name`,
+ * `function.internal_name`, `function.internal_prefix`).
+ *
  *      (Java: an annotation processor. Kotlin: KSP. C#: a source generator.
  *      There the generator is a separate artifact handed to the compiler;
  *      here it is a class the compiler picks out and leaves out.)
@@ -71,10 +79,33 @@ import ( std.io, std.reflect )
 
 /** what a generator may answer besides `write` (declared without a body, so that a generator class can give its own) */
 interface generator_steps {
-    def finish(all: list<declared>, code: generated_code);
+    def on_written(all: list<declared>, code: generated_code);
+    def on_finish(all: list<declared>, code: generated_code);
 }
 
-/** extend this to write code for every class that has the annotation t */
+/**
+ * Extend this to write code for every class that has the annotation t.
+ *
+ * WHEN IT RUNS. Generators run in ROUNDS (ordering.sharp, repeat.sharp): a
+ * generator with nothing in front of it runs in the first round, one with
+ * `@after({ other })` in a round after `other`, and one with `@repeat` runs
+ * again whenever a later round wrote new classes with its annotation. Every
+ * run is a fresh object of the class, handed the classes that are new to it:
+ * `write` for each, then `on_written` once with those. `on_finish` is called
+ * ONCE when the rounds are over, with every class the generator ever wrote for.
+ *
+ *      write(target, code)        one class
+ *      on_written(all, code)      the classes of this run, once they are all written
+ *      on_finish(all, code)       every class there ever was, once everything is over
+ *
+ * WHAT CODE WRITTEN AT EACH STEP BECOMES. Code from `write` and `on_written` is
+ * part of the rounds: it joins the program, and the generators of later rounds
+ * see it - a class written with `@json` in front gets its to_json() like any
+ * other (or is the error of repeat.sharp). Code from `on_finish` comes AFTER the
+ * rounds: it is compiled with the program, but no generator runs over it, so a
+ * class with a generator's annotation written there is an error of the build.
+ * That holds for every generator, whether it repeats or not.
+ */
 class generator<t> : generator_steps {
     /**
      * Called once for each class that has the annotation: `code.add` what is
@@ -83,8 +114,20 @@ class generator<t> : generator_steps {
      */
     def write(target: declared, code: generated_code);
 
-    /** called once after the last `write`, with every class there was: for code about all of them together. May be left out. */
-    override def finish(all: list<declared>, code: generated_code) { }
+    /**
+     * Called once the classes of a run have all been written, with those classes: for
+     * code about all of them together. May be left out. (A `@repeat` generator runs more
+     * than once: `on_written` sees each run's classes; `on_finish` sees them all, at the end.)
+     */
+    override def on_written(all: list<declared>, code: generated_code) { }
+
+    /**
+     * Called once when the rounds are over and nothing more will be written for the
+     * annotation: a last word, with EVERY class the generator wrote for in any run. May be
+     * left out. What `on_finish` writes is compiled with the program, but no generator runs
+     * over it: a class with an annotation written here is an error of the build (repeat.sharp).
+     */
+    override def on_finish(all: list<declared>, code: generated_code) { }
 }
 
 /** a type as it is declared */
@@ -181,7 +224,7 @@ class declared_type {
  *      check.result            its result type; null for a function that gives nothing
  *      check.file, check.line  where it is written (for a lambda: where the annotation is)
  *
- *      code.add(`... sharp_check : (std.net#http_exchange)(bool) = ${check.reference()}; ...`);
+ *      code.add(`... __check : (std.net#http_exchange)(bool) = ${check.reference()}; ...`);
  *
  * `functions_of<guards>("checks")` gives every function of an array, in
  * order. Put where a value of the function's type is expected, the text is
@@ -577,6 +620,8 @@ class declared {
     /** (the compiler's: which of the classes handed over this one is, and where its annotations are read) */
     index : _int64;
     mirror : class_info?;
+    /** (the compiler's) an interface's OWN annotations are read from here: an empty interface the compiler wrote for them (`mirror`, a class, carries the members') */
+    own_mirror : class_info?;
 
     // the classes named in annotations, described (class_of / classes_of): the compiler hands them over before the generators run
     private static known : list<declared> = new list<declared>();
@@ -595,12 +640,18 @@ class declared {
     }
 
     /** is the annotation x on it - written there, under an alias, or carried by one that is? */
-    def has<x>() : bool { return mirror != null && mirror!!.has<x>(); }
+    def has<x>() : bool { return annotated() != null && annotated()!!.has<x>(); }
 
     /** its annotation x with the values written (defaults filled in), or null */
     def find<x>() : x? {
-        if(mirror == null) { return null; }
-        return mirror!!.find<x>();
+        if(annotated() == null) { return null; }
+        return annotated()!!.find<x>();
+    }
+
+    /** where the declaration's own annotations are: own_mirror when the compiler wrote one (an interface), else mirror */
+    private def annotated() : class_info? {
+        if(own_mirror != null) { return own_mirror; }
+        return mirror;
     }
 
     /** (the compiler's) a function written as the value `value` of an annotation in front of this */
@@ -685,6 +736,7 @@ class generated_code {
     private records : string_builder = new string_builder();
     private generator_now : _int64 = 0;
     private target_now : _int64 = 0 - 1;
+    private fresh_count : _int64 = 0;
 
     /**
      * Code for the compiler: one file's worth of Sharp - a `mutate` block, new
@@ -696,7 +748,7 @@ class generated_code {
     }
 
     /**
-     * Code for ONE class, from `finish` - where a generator that had to see
+     * Code for ONE class, from `on_written` or `on_finish` - where a generator that had to see
      * every class first writes for each of them. As `add` in `write`: without
      * a `mod` line the text goes into that class's module.
      */
@@ -741,7 +793,7 @@ class generated_code {
             if(open < 0 || close < 0 || where < close) { continue; }
             function : string = line.substring(where + 5, line.size());
             if(function.starts_with("std.generate#") || function.starts_with("std#") || function.starts_with("platform")) { continue; }
-            if(function.starts_with("sharp_generators_run#")) { continue; }
+            if(function.starts_with("generators_run#")) { continue; }
             found_file = line.substring(open + 8, close);
             found_line = line.substring(close + 8, where);
         }
@@ -761,17 +813,11 @@ class generated_code {
         return 0 - 1;
     }
 
-    /** `wanted`, with an underscore added for as long as a field or a function of the class is called that */
-    def unique_name(target: declared, wanted: string) : string {
-        name : string = wanted;
-        while(target.has_member(name)) { name = name + "_"; }
-        return name;
-    }
-
     /**
      * Text as a string literal of Sharp source, quotes included: `"` and the
-     * backslash escaped, `$` doubled. For a value the generator knows (a name
-     * from an annotation) that the written code is to hold as text:
+     * backslash escaped, `$` doubled, a line end, a return and a tab written as
+     * `\n`, `\r`, `\t`. For a value the generator knows (a name from an
+     * annotation) that the written code is to hold as text:
      *
      *      code.add(`def label() : string { return ${generated_code.literal(note.text)}; }`);
      */
@@ -781,11 +827,20 @@ class generated_code {
         for(i : _int64 = 0; i < text.size(); i++) {
             ch : _int64 = text.at(i).value;
             if(ch == 34 || ch == 92) { made.append("\\"); }
-            if(ch == 36) { made.append("$$"); }
+            if(ch == 36) { made.append("$$$$"); continue; }         // ("$$$$" in this source is `$$`: two dollars, which the written source reads as one)
+            if(ch == 10) { made.append("\\n"); continue; }
+            if(ch == 13) { made.append("\\r"); continue; }
+            if(ch == 9) { made.append("\\t"); continue; }
             made.append(text.substring(i, i + 1));
         }
         made.append("\"");
         return made.build();
+    }
+
+    /** a name no other call of this gave, for a local of the written code: "__json_1", "__json_2" ... */
+    def fresh(prefix: string) : string {
+        fresh_count++;
+        return prefix + "_" + fresh_count;
     }
 
     /**
@@ -804,7 +859,7 @@ class generated_code {
 
     // ------------------------------------------------------------------ for the program the compiler writes around a generator
 
-    /** which generator is writing, and for which class (-1: for all of them, in `finish`) */
+    /** which generator is writing, and for which class (-1: for all of them, in `on_written`; -2: in `on_finish`, after the rounds) */
     def writing_for(generator: _int64, target: _int64) {
         generator_now = generator;
         target_now = target;

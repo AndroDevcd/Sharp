@@ -1,0 +1,24 @@
+// expect: E0718
+mod app;
+
+/*
+ * std.generate, ordering.sharp: generators that run after each other in a circle - a after b, b after c, c
+ * before a (which is a after c) - cannot be ordered: an error at the edge that closes the circle, with the chain.
+ */
+import ( std.io, std.generate )
+
+annotation a_mark on class
+annotation b_mark on class
+annotation c_mark on class
+
+@after({ b_generator }) @before({ c_generator })
+class a_generator base generator<a_mark> { override def write(target: declared, code: generated_code) { } }      // a after b, and c after a
+
+@after({ c_generator })
+class b_generator base generator<b_mark> { override def write(target: declared, code: generated_code) { } }      // b after c
+
+class c_generator base generator<c_mark> { override def write(target: declared, code: generated_code) { } }      // E0718 (at one of the edges): a after b after c after a
+
+@a_mark class one { }
+
+def main() { }

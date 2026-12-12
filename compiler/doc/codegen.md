@@ -40,6 +40,8 @@ not gone through. What this document does not say yet (the sources are right):
   test code is never "the program's own" (3.7).
 - **Tests written as declarations (6.15, 3.7; 4 Dec 2026):** a tests build starts at `test_run@entry`;
   the function record ends with a byte that marks test code (file version 7).
+- **Class flags (3.5; 12 Dec 2026):** the class record carries an int32 of flags after the interface
+  count - 1 an interface, 2 an enum - so std.reflect can tell the three apart (file version 8).
 - **The options (8.2, 9.5):** `-stdlib` names the standard library (`-L` only adds libraries);
   `-coverage`, `-coverage-build`, `-coverage-min`, `-coverage-out`, `-tests`, `-test-only`,
   `-watch`, `-ide`, `-files`, `-cxx`, `-nolazylib` are not in the table; the options
@@ -437,7 +439,7 @@ in any order but each exactly once (the loader counts them: `HEADER_SIZE` is
 | `06` | int32 | entry function: the address of `platform.kernel#platform.srt_init` | (until stage 4 a test could name another with `-entry f`) |
 | `07` | int32 | number of functions (records in the data section) | |
 | `08` | int32 | number of classes | |
-| `09` | number text | file version; the VM takes 7 only (`min_file_vers` = `file_vers`), which this compiler writes (3.7, 3.9) | `7` |
+| `09` | number text | file version; the VM takes 8 only (`min_file_vers` = `file_vers`), which this compiler writes (3.5, 3.7, 3.9) | `8` |
 | `0C` | int32 | number of strings | |
 | `0E` | number text | target platform; must be at most 3 (`alpha_cr4`) | `2` (`alpha`, the C++ default) or what `-target` says |
 | `0F` | int32 | number of source files (records in the meta section) | |
@@ -511,6 +513,9 @@ the bootstrap writes is checked to be in `0 .. N-1`.
     int32 instance field count its instance fields AND those of every class above it
     int32 method count         its functions AND those of every class above it
     int32 interface count      its interfaces AND those of every class above it
+    int32 flags                what was declared: 1 an interface, 2 an enum, 0 a class (`VM_CLASS_INTERFACE`,
+                               `VM_CLASS_ENUM`; runtime/types/sharp_class.h). std.reflect's `is_interface` reads
+                               it; the VM runs all three alike                                 (file version 8)
     field records              instance fields of the classes above (top first), its own instance
                                fields, its own static fields                     (count: static + instance)
     { 4C int32 function-address 00 }*        the methods: those of the classes above first     (method count)

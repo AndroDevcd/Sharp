@@ -17,7 +17,7 @@ CXX11_INLINE void init_struct(sharp_class *sc) {
     new (&sc->name) string();
     new (&sc->fullName) string();
     sc->owner = nullptr;
-    sc->flags = 0; // todo: look into adding in classType for lower level inspecting
+    sc->flags = 0;
     sc->fields = nullptr;
     sc->methods = nullptr;
     sc->base = nullptr;

@@ -646,9 +646,9 @@ tests "suite.library.native_library" {
         chain.below.add(new nj_node());
         chain.next = new nj_node();
         native_library.use = true;
-        by_it := nj_every.sharp_json_plan().write(made);
-        chained := nj_node.sharp_json_plan().write(chain);
-        empty := nj_nothing.sharp_json_plan().write(new nj_nothing());
+        by_it := nj_every.__json_plan().write(made);
+        chained := nj_node.__json_plan().write(chain);
+        empty := nj_nothing.__json_plan().write(new nj_nothing());
         whole := made.to_json();
         native_library.use = false;
         plain := made.to_json();
@@ -663,7 +663,7 @@ tests "suite.library.native_library" {
     test "JSON of a class: what the VM does not write is written in Sharp" {
         native_library.use = true;
         // a class below, with more fields than the plan knows
-        expect(nj_parent.sharp_json_plan().write(new nj_child()) == null);
+        expect(nj_parent.__json_plan().write(new nj_child()) == null);
         expect(new nj_child().to_json() == "{\"a\":1}");
         // a date
         expect(new nj_dated().to_json().starts_with("{\"day\":\"2026-12-08\",\"place\":{"));
@@ -671,7 +671,7 @@ tests "suite.library.native_library" {
         top := new nj_node();
         at : nj_node = top;
         for(i : _int64 = 0; i < 500; i++) { below := new nj_node(); at.next = below; at = below; }
-        expect(nj_node.sharp_json_plan().write(top) == null);
+        expect(nj_node.__json_plan().write(top) == null);
         deep := top.to_json();
         native_library.use = false;
         expect(deep == top.to_json());
@@ -697,7 +697,7 @@ tests "suite.library.native_library" {
         texts.add("{\"words\":[\"a\"],\"user_id\":1,\"words\":[\"b\"],\"user_id\":2}");
         texts.add("{\"shade\":\"pink\",\"user\\u005fid\":77}");
         foreach(text in texts) {
-            expect(nj_read.sharp_json_read_plan().read(text) != null);
+            expect(nj_read.__json_read_plan().read(text) != null);
             expect(nj_read_back(text) == nj_in_sharp(text));
         }
     }
@@ -729,20 +729,20 @@ tests "suite.library.native_library" {
         texts.add("{\"name\":\"\\udc00\"}");
         texts.add("{\"name\":\"a\tb\"}");
         foreach(text in texts) {
-            expect(nj_read.sharp_json_read_plan().read(text) == null);
+            expect(nj_read.__json_read_plan().read(text) == null);
             expect(nj_read_back(text) == nj_in_sharp(text));
         }
         // deeper than the VM keeps track of
         deep : string = "{\"label\":\"end\"}";
         for(i : _int64 = 0; i < 40; i++) { deep = "{\"next\":" + deep + "}"; }
-        expect(nj_node.sharp_json_read_plan().read(deep) == null);
+        expect(nj_node.__json_read_plan().read(deep) == null);
         expect(nj_node.from_json(deep).to_json().contains("\"end\""));
     }
 
     test "JSON of a class: rules are kept when the VM reads" {
         native_library.use = true;
         good : string = "{\"items\":[{\"title\":\"ok\",\"count\":3}]}";
-        expect(nj_all_ruled.sharp_json_read_plan().read(good) != null);
+        expect(nj_all_ruled.__json_read_plan().read(good) != null);
         expect(nj_rules_say(good) == good);
         expect(nj_rules_say("{\"items\":[{\"title\":\"too long\"}]}").contains("`title` must have at most 5"));
         expect(nj_rules_say("{\"items\":[{\"title\":\"ok\",\"count\":12}]}").contains("`count` must be at most 9"));

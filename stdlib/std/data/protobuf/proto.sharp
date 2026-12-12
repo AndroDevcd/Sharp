@@ -86,18 +86,19 @@ class proto_shape {
 class proto_generator base generator<proto_message> {
     private classes : list<declared> = new list<declared>();
     private locals : _int64 = 0;
+    private unknown_field : string = "__proto_unknown";       // the field that keeps a message's unknown fields, named for the class being written (internal_name)
 
     /** (everything is written in `finish`: a field that is another class with @proto_message has to be known as one) */
     override def write(target: declared, code: generated_code) { }
 
-    override def finish(all: list<declared>, code: generated_code) {
+    override def on_written(all: list<declared>, code: generated_code) {
         classes = all;
         foreach(target in all) { write_class(target, code); }
     }
 
     private def fresh(what: string) : string {
         locals++;
-        return "sharp_proto_" + what + "_" + locals;
+        return "__" + what + "_" + locals;
     }
 
     // ------------------------------------------------------------------ what a type is
@@ -276,7 +277,7 @@ class proto_generator base generator<proto_message> {
         n : string = io_strings.int_to_string(number);
         item : string = fresh("item");
         if(!is_packable(shape)) {
-            inner : string = written(shape, number, item, true, "sharp_w");
+            inner : string = written(shape, number, item, true, "__writer");
             return `
                 foreach($item in $value) {
                     $inner
@@ -294,7 +295,7 @@ class proto_generator base generator<proto_message> {
                 if($value.size() > 0) {
                     $run := new std#list<_int64>();
                     foreach($item in $value) { $run.add($element); }
-                    sharp_w.write_packed_fixed32($n, $run);
+                    __writer.write_packed_fixed32($n, $run);
                 }
             `;
         }
@@ -303,7 +304,7 @@ class proto_generator base generator<proto_message> {
                 if($value.size() > 0) {
                     $run := new std#list<_int64>();
                     foreach($item in $value) { $run.add($element); }
-                    sharp_w.write_packed_fixed64($n, $run);
+                    __writer.write_packed_fixed64($n, $run);
                 }
             `;
         }
@@ -313,7 +314,7 @@ class proto_generator base generator<proto_message> {
                 if($value.size() > 0) {
                     $run := new std#list<decimal>();
                     foreach($item in $value) { $run.add($element); }
-                    sharp_w.$call($n, $run);
+                    __writer.$call($n, $run);
                 }
             `;
         }
@@ -321,7 +322,7 @@ class proto_generator base generator<proto_message> {
             if($value.size() > 0) {
                 $run := new std#list<_int64>();
                 foreach($item in $value) { $run.add($element); }
-                sharp_w.write_packed_varints($n, "$k", $run);
+                __writer.write_packed_varints($n, "$k", $run);
             }
         `;
     }
@@ -340,7 +341,7 @@ class proto_generator base generator<proto_message> {
                 $entry := new std.proto#proto_writer();
                 $key_write
                 $value_write
-                sharp_w.write_message($n, $entry);
+                __writer.write_message($n, $entry);
             }
         `;
     }
@@ -398,8 +399,8 @@ class proto_generator base generator<proto_message> {
             unknown : string = "";
             if(unknown_number != "") {
                 unknown = ` else {
-                    if(made.sharp_proto_unknown == null) { made.sharp_proto_unknown = new std.proto#proto_unknown(); }
-                    made.sharp_proto_unknown!!.add_varint($unknown_number, $expression);
+                    if(made.$unknown_field == null) { made.$unknown_field = new std.proto#proto_unknown(); }
+                    made.$unknown_field!!.add_varint($unknown_number, $expression);
                 }`;
             }
             return `
@@ -422,17 +423,17 @@ class proto_generator base generator<proto_message> {
         if(kind_of_field == "list") {
             packable : bool = is_packable(shape);
             wire : string = io_strings.int_to_string(wire_of(shape));
-            one_value : string = taken(shape, "sharp_r", target, true, "");
+            one_value : string = taken(shape, "__reader", target, true, "");
             if(!packable) {
-                return `if(sharp_f == $n && sharp_w == $wire) { $one_value }`;
+                return `if(__field == $n && __writer == $wire) { $one_value }`;
             }
             sub : string = fresh("run");
             inner : string = taken(shape, sub, target, true, "");
             return `
-                if(sharp_f == $n && sharp_w == 2) {
-                    $sub := sharp_r.packed_reader();
+                if(__field == $n && __writer == 2) {
+                    $sub := __reader.packed_reader();
                     while($sub.has_remaining()) { $inner }
-                } else if(sharp_f == $n && sharp_w == $wire) { $one_value }
+                } else if(__field == $n && __writer == $wire) { $one_value }
             `;
         }
         if(kind_of_field == "map") {
@@ -448,8 +449,8 @@ class proto_generator base generator<proto_message> {
             key_default : string = default_of(key!!);
             held_default : string = default_of(held!!);
             return `
-                if(sharp_f == $n && sharp_w == 2) {
-                    $entry := sharp_r.message_reader();
+                if(__field == $n && __writer == 2) {
+                    $entry := __reader.message_reader();
                     $k : $key_type = $key_default;
                     $v : $held_type = $held_default;
                     while($entry.next_field()) {
@@ -462,8 +463,8 @@ class proto_generator base generator<proto_message> {
             `;
         }
         wire : string = io_strings.int_to_string(wire_of(shape));
-        take : string = taken(shape, "sharp_r", target, false, n);
-        return `if(sharp_f == $n && sharp_w == $wire) { $take }`;
+        take : string = taken(shape, "__reader", target, false, n);
+        return `if(__field == $n && __writer == $wire) { $take }`;
     }
 
     /** the Sharp type of a map's key, as source */
@@ -483,37 +484,23 @@ class proto_generator base generator<proto_message> {
             code.error(target, "`" + target.name + "` has no @proto_message itself: put @proto_message in front of the class");
             return;
         }
-        if(target.kind != "class") {
-            code.error(target, "@proto_message goes on a class; `" + target.name + "` is " + (target.kind == "enum" ? "an enum" : "an interface"));
+        // (that the target is a class, the annotation's `on class` saw to)
+        if(target.refuse_stable(code, "@proto_message", "to_proto() and from_proto()")) { return; }
+        if(target.refuse_type_parameters(code, "@proto_message")) { return; }
+        if(!target.has_plain_constructor()) {
+            code.error(target, "from_proto() makes a `" + target.name + "` first and then sets its fields: the class needs a constructor without parameters");
             return;
-        }
-        if(target.is_stable) {
-            code.error(target, "@proto_message adds to_proto() and from_proto() to the class, and nothing can be added to a `stable` class");
-            return;
-        }
-        if(target.type_parameters.size() > 0) {
-            code.error(target, "@proto_message is not for a class with type parameters (a message has fixed field types)");
-            return;
-        }
-        if(target.constructors.size() > 0) {
-            plain : bool = false;
-            foreach(constructor in target.constructors) {
-                if(constructor.parameters.size() == 0) { plain = true; }
-            }
-            if(!plain) {
-                code.error(target, "from_proto() makes a `" + target.name + "` first and then sets its fields: the class needs a constructor without parameters");
-                return;
-            }
         }
 
+        unknown_field = target.internal_name("proto_unknown");
         numbers := new list<_int64>();
         order := new list<declared_field>();
-        foreach(field in target.fields) {
-            if(field.is_static || !field.has<proto_field>()) { continue; }
+        foreach(field in target.fields_with<proto_field>()) {
+            if(field.is_static) { continue; }
             marked := field.find<proto_field>()!!;
             number : _int64 = marked.number;
             if(number < 1 || number > 536870911 || (number >= 19000 && number <= 19999)) {
-                code.error(target, "the field `" + field.name + "` has the field number " + io_strings.int_to_string(number) + ": it is 1 to 536870911, and not 19000 to 19999");
+                code.error_at(target, field, "has the field number " + io_strings.int_to_string(number) + ": it is 1 to 536870911, and not 19000 to 19999");
                 return;
             }
             for(i : _int64 = 0; i < numbers.size(); i++) {
@@ -536,27 +523,27 @@ class proto_generator base generator<proto_message> {
             number : _int64 = numbers.at(i);
             marked := field.find<proto_field>()!!;
             type : declared_type = field.type;
-            what : string = "the field `" + field.name + "` of `" + target.name + "`";
+            what : string = target.describe(field);
             value : string = "self->" + field.name;
             if(!type.is_known) {
-                code.error(target, what + " " + "has no type written (write it: `name : type = ...`)");
+                code.error_at(target, field, "has no type written (write it: `name : type = ...`)");
                 return;
             }
-            if(!type.is_array && type.class_name == "std#list" && type.arguments.size() == 1) {
-                held : declared_type = type.arguments.at(0);
-                if(held.is_nullable) { code.error(target, what + " is a list of values that may be null: a repeated field cannot hold null"); return; }
+            if(!type.is_array && type.is_list()) {
+                held : declared_type = type.item()!!;
+                if(held.is_nullable) { code.error_at(target, field, "is a list of values that may be null: a repeated field cannot hold null"); return; }
                 shape := new proto_shape();
                 problem := shape_of(held, marked.kind, shape);
                 if(problem != "") { code.error(target, what + ": its items " + problem); return; }
-                if(type.is_nullable) { code.error(target, what + " is a list that may be null: write it without the `?` (a list is empty, not null)"); return; }
+                if(type.is_nullable) { code.error_at(target, field, "is a list that may be null: write it without the `?` (a list is empty, not null)"); return; }
                 writes.add(written_list(shape, number, value));
                 reads.add(branch(field, number, shape, "list", null, null));
                 continue;
             }
-            if(!type.is_array && is_map(type.class_name) && type.arguments.size() == 2) {
-                key_type : declared_type = type.arguments.at(0);
-                held : declared_type = type.arguments.at(1);
-                if(key_type.is_nullable || held.is_nullable) { code.error(target, what + " is a map with a value or key that may be null: a map entry cannot hold null"); return; }
+            if(!type.is_array && type.is_map()) {
+                key_type : declared_type = type.key()!!;
+                held : declared_type = type.value()!!;
+                if(key_type.is_nullable || held.is_nullable) { code.error_at(target, field, "is a map with a value or key that may be null: a map entry cannot hold null"); return; }
                 key := new proto_shape();
                 problem := shape_of(key_type, "", key);
                 if(problem != "") { code.error(target, what + ": its keys " + problem); return; }
@@ -567,7 +554,7 @@ class proto_generator base generator<proto_message> {
                 shape := new proto_shape();
                 problem = shape_of(held, marked.kind, shape);
                 if(problem != "") { code.error(target, what + ": its values " + problem); return; }
-                if(type.is_nullable) { code.error(target, what + " is a map that may be null: write it without the `?` (a map is empty, not null)"); return; }
+                if(type.is_nullable) { code.error_at(target, field, "is a map that may be null: write it without the `?` (a map is empty, not null)"); return; }
                 writes.add(written_map(key, shape, number, value));
                 reads.add(branch(field, number, shape, "map", key, shape));
                 continue;
@@ -576,10 +563,10 @@ class proto_generator base generator<proto_message> {
             problem := shape_of(type, marked.kind, shape);
             if(problem != "") { code.error(target, what + " " + problem); return; }
             if(type.is_nullable) {
-                inner : string = written(shape, number, value + "!!", true, "sharp_w");
+                inner : string = written(shape, number, value + "!!", true, "__writer");
                 writes.add("if(" + value + " != null) { " + inner + " }");
             } else {
-                writes.add(written(shape, number, value, shape.category == "message", "sharp_w"));
+                writes.add(written(shape, number, value, shape.category == "message", "__writer"));
             }
             reads.add(branch(field, number, shape, "one", null, null));
         }
@@ -596,52 +583,49 @@ class proto_generator base generator<proto_message> {
         }
         final_else : string = `
             {
-                if(made.sharp_proto_unknown == null) { made.sharp_proto_unknown = new std.proto#proto_unknown(); }
-                sharp_r.keep_field(made.sharp_proto_unknown!!);
+                if(made.$unknown_field == null) { made.$unknown_field = new std.proto#proto_unknown(); }
+                __reader.keep_field(made.$unknown_field!!);
             }
         `;
         if(loop_body != "") { loop_body = loop_body + "\nelse " + final_else; }
         else { loop_body = final_else; }
 
         own : string = target.full_name;
-        code.add_for(target, `
-            /** written by std.proto#proto_generator for \`@proto_message class ${target.name}\` */
-            mutate ${target.name} {
-                private sharp_proto_unknown : std.proto#proto_unknown? = null;
+        code.add_to(target, "std.proto#proto_generator", `
+            private $unknown_field : std.proto#proto_unknown? = null;
 
-                /** the fields that were in the message this object was read from, and that this class does not have */
-                def proto_unknown() : std.proto#proto_unknown? {
-                    return sharp_proto_unknown;
-                }
+            /** the fields that were in the message this object was read from, and that this class does not have */
+            def proto_unknown() : std.proto#proto_unknown? {
+                return $unknown_field;
+            }
 
-                /** this object as a message */
-                def to_proto() : _int8[] {
-                    sharp_w := new std.proto#proto_writer();
-                    write_proto(sharp_w);
-                    return sharp_w.to_bytes();
-                }
+            /** this object as a message */
+            def to_proto() : _int8[] {
+                __writer := new std.proto#proto_writer();
+                write_proto(__writer);
+                return __writer.to_bytes();
+            }
 
-                /** this object written into a message that is being written (no length before it) */
-                def write_proto(sharp_w: std.proto#proto_writer) {
-                    ${generated_code.lines(writes)}
-                    if(sharp_proto_unknown != null) { sharp_proto_unknown!!.write_to(sharp_w); }
-                }
+            /** this object written into a message that is being written (no length before it) */
+            def write_proto(__writer: std.proto#proto_writer) {
+                ${generated_code.lines(writes)}
+                if($unknown_field != null) { $unknown_field!!.write_to(__writer); }
+            }
 
-                /** an object from a message */
-                static def from_proto(sharp_bytes: _int8[]) : $own {
-                    return read_proto(new std.proto#proto_reader(sharp_bytes));
-                }
+            /** an object from a message */
+            static def from_proto(__bytes: _int8[]) : $own {
+                return read_proto(new std.proto#proto_reader(__bytes));
+            }
 
-                /** an object from a message that is being read: every field the message has is set, the others keep what the constructor gave them */
-                static def read_proto(sharp_r: std.proto#proto_reader) : $own {
-                    made := new $own();
-                    while(sharp_r.next_field()) {
-                        sharp_f := sharp_r.field_number();
-                        sharp_w := sharp_r.wire_type();
-                        $loop_body
-                    }
-                    return made;
+            /** an object from a message that is being read: every field the message has is set, the others keep what the constructor gave them */
+            static def read_proto(__reader: std.proto#proto_reader) : $own {
+                made := new $own();
+                while(__reader.next_field()) {
+                    __field := __reader.field_number();
+                    __writer := __reader.wire_type();
+                    $loop_body
                 }
+                return made;
             }
         `);
     }

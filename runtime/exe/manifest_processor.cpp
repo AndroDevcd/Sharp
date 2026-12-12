@@ -80,9 +80,18 @@ void process_manifest(KeyPair<int, string> &result) {
          }
 
          if(!(vm.mf.fvers >= min_file_vers && vm.mf.fvers <= file_vers)) {
+             // the program file's format moved (exe_macros.h): say which side is behind, and what to do about it
              stringstream err;
-             err << "unsupported file version of: " << vm.mf.fvers << ". Sharp supports file versions from `"
-                 << min_file_vers << "-" << file_vers << "` that can be processed. Are you possibly targeting the incorrect virtual machine?";
+             err << "`" << vm.mf.application << "` cannot run on this virtual machine (sharp " << progvers << "): ";
+             if(vm.mf.fvers < min_file_vers) {
+                 err << "it was built by an older Sharp, whose program files are version " << vm.mf.fvers
+                     << ", and this virtual machine runs version " << file_vers
+                     << ". Build the program again with the sharpc of this Sharp.";
+             } else {
+                 err << "it was built by a newer Sharp, whose program files are version " << vm.mf.fvers
+                     << ", and this virtual machine runs version " << file_vers
+                     << ". Update Sharp (hone sharp update), or build the program again with the sharpc of this Sharp.";
+             }
 
              result.with(UNSUPPORTED_FILE_VERS,  err.str());
              throw runtime_error("unsupported");

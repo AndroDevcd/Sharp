@@ -116,7 +116,7 @@ import ( std.io, std.data, std.net )
  */
 
 /** in front of an interface: the class that talks to the server is written for it (`<interface>_api`, or `name`) */
-annotation api(name: string = "", base_url: string = "") on class
+annotation api(name: string = "", base_url: string = "") on interface
 
 annotation GET(route: string) on function
 annotation POST(route: string) on function
@@ -140,14 +140,16 @@ annotation body on param
  */
 annotation form(name: string = "") on param
 /** headers of every request of an interface, or of one function: `@headers({ "Accept: application/json" })` */
-annotation headers(lines: string[]) on class, function
+annotation headers(lines: string[]) on interface, function
 
 /**
  * In front of a function: the client also gets `<function>_async`, which sends the request on a
  * coroutine and returns at once with a std.io.coroutines#deferred (a job for a function that gives
- * nothing). In front of the interface: every function gets one.
+ * nothing). In front of the interface: every function gets one. It belongs to an `@api` interface
+ * and nowhere else (async_generator.sharp says so at the build): a server answers every request on
+ * its own threads, there is nothing for @async to do there.
  */
-annotation async on class, function
+annotation async on interface, function
 
 /** what an interceptor is given: the request, and the way on */
 class api_call {

@@ -5,25 +5,16 @@ import ( std, std.io, std.data, std.generate, std.reflect )
 /** writes `<interface>_service_client`, `_host` and `_pool` for `@ipc` (std.ipc#ipc says what they do) */
 class ipc_generator base generator<ipc> {
     override def write(target: declared, code: generated_code) {
-        if(target.kind != "interface") {
-            code.error(target, "@ipc goes in front of an interface - its functions without bodies are what is called; `" + target.name + "` is a " + target.kind);
-            return;
-        }
-        if(target.type_parameters.size() > 0) {
-            code.error(target, "@ipc does not go on an interface with type parameters (`" + target.name + "`)");
-            return;
-        }
-        settings := target.find<ipc>();
-        name : string = settings!!.name;
-        if(name == "") { name = target.name; }
+        // (that the target is an interface, the annotation's `on interface` saw to)
+        if(target.refuse_type_parameters(code, "@ipc")) { return; }
+        name : string = or_default(target.find<ipc>()!!.name, target.name);
         base_name : string = target.name.ends_with("_service") ? target.name : target.name + "_service";
 
         calls := new list<string>();
         answers := new list<string>();
         seen := new list<string>();
-        foreach(function in target.functions) {
-            if(function.is_static || function.is_constructor) { continue; }
-            where : string = "`" + target.name + "." + function.name + "`";
+        foreach(function in target.instance_functions()) {
+            where : string = target.describe(function);
             if(seen.contains(function.name)) {
                 code.error(target, where + " is there twice: a function of an @ipc interface has a name of its own");
                 return;
@@ -58,7 +49,7 @@ class ipc_generator base generator<ipc> {
                 private served : ${target.full_name}? = null;
                 // (the constructors that take a service are written for each @ipc_service class)
                 private ${base_name}_host(nobody: bool) { }
-                private def sharp_ipc_ready() { setup($text_name); }
+                private def __ready() { setup($text_name); }
 
                 override def answer(method: std#string, args: std.data#json_reader, call: std.ipc#ipc_call) : bool {
                     ${generated_code.lines(answers)}
@@ -70,49 +61,48 @@ class ipc_generator base generator<ipc> {
 
     /** one function: the caller's side into `calls`, the host's into `answers`; false after code.error */
     private def written(target: declared, function: declared_function, where: string, calls: list<string>, answers: list<string>, code: generated_code) : bool {
-        taken := new string_builder("");
-        handed := new string_builder("");
+        taken : string = function.parameter_list();
+        u : string = function.internal_prefix();           // (the underscores in front of every local of the written body: helpers.sharp)
+        handed := new list<string>();
         sent := new list<string>();
         read := new list<string>();
         place : _int64 = 0;
         foreach(parameter in function.parameters) {
             if(!parameter.type.is_known) {
-                code.error(target, "the parameter `" + parameter.name + "` of " + where + " has no type");
+                code.error_at(target, parameter, function, "has no type");
                 return false;
             }
-            put : string = encoded(parameter.type, parameter.name, "sharp_ipc_out");
-            held : string = "sharp_ipc_" + place;
+            put : string = encoded(parameter.type, parameter.name, u + "out");
+            held : string = u + "arg_" + place;
             take : string = decoded(parameter.type, held, "args");
             if(put == "" || take == "") {
-                code.error(target, "the parameter `" + parameter.name + "` of " + where + " is a `" + parameter.type.source + "`: " + allowed());
+                code.error_at(target, parameter, function, "is a `" + parameter.type.source + "`: " + allowed());
                 return false;
             }
-            if(place > 0) { taken.append(", "); handed.append(", "); }
-            taken.append(parameter.name + ": " + parameter.type.source);
-            handed.append(held);
-            sent.add("sharp_ipc_out.next_item();\n" + put);
+            handed.add(held);
+            sent.add("${u}out.next_item();\n" + put);
             read.add("args.next_item();\n" + take);
             place++;
         }
 
         packed : string = `
-            sharp_ipc_out := new std.data#json_output();
-            sharp_ipc_out.begin_array();
+            ${u}out := new std.data#json_output();
+            ${u}out.begin_array();
             ${generated_code.lines(sent)}
-            sharp_ipc_out.end_array();
-            sharp_ipc_args : std#string = sharp_ipc_out.build();
+            ${u}out.end_array();
+            ${u}args : std#string = ${u}out.build();
         `;
         method : string = generated_code.literal(function.name);
-        invoke : string = `served!!.${function.name}(${handed.build()})`;
+        invoke : string = `served!!.${function.name}(${join(handed, ", ")})`;
         oneway_said : bool = function.has<oneway>();
 
         // ---- gives nothing
-        if(function.result == null || !function.result!!.is_known) {
+        if(function.gives_nothing()) {
             how : string = oneway_said ? "ipc_tell" : "ipc_ask";
             calls.add(`
-                override def ${function.name}(${taken.build()}) {
+                override def ${function.name}($taken) {
                     $packed
-                    $how($method, sharp_ipc_args);
+                    $how($method, ${u}args);
                 }
             `);
             answers.add(`
@@ -137,23 +127,23 @@ class ipc_generator base generator<ipc> {
                 return false;
             }
             item : declared_type = result.arguments.at(0);
-            put : string = encoded(item, "sharp_ipc_value", "sharp_ipc_item");
-            take : string = decoded(item, "sharp_ipc_value", "sharp_ipc_from");
+            put : string = encoded(item, u + "value", u + "item");
+            take : string = decoded(item, u + "value", u + "from");
             if(put == "" || take == "") {
                 code.error(target, where + " streams `" + item.source + "`: " + allowed());
                 return false;
             }
             calls.add(`
-                override def ${function.name}(${taken.build()}) : ${result.source} {
+                override def ${function.name}($taken) : ${result.source} {
                     $packed
-                    sharp_ipc_link := self;
-                    return new std.ipc#ipc_flow<${item.source}>({ sharp_ipc_to ->
-                        sharp_ipc_link.ipc_watch($method, sharp_ipc_args, { sharp_ipc_text -> (bool)
-                            sharp_ipc_from := new std.data#json_reader(sharp_ipc_text);
-                            sharp_ipc_from.begin_array();
-                            sharp_ipc_from.next_item();
+                    ${u}link := self;
+                    return new std.ipc#ipc_flow<${item.source}>({ ${u}to ->
+                        ${u}link.ipc_watch($method, ${u}args, { ${u}text -> (bool)
+                            ${u}from := new std.data#json_reader(${u}text);
+                            ${u}from.begin_array();
+                            ${u}from.next_item();
                             $take
-                            return sharp_ipc_to.emit(sharp_ipc_value);
+                            return ${u}to.emit(${u}value);
                         });
                     });
                 }
@@ -161,13 +151,13 @@ class ipc_generator base generator<ipc> {
             answers.add(`
                 if(method == $method) {
                     ${generated_code.lines(read)}
-                    $invoke.collect_while({ sharp_ipc_value -> (bool)
-                        sharp_ipc_item := new std.data#json_output();
-                        sharp_ipc_item.begin_array();
-                        sharp_ipc_item.next_item();
+                    $invoke.collect_while({ ${u}value -> (bool)
+                        ${u}item := new std.data#json_output();
+                        ${u}item.begin_array();
+                        ${u}item.next_item();
                         $put
-                        sharp_ipc_item.end_array();
-                        return call.item(sharp_ipc_item.build());
+                        ${u}item.end_array();
+                        return call.item(${u}item.build());
                     });
                     return true;
                 }
@@ -176,32 +166,32 @@ class ipc_generator base generator<ipc> {
         }
 
         // ---- one value
-        put : string = encoded(result, "sharp_ipc_result", "sharp_ipc_back");
-        take : string = decoded(result, "sharp_ipc_result", "sharp_ipc_from");
+        put : string = encoded(result, u + "result", u + "back");
+        take : string = decoded(result, u + "result", u + "from");
         if(put == "" || take == "") {
             code.error(target, where + " gives back a `" + result.source + "`: " + allowed());
             return false;
         }
         calls.add(`
-            override def ${function.name}(${taken.build()}) : ${result.source} {
+            override def ${function.name}($taken) : ${result.source} {
                 $packed
-                sharp_ipc_from := new std.data#json_reader(ipc_ask($method, sharp_ipc_args));
-                sharp_ipc_from.begin_array();
-                sharp_ipc_from.next_item();
+                ${u}from := new std.data#json_reader(ipc_ask($method, ${u}args));
+                ${u}from.begin_array();
+                ${u}from.next_item();
                 $take
-                return sharp_ipc_result;
+                return ${u}result;
             }
         `);
         answers.add(`
             if(method == $method) {
                 ${generated_code.lines(read)}
-                sharp_ipc_result : ${result.source} = $invoke;
-                sharp_ipc_back := new std.data#json_output();
-                sharp_ipc_back.begin_array();
-                sharp_ipc_back.next_item();
+                ${u}result : ${result.source} = $invoke;
+                ${u}back := new std.data#json_output();
+                ${u}back.begin_array();
+                ${u}back.next_item();
                 $put
-                sharp_ipc_back.end_array();
-                call.reply(sharp_ipc_back.build());
+                ${u}back.end_array();
+                call.reply(${u}back.build());
                 return true;
             }
         `);
@@ -211,12 +201,6 @@ class ipc_generator base generator<ipc> {
     private def allowed() : string {
         return "what crosses to another program is text, `_int64` (or a smaller number), `decimal`, bool, an enum, a class with @json "
              + "(std.json), or a list of those";
-    }
-
-    /** the type's source without its `?` */
-    private def plain(type: declared_type) : string {
-        if(type.source.ends_with("?")) { return type.source.substring(0, type.source.size() - 1); }
-        return type.source;
     }
 
     private def may_be_null(type: declared_type) : bool {
@@ -240,21 +224,21 @@ class ipc_generator base generator<ipc> {
     }
 
     private def written_value(type: declared_type, value: string, out: string) : string {
-        source : string = plain(type);
+        source : string = type.plain_source();
         if(source == "std#string") { return `$out.text($value);`; }
         if(is_whole_number(source)) { return `$out.text("" + $value);`; }
         if(source == "decimal") { return `$out.number($value);`; }
         if(source == "bool") { return `$out.flag($value);`; }
         if(type.is_enum) { return `$out.text($value.to_string());`; }
         if(type.has_annotation("std.json#json")) { return `$out.raw($value.to_json());`; }
-        if(type.class_name == "std#list" && type.arguments.size() == 1) {
-            item : declared_type = type.arguments.at(0);
-            if(may_be_null(item) || item.is_array || item.class_name == "std#list") { return ""; }
-            one : string = written_value(item, "sharp_ipc_each", out);
+        if(type.is_list()) {
+            item : declared_type = type.item()!!;
+            if(may_be_null(item) || item.is_array || item.is_list()) { return ""; }
+            one : string = written_value(item, out + "_each", out);
             if(one == "") { return ""; }
             return `
                 $out.begin_array();
-                foreach(sharp_ipc_each in $value) {
+                foreach(${out}_each in $value) {
                     $out.next_item();
                     $one
                 }
@@ -271,7 +255,7 @@ class ipc_generator base generator<ipc> {
             inner : string = read_value(type, held + "_value", from);
             if(inner == "") { return ""; }
             return `
-                $held : ${plain(type)}? = null;
+                $held : ${type.plain_source()}? = null;
                 if(!$from.take_null()) {
                     $inner
                     $held = ${held}_value;
@@ -282,7 +266,7 @@ class ipc_generator base generator<ipc> {
     }
 
     private def read_value(type: declared_type, held: string, from: string) : string {
-        source : string = plain(type);
+        source : string = type.plain_source();
         if(source == "std#string") { return `$held : std#string = $from.text();`; }
         if(source == "_int64") { return `$held : _int64 = std.io#io_strings.parse_int($from.text());`; }
         if(is_whole_number(source)) { return `$held : $source = std.io#io_strings.parse_int($from.text());`; }
@@ -290,9 +274,9 @@ class ipc_generator base generator<ipc> {
         if(source == "bool") { return `$held : bool = $from.flag();`; }
         if(type.is_enum) { return `$held : $source = ${type.class_name}.from_name($from.text())!!;`; }
         if(type.has_annotation("std.json#json")) { return `$held : $source = $source.read_json($from);`; }
-        if(type.class_name == "std#list" && type.arguments.size() == 1) {
-            item : declared_type = type.arguments.at(0);
-            if(may_be_null(item) || item.is_array || item.class_name == "std#list") { return ""; }
+        if(type.is_list()) {
+            item : declared_type = type.item()!!;
+            if(may_be_null(item) || item.is_array || item.is_list()) { return ""; }
             one : string = read_value(item, held + "_item", from);
             if(one == "") { return ""; }
             return `
@@ -311,10 +295,7 @@ class ipc_generator base generator<ipc> {
 /** gives each `@ipc_service` class its host, and lets a pool's worker run it */
 class ipc_service_generator base generator<ipc_service> {
     override def write(target: declared, code: generated_code) {
-        if(target.kind != "class" || target.type_parameters.size() > 0) {
-            code.error(target, "@ipc_service goes in front of a class without type parameters, the one that does the work of an @ipc interface");
-            return;
-        }
+        if(target.refuse_type_parameters(code, "@ipc_service")) { return; }
         if(target.interfaces.size() != 1) {
             code.error(target, "@ipc_service class `" + target.name + "` names " + target.interfaces.size()
                     + " interfaces: it names one, the @ipc interface it serves (`class " + target.name + " : thumbnailer`)");
@@ -322,19 +303,15 @@ class ipc_service_generator base generator<ipc_service> {
         }
         contract : string = target.interfaces.at(0);
         host : string = contract.ends_with("_service") ? contract + "_host" : contract + "_service_host";
-        host_name : string = host;
-        mark : _int64 = host_name.size() - 1;
-        while(mark >= 0 && host_name.at(mark).value != '#') { mark--; }
-        if(mark >= 0) { host_name = host_name.substring(mark + 1, host_name.size()); }
+        host_name : string = after_last_hash(host);
 
-        // a worker of a pool makes the service with its constructor without parameters
+        // a worker of a pool makes the service with its constructor without parameters (from outside the class)
+        boot_field : string = target.internal_name("ipc_boot");
         boot : string = "";
-        makeable : bool = target.constructors.size() == 0;
-        foreach(one in target.constructors) { if(one.parameters.size() == 0 && !one.is_private) { makeable = true; } }
-        if(makeable) {
+        if(target.has_public_plain_constructor()) {
             boot = `
                 mutate ${target.full_name} {
-                    private static sharp_ipc_boot : bool = std.ipc#ipc_workers.offer(${generated_code.literal(target.full_name)},
+                    private static $boot_field : bool = std.ipc#ipc_workers.offer(${generated_code.literal(target.full_name)},
                             { -> (std.ipc#ipc_host) return new $host(new ${target.full_name}()); });
                 }
             `;
@@ -343,7 +320,7 @@ class ipc_service_generator base generator<ipc_service> {
         code.add(`
             mutate $host {
                 $host_name(served: ${target.full_name}) {
-                    sharp_ipc_ready();
+                    __ready();
                     self->served = served;
                 }
             }

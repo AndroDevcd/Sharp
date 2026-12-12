@@ -45,7 +45,7 @@ import (
  *   2. WRITE A PROGRAM AROUND THEM, as source: for every such class a
  *      description of what it declares (std.generate#declared - names, types
  *      as source, marks), a `main` that makes each generator, calls `write`
- *      for each of its classes and `finish` once, and saves what was handed
+ *      for each of its classes and `on_written` once (and `on_finish`: the rounds, below), and saves what was handed
  *      to `generated_code`.
  *   3. BUILD THAT PROGRAM with this same compiler, started again as a
  *      program of its own (a build keeps its state in static fields: watch.sharp
@@ -150,17 +150,32 @@ class class_book {
     }
 }
 
-/** one generator class of the program, and what it writes for */
+/**
+ * One generator class of the program, and what it writes for. `all_targets` is every class that has
+ * its annotation now; `targets` the ones it is handed in THIS round (the new ones: rounds, below).
+ */
 class found_generator {
     made_by : sharp_class;
     annotation : sharp_declaration;
     targets := new list<generator_target>();
+    all_targets := new list<generator_target>();
     first_target : _int64 = 0;          // the number its first class has among all that are described
+
+    // THE ORDER (std.generate: ordering.sharp, repeat.sharp): it runs in a round after `after`, each edge
+    // read from an `@after` of its own or an `@before` of the other (the N_ANNOTATION and its unit, for
+    // the message of a circle); `repeats`: `@repeat`. `level` is its round by the edges, from 0.
+    after := new list<found_generator>();
+    after_nodes := new list<_int64>();
+    after_units := new list<source_unit>();
+    repeats : _int64 = 0;
+    level : _int64 = 0 - 1;
 
     found_generator(made_by: sharp_class, annotation: sharp_declaration) {
         self->made_by = made_by;
         self->annotation = annotation;
     }
+
+    def full_name() : string { return made_by.full_name(); }
 }
 
 /** the library's names, written with their module */
@@ -204,21 +219,139 @@ class library_generators : code_generator {
         return 0;
     }
 
+    // ---- THE ROUNDS (std.generate: ordering.sharp, repeat.sharp). `write` is asked once per round: the driver
+    //      takes what a round wrote into the program, declares it again and asks again while `another_round` says so.
+    private done_pairs := new list<string>();       // "<generator>|<class>": written for in an earlier round
+    private ran := new list<string>();              // the generators that ran at least once
+    private level_now : _int64 = 0;                 // the level whose round comes next (beyond the top: a repeat round)
+    private repeat_rounds : _int64 = 0;             // rounds past the last level, asked for by `@repeat` (ten at most)
+    private last_written : string = "";             // the class the last round wrote for last ("apple_generator for fuji"), for the runaway message
+    private annotation_names := new list<string>(); // the names of every generator's annotation, to see whether a round wrote any
+    private unit_names := new list<string>();       // the names of every unit written so far, over all rounds: a unit is found again by its name, so no two may share one
+
     override def write(build: code_generation) {
         prog : sharp_program = build.declared!!;
-        generators := generators_of(prog);
+        build.another_round = 0;
+        all := generators_of(prog);
+        if(all.size() == 0) { return; }
+        annotation_names.clear();
+        for(i : _int64 = 0; i < all.size(); i++) { annotation_names.add(all.at(i).annotation.name); }
+
+        // the order: the edges, their levels - and a circle stops everything before any generator runs
+        ordering_problems := new list<diagnostic>();
+        read_ordering(prog, all, ordering_problems);
+        top : _int64 = assign_levels(all, ordering_problems);
+        if(ordering_problems.size() > 0) {
+            build.problems.add_all(ordering_problems);
+            return;
+        }
+
+        // what each is handed this round: the classes it has not written for yet - its own level's round, or a
+        // repeat; a generator that already ran and does not repeat may not get new classes (repeat.sharp)
+        generators := new list<found_generator>();
+        for(i : _int64 = 0; i < all.size(); i++) {
+            found := all.at(i);
+            found.targets.clear();
+            for(k : _int64 = 0; k < found.all_targets.size(); k++) {
+                target := found.all_targets.at(k);
+                if(!done_pairs.contains(found.full_name() + "|" + target_key(target))) { found.targets.add(target); }
+            }
+            // (a class written in some generator's `on_finish` is after the rounds: no generator runs over it)
+            kept := new list<generator_target>();
+            for(k : _int64 = 0; k < found.targets.size(); k++) {
+                target := found.targets.at(k);
+                if(target.unit.written_in_finish == 1) { left_out(build, found, target); } else { kept.add(target); }
+            }
+            found.targets = kept;
+            if(found.targets.size() == 0 || found.level > level_now) { continue; }
+            if(found.level == level_now || found.repeats == 1 || !ran.contains(found.full_name())) {
+                generators.add(found);
+                continue;
+            }
+            for(k : _int64 = 0; k < found.targets.size(); k++) { left_out(build, found, found.targets.at(k)); }
+        }
+        if(build.stopped() == 1) { return; }
+
+        is_repeat_round : _int64 = 0;
+        if(level_now > top) { is_repeat_round = 1; }
+        if(is_repeat_round == 1 && generators.size() > 0) {
+            repeat_rounds++;
+            if(repeat_rounds > 10) {
+                runaway := generators.at(0);
+                build.problems.add(error_at_node("E0718", "`" + runaway.made_by.name + "` keeps writing classes with its own annotation: ten rounds, the last one wrote "
+                                                 + last_written, runaway.made_by.unit, runaway.made_by.node)
+                    .with_label("a @repeat generator that never comes to rest")
+                    .with_note("a @repeat generator runs again over every class a round writes with its annotation; one whose own output carries the annotation never stops (std.generate: repeat.sharp)"));
+                return;
+            }
+        }
+        wrote_annotated : _int64 = 0;
+        if(generators.size() > 0) {
+            tag : string = "";                           // (the first round keeps the names of old: generators_main.sharp)
+            if(ran_rounds > 0) { tag = "" + (ran_rounds + 1); }
+            wrote_annotated = run_round(build, prog, generators, tag);
+            ran_rounds++;
+            if(build.stopped() == 1) { return; }
+        }
+        if(level_now <= top) { level_now++; }
+        // another round: a level is left, or this one wrote a class with some generator's annotation in front
+        if(level_now <= top || wrote_annotated == 1) { build.another_round = 1; }
+    }
+
+    private ran_rounds : _int64 = 0;
+    private ran_repeats : _int64 = 0;               // 1: a @repeat generator ran - its `on_finish` comes in a program of its own, after the last round
+
+    /** 1 when the rounds end with a program that calls `on_finish`: a @repeat generator ran (any other's `on_finish` came right after its `on_written`) */
+    def needs_done() : _int64 { return ran_repeats; }
+
+    /** "<module>#<class>" or "<module>" of a module's own functions: what a pair done is remembered by */
+    private def target_key(target: generator_target) : string {
+        if(target.of_class != null) { return target.of_class!!.full_name(); }
+        return target.of_module!!.name;
+    }
+
+    /**
+     * The error of repeat.sharp: a class with the annotation of a generator that ran already and does not
+     * repeat, written by a later round - said at that class, with both ways to put it right.
+     */
+    private def left_out(build: code_generation, found: found_generator, target: generator_target) {
+        writer : string = target.unit.written_by_generator_name;
+        for(i : _int64 = 0; i < writer.size(); i++) {
+            if(writer.substring(i, writer.size()).starts_with(" for ")) { writer = writer.substring(0, i); break; }
+        }
+        if(writer == "") { writer = "a generator"; }
+        if(target.unit.written_in_finish == 1) {
+            build.problems.add(error_at_node("E0718", "`" + target.name() + "` was written with `@" + found.annotation.name + "` in the `on_finish` of `" + writer
+                                             + "`: that comes after the rounds, and no generator runs over it - write it in `write` or `on_written` instead",
+                                             target.unit, target.node)
+                .with_label("written after the rounds")
+                .with_note("`on_finish` is a generator's last word, once everything is written; code from `write` and `on_written` is part of the rounds (std.generate: repeat.sharp)"));
+            return;
+        }
+        build.problems.add(error_at_node("E0718", "`" + target.name() + "` was written with `@" + found.annotation.name + "` by `" + writer + "` after `"
+                                         + found.made_by.name + "` had already run: put `@repeat` on `" + found.made_by.name
+                                         + "` (it then runs again over what later rounds write), or `@after({ " + writer + " })` on it (it then runs once, after)",
+                                         target.unit, target.node)
+            .with_label("written in a round after `" + found.made_by.name + "` ran")
+            .with_note("nothing a generator writes is left out in silence: a generator that ran once does not see what later rounds write unless it says @repeat (std.generate: repeat.sharp)"));
+    }
+
+    /**
+     * One round: the program around `generators` - each with the classes new to it - built and run, what it
+     * handed back taken into the build. 1 when what it wrote has some generator's annotation in front of a
+     * class (the next round has to look), else 0.
+     */
+    private def run_round(build: code_generation, prog: sharp_program, generators: list<found_generator>, tag: string) : _int64 {
         described := new list<generator_target>();
         for(i : _int64 = 0; i < generators.size(); i++) {
             found := generators.at(i);
             found.first_target = described.size();
             for(k : _int64 = 0; k < found.targets.size(); k++) { described.add(found.targets.at(k)); }
         }
-        if(described.size() == 0) { return; }
 
         // the modules the generators are built from, and the program's files of them
         modules := new list<sharp_module>();
         files := new list<string>();
-        newest : _int64 = 0;
         for(i : _int64 = 0; i < generators.size(); i++) {
             if(generators.at(i).targets.size() > 0) { add_module_and_imports(prog, generators.at(i).made_by.module, modules, files); }
         }
@@ -244,18 +377,111 @@ class library_generators : code_generator {
         if(runner.compiler_path != "") { depends.add(runner.compiler_path); }
 
         book := new class_book();
-        main_text : string = program_around(prog, generators, modules, runner.work_folder + "/generators_out.txt", book);
+        main_text : string = program_around(prog, generators, modules, runner.work_folder + "/generators_out" + tag + ".txt", book, 0);
         // the classes that annotations name were described too: what a generator says about one of them is said at that class
         for(k : _int64 = 0; k < book.classes.size(); k++) {
             named := book.classes.at(k);
             described.add(new generator_target(named, null, named.unit, named.node));
         }
-        saved := run_generators(main_text, files, depends);
+        saved := run_generators(main_text, files, depends, tag);
+        if(saved == null) {
+            report_failure(build, generators);
+            return 0;
+        }
+        written_before : _int64 = build.written.size();
+        take_records(build, saved!!, generators, described, unit_names);
+        for(i : _int64 = 0; i < generators.size(); i++) {
+            found := generators.at(i);
+            if(!ran.contains(found.full_name())) { ran.add(found.full_name()); }
+            if(found.repeats == 1) { ran_repeats = 1; }
+            for(k : _int64 = 0; k < found.targets.size(); k++) { done_pairs.add(found.full_name() + "|" + target_key(found.targets.at(k))); }
+        }
+        // did the round write a class with some generator's annotation in front? (the text alone says it: the next round looks properly)
+        wrote_annotated : _int64 = 0;
+        for(i : _int64 = written_before; i < build.written.size(); i++) {
+            unit := build.written.at(i);
+            last_written = "`" + unit.written_by_generator_name + "`";
+            if(unit.parsed == null) { continue; }
+            for(k : _int64 = 0; k < annotation_names.size(); k++) {
+                if(unit.text.find(annotation_names.at(k)) && names_annotation(unit, annotation_names.at(k)) == 1) { wrote_annotated = 1; }
+            }
+        }
+        return wrote_annotated;
+    }
+
+    /**
+     * After the last round: `on_finish` for every @repeat generator that ran, once, with every class it wrote for
+     * (std.generate, generator.on_finish; a generator that runs once had its `on_finish` right after its `on_written`,
+     * in the same run). One more program around them. What `on_finish` writes is taken into the build; a class with a
+     * generator's annotation among it is reported by check_nothing_left (the driver declares the program once
+     * more for that when something was written).
+     */
+    def finish_rounds(build: code_generation) {
+        build.another_round = 0;
+        if(ran_repeats == 0 || build.declared == null) { return; }
+        prog : sharp_program = build.declared!!;
+        all := generators_of(prog);
+        read_ordering(prog, all, new list<diagnostic>());      // (which of them repeat; the edges were checked in the rounds)
+        generators := new list<found_generator>();
+        for(i : _int64 = 0; i < all.size(); i++) {
+            found := all.at(i);
+            if(found.repeats == 0 || !ran.contains(found.full_name())) { continue; }
+            found.targets.clear();
+            for(k : _int64 = 0; k < found.all_targets.size(); k++) { found.targets.add(found.all_targets.at(k)); }
+            if(found.targets.size() > 0) { generators.add(found); }
+        }
+        if(generators.size() == 0) { return; }
+        described := new list<generator_target>();
+        for(i : _int64 = 0; i < generators.size(); i++) {
+            found := generators.at(i);
+            found.first_target = described.size();
+            for(k : _int64 = 0; k < found.targets.size(); k++) { described.add(found.targets.at(k)); }
+        }
+        modules := new list<sharp_module>();
+        files := new list<string>();
+        for(i : _int64 = 0; i < generators.size(); i++) { add_module_and_imports(prog, generators.at(i).made_by.module, modules, files); }
+        for(i : _int64 = 0; i < prog.files.size(); i++) {
+            file := prog.files.at(i);
+            if(file.unit.written_by_compiler == 1 || prog.side_of(file.unit.file) == SIDE_LIBRARY) { continue; }
+            module : string = file.module.name;
+            if(module != "std" && module != "platform" && !module.starts_with("std.") && !module.starts_with("platform.")) { continue; }
+            if(!files.contains(file.unit.file)) { files.add(file.unit.file); }
+        }
+        depends := new list<string>();
+        for(i : _int64 = 0; i < files.size(); i++) { depends.add(files.at(i)); }
+        for(i : _int64 = 0; i < prog.files.size(); i++) {
+            if(prog.files.at(i).module.name == "std.generate" && prog.files.at(i).unit.written_by_compiler == 0) { depends.add(prog.files.at(i).unit.file); }
+        }
+        if(runner.compiler_path != "") { depends.add(runner.compiler_path); }
+        book := new class_book();
+        main_text : string = program_around(prog, generators, modules, runner.work_folder + "/generators_out_done.txt", book, 1);
+        for(k : _int64 = 0; k < book.classes.size(); k++) {
+            named := book.classes.at(k);
+            described.add(new generator_target(named, null, named.unit, named.node));
+        }
+        saved := run_generators(main_text, files, depends, "_done");
         if(saved == null) {
             report_failure(build, generators);
             return;
         }
-        take_records(build, saved!!, generators, described);
+        written_before : _int64 = build.written.size();
+        take_records(build, saved!!, generators, described, unit_names);
+        if(build.written.size() > written_before) { build.another_round = 2; }
+    }
+
+    /** after `on_finish` wrote code: a class in it with a generator's annotation is handed to no generator - an error at the class */
+    def check_nothing_left(build: code_generation) {
+        build.another_round = 0;
+        if(build.declared == null) { return; }
+        all := generators_of(build.declared!!);
+        for(i : _int64 = 0; i < all.size(); i++) {
+            found := all.at(i);
+            for(k : _int64 = 0; k < found.all_targets.size(); k++) {
+                target := found.all_targets.at(k);
+                if(done_pairs.contains(found.full_name() + "|" + target_key(target))) { continue; }
+                left_out(build, found, target);
+            }
+        }
     }
 
     private last_failure : string = "";
@@ -353,10 +579,11 @@ class library_generators : code_generator {
      * Build and run the program around the generators; what it saved, or null
      * when it could not be built or run (`last_failure` says what was printed).
      */
-    private def run_generators(main_text: string, files: list<string>, depends: list<string>) : string? {
-        main_path : string = runner.work_folder + "/generators_main.sharp";
-        program_path : string = runner.work_folder + "/generators_program";
-        saved_path : string = runner.work_folder + "/generators_out.txt";
+    private def run_generators(main_text: string, files: list<string>, depends: list<string>, tag: string) : string? {
+        // (`tag`: which round - "", "2", "3" ..., "_done" - so that every round's files are kept and cached apart)
+        main_path : string = runner.work_folder + "/generators_main" + tag + ".sharp";
+        program_path : string = runner.work_folder + "/generators_program" + tag;
+        saved_path : string = runner.work_folder + "/generators_out" + tag + ".txt";
         try {
             folder := new file(runner.work_folder);
             if(!folder.mkdirs()) {
@@ -383,11 +610,11 @@ class library_generators : code_generator {
             // line may have on Windows (the build then cannot even be started).
             listed := new string_builder("");
             for(i : _int64 = 0; i < files.size(); i++) { listed.append(files.at(i) + "\n"); }
-            list_path : string = runner.work_folder + "/generators_files.txt";
+            list_path : string = runner.work_folder + "/generators_files" + tag + ".txt";
             new file(list_path).write_text(listed.build());
             command := new string_builder(runner.compiler_command + " " + process.quote(main_path) + " -files " + process.quote(list_path));
             // (-main-module: the entry is the `main` written around the generators - their own module may have one)
-            command.append(" -o " + process.quote(program_path) + runner.library_options + " -nogenerators -main-module sharp_generators_run");
+            command.append(" -o " + process.quote(program_path) + runner.library_options + " -nogenerators -main-module generators_run");
             failed_running = 0;
             built := process.run_merged(command.build());
             if(built.exit_code() != 0) {
@@ -518,7 +745,10 @@ def last_lines(text: string, most: _int64) : string {
 
 // ------------------------------------------------------------------ 1. the generators, and what each writes for
 
-/** the generator classes of the declared program, each with the classes that have its annotation */
+/**
+ * The generator classes of the declared program, each with every class that has its annotation
+ * (`all_targets`), in the order of their full names - the same in every build.
+ */
 def generators_of(prog: sharp_program) : list<found_generator> {
     found := new list<found_generator>();
     classes : list<sharp_class> = prog.all_classes;
@@ -538,17 +768,173 @@ def generators_of(prog: sharp_program) : list<found_generator> {
             target := target_of(prog, places.at(k));
             if(target == null) { continue; }
             known : _int64 = 0;
-            for(t : _int64 = 0; t < generator.targets.size(); t++) {
-                other := generator.targets.at(t);
+            for(t : _int64 = 0; t < generator.all_targets.size(); t++) {
+                other := generator.all_targets.at(t);
                 if(other.of_class == target!!.of_class && other.of_module == target!!.of_module) { known = 1; }
             }
             if(known == 1) { continue; }                    // (the class itself and a field of it: one class)
             if(target!!.of_class != null) { ensure_members(prog, target!!.of_class!!); }
-            generator.targets.add(target!!);
+            generator.all_targets.add(target!!);
         }
-        found.add(generator);
+        // in the order of the full names: a build is the same every time, whatever order the files came in
+        at : _int64 = found.size();
+        while(at > 0 && name_before(generator.full_name(), found.at(at - 1).full_name()) == 1) { at--; }
+        found.insert(at, generator);
     }
     return found;
+}
+
+/** 1 when `a` comes before `b`, character by character (a shorter text that is the start of the other comes first) */
+def name_before(a: string, b: string) : _int64 {
+    for(i : _int64 = 0; i < a.size() && i < b.size(); i++) {
+        x : _int64 = a.at(i).value;
+        y : _int64 = b.at(i).value;
+        if(x != y) { return x < y ? 1 : 0; }
+    }
+    return a.size() < b.size() ? 1 : 0;
+}
+
+// ------------------------------------------------------------------ 1b. the order they run in (std.generate: ordering.sharp)
+
+/**
+ * `@after({ a, b })`, `@before({ c })` and `@repeat` in front of each generator class, read off the syntax
+ * tree: the edges into `after` (a `@before` on c is an edge on the generator it names), `repeats`. A name
+ * that is no generator of the program is an error at the name; a generator named that nothing uses is fine.
+ */
+def read_ordering(prog: sharp_program, all: list<found_generator>, problems: list<diagnostic>) {
+    for(g : _int64 = 0; g < all.size(); g++) {
+        found := all.at(g);
+        declared : sharp_declaration = found.made_by;
+        list : _int64 = annotations_node_of(declared);
+        file := prog.file_of(found.made_by.unit);
+        if(list < 0 || file == null) { continue; }
+        p : parse_state = found.made_by.unit.parsed!!;
+        tree : syntax_tree = p.tree;
+        for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+            if(tree.kinds!![use] != N_ANNOTATION) { continue; }
+            named := annotation_at(prog, file!!, use);
+            if(named == null) { continue; }
+            full : string = named!!.full_name();
+            if(full == "std.generate#repeat") { found.repeats = 1; continue; }
+            if(full != "std.generate#after" && full != "std.generate#before") { continue; }
+            arguments : _int64 = tree.child_of_kind(use, N_ARGUMENTS);
+            if(arguments < 0) { continue; }
+            value : _int64 = tree.first_child!![arguments];
+            if(value >= 0 && tree.kinds!![value] == N_ANNOTATION_VALUE) { value = tree.first_child!![value]; }
+            if(value < 0) { continue; }
+            items := new list<_int64>();
+            if(tree.kinds!![value] == N_ARRAY_LITERAL) {
+                for(item : _int64 = tree.first_child!![value]; item >= 0; item = tree.next_sibling!![item]) { items.add(item); }
+            } else {
+                items.add(value);
+            }
+            for(i : _int64 = 0; i < items.size(); i++) {
+                written : string = value_as_written(p, items.at(i));
+                other : found_generator? = null;
+                named_class := class_named_by(prog, file!!, written);
+                for(k : _int64 = 0; k < all.size() && named_class != null; k++) {
+                    if(all.at(k).made_by == named_class!!) { other = all.at(k); }
+                }
+                if(other == null) {
+                    problems.add(error_at_node("E0718", "`" + written + "` is not a generator of this program: @after and @before name classes that extend generator<t>",
+                                               found.made_by.unit, items.at(i))
+                        .with_label("not a generator")
+                        .with_note("the order of generators is said with their classes: @after({ json_generator }) (std.generate: ordering.sharp)"));
+                    continue;
+                }
+                if(other!! == found) {
+                    problems.add(error_at_node("E0718", "`" + found.made_by.name + "` runs after itself: a generator cannot come after, or before, itself", found.made_by.unit, items.at(i))
+                        .with_label("names its own class"));
+                    continue;
+                }
+                if(full == "std.generate#after") {
+                    found.after.add(other!!);
+                    found.after_nodes.add(use);
+                    found.after_units.add(found.made_by.unit);
+                } else {
+                    other!!.after.add(found);
+                    other!!.after_nodes.add(use);
+                    other!!.after_units.add(found.made_by.unit);
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Every generator's level: 0 for one nothing waits for, else one more than the highest of what it comes
+ * after. The whole graph is followed, so a circle of any length is found and reported at the edge that
+ * closes it, with the chain; then -1. Else the highest level.
+ */
+def assign_levels(all: list<found_generator>, problems: list<diagnostic>) : _int64 {
+    for(i : _int64 = 0; i < all.size(); i++) { all.at(i).level = 0 - 1; }
+    top : _int64 = 0;
+    settled : _int64 = 0;
+    while(settled < all.size()) {
+        progressed : _int64 = 0;
+        for(i : _int64 = 0; i < all.size(); i++) {
+            found := all.at(i);
+            if(found.level >= 0) { continue; }
+            highest : _int64 = 0 - 1;
+            ready : _int64 = 1;
+            for(k : _int64 = 0; k < found.after.size(); k++) {
+                before := found.after.at(k);
+                if(before.level < 0) { ready = 0; break; }
+                if(before.level > highest) { highest = before.level; }
+            }
+            if(ready == 0) { continue; }
+            found.level = highest + 1;
+            if(found.level > top) { top = found.level; }
+            settled++;
+            progressed = 1;
+        }
+        if(progressed == 1) { continue; }
+        // what is left runs in a circle: follow one from any unsettled generator until a generator comes again
+        start : found_generator? = null;
+        for(i : _int64 = 0; i < all.size() && start == null; i++) {
+            if(all.at(i).level < 0) { start = all.at(i); }
+        }
+        report_circle(start!!, problems);
+        return 0 - 1;
+    }
+    return top;
+}
+
+/** the circle `start` is in (or leads into): "`z` runs after `y`, which runs after ... `a`, which runs after `z`", at the edge that closes it */
+def report_circle(start: found_generator, problems: list<diagnostic>) {
+    path := new list<found_generator>();
+    edges := new list<_int64>();                // the edge taken out of each generator of the path (its place in `after`)
+    current : found_generator = start;
+    for(steps : _int64 = 0; steps < 1000; steps++) {
+        at : _int64 = 0 - 1;
+        for(i : _int64 = 0; i < path.size(); i++) {
+            if(path.at(i) == current) { at = i; }
+        }
+        if(at >= 0) {
+            // the circle is path[at..]: the edge out of the last one leads back to path[at]
+            last := path.at(path.size() - 1);
+            edge : _int64 = edges.at(edges.size() - 1);
+            // last runs after path[at], which runs after path[at + 1], ... which runs after last
+            text := new string_builder("the generators run in a circle: `" + last.made_by.name + "` runs after `" + path.at(at).made_by.name + "`");
+            for(i : _int64 = at + 1; i < path.size() - 1; i++) {
+                text.append(", which runs after `" + path.at(i).made_by.name + "`");
+            }
+            text.append(", which runs after `" + last.made_by.name + "`");
+            problems.add(error_at_node("E0718", text.build(), last.after_units.at(edge), last.after_nodes.at(edge))
+                .with_label("this edge closes the circle")
+                .with_note("`@after({ x })` says a generator runs after x, `@before({ x })` that x runs after it: the edges cannot lead back to where they started (std.generate: ordering.sharp)"));
+            return;
+        }
+        path.add(current);
+        // the next: an edge to a generator without a level (one of the circle, or on the way to it)
+        next : _int64 = 0 - 1;
+        for(k : _int64 = 0; k < current.after.size(); k++) {
+            if(current.after.at(k).level < 0) { next = k; break; }
+        }
+        if(next < 0) { return; }
+        edges.add(next);
+        current = current.after.at(next);
+    }
 }
 
 /**
@@ -569,7 +955,7 @@ def target_of(prog: sharp_program, place: annotated_place) : generator_target? {
     classes : list<sharp_class> = prog.all_classes;
     for(i : _int64 = 0; i < classes.size(); i++) {
         declared := classes.at(i);
-        if(declared.written != declared || declared.unit.written_by_compiler == 1) { continue; }
+        if(declared.written != declared || (declared.unit.written_by_compiler == 1 && declared.unit.written_by_generator == 0)) { continue; }
         if(has_member_at(declared, place.unit, member) == 1) { return new generator_target(declared, null, declared.unit, declared.node); }
     }
 
@@ -1062,6 +1448,16 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
     members := new list<string>();          // the mirror's members
     made := new list<string>();             // the statements that describe the real ones
 
+    // the target's KIND matters to its annotations: one `on interface` does not go on a class, and the child program is
+    // checked like any other. An enum's mirror is an enum. An interface's own annotations go on an EMPTY interface mirror
+    // (mirror_own_N), its members on a class mirror as ever: an interface's functions have no bodies and are not laid
+    // out, so std.reflect does not see them - the class mirror's it does.
+    kind : string = "class";
+    if(about.of_class != null && about.of_class!!.kind == D_INTERFACE) { kind = "interface"; }
+    if(about.of_class != null && about.of_class!!.kind == D_ENUM) { kind = "enum"; }
+    mirror_kind : string = "class";
+    if(kind == "enum") { mirror_kind = "enum"; }
+
     // what is described: a class's own members - or, for a module, the functions and variables it
     // declares outside every class (in the program's own files of it)
     own_fields := new list<sharp_field>();
@@ -1101,8 +1497,8 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
     }
 
     functions : _int64 = 0;
-    for(pass : _int64 = 0; pass < 2; pass++) {
-        // (the functions, then the constructors: both are functions of the mirror)
+    for(pass : _int64 = 0; pass < 2 && kind != "enum"; pass++) {
+        // (the functions, then the constructors: both are functions of the mirror; an enum has none of its own)
         all : list<sharp_function> = own_functions;
         if(pass == 1) { all = own_constructors; }
         for(i : _int64 = 0; i < all.size(); i++) {
@@ -1146,20 +1542,20 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
         }
     }
 
-    kind : string = "module";
+    described_kind : string = kind;     // what the description says: "module" for a module's own functions and variables
+    if(about.of_class == null) { described_kind = "module"; }
+    if(kind == "enum") { members.add("mirror_value"); }      // (an enum has a value at least)
     full_name : string = about.name();
     on_itself : string = "";            // the annotations in front of the class itself (a module has none)
     line : _int64 = line_of(p.table, p.start_of(p.tree.tokens!![about.node]));
     if(about.of_class != null) {
         target : sharp_class = about.of_class!!;
         declared : sharp_declaration = target;
-        kind = "class";
-        if(target.kind == D_INTERFACE) { kind = "interface"; }
-        if(target.kind == D_ENUM) { kind = "enum"; }
         full_name = target.full_name();
         wrote_of_class := new string_builder("");
         on_itself = mirrored_annotations(prog, target.unit, annotations_node_of(declared), modules, wrote_of_class, target, book);
         if(wrote_of_class.size() > 0) { made.add("made" + wrote_of_class.build() + ";"); }
+        if(kind == "interface") { made.add(`made.own_mirror = std.reflect#reflect.of<mirror_own_$index>();`); }
         if(target.has(FLAG_STABLE)) { made.add("made.is_stable = true;"); }
         if(target.base_type != null) { made.add(`made.base_class = ${quoted(written_source(target.base_type!!))};`); }
         for(i : _int64 = 0; i < target.interface_types.size(); i++) {
@@ -1170,14 +1566,23 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
         }
     }
 
+    own_mirror : string = "";
+    if(kind == "interface") {
+        own_mirror = `
+            /** carries the annotations of the interface \`$full_name\` itself (its members: mirror_$index) */
+            ${on_itself}interface mirror_own_$index { }
+        `;
+        on_itself = "";
+    }
     return `
+        $own_mirror
         /** carries the annotations of \`$full_name\`, to be read by the generators */
-        ${on_itself}class mirror_$index {
+        ${on_itself}$mirror_kind mirror_$index {
             ${joined_lines(members)}
         }
 
         def describe_$index() : ${GENERATE}declared {
-            made := new ${GENERATE}declared(${quoted(about.name())}, ${quoted(full_name)}, ${quoted(about.module_name())}, ${quoted(about.unit.file)}, $line, ${quoted(kind)}, $index);
+            made := new ${GENERATE}declared(${quoted(about.name())}, ${quoted(full_name)}, ${quoted(about.module_name())}, ${quoted(about.unit.file)}, $line, ${quoted(described_kind)}, $index);
             made.mirror = std.reflect#reflect.of<mirror_$index>();
             ${joined_lines(made)}
             return made;
@@ -1186,8 +1591,12 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
     `;
 }
 
-/** the whole program: the described classes, and a `main` that runs every generator over its own and saves what they hand back */
-def program_around(prog: sharp_program, generators: list<found_generator>, modules: list<sharp_module>, save_to: string, book: class_book) : string {
+/**
+ * The whole program: the described classes, and a `main` that runs every generator over its own and saves
+ * what they hand back. `calling_done` 1: the program after the last round, which calls `on_finish` once per
+ * generator with every class it wrote for (and no `write`).
+ */
+def program_around(prog: sharp_program, generators: list<found_generator>, modules: list<sharp_module>, save_to: string, book: class_book, calling_done: _int64) : string {
     classes := new list<string>();
     runs := new list<string>();
     prepare := new list<string>();
@@ -1202,9 +1611,17 @@ def program_around(prog: sharp_program, generators: list<found_generator>, modul
         for(k : _int64 = 0; k < found.targets.size(); k++) {
             index : _int64 = found.first_target + k;
             classes.add(described_class(prog, found.targets.at(k), index, modules, book));
-            runs.add(`code.writing_for($g, $index); all_$g.add(describe_$index()); maker_$g.write(all_$g.at($k), code);`);
+            if(calling_done == 1) { runs.add(`all_$g.add(describe_$index());`); }
+            else { runs.add(`code.writing_for($g, $index); all_$g.add(describe_$index()); maker_$g.write(all_$g.at($k), code);`); }
         }
-        runs.add(`code.writing_for($g, 0 - 1); maker_$g.finish(all_$g, code);`);
+        if(calling_done == 1) {
+            runs.add(`code.writing_for($g, 0 - 2); maker_$g.on_finish(all_$g, code);`);
+        } else {
+            runs.add(`code.writing_for($g, 0 - 1); maker_$g.on_written(all_$g, code);`);
+            // (a generator that runs once is finished when its run is: `on_finish` right away; a @repeat one gets it after the
+            //  last round. -2: what it writes is after the rounds, whichever round this is - take_records marks the unit)
+            if(found.repeats == 0) { runs.add(`code.writing_for($g, 0 - 2); maker_$g.on_finish(all_$g, code);`); }
+        }
     }
     // ... each once, and the ones they name in turn (the book grows while it is gone through)
     for(at : _int64 = 0; at < book.classes.size(); at++) {
@@ -1218,7 +1635,7 @@ def program_around(prog: sharp_program, generators: list<found_generator>, modul
         prepare.add(`${GENERATE}declared.set_known(referenced);`);
     }
     return `
-        mod sharp_generators_run;
+        mod generators_run;
 
         /*
          * Written by the compiler (compiler backend/written/generators/library_generators.sharp): the
@@ -1243,11 +1660,10 @@ def program_around(prog: sharp_program, generators: list<found_generator>, modul
  * `#<kind> <generator> <class> <length>`, a line end, the text, a line end.
  * Code becomes a unit of the build; an error or a warning is said at the class.
  */
-def take_records(build: code_generation, saved: string, generators: list<found_generator>, described: list<generator_target>) {
+def take_records(build: code_generation, saved: string, generators: list<found_generator>, described: list<generator_target>, names: list<string>) {
     at : _int64 = 0;
     size : _int64 = saved.size();
-    // (a unit is found again by its name: each one gets a name no other has)
-    names := new list<string>();
+    // (a unit is found again by its name: each one gets a name no other has - over every round, `names` is the caller's)
     while(at < size && saved.at(at).value == '#') {
         // the header line: four words
         words := new list<string>();
@@ -1275,7 +1691,7 @@ def take_records(build: code_generation, saved: string, generators: list<found_g
         at = at + length + 1;
 
         found := generators.at(generator);
-        // (what `finish` hands over is for all of them: it stands with the generator's first class)
+        // (what `on_written` and `on_finish` hand over is for all of them: it stands with the generator's first class)
         about : generator_target = found.targets.at(0);
         if(target >= 0 && target < described.size()) { about = described.at(target); }
 
@@ -1286,7 +1702,11 @@ def take_records(build: code_generation, saved: string, generators: list<found_g
             wanted : string = what;
             for(again : _int64 = 2; names.contains(what); again++) { what = wanted + " (" + again + ")"; }
             names.add(what);
-            build.add(written_unit(what, about.unit.file, text + "\n"));
+            unit := written_unit(what, about.unit.file, text + "\n");
+            unit.written_by_generator = 1;              // (a place for the generators of a later round: annotated_places.sharp)
+            unit.written_by_generator_name = wanted;
+            if(target == 0 - 2) { unit.written_in_finish = 1; }     // (`on_finish`: after the rounds - no generator runs over it)
+            build.add(unit);
         } else {
             // the first line may say where the generator is that said it: `@<file>|<line>`
             // (std.generate#generated_code.said_at)

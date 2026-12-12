@@ -62,11 +62,24 @@ through rule by rule. What it does not say yet (the sources and `doc/CHANGELIST.
   declared program; for every class that has `t` (`places_annotated_with`) a description is
   written as source - `std.generate#declared`, with a MIRROR class that carries the annotations so
   that they are compiled and read back through `std.reflect` - around a `main` that calls each
-  generator's `write` and `finish` and saves what `generated_code` was handed. That program is
+  generator's `write` and `on_written` (and `on_finish`) and saves what `generated_code` was handed. That program is
   built by this compiler started again (`-nogenerators`, from the generator's module and the
   modules it imports) and run; each piece of code it saved becomes a written unit, each
   `code.error` an `E0718` at the class. Kept and not run again while the written program and the
   files it is built from are unchanged (`build/generators` in a project).
+  ROUNDS (std.generate: `ordering.sharp`, `repeat.sharp`): `@after({ x })` / `@before({ x })` on a
+  generator class are edges, read off the tree (`read_ordering`); a topological sort gives each
+  generator a level (`assign_levels`), a circle is `E0718` at the edge that closes it with the whole
+  chain (`report_circle`). `library_generators.write` runs ONE round - the generators of the level
+  that is due plus every `@repeat` one with new classes - and sets `code_generation.another_round`;
+  the driver (`driver/written_code_driver.sharp`) takes the units, declares the program again
+  (`declare_again`) and asks again. Units a generator wrote are marked `written_by_generator`, so
+  `places_annotated_with` sees them as places. A generator that ran once and does not repeat may
+  not get new classes: `E0718` at the written class (`left_out`). Ten repeat rounds at most (a
+  runaway). `on_finish` is called in the run itself for a generator that runs once, and in a program of
+  its own after the last round for `@repeat` ones (`finish_rounds`); what that writes is checked once
+  more (`check_nothing_left`). A round is skipped when the text of what was written names no
+  generator's annotation: a program without rounds costs one declaration and one child program, as before.
   Not through it, on
   purpose: test declarations, the tests' entry function and the start-up code, which are typed
   nodes or IR made at stages where there is no source text.
@@ -3637,7 +3650,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0714` | a `const` variable or field is assigned outside the place that gives it its value (0.5.16; it was W1021) |
 | `E0715` | an injected field or variable (`inject x : t;`) is assigned: its value is the component's (assignment_targets.sharp) |
 | `E0716` | `mock<t>()` of a class: a function written without a result type (`def f() := value;`) gives something no mock can answer with - a number that may be null, a function value (driver/stand_in_results.sharp) |
-| `E0718` | a generator of the program (`class x base std.generate#generator<t>`): what it says about a class with `code.error` (a warning with `code.warning`), or that the generators could not be built or run - with what that build printed (backend/written/generators/library_generators.sharp) |
+| `E0718` | a generator of the program (`class x base std.generate#generator<t>`): what it says about a class with `code.error` (a warning with `code.warning`), or that the generators could not be built or run - with what that build printed; also the rounds' mistakes: `@after` / `@before` in a circle (at the edge that closes it, with the chain), a name there that is no generator, a class written with the annotation of a generator that already ran and does not `@repeat`, a `@repeat` generator that never comes to rest (ten rounds), code written in `done` that carries a generator's annotation (backend/written/generators/library_generators.sharp) |
 | `E0719` | `new x()` of a generator (a class that extends `std.generate#generator<t>`): it runs while the program is compiled, never in the program (expressions/calls/new_expression.sharp) |
 | `E0717` | `mock<t>()` / `subject<t>()`: the class for it cannot be written - t is no class or interface (a subject: no class, or no constructor to call), a function of t has type parameters or gives back a function value, or t is only known inside an instance of a generic function (backend/stand_ins/stand_ins.sharp, expressions/calls/stand_in_calls.sharp) |
 | `E0720` | `null` given to a non-nullable type [EF] |

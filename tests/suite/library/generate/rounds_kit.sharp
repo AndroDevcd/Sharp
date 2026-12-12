@@ -1,0 +1,85 @@
+mod suite.library.generate.rounds_kit;
+
+import ( std.io, std.generate )
+
+/**
+ * THREE GENERATORS IN A ROW, AND ONE THAT REPEATS (std.generate: ordering.sharp, repeat.sharp): what rounds.sharp
+ * builds on.
+ *
+ *   1. `seed_generator` (round 1) writes, for every `@seed class x`, a class `x_sprout` with `@sprout` in front and a
+ *      field `height`; and puts a `sprouted()` into x itself with `mutate`.
+ *   2. `sprout_generator` (`@after({ seed_generator })`, round 2) is handed every @sprout class - the written ones -
+ *      checks that it has the `height` field the first generator promised, and writes `x_sprout_fruit` with `@fruit`
+ *      in front, carrying the sprout's name.
+ *   3. `fruit_generator` (`@after({ sprout_generator })`, round 3) is handed every @fruit class and, in `on_written`,
+ *      writes `harvest` with the names of all of them: the final result, made of what two rounds wrote.
+ *
+ *   `tag_generator` is `@repeat`: it puts `tag()` into every class with `@tagged`. The seed generator writes
+ *   `@tagged` in front of each sprout, so the tag generator runs twice - once over the program's own @tagged
+ *   classes, once over the sprouts - and its `on_finish` sees them all.
+ */
+
+annotation seed on class
+annotation sprout on class
+annotation fruit on class
+annotation tagged on class
+
+class seed_generator base generator<seed> {
+    override def write(target: declared, code: generated_code) {
+        code.add(`
+            @suite.library.generate.rounds_kit#sprout @suite.library.generate.rounds_kit#tagged
+            class ${target.name}_sprout {
+                height : _int64 = ${target.fields.size()};
+            }
+        `);
+        code.add_to(target, "seed_generator", `static def sprouted() : std#string { return ${generated_code.literal(target.name + "_sprout")}; }`);
+    }
+}
+
+@after({ seed_generator })
+class sprout_generator base generator<sprout> {
+    override def write(target: declared, code: generated_code) {
+        if(target.field("height") == null) {
+            code.error(target, "a sprout has a `height`: the seed generator did not write one");
+            return;
+        }
+        code.add(`
+            @suite.library.generate.rounds_kit#fruit
+            class ${target.name}_fruit {
+                static def of_sprout() : std#string { return ${generated_code.literal(target.name)}; }
+            }
+        `);
+    }
+}
+
+@after({ sprout_generator })
+class fruit_generator base generator<fruit> {
+    override def write(target: declared, code: generated_code) { }
+
+    override def on_written(all: list<declared>, code: generated_code) {
+        names := new list<string>();
+        foreach(one in all) { names.add(generated_code.literal(one.name)); }
+        code.add_for(all.at(0), `
+            class harvest {
+                static def all() : std#string[] { return new std#string[] { ${join(names, ", ")} }; }
+            }
+        `);
+    }
+}
+
+@repeat
+class tag_generator base generator<tagged> {
+    override def write(target: declared, code: generated_code) {
+        code.add_to(target, "tag_generator", `static def tag() : std#string { return ${generated_code.literal("tagged " + target.name)}; }`);
+    }
+
+    override def on_finish(all: list<declared>, code: generated_code) {
+        names := new list<string>();
+        foreach(one in all) { names.add(generated_code.literal(one.name)); }
+        code.add_for(all.at(0), `
+            class every_tag {
+                static def all() : std#string[] { return new std#string[] { ${join(names, ", ")} }; }
+            }
+        `);
+    }
+}

@@ -51,12 +51,8 @@ mod std.testing;
  * stays the group's: `current_test().has<flaky>()` answers for the test's
  * own, `current_group().has<flaky>()` for the group's.)
  *
- * It is an ordinary annotation that goes on a test, read the way a test reads
- * its own (`current_test().find<flaky>()`, test_info.sharp). skip_test(...)
- * in a flaky test skips it as it does anywhere.
- *
- * (No `on test` yet: the pinned compiler that builds these sources reads this
- * file too, and learns the word `test` there with the next snapshot. Until
- * then the annotation goes anywhere, and means something on a test only.)
+ * It is an ordinary annotation that goes on a test or a group of tests (`on test`
+ * covers both), read the way a test reads its own (`current_test().find<flaky>()`,
+ * test_info.sharp). skip_test(...) in a flaky test skips it as it does anywhere.
  */
-annotation flaky(retries: _int64 = 0)
+annotation flaky(retries: _int64 = 0) on test

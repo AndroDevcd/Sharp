@@ -53,7 +53,8 @@ def generate_platform_annotation_init(g: generator) {
         for(i : _int64 = 0; i < classes.size(); i++) {
             made := classes.at(i);
             if(made.is_module_globals == 1 || made.is_closure_record == 1) { continue; }
-            put_annotations(g, put!!, annotations_of(prog, made.of, USE_ON_CLASS), USE_ON_CLASS, made.address, 0);
+            // (a class, an interface and an enum are each a place of their own; the VM's list is one, kind 1)
+            put_annotations(g, put!!, annotations_of(prog, made.of, place_of_class_kind(made.of.kind)), USE_ON_CLASS, made.address, 0);
             info : object? = made.of.annotation_info;
             if(info != null) { put_annotations(g, put!!, (info as annotation_declaration).carried, USE_ON_CLASS, made.address, 0); }
 

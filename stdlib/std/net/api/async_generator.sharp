@@ -1,0 +1,26 @@
+mod std.net.api;
+
+import ( std.generate )
+
+/**
+ * Checks where `@async` stands. It is the CLIENT's: in front of a function of an `@api` interface the client also gets
+ * `<name>_async`, in front of the interface every function does (api.sharp). Anywhere else nothing would be written
+ * for it - a server answers every request on its own threads whatever stands in front of its routes - so it is an
+ * error of the build, not a silent nothing, and the message says what @async is for.
+ */
+class async_generator base generator<async> {
+    override def write(target: declared, code: generated_code) {
+        if(target.find<api>() != null) { return; }           // (an @api interface: api_generator writes the _async functions)
+        where : string = "";
+        foreach(function in target.functions) {
+            if(function.find<async>() != null) { where = where + (where == "" ? "" : ", ") + "`" + function.name + "`"; }
+        }
+        if(target.find<async>() != null) { where = "the " + target.kind + " itself"; }
+        why : string = "`" + target.name + "` has no @api";
+        if(target.find<server>() != null) {
+            why = "`" + target.name + "` is a @server, and a server answers every request on its own threads: there is nothing for @async to do there";
+        }
+        code.error(target, "@async (on " + where + ") goes in an interface with @api: the client written for it then gets `<name>_async`, "
+            + "which sends the request on a coroutine. " + why + ". Put @api in front of `" + target.name + "`, or take @async off");
+    }
+}

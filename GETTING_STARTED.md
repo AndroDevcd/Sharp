@@ -1090,7 +1090,7 @@ What that used:
 
 | | |
 |---|---|
-| `annotation json(name: string = "", optional: bool = false) on field` | declares one, at the top of a file: its values with their defaults, and where it may go (`class`, `field`, `function`; without `on`: everywhere) |
+| `annotation json(name: string = "", optional: bool = false) on field` | declares one, at the top of a file: its values with their defaults, and where it may go (`class`, `interface`, `enum`, `field`, `function`, `param`, `test`; without `on`: everywhere) |
 | `@json("user_name")` | puts one on what follows. The values are constants: text, numbers, `true` / `false`, a value of an enum |
 | `@json(optional: true)` | values by name instead of by position - the way to leave out one that has a default. All by name or all by position, not mixed |
 | `@module#name` | when two modules have an annotation of the same name |

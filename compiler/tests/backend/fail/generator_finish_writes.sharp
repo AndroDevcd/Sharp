@@ -1,0 +1,27 @@
+// expect: E0718
+mod app;
+
+/*
+ * std.generate, repeat.sharp: what `on_finish` writes comes after the rounds - no generator runs over it. A class
+ * written there with a generator's annotation in front is an error at that class, whichever generator wrote it.
+ */
+import ( std.io, std.generate )
+
+annotation early on class
+annotation late on class
+
+class early_generator base generator<early> {
+    override def write(target: declared, code: generated_code) { }
+}
+
+class late_generator base generator<late> {
+    override def write(target: declared, code: generated_code) { }
+    override def on_finish(all: list<declared>, code: generated_code) {
+        code.add_for(all.at(0), `@app#early class after_everything { }`);         // E0718: written in on_finish, with @early in front
+    }
+}
+
+@early class first { }
+@late class second { }
+
+def main() { }

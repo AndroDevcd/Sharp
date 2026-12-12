@@ -165,6 +165,8 @@ class ClassInfo(
         if (annotationPlaces != 0) {
             val places = ArrayList<String>()
             if (annotationPlaces and ON_CLASS != 0) places.add("class")
+            if (annotationPlaces and ON_INTERFACE != 0) places.add("interface")
+            if (annotationPlaces and ON_ENUM != 0) places.add("enum")
             if (annotationPlaces and ON_FIELD != 0) places.add("field")
             if (annotationPlaces and ON_FUNCTION != 0) places.add("function")
             if (annotationPlaces and ON_PARAM != 0) places.add("param")
@@ -184,6 +186,8 @@ const val ON_FIELD = 2
 const val ON_FUNCTION = 4
 const val ON_TEST = 8
 const val ON_PARAM = 16
+const val ON_INTERFACE = 64        // (32 is the compiler's own: what an annotation carries)
+const val ON_ENUM = 128
 
 /**
  * One `single { }` or `factory { }` of a component (doc/ide.md 4.6): what `get<t>()` and `inject` are

@@ -1,4 +1,4 @@
-// expect: E0988 E0988 W1048 E0988 E0988 E0987 E0410 E0989 E0989 E0989 E0980 E0981 E0982 E0983 E0985 E0984 E0984 E0986 E0987 E0410
+// expect: E0988 E0988 W1048 E0988 E0988 E0987 E0410 E0989 E0989 E0989 E0981 E0981 E0981 E0980 E0981 E0982 E0983 E0985 E0984 E0984 E0986 E0987 E0410
 mod app;
 
 enum level { low, high }
@@ -8,10 +8,12 @@ annotation ignore on field
 annotation json(name: string = "", optional: bool = false)
 annotation table(name: string) on class
 annotation route(path: string, method: string = "GET") on function
+annotation only_interface on interface
+annotation only_enum on enum
 
 annotation wrong_place on feild                             // E0988: no place (did you mean `field`)
 annotation twice_placed on class, class                     // E0988: listed twice
-annotation everywhere on class, field, function, test, param    // W1048: says nothing
+annotation everywhere on class, interface, enum, field, function, test, param    // W1048: says nothing
 annotation same_value(a: string, a: string)                 // E0988: declared twice
 annotation holds_object(p: point)                           // E0988: not a type an annotation holds
 annotation worked_out(n: _int64 = sizeof(new _int8[3]))     // E0987: the default is not a constant
@@ -22,6 +24,13 @@ class below base ignore { }                                 // E0989: an annotat
 
 @ignore
 total : _int64 = 0;                                         // E0989: a variable of a module
+
+@table("t")
+interface shaped { }                                        // E0981: `on class` is classes alone, not an interface
+@only_interface
+class boxed { }                                             // E0981: does not go on a class
+@only_enum
+interface listed { }                                        // E0981: does not go on an interface
 
 def count() : _int64 { return 3; }
 

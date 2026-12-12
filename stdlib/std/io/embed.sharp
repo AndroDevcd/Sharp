@@ -184,10 +184,6 @@ class embed_generator base generator<embed> {
     override def write(target: declared, code: generated_code) {
         settings := target.find<embed>();
         if(settings == null) { return; }
-        if(target.kind != "class") {
-            code.error(target, "@embed goes in front of a class, `" + target.name + "` is a " + target.kind);
-            return;
-        }
         place : string = embed_files.resolve(target, settings!!.path);
         on_disk := new file(place);
         if(!on_disk.exists() || on_disk.is_directory()) {
@@ -200,20 +196,18 @@ class embed_generator base generator<embed> {
         }
         bytes : _int8[] = on_disk.read_bytes()!!;
         stored := embedded_files.encode(bytes);
-        code.add(`
-            mutate ${target.name} {
-                /** the bytes of ${embed_files.say(settings!!.path)} (a new array each time) */
-                static def bytes() : _int8[] {
-                    return std.io#embedded_files.decode(${embed_files.literal(stored.at(1))}, ${generated_code.literal(stored.at(0))}, ${sizeof(bytes)});
-                }
-                /** the file as text */
-                static def text() : std#string {
-                    return new std#string(bytes());
-                }
-                /** the file's size in bytes */
-                static def size() : _int64 {
-                    return ${sizeof(bytes)};
-                }
+        code.add_to(target, "std.io#embed_generator", `
+            /** the bytes of ${embed_files.say(settings!!.path)} (a new array each time) */
+            static def bytes() : _int8[] {
+                return std.io#embedded_files.decode(${generated_code.literal(stored.at(1))}, ${generated_code.literal(stored.at(0))}, ${sizeof(bytes)});
+            }
+            /** the file as text */
+            static def text() : std#string {
+                return new std#string(bytes());
+            }
+            /** the file's size in bytes */
+            static def size() : _int64 {
+                return ${sizeof(bytes)};
             }
         `);
     }
@@ -224,10 +218,6 @@ class embed_dir_generator base generator<embed_dir> {
     override def write(target: declared, code: generated_code) {
         settings := target.find<embed_dir>();
         if(settings == null) { return; }
-        if(target.kind != "class") {
-            code.error(target, "@embed_dir goes in front of a class, `" + target.name + "` is a " + target.kind);
-            return;
-        }
         place : string = embed_files.resolve(target, settings!!.path);
         if(!new file(place).is_directory()) {
             code.error(target, "@embed_dir: there is no folder `" + settings!!.path + "` (looked for " + place + ")");
@@ -260,22 +250,20 @@ class embed_dir_generator base generator<embed_dir> {
             total = total + stored.at(1).size();
             if(i > 0) { index.append("\n"); items.append(",\n"); }
             index.append(name + "\t" + sizeof(bytes) + "\t" + stored.at(0));
-            items.append(embed_files.literal(stored.at(1)));
+            items.append(generated_code.literal(stored.at(1)));
         }
         if(total > 8 * 1024 * 1024) {
             code.warning(target, "@embed_dir: " + paths.size() + " files, " + (total / 1048576) + " MB of stored data: the program will be large and slow to compile");
         }
-        code.add(`
-            mutate ${target.name} {
-                private static embedded : std.io#embedded_fs? = null;
+        code.add_to(target, "std.io#embed_dir_generator", `
+            private static embedded : std.io#embedded_fs? = null;
 
-                /** the files of ${embed_files.say(settings!!.path)} as a read-only file system */
-                static def files() : std.io#fs {
-                    if(embedded == null) {
-                        embedded = std.io#embedded_fs.of(${embed_files.literal(index.build())}, new std#string[] { ${items.build()} });
-                    }
-                    return embedded!!;
+            /** the files of ${embed_files.say(settings!!.path)} as a read-only file system */
+            static def files() : std.io#fs {
+                if(embedded == null) {
+                    embedded = std.io#embedded_fs.of(${generated_code.literal(index.build())}, new std#string[] { ${items.build()} });
                 }
+                return embedded!!;
             }
         `);
     }
@@ -306,23 +294,5 @@ class embed_files {
     static def say(given: string) : string {
         if(given.contains("*/")) { return "a file"; }
         return "`" + given + "`";
-    }
-
-    /** text as a string literal: quotes, backslash, dollar, line ends and other control characters escaped */
-    static def literal(text: string) : string {
-        made := new string_builder("");
-        made.append("\"");
-        for(i : _int64 = 0; i < text.size(); i++) {
-            ch : _int64 = text.at(i).value;
-            if(ch == 34) { made.append("\\\""); }
-            else if(ch == 92) { made.append("\\\\"); }
-            else if(ch == 36) { made.append("$$$$"); }
-            else if(ch == 10) { made.append("\\n"); }
-            else if(ch == 13) { made.append("\\r"); }
-            else if(ch == 9) { made.append("\\t"); }
-            else { made.append(text.substring(i, i + 1)); }
-        }
-        made.append("\"");
-        return made.build();
     }
 }

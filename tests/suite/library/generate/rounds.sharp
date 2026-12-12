@@ -1,0 +1,45 @@
+mod suite.library.generate.rounds;
+
+import ( std.testing, std.io, suite.library.generate.rounds_kit )
+
+/**
+ * Generators run in rounds (std.generate: ordering.sharp, repeat.sharp): three generators in a row, each handed
+ * what the one before wrote, and one that repeats over what later rounds write (rounds_kit.sharp).
+ */
+
+@seed
+class apple { colour : string = "red"; }
+
+@seed
+class pear { colour : string = "green"; weight : _int64 = 3; }
+
+@tagged
+class basket { }
+
+tests "suite.library.generate.rounds" {
+    test "round 1 wrote a class for each seed, and put a function into the seed" {
+        expect(apple.sprouted()).should_be("apple_sprout");
+        expect(pear.sprouted()).should_be("pear_sprout");
+        expect(new apple_sprout().height).should_be(1);
+        expect(new pear_sprout().height).should_be(2);
+    }
+    test "round 2 saw what round 1 wrote, checked it, and wrote a fruit for each sprout" {
+        expect(apple_sprout_fruit.of_sprout()).should_be("apple_sprout");
+        expect(pear_sprout_fruit.of_sprout()).should_be("pear_sprout");
+    }
+    test "round 3 saw every fruit and made the final result from them all" {
+        found : string[] = harvest.all();
+        expect(sizeof(found)).should_be(2);
+        expect(found[0] + " " + found[1]).should_be("apple_sprout_fruit pear_sprout_fruit");
+    }
+    test "a @repeat generator ran over the program's own class and over what round 1 wrote" {
+        expect(basket.tag()).should_be("tagged basket");
+        expect(apple_sprout.tag()).should_be("tagged apple_sprout");
+        expect(pear_sprout.tag()).should_be("tagged pear_sprout");
+    }
+    test "its on_finish() saw every class of every run" {
+        found : string[] = every_tag.all();
+        expect(sizeof(found)).should_be(3);
+        expect(found[0] + " " + found[1] + " " + found[2]).should_be("basket apple_sprout pear_sprout");
+    }
+}

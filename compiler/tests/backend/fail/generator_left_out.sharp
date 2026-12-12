@@ -1,0 +1,30 @@
+// expect: E0718
+mod app;
+
+/*
+ * std.generate, repeat.sharp: a generator that ran once does not see what a later round writes. `late_generator`
+ * (round 2) writes a class with @early in front; `early_generator` ran in round 1 and is not @repeat - so the
+ * written class is reported, with the two ways to put it right.
+ */
+import ( std.io, std.generate )
+
+annotation early on class
+annotation late on class
+
+class early_generator base generator<early> {
+    override def write(target: declared, code: generated_code) {
+        code.add_to(target, "early_generator", `static def early_saw() : bool { return true; }`);
+    }
+}
+
+@after({ early_generator })
+class late_generator base generator<late> {
+    override def write(target: declared, code: generated_code) {
+        code.add(`@app#early class ${target.name}_more { }`);                 // E0718: early_generator had already run
+    }
+}
+
+@early class first { }
+@late class second { }
+
+def main() { }

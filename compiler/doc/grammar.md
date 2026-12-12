@@ -444,7 +444,7 @@ obfuscate_element = string_literal | utype [ utype_arg_list_opt ] ;
 annotation_decl   = [ annotations ] "annotation" identifier [ "(" [ annotation_param { "," annotation_param } ] ")" ]
                     [ "on" annotation_place { "," annotation_place } ] [ ";" ] ;
 annotation_param  = identifier ":" utype [ "=" expression ] ;
-annotation_place  = "class" | "field" | "function" | "param" | "test" ;
+annotation_place  = "class" | "interface" | "enum" | "field" | "function" | "param" | "test" ;
 utype_arg         = [ annotations ] identifier ":" utype ;      (* a parameter of a declared function *)
 annotations       = annotation_use { annotation_use } ;
 annotation_use    = "@" type_name [ "(" [ annotation_values ] ")" ] ;

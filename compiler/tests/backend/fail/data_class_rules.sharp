@@ -1,18 +1,11 @@
-// expect: E0718 E0718 E0718 E0718 E0718 E0718
+// expect: E0718 E0718 E0718 E0718
 mod app;
 
 /*
- * std.data_class: what @data cannot be put on is said by its generator, at the class.
+ * std.data_class: what @data cannot be put on is said by its generator, at the class. (An interface or an
+ * enum is refused by the annotation's own `on class`, E0981: data_class_places.sharp.)
  */
 import ( std.io, std.data_class )
-
-@data
-interface not_a_class {                         // E0718: @data goes on a class
-    def f();
-}
-
-@data
-enum not_a_class_either { a, b }                // E0718: nor on an enum
 
 @data
 stable class cannot_be_added_to {               // E0718: a stable class takes nothing

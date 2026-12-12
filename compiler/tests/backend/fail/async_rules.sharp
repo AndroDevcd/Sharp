@@ -1,0 +1,28 @@
+// expect: E0718 E0718 E0718
+mod app;
+
+/*
+ * std.net.api: @async belongs to an @api interface, where the client gets `<name>_async`. Anywhere else nothing would
+ * be written for it, so its generator says so (async_generator.sharp) - with a word for a @server, where people may
+ * expect it to mean something.
+ */
+import ( std.io, std.json, std.net, std.net.api )
+
+@json
+class fine { n : _int64 = 0; }
+
+@async
+interface no_api_at_all {                               // E0718: @async on the interface itself, and no @api
+    def one() : fine;
+}
+
+interface no_api_on_a_function {                        // E0718: @async on `one`, and no @api
+    @async def one() : fine;
+}
+
+@server @async
+interface a_server {                                    // E0718: a server has nothing for @async to do
+    @GET("/things") def one() : fine;
+}
+
+def main() { }

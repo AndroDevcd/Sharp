@@ -184,6 +184,9 @@ class code_generation {
     declarations_failed : _int64 = 0;       // 1: the first declaration found mistakes; nothing that needs it was written
 
     read_in : string = "";                  // the folder every written unit is also put in, to be read ("": nowhere)
+    // 1: the program's generators want another round (backend/written/generators): what this round wrote joins the
+    // program, the program is declared again, and they are asked again (driver/written_code_driver.sharp)
+    another_round : _int64 = 0;
     private names_used := new list<string>();
 
     code_generation(units: list<source_unit>, collects_tests: _int64, library_folders: list<string>) {

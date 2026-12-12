@@ -1,0 +1,21 @@
+// expect: E0718 E0718
+mod app;
+
+/*
+ * std.generate, ordering.sharp: @after and @before name generators. A plain class is not one, and a generator
+ * cannot come after itself.
+ */
+import ( std.io, std.generate )
+
+annotation a_mark on class
+class point { x : _int64 = 0; }
+
+@after({ point })
+class a_generator base generator<a_mark> { override def write(target: declared, code: generated_code) { } }      // E0718: `point` is not a generator
+
+@after({ b_generator })
+class b_generator base generator<a_mark> { override def write(target: declared, code: generated_code) { } }      // E0718: after itself
+
+@a_mark class one { }
+
+def main() { }

@@ -64,7 +64,7 @@ import (
  *              variable of a module); a class written by hand below std.reflect#annotation,
  *              or below an annotation
  *      E0990   an annotation that carries itself: directly, or through the ones it carries
- *      W1048   `on class, field, function, param, test`: every place there is - the same as no `on`
+ *      W1048   `on class, interface, enum, field, function, param, test`: every place there is - the same as no `on`
  *
  * WHAT AN ANNOTATION CARRIES. `@slow @flaky(2) annotation slow_network on test`:
  * wherever `@slow_network` is put, `slow` and `flaky(2)` are there too, and
@@ -178,9 +178,9 @@ def read_places(context: analysis_context, declaration: annotation_declaration) 
         bit : _int64 = annotation_place_named(word);
         if(bit == 0) {
             d := problem_at(context, "E0988", "`" + word + "` is no place an annotation can go", place);
-            d.with_label("expected `class`, `field`, `function`, `param` or `test`");
+            d.with_label("expected `class`, `interface`, `enum`, `field`, `function`, `param` or `test`");
             known := new list<string>();
-            known.add("class"); known.add("field"); known.add("function"); known.add("param"); known.add("test");
+            known.add("class"); known.add("interface"); known.add("enum"); known.add("field"); known.add("function"); known.add("param"); known.add("test");
             close := closest_names(word, known, 1);
             if(close.size() > 0) { d.with_help("did you mean `" + close.at(0) + "`?"); }
             report(context, d);
@@ -197,7 +197,7 @@ def read_places(context: analysis_context, declaration: annotation_declaration) 
         p : parse_state = context.state;
         first : _int64 = tree.tokens!![tree.first_child!![places]] - 1;        // the word `on`
         last : _int64 = tree.tokens!![tree.last_child!![places]];
-        d := new_error("W1048", "`on class, field, function, param, test` lists every place an annotation can go: it says nothing",
+        d := new_error("W1048", "`on class, interface, enum, field, function, param, test` lists every place an annotation can go: it says nothing",
                        context.unit.file, p.source, p.table, p.start_of(first), p.end_of(last));
         d.with_label("the same as leaving it out");
         d.with_help("remove it: an annotation without `on` goes everywhere");
@@ -700,6 +700,8 @@ def check_uses_in_front_of(context: analysis_context, list: _int64, target: _int
     if(target_kind == N_TEST || target_kind == N_TESTS) { return; }
     // `@slow annotation slow_network`: what the annotation carries, read with its declaration (read_carried)
     if(target_kind == N_ANNOTATION_DECL) { return; }
+    if(target_kind == N_INTERFACE) { kind = USE_ON_INTERFACE; }
+    if(target_kind == N_ENUM) { kind = USE_ON_ENUM; }
     if(target_kind == N_FUNCTION) { kind = USE_ON_FUNCTION; }
     if(target_kind == N_PARAMETER) { kind = USE_ON_PARAM; }
     if(target_kind == N_VARIABLE) {
@@ -707,7 +709,7 @@ def check_uses_in_front_of(context: analysis_context, list: _int64, target: _int
         if(tree.kinds!![tree.parents!![target]] != N_MEMBERS) {
             d := problem_at(context, "E0989", "a variable of a module takes no annotation", tree.first_child!![list]);
             d.with_label("in front of `" + node_text(context.unit, target) + "`");
-            d.with_note("an annotation goes on a class, a field of a class or a function: what std.reflect can be asked about");
+            d.with_note("an annotation goes on a class, an interface, an enum, a field of a class or a function: what std.reflect can be asked about");
             report(context, d);
             return;
         }
@@ -962,16 +964,26 @@ def values_count_text(count: _int64) : string {
 
 def place_with_article(kind: _int64) : string {
     if(kind == USE_ON_CLASS) { return "a class"; }
+    if(kind == USE_ON_INTERFACE) { return "an interface"; }
+    if(kind == USE_ON_ENUM) { return "an enum"; }
     if(kind == USE_ON_FIELD) { return "a field"; }
     if(kind == USE_ON_TEST) { return "a test"; }
     if(kind == USE_ON_PARAM) { return "a parameter"; }
     return "a function";
 }
 
-/** `class, field` for the places added up */
+/** `class, field` for the places added up, in the order the words are listed everywhere */
 def places_text(places: _int64) : string {
     text := new string_builder("");
     if((places & USE_ON_CLASS) != 0) { text.append("class"); }
+    if((places & USE_ON_INTERFACE) != 0) {
+        if(sizeof(text.build().data) > 0) { text.append(", "); }
+        text.append("interface");
+    }
+    if((places & USE_ON_ENUM) != 0) {
+        if(sizeof(text.build().data) > 0) { text.append(", "); }
+        text.append("enum");
+    }
     if((places & USE_ON_FIELD) != 0) {
         if(sizeof(text.build().data) > 0) { text.append(", "); }
         text.append("field");

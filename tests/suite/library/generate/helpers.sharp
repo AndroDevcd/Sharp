@@ -1,0 +1,142 @@
+mod suite.library.generate.helpers;
+
+import ( std.testing, std.io, std.generate )
+
+/**
+ * The short words of a generator (std/generate/helpers.sharp), tried on declarations made by hand: a
+ * `declared` is a plain object, so what the compiler would hand a generator is built here field by field
+ * (the marks are the ones generate.sharp documents) and the helpers are asked about it.
+ */
+
+/** marks of a declared_type: 1 known, 2 nullable, 4 array, 8 number, 16 bool, 32 text, 64 enum */
+def type_of(source: string, marks: _int64, class_name: string) : declared_type { return new declared_type(source, marks, class_name); }
+
+def point() : declared {
+    made := new declared("point", "shop#point", "shop", "shop/point.sharp", 3, "class", 0);
+    made.fields.add(new declared_field("x", type_of("_int64", 1 | 8, ""), 0, null));
+    made.fields.add(new declared_field("label", type_of("std#string", 1 | 32, "std#string"), 2, null));          // private
+    made.fields.add(new declared_field("count", type_of("_int64", 1 | 8, ""), 1, null));                         // static
+    made.functions.add(new declared_function("area", type_of("decimal", 1 | 8, ""), 0, null));
+    made.functions.add(new declared_function("origin", type_of("shop#point", 1, "shop#point"), 1, null));       // static
+    move := new declared_function("move", null, 0, null);
+    move.parameters.add(new declared_parameter("by", type_of("_int64", 1 | 8, ""), null));
+    move.parameters.add(new declared_parameter("name", type_of("std#string", 1 | 32, "std#string"), null));
+    made.functions.add(move);
+    return made;
+}
+
+tests "suite.library.generate.helpers" {
+    tests "kinds" {
+        test "is_class, is_interface, is_enum, is_module" {
+            shape := new declared("shape", "shop#shape", "shop", "f", 1, "interface", 1);
+            colour := new declared("colour", "shop#colour", "shop", "f", 1, "enum", 2);
+            own := new declared("shop", "shop", "shop", "f", 1, "module", 3);
+            expect_true(point().is_class() && !point().is_interface() && !point().is_enum() && !point().is_module());
+            expect_true(shape.is_interface() && !shape.is_class() && colour.is_enum() && own.is_module());
+            expect(shape.a_kind() + ", " + colour.a_kind() + ", " + own.a_kind() + ", " + point().a_kind()).should_be("an interface, an enum, a module, a class");
+        }
+        test "short_type names the type parameters" {
+            page := new declared("page", "shop#page", "shop", "f", 1, "class", 4);
+            page.type_parameters.add("k"); page.type_parameters.add("v");
+            expect(point().short_type()).should_be("point");
+            expect(page.short_type()).should_be("page<k, v>");
+        }
+    }
+
+    tests "members" {
+        test "instance_fields leaves the static ones out, in the order written" {
+            names := new list<string>();
+            foreach(field in point().instance_fields()) { names.add(field.name); }
+            expect(join(names, " ")).should_be("x label");
+        }
+        test "instance_functions leaves the static ones out" {
+            names := new list<string>();
+            foreach(function in point().instance_functions()) { names.add(function.name); }
+            expect(join(names, " ")).should_be("area move");
+        }
+        test "has_plain_constructor: none written, one without parameters, a private one, one with parameters" {
+            expect_true(point().has_plain_constructor());
+            with_plain := point();
+            with_plain.constructors.add(new declared_function("point", null, 8, null));
+            expect_true(with_plain.has_plain_constructor());
+            with_private := point();
+            with_private.constructors.add(new declared_function("point", null, 8 | 2, null));
+            expect_true(with_private.has_plain_constructor() && !with_private.has_public_plain_constructor());
+            with_parameters := point();
+            taking := new declared_function("point", null, 8, null);
+            taking.parameters.add(new declared_parameter("x", type_of("_int64", 1 | 8, ""), null));
+            with_parameters.constructors.add(taking);
+            expect_true(!with_parameters.has_plain_constructor());
+        }
+        test "describe names a field, a function, a constructor and a parameter" {
+            made := point();
+            maker := new declared_function("point", null, 8, null);
+            expect(made.describe(made.fields.at(0))).should_be("the field `shop#point.x`");
+            expect(made.describe(made.functions.at(0))).should_be("the function `shop#point.area`");
+            expect(made.describe(maker)).should_be("the constructor of `shop#point`");
+            move := made.functions.at(2);
+            expect(made.describe(move.parameters.at(1), move)).should_be("the parameter `name` of `shop#point.move`");
+        }
+    }
+
+    tests "types" {
+        test "plain_source takes the question mark off" {
+            expect(type_of("std#list<shop#order>?", 1 | 2, "std#list").plain_source()).should_be("std#list<shop#order>");
+            expect(type_of("_int64", 1 | 8, "").plain_source()).should_be("_int64");
+        }
+        test "is_any_number: a plain number, one that may be null, a number class - and not bool, not text" {
+            expect_true(type_of("_int64", 1 | 8, "").is_any_number());
+            expect_true(type_of("_int64?", 1 | 2, "").is_any_number());                     // (the compiler does not mark it a number)
+            expect_true(type_of("decimal?", 1 | 2, "").is_any_number());
+            expect_true(type_of("std#int", 1, "std#int").is_any_number() && type_of("std#char", 1, "std#char").is_number_class());
+            expect_true(!type_of("bool", 1 | 16, "").is_any_number() && !type_of("std#string", 1 | 32, "std#string").is_any_number());
+        }
+        test "a list and its item, a map and its key and value" {
+            orders := type_of("std#list<shop#order>", 1, "std#list").with_argument(type_of("shop#order", 1, "shop#order"));
+            expect_true(orders.is_list() && !orders.is_map() && orders.item()!!.source == "shop#order" && orders.key() == null);
+            by_name := type_of("std#dictionary<std#string, _int64>", 1, "std#dictionary")
+                .with_argument(type_of("std#string", 1 | 32, "std#string")).with_argument(type_of("_int64", 1 | 8, ""));
+            expect_true(by_name.is_map() && !by_name.is_list() && by_name.key()!!.is_text && by_name.value()!!.is_number && by_name.item() == null);
+            expect_true(!type_of("shop#order", 1, "shop#order").is_list());
+        }
+        test "short_name and shown leave the modules out" {
+            orders := type_of("std#list<shop#order>?", 1 | 2, "std#list");
+            expect(orders.short_name()).should_be("list");
+            expect(orders.shown()).should_be("list<order>?");
+            expect(type_of("std#hash_map<std#string, std#list<shop#order> >", 1, "std#hash_map").shown()).should_be("hash_map<string, list<order> >");
+            expect(type_of("_int64", 1 | 8, "").short_name()).should_be("");
+        }
+    }
+
+    tests "functions" {
+        test "gives_nothing, parameter_list, argument_list, signature" {
+            made := point();
+            area := made.functions.at(0);
+            move := made.functions.at(2);
+            expect_true(!area.gives_nothing() && move.gives_nothing());
+            expect(move.parameter_list()).should_be("by: _int64, name: std#string");
+            expect(move.argument_list()).should_be("by, name");
+            expect(move.signature()).should_be("move(by: _int64, name: std#string)");
+            expect(area.signature()).should_be("area() : decimal");
+        }
+    }
+
+    tests "generated_code" {
+        test "literal escapes quotes, backslashes, dollars and line ends" {
+            expect(generated_code.literal("a\"b\\c")).should_be("\"a\\\"b\\\\c\"");
+            expect(generated_code.literal("cost: $5")).should_be("\"cost: $$$$5\"");
+            expect(generated_code.literal("two\nlines\tapart")).should_be("\"two\\nlines\\tapart\"");
+        }
+        test "fresh names never repeat" {
+            code := new generated_code();
+            expect(code.fresh("__x") + " " + code.fresh("__x") + " " + code.fresh("__y")).should_be("__x_1 __x_2 __y_3");
+        }
+        test "join and or_default" {
+            parts := new list<string>();
+            parts.add("a"); parts.add("b"); parts.add("c");
+            expect(join(parts, ", ")).should_be("a, b, c");
+            expect(join(new list<string>(), ", ")).should_be("");
+            expect(or_default("", "point_api") + " " + or_default("given", "point_api")).should_be("point_api given");
+        }
+    }
+}

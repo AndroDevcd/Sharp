@@ -2119,7 +2119,8 @@ What the compiler writes for them (`backend/ide`):
 
 - **declarations.json**: an `annotation` declaration is a class record of `"kind": "annotation"` at
   the place of the DECLARATION - `file`, `node`, `at` of its name - with `"places"` (1 a class, 2 a
-  field, 4 a function, added up; 0 everywhere) and `"params"`: each value's `name`, `type` (a type
+  field, 4 a function, 8 a test, 16 a parameter, 64 an interface, 128 an enum, added up; 0 everywhere)
+  and `"params"`: each value's `name`, `type` (a type
   id), `node`, `at` and, when it has one, `"default"` as it is written. It has no `fields`,
   `functions`, `constructors` or `body`: the class the compiler wrote for the annotation is never
   shown (`declarations/annotation_records.sharp`).
