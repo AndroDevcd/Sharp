@@ -1,0 +1,57 @@
+# THE SHORT TESTS ON EVERY PUSH AND PULL REQUEST (the pilot of building Sharp away from the user's PC).
+#
+# One Ubuntu job: the Linux VM and the compiler are built from the pinned snapshot (build-scripts/seed.txt,
+# snapshots/latest/sharp-snapshot.zip over git LFS - so the checkout fetches LFS), then `test.py short` runs the
+# set a release runs: 1 the build, 2 the library compiles, 4 parsing, 5 the messages, 12 the driver, 14 the
+# editor's files, 15 the native interface, 16 the debugger, 20 the chain, 21 compatibility (build-scripts/steps/
+# testing.py lists them). About 15 to 20 minutes.
+#
+# The runner is Ubuntu 24.04 on purpose: the same release, g++ 13 and Python 3.12 as the WSL the scripts are
+# developed in. The Windows half, the suite four ways, ARM under qemu and the GUI library are not run here
+# (doc/TESTING.md: the tiers).
+name: tests
+
+on:
+  push:
+    branches: [ develop, master ]
+  pull_request:
+    branches: [ develop, master ]
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  short:
+    name: the short tests (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: check out, with the pinned snapshot (git LFS)
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: what the Linux build needs (build-scripts/README.md)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++ rsync python3 libsdl2-dev cmake make
+          g++ --version | head -1; cmake --version | head -1; python3 --version
+
+      - name: build the VM and the compiler from the pinned snapshot
+        run: python3 build-scripts/build.py
+
+      - name: the short tests
+        run: python3 test.py short
+
+      - name: keep the logs when something failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: |
+            build/test/
+            ~/sharp_work/out/
+          if-no-files-found: ignore
+          retention-days: 7
