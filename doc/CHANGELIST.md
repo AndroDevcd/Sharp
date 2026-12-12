@@ -22,7 +22,7 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
 
-##### Version 0.7.2 (December 11, 2026)
+##### Version 0.7.2 (December 12, 2026)
     # Tools
         * hone 0.2.1: what is done on the machine and what is done in a project are two sets of commands, so a package can be installed from any folder.
           `hone install <package>[@version]` downloads it (and what it needs) onto the machine and changes no project, `hone uninstall <package>[@version]`
