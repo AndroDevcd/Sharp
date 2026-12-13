@@ -21,6 +21,8 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+
+##### Version 0.7.5 (December 12, 2026)
     # Language
         * An annotation's `on` has two new places, `interface` and `enum`, and `on class` now means classes alone (before, `class` covered
           classes, interfaces and enums together). `annotation api(...) on interface` goes in front of interfaces only; every place there is
@@ -63,12 +65,36 @@ not know the language: what can be done now, or what behaves differently.
         * A program file of another version is refused with a message that says what to do: built by an OLDER Sharp - "build the program
           again with the sharpc of this Sharp"; built by a NEWER one - "update Sharp (hone sharp update), or build it again with this
           Sharp's sharpc". Before, the message named the version numbers and asked whether the wrong virtual machine was meant.
+        * A new system interrupt, `sched_time` (0x81), gives the scheduler's clock: steady, and standing still while a debugger holds
+          the program - the clock a `delay` goes by. VM 4.1.3r19.
     # Standard library
+        * A timed wait (`waiter.park_for`, and the timeouts of std.sync built on it) measures its deadline by the scheduler's clock,
+          not the wall clock. Under sdb a wait with 400 ms to go still has 400 ms to go after the person at the prompt took a minute;
+          before, the library saw that minute as elapsed and the wait timed out as soon as the program went on. A clock step on the
+          machine (WSL steps back ~0.9 s every 35 s) no longer lengthens or shortens a wait either. `now()` and the dates are unchanged.
         * std.reflect: `class_info.is_interface` beside `is_enum`. `annotate(...)` on an interface or an enum checks the annotation's `on` for
           that place and says "does not go on an interface" / "an enum" when it refuses; the message names "the interface `...`" / "the enum `...`".
     # Tools
         * CLion plugin 0.5.21: `interface` and `enum` are offered after `on` (and after each `,`), and shown in what hover and completion say
           of an annotation's places.
+        * The tests run on GitHub: every push and pull request to `develop` or `master` runs the short tests on a clean Ubuntu 24.04,
+          one job for each numbered test (`.github/workflows/tests.yml`); a newer push to the same branch cancels the older run.
+        * A release is made on GitHub's machines by pushing the tag `v<version>` after the merge into `master`
+          (`.github/workflows/release.yml`): the Linux half, the Windows half and the archives of the four platforms, then a DRAFT
+          release whose text is this change list's section (`release.py notes`). Publishing the draft rebuilds the website and
+          `versions.json` (`.github/workflows/site.yml`), so `hone sharp` sees a version only once it is published.
+          `release.py set-version` / `check` / `notes` are the pieces, each of which runs alone. doc/RELEASE_CHECKLIST.md has the steps.
+        * `test.py suite language` builds the suite's program WITHOUT tests/suite/library (the language, classes, functions, jit ...
+          groups alone, a fifth of the lines) and runs it: under a minute, for iterating on the language; the full suite is unchanged.
+        * The tests of the standard library's tables (time, math, text, crypto, data, io, the language's operators) are one test per
+          behaviour with a named row per input, not a test per input: 13,683 test declarations where there were 16,632, every input
+          still checked and named in the report. doc/TESTING.md says how a test is written so that the suite does not grow back.
+
+    runtime version: 4.1.3r19
+    compiler version: 0.7.5
+    debugger (sdb) version: 0.3.3
+
+    Backwards compatibility support tested Version: 0.6.23
 
 ##### Version 0.7.2 (December 12, 2026)
     # Tools
