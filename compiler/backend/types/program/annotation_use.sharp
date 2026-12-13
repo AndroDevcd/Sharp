@@ -39,6 +39,20 @@ const USE_ON_FUNCTION : _int64 = 4;
 const USE_ON_TEST     : _int64 = 8;     // a `test "..." { }` (std.testing reads it: the running test's own annotations)
 const USE_ON_PARAM    : _int64 = 16;    // a parameter of a function or a constructor
 const USE_CARRIED     : _int64 = 32;    // in front of an `annotation` declaration: what that annotation carries (no place of `on`)
+const USE_ON_INTERFACE : _int64 = 64;
+const USE_ON_ENUM     : _int64 = 128;
+
+/**
+ * The place a class, an interface or an enum is for an annotation's `on`
+ * (USE_ON_CLASS, USE_ON_INTERFACE, USE_ON_ENUM). The VM keeps the annotations
+ * of all three in one list, its "kind 1": the place is the compiler's and
+ * std.reflect's word, the kind the list's.
+ */
+def place_of_class_kind(kind: _int64) : _int64 {
+    if(kind == D_INTERFACE) { return USE_ON_INTERFACE; }
+    if(kind == D_ENUM) { return USE_ON_ENUM; }
+    return USE_ON_CLASS;
+}
 
 /** one value of an annotation declaration */
 class annotation_value {
@@ -143,8 +157,9 @@ def as_written(declared: sharp_declaration) : sharp_declaration {
 }
 
 /**
- * The annotations written in front of a class (`kind` USE_ON_CLASS), a field
- * of a class or a function; null when it has none. Asked for a declaration
+ * The annotations written in front of a class (`kind` USE_ON_CLASS; an
+ * interface USE_ON_INTERFACE, an enum USE_ON_ENUM: place_of_class_kind), a
+ * field of a class or a function; null when it has none. Asked for a declaration
  * the compiler made itself (a closure class, `static_init<C>` - they borrow
  * the tree node of something written) the answer is null too: the kind and
  * the name must be the written ones.

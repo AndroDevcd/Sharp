@@ -151,7 +151,7 @@ import ( std.io, std.data, std.net )
  * processes). `@server(processes: 0, threads: 1)` is one thread on every processor, each in a
  * process of its own (std.net#http_server says what changes with more than one process).
  */
-annotation server(prefix: string = "", name: string = "", processes: _int64 = 1, threads: _int64 = 0) on class
+annotation server(prefix: string = "", name: string = "", processes: _int64 = 1, threads: _int64 = 0) on class, interface
 
 /**
  * In front of a route, or of the whole server: a function that is asked first, and the route's
@@ -160,9 +160,9 @@ annotation server(prefix: string = "", name: string = "", processes: _int64 = 1,
  * is 403. The function is one that needs no object - a `static` one of the class, one of a
  * module - or a lambda written right there: `@guard(signed_in)`, `@guard({ asked -> asked.is_local() })`.
  */
-annotation guard(check: (http_exchange)(bool)) on class, function
+annotation guard(check: (http_exchange)(bool)) on class, interface, function
 /** several guards, asked in this order: the first that says false stops the request - `@guards({ signed_in, is_admin })` */
-annotation guards(checks: (http_exchange)(bool)[]) on class, function
+annotation guards(checks: (http_exchange)(bool)[]) on class, interface, function
 
 /** in front of a function of a server: the status of its answer when nothing else is said (200 without it) */
 annotation status(code: _int64) on function

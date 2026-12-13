@@ -12,6 +12,9 @@ struct sharp_field;
 struct sharp_function;
 struct sharp_object;
 
+#define class_is_interface 1
+#define class_is_enum 2
+
 struct sharp_class {
     int32_t address;
     int32_t guid;
@@ -19,7 +22,7 @@ struct sharp_class {
     string name;
     string fullName;
     sharp_class *owner;
-    uint32_t flags;
+    uint32_t flags;             // class_is_interface, class_is_enum: what was declared (std.reflect reads them; the VM runs all three alike)
     sharp_field *fields;
     sharp_function **methods;
     sharp_class *base;

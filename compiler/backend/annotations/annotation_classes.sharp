@@ -57,18 +57,21 @@ import (
  * `new json(...)` takes every value) and the names of the values.
  *
  * `-> base(2)`: where the annotation may go, as std.reflect#annotation keeps
- * it - 1 a class, 2 a field, 4 a function, 8 a test, 16 a parameter, added up; 0 when
- * the declaration has no `on` (everywhere).
+ * it - 1 a class, 2 a field, 4 a function, 8 a test, 16 a parameter, 64 an interface,
+ * 128 an enum, added up; 0 when the declaration has no `on` (everywhere). (32 is
+ * USE_CARRIED, the compiler's own: annotation_use.sharp.)
  *
  * A value may be an array (`names: string[]`, written `@tags({"slow", "net"})`):
  * the class holds it as the array it is.
  */
-const ANNOTATION_ON_CLASS    : _int64 = 1;
-const ANNOTATION_ON_FIELD    : _int64 = 2;
-const ANNOTATION_ON_FUNCTION : _int64 = 4;
-const ANNOTATION_ON_TEST     : _int64 = 8;
-const ANNOTATION_ON_PARAM    : _int64 = 16;
-const ANNOTATION_ON_ALL      : _int64 = 31;
+const ANNOTATION_ON_CLASS     : _int64 = 1;
+const ANNOTATION_ON_FIELD     : _int64 = 2;
+const ANNOTATION_ON_FUNCTION  : _int64 = 4;
+const ANNOTATION_ON_TEST      : _int64 = 8;
+const ANNOTATION_ON_PARAM     : _int64 = 16;
+const ANNOTATION_ON_INTERFACE : _int64 = 64;
+const ANNOTATION_ON_ENUM      : _int64 = 128;
+const ANNOTATION_ON_ALL       : _int64 = 223;
 
 /** the class every annotation extends, as the written text names it */
 const ANNOTATION_BASE : string = "std.reflect#annotation";
@@ -218,6 +221,8 @@ def annotation_places_of(p: parse_state, declaration: _int64) : _int64 {
 /** the number of a place word; 0 for any other word */
 def annotation_place_named(word: string) : _int64 {
     if(word == "class") { return ANNOTATION_ON_CLASS; }
+    if(word == "interface") { return ANNOTATION_ON_INTERFACE; }
+    if(word == "enum") { return ANNOTATION_ON_ENUM; }
     if(word == "field") { return ANNOTATION_ON_FIELD; }
     if(word == "function") { return ANNOTATION_ON_FUNCTION; }
     if(word == "test") { return ANNOTATION_ON_TEST; }

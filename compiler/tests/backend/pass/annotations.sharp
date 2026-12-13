@@ -10,6 +10,8 @@ annotation table(name: string) on class
 annotation route(path: string, method: string = "GET", weight: _int64 = 0 - 1) on function
 annotation graded(at: level = level.low, ratio: decimal = 1.5) on class, field
 annotation plain
+annotation marks_interface on interface
+annotation marks_enum on enum
 
 @table("users") @graded
 class user {
@@ -23,8 +25,8 @@ class user {
     @route(path: "/find", weight: 3) def find() : string { return name; }
 }
 
-@plain interface readable { }
-@plain enum colour { red }
+@plain @marks_interface interface readable { }
+@plain @marks_enum enum colour { red }
 @app#plain class box<t> { @ignore held : t?; @plain def take() : t? { return held; } }
 
 @plain
@@ -57,6 +59,7 @@ def main() {
     all : list<annotation> = shape.annotations();
     brought : list<annotation> = new carrier().carries();
     same : bool = new json("a", true).same_as(new json("a", true)) && reflect.of<loaded>().has<plain>();
+    kinds : bool = reflect.of<readable>().has<marks_interface>() && reflect.of<readable>().is_interface && reflect.of<colour>().has<marks_enum>();
 
     user := reflect.of<api>().function("user")!!;
     first : parameter_info = user.parameter(0)!!;

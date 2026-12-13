@@ -58,7 +58,7 @@ const EXE_EXTERNS        : _int64 = 0x3d;   // the section after the meta sectio
 const EXE_EXTERN         : _int64 = 0x3f;
 const EXE_EXTERN_PLACE   : _int64 = 0x3e;   // where the project says a C library is, on one system
 const EXE_EXTERN_PROJECT : _int64 = 0x3c;   // the project's folder
-const EXE_FILE_VERSION   : _int64 = 7;      // the loader takes this version only (min_file_vers = file_vers)
+const EXE_FILE_VERSION   : _int64 = 8;      // the loader takes this version only (min_file_vers = file_vers)
 
 /** what the manifest says about the program (options of the command line) */
 class executable_options {
@@ -173,6 +173,10 @@ def write_class(out: byte_buffer, made: class_layout, layout: program_layout, fi
     out.int32(made.instance_fields.size());
     out.int32(method_count);
     out.int32(made.interface_layouts.size());
+    flags : _int64 = 0;                                 // what was declared: std.reflect tells an interface and an enum by it
+    if(made.of.kind == D_INTERFACE) { flags = VM_CLASS_INTERFACE; }
+    if(made.of.kind == D_ENUM) { flags = VM_CLASS_ENUM; }
+    out.int32(flags);
 
     for(i : _int64 = 0; i < made.instance_fields.size(); i++) {
         write_field(out, made.instance_fields.at(i), layout, field_guid);

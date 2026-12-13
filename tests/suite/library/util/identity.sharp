@@ -32,40 +32,50 @@ def order(a: string, b: string): decimal {
 
 tests "suite.library.util.identity" {
     tests "hashing" {
-        test "fnv1a of nothing" { expect(hashing.fnv1a("")).should_be(2166136261); }
-        test "fnv1a(a)" { expect(hashing.fnv1a("a")).should_be(3826002220); }                 // 0xE40C292C
-        test "fnv1a(hello)" { expect(hashing.fnv1a("hello")).should_be(1335831723); }
-        test "fnv1a(foobar)" { expect(hashing.fnv1a("foobar")).should_be(3214735720); }       // 0xBF9CF968
-        test "fnv1a(123456789)" { expect(hashing.fnv1a("123456789")).should_be(3146166556); }
-        test "fnv1a(pangram)" { expect(hashing.fnv1a("The quick brown fox jumps over the lazy dog")).should_be(76545936); }
+        test "fnv1a of texts" {
+            expect(hashing.fnv1a("")).named("fnv1a of nothing").should_be(2166136261);
+            expect(hashing.fnv1a("a")).named("fnv1a(a)").should_be(3826002220);                 // 0xE40C292C
+            expect(hashing.fnv1a("hello")).named("fnv1a(hello)").should_be(1335831723);
+            expect(hashing.fnv1a("foobar")).named("fnv1a(foobar)").should_be(3214735720);       // 0xBF9CF968
+            expect(hashing.fnv1a("123456789")).named("fnv1a(123456789)").should_be(3146166556);
+            expect(hashing.fnv1a("The quick brown fox jumps over the lazy dog")).named("fnv1a(pangram)").should_be(76545936);
+        }
 
-        test "djb2 of nothing" { expect(hashing.djb2("")).should_be(5381); }
-        test "djb2(a)" { expect(hashing.djb2("a")).should_be(177670); }                       // 5381 * 33 + 97
-        test "djb2(hello)" { expect(hashing.djb2("hello")).should_be(261238937); }
-        test "djb2(foobar)" { expect(hashing.djb2("foobar")).should_be(4259602622); }
-        test "djb2(pangram)" { expect(hashing.djb2("The quick brown fox jumps over the lazy dog")).should_be(885799134); }
+        test "djb2 of texts" {
+            expect(hashing.djb2("")).named("djb2 of nothing").should_be(5381);
+            expect(hashing.djb2("a")).named("djb2(a)").should_be(177670);                       // 5381 * 33 + 97
+            expect(hashing.djb2("hello")).named("djb2(hello)").should_be(261238937);
+            expect(hashing.djb2("foobar")).named("djb2(foobar)").should_be(4259602622);
+            expect(hashing.djb2("The quick brown fox jumps over the lazy dog")).named("djb2(pangram)").should_be(885799134);
+        }
 
-        test "crc32 of nothing" { expect(hashing.crc32("")).should_be(0); }
-        test "crc32(a)" { expect(hashing.crc32("a")).should_be(3904355907); }                 // 0xE8B7BE43
-        test "crc32(123456789)" { expect(hashing.crc32("123456789")).should_be(3421780262); } // 0xCBF43926, the standard check value
-        test "crc32(hello)" { expect(hashing.crc32("hello")).should_be(907060870); }
-        test "crc32(pangram)" { expect(hashing.crc32("The quick brown fox jumps over the lazy dog")).should_be(1095738169); }   // 0x414FA339
+        test "crc32 of texts" {
+            expect(hashing.crc32("")).named("crc32 of nothing").should_be(0);
+            expect(hashing.crc32("a")).named("crc32(a)").should_be(3904355907);                 // 0xE8B7BE43
+            expect(hashing.crc32("123456789")).named("crc32(123456789)").should_be(3421780262); // 0xCBF43926, the standard check value
+            expect(hashing.crc32("hello")).named("crc32(hello)").should_be(907060870);
+            expect(hashing.crc32("The quick brown fox jumps over the lazy dog")).named("crc32(pangram)").should_be(1095738169);   // 0x414FA339
+        }
 
-        test "adler32 of nothing" { expect(hashing.adler32("")).should_be(1); }
-        test "adler32(a)" { expect(hashing.adler32("a")).should_be(6422626); }                // 0x00620062
-        test "adler32(Wikipedia)" { expect(hashing.adler32("Wikipedia")).should_be(300286872); }     // 0x11E60398
-        test "adler32(123456789)" { expect(hashing.adler32("123456789")).should_be(152961502); }
-        test "adler32(pangram)" { expect(hashing.adler32("The quick brown fox jumps over the lazy dog")).should_be(1541148634); }
+        test "adler32 of texts" {
+            expect(hashing.adler32("")).named("adler32 of nothing").should_be(1);
+            expect(hashing.adler32("a")).named("adler32(a)").should_be(6422626);                // 0x00620062
+            expect(hashing.adler32("Wikipedia")).named("adler32(Wikipedia)").should_be(300286872);     // 0x11E60398
+            expect(hashing.adler32("123456789")).named("adler32(123456789)").should_be(152961502);
+            expect(hashing.adler32("The quick brown fox jumps over the lazy dog")).named("adler32(pangram)").should_be(1541148634);
+        }
 
         // byte arrays, including bytes above 127 (stored as negative _int8 values)
-        test "fnv1a of bytes" { expect(hashing.fnv1a(some_bytes())).should_be(1494859608); }
-        test "djb2 of bytes" { expect(hashing.djb2(some_bytes())).should_be(2093938828); }
-        test "crc32 of bytes" { expect(hashing.crc32(some_bytes())).should_be(3248336440); }
-        test "adler32 of bytes" { expect(hashing.adler32(some_bytes())).should_be(111215176); }
-        test "fnv1a of no bytes" { expect(hashing.fnv1a(new _int8[0])).should_be(2166136261); }
-        test "crc32 of no bytes" { expect(hashing.crc32(new _int8[0])).should_be(0); }
-        test "adler32 of no bytes" { expect(hashing.adler32(new _int8[0])).should_be(1); }
-        test "djb2 of no bytes" { expect(hashing.djb2(new _int8[0])).should_be(5381); }
+        test "hashes of bytes" {
+            expect(hashing.fnv1a(some_bytes())).named("fnv1a of bytes").should_be(1494859608);
+            expect(hashing.djb2(some_bytes())).named("djb2 of bytes").should_be(2093938828);
+            expect(hashing.crc32(some_bytes())).named("crc32 of bytes").should_be(3248336440);
+            expect(hashing.adler32(some_bytes())).named("adler32 of bytes").should_be(111215176);
+            expect(hashing.fnv1a(new _int8[0])).named("fnv1a of no bytes").should_be(2166136261);
+            expect(hashing.crc32(new _int8[0])).named("crc32 of no bytes").should_be(0);
+            expect(hashing.adler32(new _int8[0])).named("adler32 of no bytes").should_be(1);
+            expect(hashing.djb2(new _int8[0])).named("djb2 of no bytes").should_be(5381);
+        }
         test "a text and its bytes hash the same" {
             text : string = "hello";
             expect(hashing.crc32(text.data!!)).should_be(907060870);
@@ -74,25 +84,31 @@ tests "suite.library.util.identity" {
         test "different texts, different hashes" { expect_true(hashing.fnv1a("abc") != hashing.fnv1a("acb")); }
         test "hashing is repeatable" { expect(hashing.fnv1a("repeat")).should_be(hashing.fnv1a("repeat")); }
 
-        test "multiply small" { expect(hashing.multiply(6, 7)).should_be(42); }
-        test "multiply wraps at 2^32" { expect(hashing.multiply(65537, 65537)).should_be(131073); }
-        test "multiply large" { expect(hashing.multiply(4000000000, 3000000000)).should_be(3635412992); }
-        test "multiply largest" { expect(hashing.multiply(4294967295, 4294967295)).should_be(1); }
-        test "multiply by 0" { expect(hashing.multiply(4294967295, 0)).should_be(0); }
+        test "multiply" {
+            expect(hashing.multiply(6, 7)).named("multiply small").should_be(42);
+            expect(hashing.multiply(65537, 65537)).named("multiply wraps at 2^32").should_be(131073);
+            expect(hashing.multiply(4000000000, 3000000000)).named("multiply large").should_be(3635412992);
+            expect(hashing.multiply(4294967295, 4294967295)).named("multiply largest").should_be(1);
+            expect(hashing.multiply(4294967295, 0)).named("multiply by 0").should_be(0);
+        }
 
-        test "combine" { expect(hashing.combine(17, 5)).should_be(532); }                     // 17 * 31 + 5
-        test "combine twice" { expect(hashing.combine(hashing.combine(17, 5), 7)).should_be(16499); }
-        test "combine wraps" { expect(hashing.combine(4294967295, 4294967295)).should_be(4294967264); }
-        test "combine ignores the sign of the value" { expect(hashing.combine(17, 0 - 5)).should_be(532); }
-        test "combine depends on the order" { expect_true(hashing.combine(hashing.combine(17, 1), 2) != hashing.combine(hashing.combine(17, 2), 1)); }
-        test "combine_all" { expect(hashing.combine_all(new decimal[] { 1, 2, 3 })).should_be(507473); }
-        test "combine_all of nothing" { expect(hashing.combine_all(new decimal[0])).should_be(17); }
+        test "combine and combine_all" {
+            expect(hashing.combine(17, 5)).named("combine").should_be(532);                     // 17 * 31 + 5
+            expect(hashing.combine(hashing.combine(17, 5), 7)).named("combine twice").should_be(16499);
+            expect(hashing.combine(4294967295, 4294967295)).named("combine wraps").should_be(4294967264);
+            expect(hashing.combine(17, 0 - 5)).named("combine ignores the sign of the value").should_be(532);
+            expect(hashing.combine(hashing.combine(17, 1), 2) != hashing.combine(hashing.combine(17, 2), 1), "combine depends on the order");
+            expect(hashing.combine_all(new decimal[] { 1, 2, 3 })).named("combine_all").should_be(507473);
+            expect(hashing.combine_all(new decimal[0])).named("combine_all of nothing").should_be(17);
+        }
 
-        test "to_hex" { expect(hashing.to_hex(3421780262)).should_be("cbf43926"); }
-        test "to_hex pads with zeros" { expect(hashing.to_hex(255)).should_be("000000ff"); }
-        test "to_hex(0)" { expect(hashing.to_hex(0)).should_be("00000000"); }
-        test "to_hex of the largest word" { expect(hashing.to_hex(4294967295)).should_be("ffffffff"); }
-        test "to_hex of a crc" { expect(hashing.to_hex(hashing.crc32("The quick brown fox jumps over the lazy dog"))).should_be("414fa339"); }
+        test "to_hex" {
+            expect(hashing.to_hex(3421780262)).named("to_hex").should_be("cbf43926");
+            expect(hashing.to_hex(255)).named("to_hex pads with zeros").should_be("000000ff");
+            expect(hashing.to_hex(0)).named("to_hex(0)").should_be("00000000");
+            expect(hashing.to_hex(4294967295)).named("to_hex of the largest word").should_be("ffffffff");
+            expect(hashing.to_hex(hashing.crc32("The quick brown fox jumps over the lazy dog"))).named("to_hex of a crc").should_be("414fa339");
+        }
         test "to_hex outside a word throws" {
             expect_throws<illegal_argument_exception>() { hashing.to_hex(0 - 1); };
             expect_throws<illegal_argument_exception>() { hashing.to_hex(4294967296); };
@@ -110,15 +126,17 @@ tests "suite.library.util.identity" {
             later = uuid.parse("123e4567-e89b-42d3-a456-426614174001");
         }
 
-        test "parse and to_string" { expect(id.to_string()!!).should_be("123e4567-e89b-42d3-a456-426614174000"); }
-        test "version_number" { expect(id.version_number()).should_be(4); }
-        test "variant" { expect(id.variant()).should_be(2); }
-        test "is_nil" { expect_false(id.is_nil()); }
-        test "capital letters are accepted and printed small" { expect(uuid.parse("ABCDEF01-2345-6789-ABCD-EF0123456789").to_string()!!).should_be("abcdef01-2345-6789-abcd-ef0123456789"); }
-        test "version 1 is recognised" { expect(uuid.parse("c232ab00-9414-11ec-b3c8-9f6bdeced846").version_number()).should_be(1); }
-        test "the old NCS variant" { expect(uuid.parse("00000000-0000-0000-7000-000000000000").variant()).should_be(0); }
-        test "the Microsoft variant" { expect(uuid.parse("00000000-0000-0000-c000-000000000000").variant()).should_be(6); }
-        test "the reserved variant" { expect(uuid.parse("00000000-0000-0000-e000-000000000000").variant()).should_be(7); }
+        test "parsed uuids: text, version and variant" {
+            expect(id.to_string()!!).named("parse and to_string").should_be("123e4567-e89b-42d3-a456-426614174000");
+            expect(id.version_number()).named("version_number").should_be(4);
+            expect(id.variant()).named("variant").should_be(2);
+            expect_false(id.is_nil(), "is_nil");
+            expect(uuid.parse("ABCDEF01-2345-6789-ABCD-EF0123456789").to_string()!!).named("capital letters are accepted and printed small").should_be("abcdef01-2345-6789-abcd-ef0123456789");
+            expect(uuid.parse("c232ab00-9414-11ec-b3c8-9f6bdeced846").version_number()).named("version 1 is recognised").should_be(1);
+            expect(uuid.parse("00000000-0000-0000-7000-000000000000").variant()).named("the old NCS variant").should_be(0);
+            expect(uuid.parse("00000000-0000-0000-c000-000000000000").variant()).named("the Microsoft variant").should_be(6);
+            expect(uuid.parse("00000000-0000-0000-e000-000000000000").variant()).named("the reserved variant").should_be(7);
+        }
 
         test "the nil uuid" {
             zero := uuid.nil_uuid();
@@ -149,23 +167,27 @@ tests "suite.library.util.identity" {
             expect(uuid.from_bytes(counting).to_string()!!).should_be("00112233-4455-6677-8899-aabbccddeeff");
         }
 
-        test "==" { expect_true((id == same)); }
-        test "== different" { expect_false((id == later)); }
-        test "!=" { expect_true((id != later)); }
-        test "compare_to smaller" { expect(id.compare_to(later)).should_be(0 - 1); }
-        test "compare_to larger" { expect(later.compare_to(id)).should_be(1); }
-        test "compare_to equal" { expect(id.compare_to(same)).should_be(0); }
-        test "<" { expect_true((id < later)); }
-        test ">" { expect_true((later > id)); }
-        test "the first byte decides" { expect_true((uuid.parse("10000000-0000-0000-0000-000000000000") > uuid.parse("0fffffff-ffff-ffff-ffff-ffffffffffff"))); }
-        test "equal uuids have equal hashes" { expect_true((id.hash_code() == same.hash_code())); }
+        test "comparing uuids" {
+            expect((id == same), "==");
+            expect_false((id == later), "== different");
+            expect((id != later), "!=");
+            expect(id.compare_to(later)).named("compare_to smaller").should_be(0 - 1);
+            expect(later.compare_to(id)).named("compare_to larger").should_be(1);
+            expect(id.compare_to(same)).named("compare_to equal").should_be(0);
+            expect((id < later), "<");
+            expect((later > id), ">");
+            expect((uuid.parse("10000000-0000-0000-0000-000000000000") > uuid.parse("0fffffff-ffff-ffff-ffff-ffffffffffff")), "the first byte decides");
+            expect((id.hash_code() == same.hash_code()), "equal uuids have equal hashes");
+        }
 
-        test "is_valid" { expect_true(uuid.is_valid("123e4567-e89b-42d3-a456-426614174000")); }
-        test "is_valid: too short" { expect_false(uuid.is_valid("123e4567-e89b-42d3-a456-42661417400")); }
-        test "is_valid: no dashes" { expect_false(uuid.is_valid("123e4567e89b42d3a456426614174000xxxx")); }
-        test "is_valid: a dash in the wrong place" { expect_false(uuid.is_valid("123e45678-e89-42d3-a456-426614174000")); }
-        test "is_valid: not hexadecimal" { expect_false(uuid.is_valid("123e4567-e89b-42d3-a456-42661417400g")); }
-        test "is_valid: empty" { expect_false(uuid.is_valid("")); }
+        test "is_valid" {
+            expect(uuid.is_valid("123e4567-e89b-42d3-a456-426614174000"), "is_valid");
+            expect_false(uuid.is_valid("123e4567-e89b-42d3-a456-42661417400"), "is_valid: too short");
+            expect_false(uuid.is_valid("123e4567e89b42d3a456426614174000xxxx"), "is_valid: no dashes");
+            expect_false(uuid.is_valid("123e45678-e89-42d3-a456-426614174000"), "is_valid: a dash in the wrong place");
+            expect_false(uuid.is_valid("123e4567-e89b-42d3-a456-42661417400g"), "is_valid: not hexadecimal");
+            expect_false(uuid.is_valid(""), "is_valid: empty");
+        }
         test "parse_or_null of bad text" { expect_null(uuid.parse_or_null("nope")); }
         test "parse_or_null of good text" { expect_not_null(uuid.parse_or_null("123e4567-e89b-42d3-a456-426614174000")); }
         test "bad text throws parse_exception" {
@@ -222,27 +244,33 @@ tests "suite.library.util.identity" {
             b = v("1.3.0");
         }
 
-        test "major" { expect(plain.major).should_be(1); }
-        test "minor" { expect(plain.minor).should_be(4); }
-        test "patch" { expect(plain.patch).should_be(2); }
-        test "no pre-release" { expect(plain.pre_release).should_be(""); }
-        test "no build" { expect(plain.build).should_be(""); }
-        test "to_string" { expect(plain.to_string()!!).should_be("1.4.2"); }
-        test "is_pre_release" { expect_false(plain.is_pre_release()); }
-        test "is_stable" { expect_true(plain.is_stable()); }
+        test "a plain version" {
+            expect(plain.major).named("major").should_be(1);
+            expect(plain.minor).named("minor").should_be(4);
+            expect(plain.patch).named("patch").should_be(2);
+            expect(plain.pre_release).named("no pre-release").should_be("");
+            expect(plain.build).named("no build").should_be("");
+            expect(plain.to_string()!!).named("to_string").should_be("1.4.2");
+            expect_false(plain.is_pre_release(), "is_pre_release");
+            expect(plain.is_stable(), "is_stable");
+        }
 
-        test "full: major" { expect(full.major).should_be(2); }
-        test "full: pre_release" { expect(full.pre_release).should_be("rc.1"); }
-        test "full: build" { expect(full.build).should_be("build.42"); }
-        test "full: to_string" { expect(full.to_string()!!).should_be("2.0.0-rc.1+build.42"); }
-        test "full: is_pre_release" { expect_true(full.is_pre_release()); }
-        test "full: is_stable" { expect_false(full.is_stable()); }
-        test "0.x is not stable" { expect_false(v("0.9.5").is_stable()); }
-        test "build without pre-release" { expect(v("1.0.0+exp.sha.5114f85").build).should_be("exp.sha.5114f85"); }
-        test "build without pre-release has no pre-release" { expect(v("1.0.0+exp.sha.5114f85").pre_release).should_be(""); }
-        test "a dash inside an identifier" { expect(v("1.0.0-x-y.z--").pre_release).should_be("x-y.z--"); }
-        test "large numbers" { expect(v("10.200.3000").patch).should_be(3000); }
-        test "zeros" { expect(v("0.0.0").to_string()!!).should_be("0.0.0"); }
+        test "a full version" {
+            expect(full.major).named("full: major").should_be(2);
+            expect(full.pre_release).named("full: pre_release").should_be("rc.1");
+            expect(full.build).named("full: build").should_be("build.42");
+            expect(full.to_string()!!).named("full: to_string").should_be("2.0.0-rc.1+build.42");
+            expect(full.is_pre_release(), "full: is_pre_release");
+            expect_false(full.is_stable(), "full: is_stable");
+        }
+        test "other version texts" {
+            expect_false(v("0.9.5").is_stable(), "0.x is not stable");
+            expect(v("1.0.0+exp.sha.5114f85").build).named("build without pre-release").should_be("exp.sha.5114f85");
+            expect(v("1.0.0+exp.sha.5114f85").pre_release).named("build without pre-release has no pre-release").should_be("");
+            expect(v("1.0.0-x-y.z--").pre_release).named("a dash inside an identifier").should_be("x-y.z--");
+            expect(v("10.200.3000").patch).named("large numbers").should_be(3000);
+            expect(v("0.0.0").to_string()!!).named("zeros").should_be("0.0.0");
+        }
 
         test "constructor" {
             built := new version(3, 1, 4);
@@ -252,42 +280,50 @@ tests "suite.library.util.identity" {
         test "constructor with an empty pre-release" { expect(new version(1, 0, 0, "").to_string()!!).should_be("1.0.0"); }
 
         // ---- precedence: the example chain from the specification
-        test "1.0.0-alpha < 1.0.0-alpha.1" { expect(order("1.0.0-alpha", "1.0.0-alpha.1")).should_be(0 - 1); }
-        test "1.0.0-alpha.1 < 1.0.0-alpha.beta" { expect(order("1.0.0-alpha.1", "1.0.0-alpha.beta")).should_be(0 - 1); }
-        test "1.0.0-alpha.beta < 1.0.0-beta" { expect(order("1.0.0-alpha.beta", "1.0.0-beta")).should_be(0 - 1); }
-        test "1.0.0-beta < 1.0.0-beta.2" { expect(order("1.0.0-beta", "1.0.0-beta.2")).should_be(0 - 1); }
-        test "1.0.0-beta.2 < 1.0.0-beta.11" { expect(order("1.0.0-beta.2", "1.0.0-beta.11")).should_be(0 - 1); }
-        test "1.0.0-beta.11 < 1.0.0-rc.1" { expect(order("1.0.0-beta.11", "1.0.0-rc.1")).should_be(0 - 1); }
-        test "1.0.0-rc.1 < 1.0.0" { expect(order("1.0.0-rc.1", "1.0.0")).should_be(0 - 1); }
-        test "1.0.0 > 1.0.0-rc.1" { expect(order("1.0.0", "1.0.0-rc.1")).should_be(1); }
+        test "the precedence chain of the specification" {
+            expect(order("1.0.0-alpha", "1.0.0-alpha.1")).named("1.0.0-alpha < 1.0.0-alpha.1").should_be(0 - 1);
+            expect(order("1.0.0-alpha.1", "1.0.0-alpha.beta")).named("1.0.0-alpha.1 < 1.0.0-alpha.beta").should_be(0 - 1);
+            expect(order("1.0.0-alpha.beta", "1.0.0-beta")).named("1.0.0-alpha.beta < 1.0.0-beta").should_be(0 - 1);
+            expect(order("1.0.0-beta", "1.0.0-beta.2")).named("1.0.0-beta < 1.0.0-beta.2").should_be(0 - 1);
+            expect(order("1.0.0-beta.2", "1.0.0-beta.11")).named("1.0.0-beta.2 < 1.0.0-beta.11").should_be(0 - 1);
+            expect(order("1.0.0-beta.11", "1.0.0-rc.1")).named("1.0.0-beta.11 < 1.0.0-rc.1").should_be(0 - 1);
+            expect(order("1.0.0-rc.1", "1.0.0")).named("1.0.0-rc.1 < 1.0.0").should_be(0 - 1);
+            expect(order("1.0.0", "1.0.0-rc.1")).named("1.0.0 > 1.0.0-rc.1").should_be(1);
+        }
 
-        test "numbers, not text: 1.9.0 < 1.10.0" { expect(order("1.9.0", "1.10.0")).should_be(0 - 1); }
-        test "major decides first" { expect(order("2.0.0", "1.99.99")).should_be(1); }
-        test "minor decides second" { expect(order("1.2.9", "1.3.0")).should_be(0 - 1); }
-        test "patch decides third" { expect(order("1.2.4", "1.2.3")).should_be(1); }
-        test "equal" { expect(order("1.2.3", "1.2.3")).should_be(0); }
-        test "the build part is ignored" { expect(order("1.0.0+a", "1.0.0+b")).should_be(0); }
-        test "the build part is ignored with a pre-release" { expect(order("1.0.0-rc.1+x", "1.0.0-rc.1")).should_be(0); }
-        test "equal pre-releases" { expect(order("1.0.0-rc.1", "1.0.0-rc.1")).should_be(0); }
-        test "a number comes before a word" { expect(order("1.0.0-1", "1.0.0-a")).should_be(0 - 1); }
-        test "numeric identifiers of equal length" { expect(order("1.0.0-rc.12", "1.0.0-rc.13")).should_be(0 - 1); }
-        test "words by character code" { expect(order("1.0.0-Beta", "1.0.0-alpha")).should_be(0 - 1); }
-        test "a longer word is not a number" { expect(order("1.0.0-rc1", "1.0.0-rc.1")).should_be(1); }
+        test "the ordering rules" {
+            expect(order("1.9.0", "1.10.0")).named("numbers, not text: 1.9.0 < 1.10.0").should_be(0 - 1);
+            expect(order("2.0.0", "1.99.99")).named("major decides first").should_be(1);
+            expect(order("1.2.9", "1.3.0")).named("minor decides second").should_be(0 - 1);
+            expect(order("1.2.4", "1.2.3")).named("patch decides third").should_be(1);
+            expect(order("1.2.3", "1.2.3")).named("equal").should_be(0);
+            expect(order("1.0.0+a", "1.0.0+b")).named("the build part is ignored").should_be(0);
+            expect(order("1.0.0-rc.1+x", "1.0.0-rc.1")).named("the build part is ignored with a pre-release").should_be(0);
+            expect(order("1.0.0-rc.1", "1.0.0-rc.1")).named("equal pre-releases").should_be(0);
+            expect(order("1.0.0-1", "1.0.0-a")).named("a number comes before a word").should_be(0 - 1);
+            expect(order("1.0.0-rc.12", "1.0.0-rc.13")).named("numeric identifiers of equal length").should_be(0 - 1);
+            expect(order("1.0.0-Beta", "1.0.0-alpha")).named("words by character code").should_be(0 - 1);
+            expect(order("1.0.0-rc1", "1.0.0-rc.1")).named("a longer word is not a number").should_be(1);
+        }
 
-        test "<" { expect_true((a < b)); }
-        test "< reversed" { expect_false((b < a)); }
-        test ">" { expect_true((b > a)); }
-        test "<=" { expect_true((a <= v("1.2.3"))); }
-        test ">=" { expect_true((b >= a)); }
-        test "==" { expect_true((a == v("1.2.3+meta"))); }
-        test "!=" { expect_true((a != b)); }
-        test "equal versions have equal hashes" { expect_true((a.hash_code() == v("1.2.3+meta").hash_code())); }
+        test "the comparison operators" {
+            expect((a < b), "<");
+            expect_false((b < a), "< reversed");
+            expect((b > a), ">");
+            expect((a <= v("1.2.3")), "<=");
+            expect((b >= a), ">=");
+            expect((a == v("1.2.3+meta")), "==");
+            expect((a != b), "!=");
+            expect((a.hash_code() == v("1.2.3+meta").hash_code()), "equal versions have equal hashes");
+        }
 
-        test "next_major" { expect(a.next_major().to_string()!!).should_be("2.0.0"); }
-        test "next_minor" { expect(a.next_minor().to_string()!!).should_be("1.3.0"); }
-        test "next_patch" { expect(a.next_patch().to_string()!!).should_be("1.2.4"); }
-        test "next_patch drops the pre-release" { expect(full.next_patch().to_string()!!).should_be("2.0.1"); }
-        test "release" { expect(full.release().to_string()!!).should_be("2.0.0"); }
+        test "the next versions and the release" {
+            expect(a.next_major().to_string()!!).named("next_major").should_be("2.0.0");
+            expect(a.next_minor().to_string()!!).named("next_minor").should_be("1.3.0");
+            expect(a.next_patch().to_string()!!).named("next_patch").should_be("1.2.4");
+            expect(full.next_patch().to_string()!!).named("next_patch drops the pre-release").should_be("2.0.1");
+            expect(full.release().to_string()!!).named("release").should_be("2.0.0");
+        }
         test "the original is unchanged" {
             a.next_major();
             a.next_minor();
@@ -295,12 +331,14 @@ tests "suite.library.util.identity" {
             expect(a.to_string()!!).should_be("1.2.3");
         }
 
-        test "compatible: same major, newer" { expect_true(v("1.4.0").is_compatible_with(v("1.2.3"))); }
-        test "compatible: the same version" { expect_true(v("1.2.3").is_compatible_with(v("1.2.3"))); }
-        test "not compatible: older" { expect_false(v("1.2.2").is_compatible_with(v("1.2.3"))); }
-        test "not compatible: another major" { expect_false(v("2.0.0").is_compatible_with(v("1.2.3"))); }
-        test "0.x: the same minor" { expect_true(v("0.3.5").is_compatible_with(v("0.3.1"))); }
-        test "0.x: another minor" { expect_false(v("0.4.0").is_compatible_with(v("0.3.1"))); }
+        test "is_compatible_with" {
+            expect(v("1.4.0").is_compatible_with(v("1.2.3")), "compatible: same major, newer");
+            expect(v("1.2.3").is_compatible_with(v("1.2.3")), "compatible: the same version");
+            expect_false(v("1.2.2").is_compatible_with(v("1.2.3")), "not compatible: older");
+            expect_false(v("2.0.0").is_compatible_with(v("1.2.3")), "not compatible: another major");
+            expect(v("0.3.5").is_compatible_with(v("0.3.1")), "0.x: the same minor");
+            expect_false(v("0.4.0").is_compatible_with(v("0.3.1")), "0.x: another minor");
+        }
 
         test "is_valid" { expect_true(version.is_valid("1.2.3-beta+build")); }
         test "parse_or_null of bad text" { expect_null(version.parse_or_null("1.2")); }

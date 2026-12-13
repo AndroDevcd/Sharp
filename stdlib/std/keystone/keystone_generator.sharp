@@ -9,10 +9,7 @@ import ( std, std.io, std.data, std.generate )
  */
 class keystone_generator base generator<keystone> {
     override def write(target: declared, code: generated_code) {
-        if(target.kind != "class") {
-            code.error(target, "@keystone goes on a class: `" + target.name + "` is " + (target.kind == "interface" ? "an interface" : "an enum"));
-            return;
-        }
+        // (that the target is a class, the annotation's `on class` saw to)
         if(!extends_database(target)) {
             code.error(target, "a @keystone class extends `keystone_database`: `class " + target.name + " base keystone_database { ... }`");
             return;
@@ -78,7 +75,7 @@ class keystone_generator base generator<keystone> {
                 problems++;
                 continue;
             }
-            steps.add(`.step(${written.from}, ${written.to}, { sharp_ks_m: std.keystone#migration -> ${target.full_name}.${function.name}(sharp_ks_m); })`);
+            steps.add(`.step(${written.from}, ${written.to}, { __migration: std.keystone#migration -> ${target.full_name}.${function.name}(__migration); })`);
         }
         if(problems > 0) { return; }
 
@@ -93,15 +90,15 @@ class keystone_generator base generator<keystone> {
             if(function.is_static || function.parameters.size() > 0 || function.result == null) { continue; }
             for(i : _int64 = 0; i < daos.size(); i++) {
                 if(function.result!!.class_name == daos.at(i).dao.full_name && !function.result!!.is_nullable) {
-                    getters.add(`override def ${function.name}() : ${daos.at(i).dao.full_name} { return sharp_ks_dao_$i!!; }`);
+                    getters.add(`override def ${function.name}() : ${daos.at(i).dao.full_name} { return __dao_$i!!; }`);
                 }
             }
         }
         for(i : _int64 = 0; i < daos.size(); i++) {
-            made_daos.add(`sharp_ks_dao_$i = new ${dao_writer.impl_name(target, daos.at(i))}(self);`);
+            made_daos.add(`__dao_$i = new ${dao_writer.impl_name(target, daos.at(i))}(self);`);
         }
         dao_fields := new list<string>();
-        for(i : _int64 = 0; i < daos.size(); i++) { dao_fields.add(`private sharp_ks_dao_$i : ${dao_writer.impl_name(target, daos.at(i))}? = null;`); }
+        for(i : _int64 = 0; i < daos.size(); i++) { dao_fields.add(`private __dao_$i : ${dao_writer.impl_name(target, daos.at(i))}? = null;`); }
         step_text : string = generated_code.lines(steps);
         rows : list<entity_model> = row_set.collect(models, daos);
         mapping : string = mapping_writer.code(target, rows);
@@ -113,23 +110,23 @@ class keystone_generator base generator<keystone> {
             class ${target.name}_impl base $own {
                 ${generated_code.lines(dao_fields)}
 
-                static def sharp_ks_plan() : std.keystone#keystone_plan {
+                static def __plan() : std.keystone#keystone_plan {
                     ${generated_code.lines(shape_lines)}
-                    sharp_ks_p := new std.keystone#keystone_plan(${generated_code.literal(target.name)}, ${settings.version}, sharp_ks_shape);
-                    sharp_ks_p.migrating(${settings.auto_migrate}, ${settings.drop_removed}, ${settings.destructive}, ${settings.wal});
-                    return sharp_ks_p$step_text;
+                    __made_plan := new std.keystone#keystone_plan(${generated_code.literal(target.name)}, ${settings.version}, __shape);
+                    __made_plan.migrating(${settings.auto_migrate}, ${settings.drop_removed}, ${settings.destructive}, ${settings.wal});
+                    return __made_plan$step_text;
                 }
 
-                static def sharp_ks_start(engine: std.keystone#keystone_engine, path: std#string) : $own {
-                    sharp_ks_p := ${target.name}_impl.sharp_ks_plan();
-                    sharp_ks_connection := std.keystone#keystone_opening.open(engine, path, sharp_ks_p);
-                    sharp_ks_made := new ${target.name}_impl();
-                    sharp_ks_made.attach(engine, path, sharp_ks_connection, ${generated_code.literal(target.name)});
-                    sharp_ks_made.sharp_ks_daos();
-                    return sharp_ks_made;
+                static def __start(engine: std.keystone#keystone_engine, path: std#string) : $own {
+                    __made_plan := ${target.name}_impl.__plan();
+                    __opened := std.keystone#keystone_opening.open(engine, path, __made_plan);
+                    __made := new ${target.name}_impl();
+                    __made.attach(engine, path, __opened, ${generated_code.literal(target.name)});
+                    __made.__daos();
+                    return __made;
                 }
 
-                def sharp_ks_daos() {
+                def __daos() {
                     ${generated_code.lines(made_daos)}
                 }
 
@@ -143,12 +140,12 @@ class keystone_generator base generator<keystone> {
             mutate ${target.name} {
                 /** the database at \`path\`: made when it is not there, migrated when it is older. In a test (test_keystone()) it is in memory. */
                 static def open(path: std#string) : $own {
-                    return ${target.name}_impl.sharp_ks_start(std.keystone#keystone_database.engine(), path);
+                    return ${target.name}_impl.__start(std.keystone#keystone_database.engine(), path);
                 }
 
                 /** a database in memory, gone when it is closed (a new one every time) */
                 static def memory() : $own {
-                    return ${target.name}_impl.sharp_ks_start(new std.keystone#keystone_hal(), ":memory:");
+                    return ${target.name}_impl.__start(new std.keystone#keystone_hal(), ":memory:");
                 }
             }
         `);
@@ -314,31 +311,31 @@ class shape_writer {
         found := new list<string>();
         for(i : _int64 = 0; i < schema.tables.size(); i++) {
             table := schema.tables.at(i);
-            found.add(`sharp_ks_table_$i := new std.keystone#table_shape(${generated_code.literal(table.name)});`);
-            if(table.renamed_from != null) { found.add(`sharp_ks_table_$i.renamed(${generated_code.literal(table.renamed_from!!)});`); }
+            found.add(`__table_$i := new std.keystone#table_shape(${generated_code.literal(table.name)});`);
+            if(table.renamed_from != null) { found.add(`__table_$i.renamed(${generated_code.literal(table.renamed_from!!)});`); }
             foreach(column in table.columns) {
                 chain : string = "";
                 if(column.key_place > 0) { chain = chain + `.key(${column.key_place}, ${column.auto})`; }
                 if(column.default_value != null) { chain = chain + `.with_default(${generated_code.literal(column.default_value!!)})`; }
                 if(column.collate != null) { chain = chain + `.with_collate(${generated_code.literal(column.collate!!)})`; }
                 if(column.renamed_from != null) { chain = chain + `.renamed(${generated_code.literal(column.renamed_from!!)})`; }
-                found.add(`sharp_ks_table_$i.add(new std.keystone#column_shape(${generated_code.literal(column.name)}, ${generated_code.literal(column.sql_type)}, ${column.not_null})$chain);`);
+                found.add(`__table_$i.add(new std.keystone#column_shape(${generated_code.literal(column.name)}, ${generated_code.literal(column.sql_type)}, ${column.not_null})$chain);`);
             }
             foreach(one_index in table.indices) {
                 chain : string = "";
                 foreach(name in one_index.columns) { chain = chain + `.on(${generated_code.literal(name)})`; }
-                found.add(`sharp_ks_table_$i.add(new std.keystone#index_shape(${generated_code.literal(one_index.name)}, ${one_index.unique})$chain);`);
+                found.add(`__table_$i.add(new std.keystone#index_shape(${generated_code.literal(one_index.name)}, ${one_index.unique})$chain);`);
             }
             foreach(key in table.foreign_keys) {
                 chain : string = "";
                 for(k : _int64 = 0; k < key.columns.size(); k++) {
                     chain = chain + `.from(${generated_code.literal(key.columns.at(k))}, ${generated_code.literal(key.parent_columns.at(k))})`;
                 }
-                found.add(`sharp_ks_table_$i.add(new std.keystone#foreign_key_shape(${generated_code.literal(key.parent)})$chain.actions(${generated_code.literal(key.on_delete)}, ${generated_code.literal(key.on_update)}));`);
+                found.add(`__table_$i.add(new std.keystone#foreign_key_shape(${generated_code.literal(key.parent)})$chain.actions(${generated_code.literal(key.on_delete)}, ${generated_code.literal(key.on_update)}));`);
             }
         }
-        found.add("sharp_ks_shape := new std.keystone#schema_shape();");
-        for(i : _int64 = 0; i < schema.tables.size(); i++) { found.add(`sharp_ks_shape.add(sharp_ks_table_$i);`); }
+        found.add("__shape := new std.keystone#schema_shape();");
+        for(i : _int64 = 0; i < schema.tables.size(); i++) { found.add(`__shape.add(__table_$i);`); }
         return found;
     }
 }

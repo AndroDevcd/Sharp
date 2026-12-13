@@ -1,0 +1,86 @@
+# THE SHORT TESTS ON EVERY PUSH AND PULL REQUEST.
+#
+# One job for every numbered test of `test.py short` (build-scripts/steps/testing.py lists them), all at the same time: each
+# builds the Linux VM and the compiler from the pinned snapshot (build-scripts/seed.txt, snapshots/latest/sharp-snapshot.zip over
+# git LFS - so the checkout fetches LFS; about a minute) and runs its one test. The run takes as long as the slowest test
+# (5, the messages, about 4 minutes) plus the build, instead of the sum of them; the run's page shows every test's own tick.
+#
+# The runner is Ubuntu 24.04 on purpose: the same release, g++ 13 and Python 3.12 as the WSL the scripts are developed in.
+# The Windows half, the suite four ways, ARM under qemu and the GUI library are not run here (doc/TESTING.md: the tiers).
+# A newer push to the same branch cancels the run of the older one.
+#
+# ON PUSHES ONLY, not on pull requests too: a pull request shows (and the ruleset of master requires) the "Short tests"
+# check of its head commit, which the push already made - a pull_request trigger would run the same tests a second time.
+# (A pull request from a fork would get no run this way; there are no forks pushing here.)
+name: tests
+
+on:
+  push:
+    branches: [ develop, master ]
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUNBUFFERED: "1"         # (the scripts' lines reach the log as they are printed, not in lumps)
+
+jobs:
+  short:
+    name: ${{ matrix.test.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false          # (every test's result is wanted, not only the first failure's)
+      matrix:
+        test:
+          - { number: 2,  name: "2  the standard library compiles" }
+          - { number: 4,  name: "4  frontend: reading and parsing source" }
+          - { number: 5,  name: "5  backend: types, checks, the error messages" }
+          - { number: 12, name: "12  driver: the command line, projects, the build cache" }
+          - { number: 14, name: "14  the editor's files: what the CLion plugin reads" }
+          - { number: 15, name: "15  the native interface: Sharp calling C++" }
+          - { number: 16, name: "16  the debugger: sdb built and driven by a Sharp program" }
+          - { number: 20, name: "20  the chain: the pinned compiler builds these sources, three generations" }
+          - { number: 21, name: "21  backwards compatibility: the programs frozen at each release" }
+    steps:
+      - name: check out, with the pinned snapshot (git LFS)
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: what the Linux build needs (build-scripts/README.md)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++ rsync python3 libsdl2-dev cmake make
+
+      - name: "1  the VM and the compiler, built from the pinned snapshot"
+        run: python3 build-scripts/build.py
+
+      - name: ${{ matrix.test.name }}
+        run: python3 test.py only ${{ matrix.test.number }}
+
+      - name: keep the logs when it failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-${{ matrix.test.number }}-logs
+          path: |
+            build/test/
+            ~/sharp_work/out/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ONE check for the whole matrix: what the branch protection of master requires ("Short tests"), so that a pull request
+  # needs this one and not the nine jobs one by one. Green only when every test passed.
+  passed:
+    name: Short tests
+    needs: short
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: every test passed?
+        run: |
+          echo "the tests: ${{ needs.short.result }}"
+          [ "${{ needs.short.result }}" = "success" ]

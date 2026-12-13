@@ -42,22 +42,26 @@ tests "suite.library.time.instant" {
     // ================= instant =================
 
     // ---- creating
-    test "of_epoch_second: seconds" { expect(instant.of_epoch_second(1709211600).epoch_second()).should_be(1709211600); }
-    test "of_epoch_second: nanos" { expect(instant.of_epoch_second(1709211600).nano()).should_be(0); }
-    test "of_epoch_milli: seconds" { expect(instant.of_epoch_milli(1709211600123).epoch_second()).should_be(1709211600); }
-    test "of_epoch_milli: nanos" { expect(instant.of_epoch_milli(1709211600123).nano()).should_be(123000000); }
-    test "adjustment carries: seconds" { expect(instant.of_epoch_second(10, 2500000000).epoch_second()).should_be(12); }
-    test "adjustment carries: nanos" { expect(instant.of_epoch_second(10, 2500000000).nano()).should_be(500000000); }
-    test "negative adjustment: seconds" { expect(instant.of_epoch_second(10, 0 - 1).epoch_second()).should_be(9); }
-    test "negative adjustment: nanos" { expect(instant.of_epoch_second(10, 0 - 1).nano()).should_be(999999999); }
-    test "the epoch constant" { expect(instant.epoch.epoch_second()).should_be(0); }
+    test "creating" {
+        expect(instant.of_epoch_second(1709211600).epoch_second()).named("of_epoch_second: seconds").should_be(1709211600);
+        expect(instant.of_epoch_second(1709211600).nano()).named("of_epoch_second: nanos").should_be(0);
+        expect(instant.of_epoch_milli(1709211600123).epoch_second()).named("of_epoch_milli: seconds").should_be(1709211600);
+        expect(instant.of_epoch_milli(1709211600123).nano()).named("of_epoch_milli: nanos").should_be(123000000);
+        expect(instant.of_epoch_second(10, 2500000000).epoch_second()).named("adjustment carries: seconds").should_be(12);
+        expect(instant.of_epoch_second(10, 2500000000).nano()).named("adjustment carries: nanos").should_be(500000000);
+        expect(instant.of_epoch_second(10, 0 - 1).epoch_second()).named("negative adjustment: seconds").should_be(9);
+        expect(instant.of_epoch_second(10, 0 - 1).nano()).named("negative adjustment: nanos").should_be(999999999);
+        expect(instant.epoch.epoch_second()).named("the epoch constant").should_be(0);
+    }
 
     // ---- before 1970: seconds round down, nanos stay positive
-    test "-1 ms: seconds" { expect(instant.of_epoch_milli(0 - 1).epoch_second()).should_be(0 - 1); }
-    test "-1 ms: nanos" { expect(instant.of_epoch_milli(0 - 1).nano()).should_be(999000000); }
-    test "-1500 ms: seconds" { expect(instant.of_epoch_milli(0 - 1500).epoch_second()).should_be(0 - 2); }
-    test "-1500 ms: nanos" { expect(instant.of_epoch_milli(0 - 1500).nano()).should_be(500000000); }
-    test "-1500 ms back to millis" { expect(instant.of_epoch_milli(0 - 1500).to_epoch_milli()).should_be(0 - 1500); }
+    test "before 1970" {
+        expect(instant.of_epoch_milli(0 - 1).epoch_second()).named("-1 ms: seconds").should_be(0 - 1);
+        expect(instant.of_epoch_milli(0 - 1).nano()).named("-1 ms: nanos").should_be(999000000);
+        expect(instant.of_epoch_milli(0 - 1500).epoch_second()).named("-1500 ms: seconds").should_be(0 - 2);
+        expect(instant.of_epoch_milli(0 - 1500).nano()).named("-1500 ms: nanos").should_be(500000000);
+        expect(instant.of_epoch_milli(0 - 1500).to_epoch_milli()).named("-1500 ms back to millis").should_be(0 - 1500);
+    }
 
     // ---- to_epoch_milli
     test "to_epoch_milli" { expect(instant.of_epoch_second(1709211600, 123456789).to_epoch_milli()).should_be(1709211600123); }
@@ -65,36 +69,42 @@ tests "suite.library.time.instant" {
     test "milli round trip" { expect(instant.of_epoch_milli(946684800999).to_epoch_milli()).should_be(946684800999); }
 
     // ---- text (known timestamps)
-    test "the epoch" { expect(itext(instant.epoch)).should_be("1970-01-01T00:00:00Z"); }
-    test "1709211600" { expect(itext(instant.of_epoch_second(1709211600))).should_be("2024-02-29T13:00:00Z"); }
-    test "946684800" { expect(itext(instant.of_epoch_second(946684800))).should_be("2000-01-01T00:00:00Z"); }
-    test "one billion seconds" { expect(itext(instant.of_epoch_second(1000000000))).should_be("2001-09-09T01:46:40Z"); }
-    test "1234567890" { expect(itext(instant.of_epoch_second(1234567890))).should_be("2009-02-13T23:31:30Z"); }
-    test "2^31 - 1" { expect(itext(instant.of_epoch_second(2147483647))).should_be("2038-01-19T03:14:07Z"); }
-    test "-1" { expect(itext(instant.of_epoch_second(0 - 1))).should_be("1969-12-31T23:59:59Z"); }
+    test "text of known timestamps" {
+        expect(itext(instant.epoch)).named("the epoch").should_be("1970-01-01T00:00:00Z");
+        expect(itext(instant.of_epoch_second(1709211600))).named("1709211600").should_be("2024-02-29T13:00:00Z");
+        expect(itext(instant.of_epoch_second(946684800))).named("946684800").should_be("2000-01-01T00:00:00Z");
+        expect(itext(instant.of_epoch_second(1000000000))).named("one billion seconds").should_be("2001-09-09T01:46:40Z");
+        expect(itext(instant.of_epoch_second(1234567890))).named("1234567890").should_be("2009-02-13T23:31:30Z");
+        expect(itext(instant.of_epoch_second(2147483647))).named("2^31 - 1").should_be("2038-01-19T03:14:07Z");
+        expect(itext(instant.of_epoch_second(0 - 1))).named("-1").should_be("1969-12-31T23:59:59Z");
+    }
     test "1900" {
         // seconds from 1900-01-01 to 1970-01-01 (70 years with 17 leap days)
         seconds_1900_to_1970 : decimal = 2208988800;
         expect(itext(instant.of_epoch_second(0 - seconds_1900_to_1970))).should_be("1900-01-01T00:00:00Z");
     }
-    test "9999" { expect(itext(instant.of_epoch_second(253402300799))).should_be("9999-12-31T23:59:59Z"); }
-    test "milliseconds" { expect(itext(instant.of_epoch_milli(1))).should_be("1970-01-01T00:00:00.001Z"); }
-    test "nanoseconds" { expect(itext(instant.of_epoch_second(0, 1))).should_be("1970-01-01T00:00:00.000000001Z"); }
-    test "half a second before the epoch" { expect(itext(instant.of_epoch_milli(0 - 500))).should_be("1969-12-31T23:59:59.500Z"); }
+    test "text with fractions and the year 9999" {
+        expect(itext(instant.of_epoch_second(253402300799))).named("9999").should_be("9999-12-31T23:59:59Z");
+        expect(itext(instant.of_epoch_milli(1))).named("milliseconds").should_be("1970-01-01T00:00:00.001Z");
+        expect(itext(instant.of_epoch_second(0, 1))).named("nanoseconds").should_be("1970-01-01T00:00:00.000000001Z");
+        expect(itext(instant.of_epoch_milli(0 - 500))).named("half a second before the epoch").should_be("1969-12-31T23:59:59.500Z");
+    }
 
     // ---- arithmetic
-    test "+ 11 hours" { expect(itext(t + duration.of_hours(11))).should_be("2024-03-01T00:00:00Z"); }
-    test "- 1 day" { expect(itext(t - duration.of_days(1))).should_be("2024-02-28T13:00:00Z"); }
-    test "plus(duration) with nanos" { expect(itext(t.plus(duration.of_millis(1500)))).should_be("2024-02-29T13:00:01.500Z"); }
-    test "minus(duration) borrows" { expect(itext(t.minus(duration.of_nanos(1)))).should_be("2024-02-29T12:59:59.999999999Z"); }
-    test "plus a negative duration" { expect(itext(t.plus(duration.of_seconds(0 - 3600)))).should_be("2024-02-29T12:00:00Z"); }
-    test "plus_seconds" { expect(t.plus_seconds(60).epoch_second()).should_be(1709211660); }
-    test "minus_seconds" { expect(t.minus_seconds(60).epoch_second()).should_be(1709211540); }
-    test "plus_millis" { expect(t.plus_millis(2500).to_epoch_milli()).should_be(1709211602500); }
-    test "minus_millis" { expect(t.minus_millis(1).to_epoch_milli()).should_be(1709211599999); }
-    test "plus_nanos carries" { expect(t.plus_nanos(1000000001).epoch_second()).should_be(1709211601); }
-    test "plus_nanos carries: nanos" { expect(t.plus_nanos(1000000001).nano()).should_be(1); }
-    test "minus_nanos borrows: nanos" { expect(t.minus_nanos(1).nano()).should_be(999999999); }
+    test "arithmetic" {
+        expect(itext(t + duration.of_hours(11))).named("+ 11 hours").should_be("2024-03-01T00:00:00Z");
+        expect(itext(t - duration.of_days(1))).named("- 1 day").should_be("2024-02-28T13:00:00Z");
+        expect(itext(t.plus(duration.of_millis(1500)))).named("plus(duration) with nanos").should_be("2024-02-29T13:00:01.500Z");
+        expect(itext(t.minus(duration.of_nanos(1)))).named("minus(duration) borrows").should_be("2024-02-29T12:59:59.999999999Z");
+        expect(itext(t.plus(duration.of_seconds(0 - 3600)))).named("plus a negative duration").should_be("2024-02-29T12:00:00Z");
+        expect(t.plus_seconds(60).epoch_second()).named("plus_seconds").should_be(1709211660);
+        expect(t.minus_seconds(60).epoch_second()).named("minus_seconds").should_be(1709211540);
+        expect(t.plus_millis(2500).to_epoch_milli()).named("plus_millis").should_be(1709211602500);
+        expect(t.minus_millis(1).to_epoch_milli()).named("minus_millis").should_be(1709211599999);
+        expect(t.plus_nanos(1000000001).epoch_second()).named("plus_nanos carries").should_be(1709211601);
+        expect(t.plus_nanos(1000000001).nano()).named("plus_nanos carries: nanos").should_be(1);
+        expect(t.minus_nanos(1).nano()).named("minus_nanos borrows: nanos").should_be(999999999);
+    }
     test "the original is unchanged" {
         t.plus(duration.of_millis(1500));
         t.minus(duration.of_nanos(1));
@@ -106,35 +116,41 @@ tests "suite.library.time.instant" {
     test "truncated_to_millis" { expect(instant.of_epoch_second(5, 123456789).truncated_to_millis().nano()).should_be(123000000); }
 
     // ---- exact differences, also where one number of nanoseconds could not hold the value
-    test "two instants 1 ns apart" { expect(duration.between(a, b).to_nanos()).should_be(1); }
-    test "...and backwards" { expect(duration.between(b, a).to_nanos()).should_be(0 - 1); }
-    test "until" { expect(a.until(b).nanos()).should_be(1); }
-    test "they are different instants" { expect_true(a != b); }
-    test "and ordered" { expect_true(a < b); }
-    test "between: seconds" { expect(duration.between(instant.epoch, t).seconds()).should_be(1709211600); }
-    test "between over a second boundary" { expect(duration.between(instant.of_epoch_second(1, 900000000), instant.of_epoch_second(2, 100000000)).to_millis()).should_be(200); }
-    test "a day apart" { expect(duration.between(t, t + duration.of_days(1)).to_hours()).should_be(24); }
+    test "exact differences" {
+        expect(duration.between(a, b).to_nanos()).named("two instants 1 ns apart").should_be(1);
+        expect(duration.between(b, a).to_nanos()).named("...and backwards").should_be(0 - 1);
+        expect(a.until(b).nanos()).named("until").should_be(1);
+        expect(a != b, "they are different instants");
+        expect(a < b, "and ordered");
+        expect(duration.between(instant.epoch, t).seconds()).named("between: seconds").should_be(1709211600);
+        expect(duration.between(instant.of_epoch_second(1, 900000000), instant.of_epoch_second(2, 100000000)).to_millis()).named("between over a second boundary").should_be(200);
+        expect(duration.between(t, t + duration.of_days(1)).to_hours()).named("a day apart").should_be(24);
+    }
 
     // ---- comparing
-    test "==" { expect_true(t == instant.of_epoch_milli(1709211600000)); }
-    test "== different" { expect_false(t == instant.epoch); }
-    test "<" { expect_true(instant.epoch < t); }
-    test "<=" { expect_true(t <= t); }
-    test ">" { expect_true(t > instant.epoch); }
-    test ">=" { expect_true(t >= t); }
-    test "before 1970 is less than the epoch" { expect_true(instant.of_epoch_milli(0 - 1) < instant.epoch); }
-    test "compare_to" { expect(instant.epoch.compare_to(t)).should_be(0 - 1); }
-    test "compare_to equal" { expect(t.compare_to(t)).should_be(0); }
-    test "is_before" { expect_true(instant.epoch.is_before(t)); }
-    test "is_after" { expect_true(t.is_after(instant.epoch)); }
+    test "comparing two instants" {
+        expect(t == instant.of_epoch_milli(1709211600000), "==");
+        expect(!(t == instant.epoch), "== different");
+        expect(instant.epoch < t, "<");
+        expect(t <= t, "<=");
+        expect(t > instant.epoch, ">");
+        expect(t >= t, ">=");
+        expect(instant.of_epoch_milli(0 - 1) < instant.epoch, "before 1970 is less than the epoch");
+        expect(instant.epoch.compare_to(t)).named("compare_to").should_be(0 - 1);
+        expect(t.compare_to(t)).named("compare_to equal").should_be(0);
+        expect(instant.epoch.is_before(t), "is_before");
+        expect(t.is_after(instant.epoch), "is_after");
+    }
 
     // ---- parsing
-    test "parse Z" { expect(instant.parse("2024-02-29T13:00:00Z").epoch_second()).should_be(1709211600); }
-    test "parse +02:00 is the same moment" { expect(instant.parse("2024-02-29T15:00:00+02:00").epoch_second()).should_be(1709211600); }
-    test "parse -05:00 is the same moment" { expect(instant.parse("2024-02-29T08:00:00-05:00").epoch_second()).should_be(1709211600); }
-    test "parse a fraction" { expect(instant.parse("1970-01-01T00:00:01.5Z").to_epoch_milli()).should_be(1500); }
-    test "parse before the epoch" { expect(instant.parse("1969-12-31T23:59:59.5Z").to_epoch_milli()).should_be(0 - 500); }
-    test "format -> parse round trip" { expect_true(instant.parse(itext(a)) == a); }
+    test "parsing instants" {
+        expect(instant.parse("2024-02-29T13:00:00Z").epoch_second()).named("parse Z").should_be(1709211600);
+        expect(instant.parse("2024-02-29T15:00:00+02:00").epoch_second()).named("parse +02:00 is the same moment").should_be(1709211600);
+        expect(instant.parse("2024-02-29T08:00:00-05:00").epoch_second()).named("parse -05:00 is the same moment").should_be(1709211600);
+        expect(instant.parse("1970-01-01T00:00:01.5Z").to_epoch_milli()).named("parse a fraction").should_be(1500);
+        expect(instant.parse("1969-12-31T23:59:59.5Z").to_epoch_milli()).named("parse before the epoch").should_be(0 - 500);
+        expect(instant.parse(itext(a)) == a, "format -> parse round trip");
+    }
     test "parse rejects a missing offset" { expect_throws<date_time_exception>() { instant.parse("2024-02-29T13:00:00"); }; }
     test "parse rejects a date" { expect_throws<date_time_exception>() { instant.parse("2024-02-29"); }; }
     test "parse rejects words" { expect_throws<date_time_exception>() { instant.parse("now"); }; }
@@ -153,43 +169,49 @@ tests "suite.library.time.instant" {
 
     // ================= zone_offset =================
 
-    test "utc" { expect(zone_offset.utc.total_seconds()).should_be(0); }
-    test "utc is_utc" { expect_true(zone_offset.utc.is_utc()); }
-    test "of_hours(2)" { expect(zone_offset.of_hours(2).total_seconds()).should_be(7200); }
-    test "of_hours(-5)" { expect(zone_offset.of_hours(0 - 5).total_seconds()).should_be(0 - 18000); }
-    test "of_hours_minutes(5, 30)" { expect(zone_offset.of_hours_minutes(5, 30).total_seconds()).should_be(19800); }
-    test "of_hours_minutes(-5, -30)" { expect(zone_offset.of_hours_minutes(0 - 5, 0 - 30).total_seconds()).should_be(0 - 19800); }
-    test "of_hours_minutes(0, -30)" { expect(zone_offset.of_hours_minutes(0, 0 - 30).total_seconds()).should_be(0 - 1800); }
-    test "of_total_seconds" { expect(zone_offset.of_total_seconds(20700).total_seconds()).should_be(20700); }
-    test "hours" { expect(zone_offset.of_hours_minutes(0 - 5, 0 - 30).hours()).should_be(0 - 5); }
-    test "minutes" { expect(zone_offset.of_hours_minutes(0 - 5, 0 - 30).minutes()).should_be(0 - 30); }
-    test "seconds" { expect(zone_offset.of_total_seconds(3630).seconds()).should_be(30); }
-    test "+02:00 is not utc" { expect_false(zone_offset.of_hours(2).is_utc()); }
-    test "of_hours(0) is the utc object" { expect_true(zone_offset.of_hours(0) == zone_offset.utc); }
+    test "offsets and their fields" {
+        expect(zone_offset.utc.total_seconds()).named("utc").should_be(0);
+        expect(zone_offset.utc.is_utc(), "utc is_utc");
+        expect(zone_offset.of_hours(2).total_seconds()).named("of_hours(2)").should_be(7200);
+        expect(zone_offset.of_hours(0 - 5).total_seconds()).named("of_hours(-5)").should_be(0 - 18000);
+        expect(zone_offset.of_hours_minutes(5, 30).total_seconds()).named("of_hours_minutes(5, 30)").should_be(19800);
+        expect(zone_offset.of_hours_minutes(0 - 5, 0 - 30).total_seconds()).named("of_hours_minutes(-5, -30)").should_be(0 - 19800);
+        expect(zone_offset.of_hours_minutes(0, 0 - 30).total_seconds()).named("of_hours_minutes(0, -30)").should_be(0 - 1800);
+        expect(zone_offset.of_total_seconds(20700).total_seconds()).named("of_total_seconds").should_be(20700);
+        expect(zone_offset.of_hours_minutes(0 - 5, 0 - 30).hours()).named("hours").should_be(0 - 5);
+        expect(zone_offset.of_hours_minutes(0 - 5, 0 - 30).minutes()).named("minutes").should_be(0 - 30);
+        expect(zone_offset.of_total_seconds(3630).seconds()).named("seconds").should_be(30);
+        expect(!(zone_offset.of_hours(2).is_utc()), "+02:00 is not utc");
+        expect(zone_offset.of_hours(0) == zone_offset.utc, "of_hours(0) is the utc object");
+    }
 
-    test "utc text" { expect(otext(zone_offset.utc)).should_be("Z"); }
-    test "+02:00" { expect(otext(zone_offset.of_hours(2))).should_be("+02:00"); }
-    test "-05:00" { expect(otext(zone_offset.of_hours(0 - 5))).should_be("-05:00"); }
-    test "+05:30" { expect(otext(zone_offset.of_hours_minutes(5, 30))).should_be("+05:30"); }
-    test "-00:30" { expect(otext(zone_offset.of_hours_minutes(0, 0 - 30))).should_be("-00:30"); }
-    test "+05:45 (Nepal)" { expect(otext(zone_offset.of_total_seconds(20700))).should_be("+05:45"); }
-    test "+14:00" { expect(otext(zone_offset.of_hours(14))).should_be("+14:00"); }
-    test "-12:00" { expect(otext(zone_offset.of_hours(0 - 12))).should_be("-12:00"); }
-    test "seconds are shown when not zero" { expect(otext(zone_offset.of_total_seconds(3630))).should_be("+01:00:30"); }
-    test "the limits" { expect(otext(zone_offset.of_hours(18))).should_be("+18:00"); }
+    test "text of offsets" {
+        expect(otext(zone_offset.utc)).named("utc text").should_be("Z");
+        expect(otext(zone_offset.of_hours(2))).named("+02:00").should_be("+02:00");
+        expect(otext(zone_offset.of_hours(0 - 5))).named("-05:00").should_be("-05:00");
+        expect(otext(zone_offset.of_hours_minutes(5, 30))).named("+05:30").should_be("+05:30");
+        expect(otext(zone_offset.of_hours_minutes(0, 0 - 30))).named("-00:30").should_be("-00:30");
+        expect(otext(zone_offset.of_total_seconds(20700))).named("+05:45 (Nepal)").should_be("+05:45");
+        expect(otext(zone_offset.of_hours(14))).named("+14:00").should_be("+14:00");
+        expect(otext(zone_offset.of_hours(0 - 12))).named("-12:00").should_be("-12:00");
+        expect(otext(zone_offset.of_total_seconds(3630))).named("seconds are shown when not zero").should_be("+01:00:30");
+        expect(otext(zone_offset.of_hours(18))).named("the limits").should_be("+18:00");
+    }
 
-    test "parse Z is offset 0" { expect(zone_offset.parse("Z").total_seconds()).should_be(0); }
-    test "parse z" { expect(zone_offset.parse("z").total_seconds()).should_be(0); }
-    test "parse +02:00" { expect(zone_offset.parse("+02:00").total_seconds()).should_be(7200); }
-    test "parse -05:30" { expect(zone_offset.parse("-05:30").total_seconds()).should_be(0 - 19800); }
-    test "parse +0530" { expect(zone_offset.parse("+0530").total_seconds()).should_be(19800); }
-    test "parse +02" { expect(zone_offset.parse("+02").total_seconds()).should_be(7200); }
-    test "parse +2" { expect(zone_offset.parse("+2").total_seconds()).should_be(7200); }
-    test "parse +01:00:30" { expect(zone_offset.parse("+01:00:30").total_seconds()).should_be(3630); }
-    test "parse +010030" { expect(zone_offset.parse("+010030").total_seconds()).should_be(3630); }
-    test "parse +00:00" { expect(zone_offset.parse("+00:00").total_seconds()).should_be(0); }
-    test "parse -00:00" { expect(zone_offset.parse("-00:00").total_seconds()).should_be(0); }
-    test "format -> parse round trip of -09:30" { expect(otext(zone_offset.parse(otext(zone_offset.of_hours_minutes(0 - 9, 0 - 30))))).should_be("-09:30"); }
+    test "parsing offsets" {
+        expect(zone_offset.parse("Z").total_seconds()).named("parse Z is offset 0").should_be(0);
+        expect(zone_offset.parse("z").total_seconds()).named("parse z").should_be(0);
+        expect(zone_offset.parse("+02:00").total_seconds()).named("parse +02:00").should_be(7200);
+        expect(zone_offset.parse("-05:30").total_seconds()).named("parse -05:30").should_be(0 - 19800);
+        expect(zone_offset.parse("+0530").total_seconds()).named("parse +0530").should_be(19800);
+        expect(zone_offset.parse("+02").total_seconds()).named("parse +02").should_be(7200);
+        expect(zone_offset.parse("+2").total_seconds()).named("parse +2").should_be(7200);
+        expect(zone_offset.parse("+01:00:30").total_seconds()).named("parse +01:00:30").should_be(3630);
+        expect(zone_offset.parse("+010030").total_seconds()).named("parse +010030").should_be(3630);
+        expect(zone_offset.parse("+00:00").total_seconds()).named("parse +00:00").should_be(0);
+        expect(zone_offset.parse("-00:00").total_seconds()).named("parse -00:00").should_be(0);
+        expect(otext(zone_offset.parse(otext(zone_offset.of_hours_minutes(0 - 9, 0 - 30))))).named("format -> parse round trip of -09:30").should_be("-09:30");
+    }
     test "parse rejects a missing sign" { expect_throws<date_time_exception>() { zone_offset.parse("02:00"); }; }
     test "parse rejects +19:00" { expect_throws<date_time_exception>() { zone_offset.parse("+19:00"); }; }
     test "parse rejects +18:01" { expect_throws<date_time_exception>() { zone_offset.parse("+18:01"); }; }
@@ -215,72 +237,84 @@ tests "suite.library.time.instant" {
 
     // ================= offset_date_time =================
 
-    test "year" { expect(x.year()).should_be(2024); }
-    test "month_value" { expect(x.month_value()).should_be(2); }
-    test "day" { expect(x.day()).should_be(29); }
-    test "hour is the local hour" { expect(x.hour()).should_be(15); }
-    test "minute" { expect(x.minute()).should_be(0); }
-    test "offset" { expect(x.offset().total_seconds()).should_be(7200); }
-    test "to_epoch_second" { expect(x.to_epoch_second()).should_be(1709211600); }
-    test "to_instant" { expect(x.to_instant().epoch_second()).should_be(1709211600); }
-    test "to_string" { expect(odt(x)).should_be("2024-02-29T15:00:00+02:00"); }
-    test "to_date_time drops the offset" { expect(x.to_date_time().to_string()!!).should_be("2024-02-29T15:00:00"); }
-    test "to_date" { expect(x.to_date().to_string()!!).should_be("2024-02-29"); }
-    test "to_time" { expect(x.to_time().to_string()!!).should_be("15:00:00"); }
-    test "day_of_week" { expect_true(x.day_of_week() == day_of_week.thursday); }
+    test "fields" {
+        expect(x.year()).named("year").should_be(2024);
+        expect(x.month_value()).named("month_value").should_be(2);
+        expect(x.day()).named("day").should_be(29);
+        expect(x.hour()).named("hour is the local hour").should_be(15);
+        expect(x.minute()).named("minute").should_be(0);
+        expect(x.offset().total_seconds()).named("offset").should_be(7200);
+        expect(x.to_epoch_second()).named("to_epoch_second").should_be(1709211600);
+        expect(x.to_instant().epoch_second()).named("to_instant").should_be(1709211600);
+        expect(odt(x)).named("to_string").should_be("2024-02-29T15:00:00+02:00");
+        expect(x.to_date_time().to_string()!!).named("to_date_time drops the offset").should_be("2024-02-29T15:00:00");
+        expect(x.to_date().to_string()!!).named("to_date").should_be("2024-02-29");
+        expect(x.to_time().to_string()!!).named("to_time").should_be("15:00:00");
+        expect(x.day_of_week() == day_of_week.thursday, "day_of_week");
+    }
 
     // ---- the same moment at other offsets
-    test "in UTC" { expect(odt(x.with_offset_same_instant(zone_offset.utc))).should_be("2024-02-29T13:00:00Z"); }
-    test "in New York (-05:00)" { expect(odt(x.with_offset_same_instant(zone_offset.of_hours(0 - 5)))).should_be("2024-02-29T08:00:00-05:00"); }
-    test "in India (+05:30)" { expect(odt(x.with_offset_same_instant(zone_offset.of_hours_minutes(5, 30)))).should_be("2024-02-29T18:30:00+05:30"); }
-    test "in Tokyo (+09:00)" { expect(odt(x.with_offset_same_instant(zone_offset.of_hours(9)))).should_be("2024-02-29T22:00:00+09:00"); }
-    test "in Kiritimati (+14:00) it is already tomorrow" { expect(odt(x.with_offset_same_instant(zone_offset.of_hours(14)))).should_be("2024-03-01T03:00:00+14:00"); }
-    test "in Baker Island (-12:00)" { expect(odt(x.with_offset_same_instant(zone_offset.of_hours(0 - 12)))).should_be("2024-02-29T01:00:00-12:00"); }
-    test "the instant does not change" { expect(x.with_offset_same_instant(zone_offset.of_hours(9)).to_epoch_second()).should_be(1709211600); }
-    test "with_offset_same_local keeps the fields" { expect(odt(x.with_offset_same_local(zone_offset.utc))).should_be("2024-02-29T15:00:00Z"); }
-    test "...and moves the instant" { expect(x.with_offset_same_local(zone_offset.utc).to_epoch_second()).should_be(1709218800); }
-    test "a year boundary" { expect(odt(offset_date_time.parse("2023-12-31T23:30:00-01:00").with_offset_same_instant(zone_offset.utc))).should_be("2024-01-01T00:30:00Z"); }
+    test "the same moment at other offsets" {
+        expect(odt(x.with_offset_same_instant(zone_offset.utc))).named("in UTC").should_be("2024-02-29T13:00:00Z");
+        expect(odt(x.with_offset_same_instant(zone_offset.of_hours(0 - 5)))).named("in New York (-05:00)").should_be("2024-02-29T08:00:00-05:00");
+        expect(odt(x.with_offset_same_instant(zone_offset.of_hours_minutes(5, 30)))).named("in India (+05:30)").should_be("2024-02-29T18:30:00+05:30");
+        expect(odt(x.with_offset_same_instant(zone_offset.of_hours(9)))).named("in Tokyo (+09:00)").should_be("2024-02-29T22:00:00+09:00");
+        expect(odt(x.with_offset_same_instant(zone_offset.of_hours(14)))).named("in Kiritimati (+14:00) it is already tomorrow").should_be("2024-03-01T03:00:00+14:00");
+        expect(odt(x.with_offset_same_instant(zone_offset.of_hours(0 - 12)))).named("in Baker Island (-12:00)").should_be("2024-02-29T01:00:00-12:00");
+        expect(x.with_offset_same_instant(zone_offset.of_hours(9)).to_epoch_second()).named("the instant does not change").should_be(1709211600);
+        expect(odt(x.with_offset_same_local(zone_offset.utc))).named("with_offset_same_local keeps the fields").should_be("2024-02-29T15:00:00Z");
+        expect(x.with_offset_same_local(zone_offset.utc).to_epoch_second()).named("...and moves the instant").should_be(1709218800);
+        expect(odt(offset_date_time.parse("2023-12-31T23:30:00-01:00").with_offset_same_instant(zone_offset.utc))).named("a year boundary").should_be("2024-01-01T00:30:00Z");
+    }
 
     // ---- from an instant
-    test "of_instant" { expect(odt(offset_date_time.of_instant(t, plus2))).should_be("2024-02-29T15:00:00+02:00"); }
-    test "instant.at_offset" { expect(odt(t.at_offset(zone_offset.utc))).should_be("2024-02-29T13:00:00Z"); }
-    test "of_instant before 1970" { expect(odt(offset_date_time.of_instant(instant.of_epoch_second(0 - 1), plus2))).should_be("1970-01-01T01:59:59+02:00"); }
-    test "of(date_time, offset)" { expect(odt(offset_date_time.of(date_time.of(2000, 1, 1, 0, 0), plus2))).should_be("2000-01-01T00:00:00+02:00"); }
-    test "of(date, time, offset)" { expect(odt(offset_date_time.of(date.of(2000, 1, 1), time_of_day.noon, zone_offset.utc))).should_be("2000-01-01T12:00:00Z"); }
-    test "of(fields)" { expect(odt(offset_date_time.of(2000, 1, 1, 1, 2, 3, 4000000, zone_offset.of_hours(0 - 3)))).should_be("2000-01-01T01:02:03.004-03:00"); }
-    test "date_time.at_offset" { expect(odt(date_time.of(2000, 1, 1, 0, 0).at_offset(plus2))).should_be("2000-01-01T00:00:00+02:00"); }
-    test "date_time.to_instant" { expect(date_time.of(2024, 2, 29, 15, 0, 0).to_instant(plus2).epoch_second()).should_be(1709211600); }
+    test "from an instant, a date_time or fields" {
+        expect(odt(offset_date_time.of_instant(t, plus2))).named("of_instant").should_be("2024-02-29T15:00:00+02:00");
+        expect(odt(t.at_offset(zone_offset.utc))).named("instant.at_offset").should_be("2024-02-29T13:00:00Z");
+        expect(odt(offset_date_time.of_instant(instant.of_epoch_second(0 - 1), plus2))).named("of_instant before 1970").should_be("1970-01-01T01:59:59+02:00");
+        expect(odt(offset_date_time.of(date_time.of(2000, 1, 1, 0, 0), plus2))).named("of(date_time, offset)").should_be("2000-01-01T00:00:00+02:00");
+        expect(odt(offset_date_time.of(date.of(2000, 1, 1), time_of_day.noon, zone_offset.utc))).named("of(date, time, offset)").should_be("2000-01-01T12:00:00Z");
+        expect(odt(offset_date_time.of(2000, 1, 1, 1, 2, 3, 4000000, zone_offset.of_hours(0 - 3)))).named("of(fields)").should_be("2000-01-01T01:02:03.004-03:00");
+        expect(odt(date_time.of(2000, 1, 1, 0, 0).at_offset(plus2))).named("date_time.at_offset").should_be("2000-01-01T00:00:00+02:00");
+        expect(date_time.of(2024, 2, 29, 15, 0, 0).to_instant(plus2).epoch_second()).named("date_time.to_instant").should_be(1709211600);
+    }
 
     // ---- arithmetic keeps the offset
-    test "+ duration" { expect(odt(x + duration.of_hours(10))).should_be("2024-03-01T01:00:00+02:00"); }
-    test "- duration" { expect(odt(x - duration.of_minutes(1))).should_be("2024-02-29T14:59:00+02:00"); }
-    test "plus(period)" { expect(odt(x.plus(period.of_years(1)))).should_be("2025-02-28T15:00:00+02:00"); }
-    test "minus(period)" { expect(odt(x.minus(period.of_days(29)))).should_be("2024-01-31T15:00:00+02:00"); }
-    test "plus_days" { expect(odt(x.plus_days(1))).should_be("2024-03-01T15:00:00+02:00"); }
-    test "plus_months" { expect(odt(x.plus_months(12))).should_be("2025-02-28T15:00:00+02:00"); }
-    test "plus_hours" { expect(odt(x.plus_hours(9))).should_be("2024-03-01T00:00:00+02:00"); }
-    test "plus_minutes" { expect(odt(x.plus_minutes(0 - 1))).should_be("2024-02-29T14:59:00+02:00"); }
-    test "plus_seconds keeps the offset" { expect(odt(x.plus_seconds(1))).should_be("2024-02-29T15:00:01+02:00"); }
-    test "until across offsets" { expect(x.until(offset_date_time.parse("2024-02-29T15:00:00Z")).to_hours()).should_be(2); }
+    test "arithmetic keeps the offset" {
+        expect(odt(x + duration.of_hours(10))).named("+ duration").should_be("2024-03-01T01:00:00+02:00");
+        expect(odt(x - duration.of_minutes(1))).named("- duration").should_be("2024-02-29T14:59:00+02:00");
+        expect(odt(x.plus(period.of_years(1)))).named("plus(period)").should_be("2025-02-28T15:00:00+02:00");
+        expect(odt(x.minus(period.of_days(29)))).named("minus(period)").should_be("2024-01-31T15:00:00+02:00");
+        expect(odt(x.plus_days(1))).named("plus_days").should_be("2024-03-01T15:00:00+02:00");
+        expect(odt(x.plus_months(12))).named("plus_months").should_be("2025-02-28T15:00:00+02:00");
+        expect(odt(x.plus_hours(9))).named("plus_hours").should_be("2024-03-01T00:00:00+02:00");
+        expect(odt(x.plus_minutes(0 - 1))).named("plus_minutes").should_be("2024-02-29T14:59:00+02:00");
+        expect(odt(x.plus_seconds(1))).named("plus_seconds keeps the offset").should_be("2024-02-29T15:00:01+02:00");
+        expect(x.until(offset_date_time.parse("2024-02-29T15:00:00Z")).to_hours()).named("until across offsets").should_be(2);
+    }
 
     // ---- comparing is by the moment, not by the fields
-    test "15:00+02:00 == 13:00Z" { expect_true(x == same_moment); }
-    test "...but the fields differ" { expect_false(x.same_fields(same_moment)); }
-    test "same_fields with itself" { expect_true(x.same_fields(offset_date_time.parse("2024-02-29T15:00:00+02:00"))); }
-    test "14:00+02:00 is before 13:00Z" { expect_true(offset_date_time.parse("2024-02-29T14:00:00+02:00") < same_moment); }
-    test "15:00Z is after 15:00+02:00" { expect_true(offset_date_time.parse("2024-02-29T15:00:00Z") > x); }
-    test "!= a second later" { expect_true(x != x.plus_seconds(1)); }
-    test "<= the same moment at another offset" { expect_true(x <= same_moment); }
-    test ">= the same moment at another offset" { expect_true(x >= same_moment); }
-    test "compare_to the same moment at another offset is 0" { expect(x.compare_to(same_moment)).should_be(0); }
-    test "is_before a second later" { expect_true(x.is_before(x.plus_seconds(1))); }
-    test "a second later is_after" { expect_true(x.plus_seconds(1).is_after(x)); }
+    test "comparing two offset date-times" {
+        expect(x == same_moment, "15:00+02:00 == 13:00Z");
+        expect(!(x.same_fields(same_moment)), "...but the fields differ");
+        expect(x.same_fields(offset_date_time.parse("2024-02-29T15:00:00+02:00")), "same_fields with itself");
+        expect(offset_date_time.parse("2024-02-29T14:00:00+02:00") < same_moment, "14:00+02:00 is before 13:00Z");
+        expect(offset_date_time.parse("2024-02-29T15:00:00Z") > x, "15:00Z is after 15:00+02:00");
+        expect(x != x.plus_seconds(1), "!= a second later");
+        expect(x <= same_moment, "<= the same moment at another offset");
+        expect(x >= same_moment, ">= the same moment at another offset");
+        expect(x.compare_to(same_moment)).named("compare_to the same moment at another offset is 0").should_be(0);
+        expect(x.is_before(x.plus_seconds(1)), "is_before a second later");
+        expect(x.plus_seconds(1).is_after(x), "a second later is_after");
+    }
 
     // ---- parsing
-    test "parse Z keeps Z" { expect(odt(offset_date_time.parse("2024-02-29T13:00:00Z"))).should_be("2024-02-29T13:00:00Z"); }
-    test "parse a basic offset" { expect(odt(offset_date_time.parse("2024-02-29T13:00:00-0530"))).should_be("2024-02-29T13:00:00-05:30"); }
-    test "parse a fraction, shown in milliseconds" { expect(odt(offset_date_time.parse("2024-02-29T13:00:00.25+01:00"))).should_be("2024-02-29T13:00:00.250+01:00"); }
-    test "format -> parse round trip keeps the fields" { expect_true(offset_date_time.parse(odt(x)).same_fields(x)); }
+    test "parsing offset date-times" {
+        expect(odt(offset_date_time.parse("2024-02-29T13:00:00Z"))).named("parse Z keeps Z").should_be("2024-02-29T13:00:00Z");
+        expect(odt(offset_date_time.parse("2024-02-29T13:00:00-0530"))).named("parse a basic offset").should_be("2024-02-29T13:00:00-05:30");
+        expect(odt(offset_date_time.parse("2024-02-29T13:00:00.25+01:00"))).named("parse a fraction, shown in milliseconds").should_be("2024-02-29T13:00:00.250+01:00");
+        expect(offset_date_time.parse(odt(x)).same_fields(x), "format -> parse round trip keeps the fields");
+    }
     test "parse without an offset throws" { expect_throws<date_time_exception>() { offset_date_time.parse("2024-02-29T13:00:00"); }; }
     test "parse with a bad offset throws" { expect_throws<date_time_exception>() { offset_date_time.parse("2024-02-29T13:00:00+25:00"); }; }
 }

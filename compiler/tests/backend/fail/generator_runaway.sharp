@@ -1,0 +1,21 @@
+// expect: E0718
+mod app;
+
+/*
+ * std.generate, repeat.sharp: a @repeat generator whose own output carries its annotation never comes to rest.
+ * Ten repeat rounds, then an error naming it and the last class it wrote.
+ */
+import ( std.io, std.generate )
+
+annotation grows on class
+
+@repeat
+class grows_generator base generator<grows> {                   // E0718: keeps writing classes with its own annotation
+    override def write(target: declared, code: generated_code) {
+        code.add(`@app#grows class ${target.name}_x { }`);
+    }
+}
+
+@grows class start { }
+
+def main() { }

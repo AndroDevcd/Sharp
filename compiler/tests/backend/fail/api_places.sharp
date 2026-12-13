@@ -1,0 +1,27 @@
+// expect: E0981 E0981 E0981
+mod app;
+
+/*
+ * `annotation api(...) on interface`, `annotation server(...) on class, interface`, `annotation ipc(...) on interface`:
+ * the compiler refuses the other kinds (E0981) and the generators are never handed them. (A build with a generator's
+ * own errors stops before this check, so these stand in a file of their own: api_rules.sharp, server_rules.sharp.)
+ */
+import ( std.io, std.json, std.net, std.net.api, std.ipc )
+
+@json
+class fine { n : _int64 = 0; }
+
+@api(base_url: "https://x.test")
+class not_an_interface {                                // E0981: @api goes on an interface, and this is a class
+    @GET("/things") def one() : fine { return new fine(); }
+}
+
+@server
+enum not_a_server { a, b }                              // E0981: @server goes on a class or an interface
+
+@ipc
+class not_an_ipc_interface {                            // E0981: @ipc goes on an interface
+    def work() { }
+}
+
+def main() { }

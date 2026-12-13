@@ -40,6 +40,14 @@ class source_unit {
     // `annotation` declarations, of `mock<t>()` and `subject<t>()`): nobody's source file, so its warnings
     // are not given and a coverage report leaves it out (backend/finalizer/output/sections.sharp, write_meta)
     written_by_compiler : _int64 = 0;
+    // 1: a unit one of the PROGRAM'S generators wrote (std.generate; backend/written/generators): what it declares
+    // is a place for the generators of a later round, as a typed file is (annotated/annotated_places.sharp)
+    written_by_generator : _int64 = 0;
+    // ... and that generator's name as a message says it ("json_generator for point"): who wrote the unit
+    written_by_generator_name : string = "";
+    // 1: written in a generator's `on_finish` - after the rounds: no generator runs over it, a class with a generator's
+    // annotation in it is an error (std.generate: repeat.sharp)
+    written_in_finish : _int64 = 0;
     // 1: a written unit that is part of the LANGUAGE, not anybody's code (values() and from_name(name)
     // of every enum, backend/written/enums): `private`, `protected` and `local` do not keep it from
     // naming a thing. Never set for what a generator of a library wrote: that obeys every rule

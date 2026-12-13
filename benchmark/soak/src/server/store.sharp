@@ -1,0 +1,255 @@
+mod soak.server;
+
+import ( std.io, std.net, std.util, soak.api, soak.shared )
+
+/**
+ * THE SERVER'S DATA, all in memory and all bounded, so that what the soak test shows about memory is the language's
+ * and the library's and not the application's: a fixed number of users, at most MOST_POSTS_PER_USER posts each (the
+ * oldest goes when a new one comes), at most MOST_FOLLOWING people followed, MOST_LIKES likes and MOST_COMMENTS
+ * comments a post. One lock guards everything (`guard`): the server answers on several threads.
+ */
+class comment_row {
+    id : _int64 = 0;
+    author : _int64 = 0;
+    text : string = "";
+}
+
+class post_row {
+    id : _int64 = 0;
+    author : _int64 = 0;
+    text : string = "";
+    created : _int64 = 0;
+    likes : list<_int64> = new list<_int64>();
+    comments : list<comment_row> = new list<comment_row>();
+    alive : bool = true;
+}
+
+class user_row {
+    id : _int64 = 0;
+    name : string = "";
+    bio : string = "";
+    token : string = "";
+    following : list<_int64> = new list<_int64>();
+    followers : _int64 = 0;
+    posts : list<post_row> = new list<post_row>();
+}
+
+class store {
+    static const MOST_POSTS_PER_USER : _int64 = 30;
+    static const MOST_FOLLOWING : _int64 = 100;
+    static const MOST_LIKES : _int64 = 40;
+    static const MOST_COMMENTS : _int64 = 20;
+    static const RECENT : _int64 = 2000;
+    static const MOST_TEXT : _int64 = 280;
+
+    guard : string = "soak store";
+    users : user_row[];
+    by_name : dictionary<string, _int64> = { as <string, _int64> : };
+    by_token : dictionary<string, _int64> = { as <string, _int64> : };
+    posts : dictionary<_int64, post_row> = { as <_int64, post_row> : };
+    recent : list<post_row> = new list<post_row>();
+    recent_next : _int64 = 0;
+    clock : _int64 = 0;
+    next_comment : _int64 = 1;
+    follows : _int64 = 0;
+    comments : _int64 = 0;
+    likes : _int64 = 0;
+    sessions : _int64 = 0;
+    tokens_made : _int64 = 0;
+
+    store(user_count: _int64) {
+        users = new user_row[user_count];
+        for(i : _int64 = 0; i < user_count; i++) {
+            row := new user_row();
+            row.id = i;
+            row.name = names.user_name(i);
+            row.bio = "hello from " + row.name;
+            users[i] = row;
+            by_name[row.name] = i;
+        }
+    }
+
+    def user_count() : _int64 { return sizeof(users); }
+
+    def post_count() : _int64 { return posts.size(); }
+
+    def session_count() : _int64 { return sessions; }
+
+    /** a session for the user of that name (a new token each time: the old one stops working) */
+    def login(name: string) : sign_in {
+        lock(guard) {
+            found := by_name.at(name);
+            if(found == null) { throw new http_error(404, "no such user"); }
+            row := users[found!!];
+            if(row.token != "") { by_token.remove(row.token); } else { sessions++; }
+            tokens_made++;
+            row.token = "t" + tokens_made + "-" + row.id + "-" + ((tokens_made * 2654435761) & 0xffffff);
+            by_token[row.token] = row.id;
+            answer := new sign_in();
+            answer.token = row.token;
+            answer.id = row.id;
+            return answer;
+        }
+    }
+
+    /** who the token belongs to; 401 when nobody. Call with `guard` held. */
+    def who(token: string) : user_row {
+        found := by_token.at(token);
+        if(found == null) { throw new http_error(401, "sign in first"); }
+        return users[found!!];
+    }
+
+    def user_row_of(id: _int64) : user_row? {
+        if(id < 0 || id >= sizeof(users)) { return null; }
+        return users[id];
+    }
+
+    def account_of(row: user_row) : account {
+        answer := new account();
+        answer.id = row.id;
+        answer.name = row.name;
+        answer.bio = row.bio;
+        answer.followers = row.followers;
+        answer.following = row.following.size();
+        answer.posts = row.posts.size();
+        return answer;
+    }
+
+    def post_of(row: post_row) : post {
+        answer := new post();
+        answer.id = row.id;
+        answer.author = row.author;
+        answer.text = row.text;
+        answer.likes = row.likes.size();
+        answer.comments = row.comments.size();
+        answer.created = row.created;
+        return answer;
+    }
+
+    /** a new post by `author`; the oldest of the author's goes when there are too many */
+    def add_post(author: user_row, text: string) : post_row {
+        if(text.size() == 0 || text.size() > MOST_TEXT) { throw new http_error(422, "a post has 1 to 280 characters"); }
+        clock++;
+        made := new post_row();
+        made.id = clock;
+        made.author = author.id;
+        made.text = text;
+        made.created = clock;
+        author.posts.add(made);
+        posts[made.id] = made;
+        if(author.posts.size() > MOST_POSTS_PER_USER) { drop_post(author.posts.at(0)); }
+        if(recent.size() < RECENT) { recent.add(made); } else { recent.put(recent_next, made); }
+        recent_next = (recent_next + 1) % RECENT;
+        return made;
+    }
+
+    /** take a post out of everything that holds it (its author's list, the index and the counts) */
+    def drop_post(row: post_row) {
+        row.alive = false;
+        likes -= row.likes.size();
+        comments -= row.comments.size();
+        posts.remove(row.id);
+        owner := users[row.author];
+        owner.posts.remove(row);
+    }
+
+    def find_post(id: _int64) : post_row? {
+        return posts.at(id);
+    }
+
+    def follow(who_follows: user_row, id: _int64) {
+        target := user_row_of(id);
+        if(target == null) { throw new http_error(404, "no such user"); }
+        if(id == who_follows.id) { throw new http_error(422, "you cannot follow yourself"); }
+        if(who_follows.following.contains(id)) { throw new http_error(409, "already following"); }
+        if(who_follows.following.size() >= MOST_FOLLOWING) { throw new http_error(409, "following too many"); }
+        who_follows.following.add(id);
+        target!!.followers++;
+        follows++;
+    }
+
+    def unfollow(who_follows: user_row, id: _int64) {
+        target := user_row_of(id);
+        if(target == null) { throw new http_error(404, "no such user"); }
+        if(!who_follows.following.contains(id)) { throw new http_error(409, "not following"); }
+        who_follows.following.remove(id);
+        target!!.followers--;
+        follows--;
+    }
+
+    def like(row: post_row, by: _int64) {
+        if(row.likes.contains(by)) { throw new http_error(409, "already liked"); }
+        if(row.likes.size() >= MOST_LIKES) { throw new http_error(409, "too many likes"); }
+        row.likes.add(by);
+        likes++;
+    }
+
+    def unlike(row: post_row, by: _int64) {
+        if(!row.likes.contains(by)) { throw new http_error(409, "not liked"); }
+        row.likes.remove(by);
+        likes--;
+    }
+
+    def add_comment(row: post_row, by: _int64, text: string) : comment_row {
+        if(text.size() == 0 || text.size() > MOST_TEXT) { throw new http_error(422, "a comment has 1 to 280 characters"); }
+        if(row.comments.size() >= MOST_COMMENTS) {
+            row.comments.remove_at(0);
+            comments--;
+        }
+        made := new comment_row();
+        made.id = next_comment;
+        next_comment++;
+        made.author = by;
+        made.text = text;
+        row.comments.add(made);
+        comments++;
+        return made;
+    }
+
+    /** the newest posts of the people `row` follows and of `row` itself, newest first, at most `limit` */
+    def feed_of(row: user_row, limit: _int64) : list<post_row> {
+        found := new list<post_row>();
+        take_newest(found, row, 5);
+        for(i : _int64 = 0; i < row.following.size(); i++) {
+            take_newest(found, users[row.following.at(i)], 5);
+        }
+        found.sort({ a: post_row, b: post_row -> return b.created - a.created; });
+        if(limit < 1) { limit = 1; }
+        if(limit > 50) { limit = 50; }
+        while(found.size() > limit) { found.pop_back(); }
+        return found;
+    }
+
+    private def take_newest(into: list<post_row>, from: user_row, count: _int64) {
+        size : _int64 = from.posts.size();
+        first : _int64 = size - count;
+        if(first < 0) { first = 0; }
+        for(i : _int64 = first; i < size; i++) { into.add(from.posts.at(i)); }
+    }
+
+    /** users whose name starts with `prefix`, at most `limit` */
+    def search_users(prefix: string, limit: _int64) : list<user_row> {
+        found := new list<user_row>();
+        if(limit < 1) { limit = 1; }
+        if(limit > 50) { limit = 50; }
+        for(i : _int64 = 0; i < sizeof(users) && found.size() < limit; i++) {
+            if(users[i].name.starts_with(prefix)) { found.add(users[i]); }
+        }
+        return found;
+    }
+
+    /** the newest of the last RECENT posts that hold the word, at most `limit` */
+    def search_posts(word: string, limit: _int64) : list<post_row> {
+        found := new list<post_row>();
+        if(limit < 1) { limit = 1; }
+        if(limit > 50) { limit = 50; }
+        size : _int64 = recent.size();
+        for(back : _int64 = 1; back <= size && found.size() < limit; back++) {
+            at : _int64 = (recent_next - back + RECENT * 2) % RECENT;
+            if(at >= size) { continue; }
+            candidate := recent.at(at);
+            if(candidate.alive && candidate.text.contains(word)) { found.add(candidate); }
+        }
+        return found;
+    }
+}

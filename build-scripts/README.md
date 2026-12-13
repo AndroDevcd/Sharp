@@ -9,7 +9,8 @@ Three scripts do everything. They are Python: `python3` on Linux and in WSL, `py
 | install only the standard library of the repository into the Sharp installed here (after a change to the library alone) | `build-scripts/build.py install library` | anywhere | seconds |
 | test it | `test.py` (at the top of the repository) | Windows, or Linux / WSL | quick: a few minutes; `full`: 14 minutes on Linux, 8 more for the Windows half |
 | keep the state between two releases as a snapshot | `python build-scripts\build.py snapshot 0.7.1` | Windows only: a snapshot holds both VMs, and is refused on Linux alone | a few minutes |
-| make a release | `python build-scripts\release.py 0.7.1` | Windows | 25 minutes |
+| make a release on GitHub's machines | `release.py set-version 0.7.5`, the change list's section, commit, merge into master, `git tag v0.7.5 && git push origin v0.7.5` | anywhere; `.github/workflows/release.yml` builds, tests and packs, and makes a DRAFT release - publish it by hand, and `site.yml` rebuilds the website | 35 minutes |
+| make a release here | `python build-scripts\release.py 0.7.1` | Windows | 25 minutes |
 
 Each script starts with a text that says what it does, its words, and what it prints
 (`test.py help` prints it).

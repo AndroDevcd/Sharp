@@ -29,10 +29,10 @@ class dao_writer {
         return `
             /** written by std.keystone#keystone_generator for \`@dao ${model.dao.name}\` */
             class ${impl_name(target, model)} base ${model.dao.full_name} {
-                private sharp_ks_db : std.keystone#keystone_database;
+                private __db : std.keystone#keystone_database;
 
                 ${impl_name(target, model)}(database: std.keystone#keystone_database) {
-                    sharp_ks_db = database;
+                    __db = database;
                     $attach
                 }
 
@@ -73,7 +73,7 @@ class dao_writer {
         if(item.tables_written.size() == 0) { return ""; }
         names := new list<string>();
         foreach(one in item.tables_written) { names.add(generated_code.literal(one)); }
-        return "sharp_ks_db.tables_changed(new std#string[] { " + io_strings.join(names, ", ") + " });";
+        return "__db.tables_changed(new std#string[] { " + io_strings.join(names, ", ") + " });";
     }
 
     // ------------------------------------------------------------------------ insert, update, delete, upsert
@@ -89,13 +89,13 @@ class dao_writer {
         changed : string = tables_changed(item);
         if(!item.many) {
             tail : string = "";
-            if(item.result_kind == "count") { tail = "return sharp_ks_c.last_id();"; }
+            if(item.result_kind == "count") { tail = "return __connection.last_id();"; }
             return `
                 $signature {
-                    sharp_ks_c := sharp_ks_db.connection();
-                    sharp_ks_s := sharp_ks_c.sql($literal);
-                    $mapping.bind_all_$number(sharp_ks_s, $given);
-                    sharp_ks_s.run();
+                    __connection := __db.connection();
+                    __statement := __connection.sql($literal);
+                    $mapping.bind_all_$number(__statement, $given);
+                    __statement.run();
                     $changed
                     $tail
                 }
@@ -104,18 +104,18 @@ class dao_writer {
         collect : string = "";
         tail : string = "";
         if(item.result_kind == "count") {
-            collect = "sharp_ks_ids.add(sharp_ks_c.last_id());";
-            tail = "return sharp_ks_ids;";
+            collect = "__ids.add(__connection.last_id());";
+            tail = "return __ids;";
         }
         return `
             $signature {
-                sharp_ks_c := sharp_ks_db.connection();
-                sharp_ks_ids := new std#list<_int64>();
-                sharp_ks_db.transaction {
-                    foreach(sharp_ks_e in $given) {
-                        sharp_ks_s := sharp_ks_c.sql($literal);
-                        $mapping.bind_all_$number(sharp_ks_s, sharp_ks_e);
-                        sharp_ks_s.run();
+                __connection := __db.connection();
+                __ids := new std#list<_int64>();
+                __db.transaction {
+                    foreach(__each in $given) {
+                        __statement := __connection.sql($literal);
+                        $mapping.bind_all_$number(__statement, __each);
+                        __statement.run();
                         $collect
                     }
                 };
@@ -142,7 +142,7 @@ class dao_writer {
         }
         literal : string = generated_code.literal("update `" + model.table.name + "` set " + io_strings.join(sets, ", ") + " where " + where_key(model));
         given : string = item.function.parameters.at(0).name;
-        return counting_function(item, given, literal, `$mapping.bind_set_$number(sharp_ks_s, SHARP_E); $mapping.bind_key_$number(sharp_ks_s, SHARP_E);`);
+        return counting_function(item, given, literal, `$mapping.bind_set_$number(__statement, SHARP_E); $mapping.bind_key_$number(__statement, SHARP_E);`);
     }
 
     private static def delete_function(item: dao_function, rows: list<entity_model>, mapping: string) : string {
@@ -150,7 +150,7 @@ class dao_writer {
         number : _int64 = row_number(model, rows);
         literal : string = generated_code.literal("delete from `" + model.table.name + "` where " + where_key(model));
         given : string = item.function.parameters.at(0).name;
-        return counting_function(item, given, literal, `$mapping.bind_key_$number(sharp_ks_s, SHARP_E);`);
+        return counting_function(item, given, literal, `$mapping.bind_key_$number(__statement, SHARP_E);`);
     }
 
     /** update and delete: for each entity one statement, the rows changed added up */
@@ -158,30 +158,30 @@ class dao_writer {
         signature : string = signature(item);
         changed : string = tables_changed(item);
         tail : string = "";
-        if(item.result_kind == "count") { tail = "return sharp_ks_total;"; }
+        if(item.result_kind == "count") { tail = "return __total;"; }
         if(!item.many) {
             one_entity : string = io_strings.replace_text(binding, "SHARP_E", given);
             return `
                 $signature {
-                    sharp_ks_c := sharp_ks_db.connection();
-                    sharp_ks_s := sharp_ks_c.sql($literal);
+                    __connection := __db.connection();
+                    __statement := __connection.sql($literal);
                     $one_entity
-                    sharp_ks_total : _int64 = sharp_ks_s.run();
+                    __total : _int64 = __statement.run();
                     $changed
                     $tail
                 }
             `;
         }
-        each : string = io_strings.replace_text(binding, "SHARP_E", "sharp_ks_e");
+        each : string = io_strings.replace_text(binding, "SHARP_E", "__each");
         return `
             $signature {
-                sharp_ks_c := sharp_ks_db.connection();
-                sharp_ks_total : _int64 = 0;
-                sharp_ks_db.transaction {
-                    foreach(sharp_ks_e in $given) {
-                        sharp_ks_s := sharp_ks_c.sql($literal);
+                __connection := __db.connection();
+                __total : _int64 = 0;
+                __db.transaction {
+                    foreach(__each in $given) {
+                        __statement := __connection.sql($literal);
                         $each
-                        sharp_ks_total = sharp_ks_total + sharp_ks_s.run();
+                        __total = __total + __statement.run();
                     }
                 };
                 $changed
@@ -212,41 +212,41 @@ class dao_writer {
         signature : string = signature(item);
         changed : string = tables_changed(item);
         auto : bool = model.auto_key;
-        // the body for one entity: leaves the id in sharp_ks_id
+        // the body for one entity: leaves the id in __id
         body : string = `
-            sharp_ks_id : _int64 = 0 - 1;
-            sharp_ks_done : bool = false;
+            __id : _int64 = 0 - 1;
+            __done : bool = false;
             ${upsert_guard(model, number, mapping, update_literal, sets.size() > 0)}
-            if(!sharp_ks_done) {
-                sharp_ks_i := sharp_ks_c.sql($insert_literal);
-                $mapping.bind_all_$number(sharp_ks_i, SHARP_E);
-                sharp_ks_i.run();
-                sharp_ks_id = sharp_ks_c.last_id();
+            if(!__done) {
+                __insert := __connection.sql($insert_literal);
+                $mapping.bind_all_$number(__insert, SHARP_E);
+                __insert.run();
+                __id = __connection.last_id();
             }
         `;
         if(!item.many) {
             one_entity : string = io_strings.replace_text(body, "SHARP_E", given);
             tail : string = "";
-            if(item.result_kind == "count") { tail = "return sharp_ks_id;"; }
+            if(item.result_kind == "count") { tail = "return __id;"; }
             return `
                 $signature {
-                    sharp_ks_c := sharp_ks_db.connection();
+                    __connection := __db.connection();
                     $one_entity
                     $changed
                     $tail
                 }
             `;
         }
-        each : string = io_strings.replace_text(body, "SHARP_E", "sharp_ks_e");
+        each : string = io_strings.replace_text(body, "SHARP_E", "__each");
         collect : string = "";
         tail : string = "";
-        if(item.result_kind == "count") { collect = "sharp_ks_ids.add(sharp_ks_id);"; tail = "return sharp_ks_ids;"; }
+        if(item.result_kind == "count") { collect = "__ids.add(__id);"; tail = "return __ids;"; }
         return `
             $signature {
-                sharp_ks_c := sharp_ks_db.connection();
-                sharp_ks_ids := new std#list<_int64>();
-                sharp_ks_db.transaction {
-                    foreach(sharp_ks_e in $given) {
+                __connection := __db.connection();
+                __ids := new std#list<_int64>();
+                __db.transaction {
+                    foreach(__each in $given) {
                         $each
                         $collect
                     }
@@ -261,19 +261,19 @@ class dao_writer {
     private static def upsert_guard(model: entity_model, number: _int64, mapping: string, update_literal: string, has_sets: bool) : string {
         if(!has_sets) {
             return `
-                sharp_ks_check := sharp_ks_c.sql(${generated_code.literal("select count(*) from `" + model.table.name + "` where " + where_key(model))});
-                $mapping.bind_key_$number(sharp_ks_check, SHARP_E);
-                if(sharp_ks_check.number() > 0) { sharp_ks_done = true; }
+                __check := __connection.sql(${generated_code.literal("select count(*) from `" + model.table.name + "` where " + where_key(model))});
+                $mapping.bind_key_$number(__check, SHARP_E);
+                if(__check.number() > 0) { __done = true; }
             `;
         }
         guard : string = "true";
         if(model.auto_key) { guard = "SHARP_E." + model.key.at(0).field_name + " != 0"; }
         return `
             if($guard) {
-                sharp_ks_u := sharp_ks_c.sql($update_literal);
-                $mapping.bind_set_$number(sharp_ks_u, SHARP_E);
-                $mapping.bind_key_$number(sharp_ks_u, SHARP_E);
-                if(sharp_ks_u.run() > 0) { sharp_ks_done = true; }
+                __update := __connection.sql($update_literal);
+                $mapping.bind_set_$number(__update, SHARP_E);
+                $mapping.bind_key_$number(__update, SHARP_E);
+                if(__update.run() > 0) { __done = true; }
             }
         `;
     }
@@ -307,7 +307,7 @@ class dao_writer {
         }
         // the values, in the order the names stand
         binds := new list<string>();
-        if(raw) { binds.add(function.parameters.at(0).name + ".bind(sharp_ks_s);"); }
+        if(raw) { binds.add(function.parameters.at(0).name + ".bind(__statement);"); }
         foreach(name in parsed.names) {
             parameter : declared_parameter? = null;
             foreach(one in function.parameters) { if(one.name == name) { parameter = one; } }
@@ -318,10 +318,10 @@ class dao_writer {
         body : string = "";
         read : string = "";
         if(item.result_kind == "none") {
-            body = `sharp_ks_s.run();`;
+            body = `__statement.run();`;
         } else if(item.result_kind == "count") {
-            if(parsed.kind == "insert") { body = `sharp_ks_s.run(); sharp_ks_result : _int64 = sharp_ks_c.last_id();`; }
-            else { body = `sharp_ks_result : _int64 = sharp_ks_s.run();`; }
+            if(parsed.kind == "insert") { body = `__statement.run(); __result : _int64 = __connection.last_id();`; }
+            else { body = `__result : _int64 = __statement.run();`; }
         } else if(item.result_kind == "scalar") {
             body = scalar_one(item);
         } else if(item.result_kind == "scalars") {
@@ -332,18 +332,18 @@ class dao_writer {
             body = row_many(item, rows, mapping);
         }
         returning : string = "";
-        if(item.result_kind == "count") { returning = "return sharp_ks_result;"; }
-        else if(item.result_kind != "none") { returning = "return sharp_ks_result;"; }
+        if(item.result_kind == "count") { returning = "return __result;"; }
+        else if(item.result_kind != "none") { returning = "return __result;"; }
         inside : string = `
-            sharp_ks_c := sharp_ks_db.connection();
-            sharp_ks_s := sharp_ks_c.sql($sql_text);
+            __connection := __db.connection();
+            __statement := __connection.sql($sql_text);
             ${generated_code.lines(binds)}
             $body
             $notified
         `;
         if(item.in_transaction || item.observable) {
             // the work is a function of its own (`R` is what the query gives: for a flow, what the flow holds)
-            core : string = "sharp_ks_core_" + function.name;
+            core : string = "__core_" + function.name;
             parts := new list<string>();
             foreach(parameter in function.parameters) { parts.add(parameter.name + ": " + parameter.type.source); }
             names := new list<string>();
@@ -358,18 +358,18 @@ class dao_writer {
             if(!item.in_transaction) {
                 if(answer == null) { carried = `$call;`; } else { carried = `return $call;`; }
             } else if(answer == null) {
-                carried = `sharp_ks_db.transaction { $call; };`;
+                carried = `__db.transaction { $call; };`;
             } else if(answer!!.is_nullable) {
                 carried = `
-                    sharp_ks_given : ${answer!!.source} = null;
-                    sharp_ks_db.transaction { sharp_ks_given = $call; };
-                    return sharp_ks_given;
+                    __given : ${answer!!.source} = null;
+                    __db.transaction { __given = $call; };
+                    return __given;
                 `;
             } else {
                 carried = `
-                    sharp_ks_given : ${answer!!.source}? = null;
-                    sharp_ks_db.transaction { sharp_ks_given = $call; };
-                    return sharp_ks_given!!;
+                    __given : ${answer!!.source}? = null;
+                    __db.transaction { __given = $call; };
+                    return __given!!;
                 `;
             }
             core_def : string = `
@@ -387,11 +387,11 @@ class dao_writer {
                     }
                 `;
             }
-            load : string = "sharp_ks_load_" + function.name;
+            load : string = "__load_" + function.name;
             reads := new list<string>();
             foreach(one in item.tables_read) { reads.add(generated_code.literal(one)); }
             watched : string = "new std#string[] { " + io_strings.join(reads, ", ") + " }";
-            if(raw) { watched = function.parameters.at(0).name + ".tables(sharp_ks_db.connection())"; }
+            if(raw) { watched = function.parameters.at(0).name + ".tables(__db.connection())"; }
             return `
                 $core_def
 
@@ -400,7 +400,7 @@ class dao_writer {
                 }
 
                 $signature {
-                    return new ${function.result!!.source}(sharp_ks_db, $watched, { -> (${answer!!.source}) return $load(${io_strings.join(names, ", ")}); });
+                    return new ${function.result!!.source}(__db, $watched, { -> (${answer!!.source}) return $load(${io_strings.join(names, ", ")}); });
                 }
             `;
         }
@@ -424,7 +424,7 @@ class dao_writer {
         type : declared_type = parameter.type;
         if(dao_reader.is_list(type)) {
             inner : declared_type = type.arguments.at(0);
-            return `foreach(sharp_ks_v in ${parameter.name}) { ${bind_scalar(inner, "sharp_ks_v")} }`;
+            return `foreach(__value in ${parameter.name}) { ${bind_scalar(inner, "__value")} }`;
         }
         return bind_scalar(type, parameter.name);
     }
@@ -436,11 +436,11 @@ class dao_writer {
         converting : converter_pair? = converter_table.find(type);
         if(converting != null) { held = `${converting!!.to_fn}($held)`; }
         value : string = "";
-        if(kind == "int") { value = `sharp_ks_s.with($held as _int64);`; }
-        else if(kind == "real" || kind == "text" || kind == "bool") { value = `sharp_ks_s.with($held);`; }
-        else if(kind == "bytes") { value = `sharp_ks_s.with_bytes($held);`; }
-        else { value = `sharp_ks_s.with($held.to_string()!!);`; }
-        if(type.is_nullable) { return `if($access == null) { sharp_ks_s.with_null(); } else { $value }`; }
+        if(kind == "int") { value = `__statement.with($held as _int64);`; }
+        else if(kind == "real" || kind == "text" || kind == "bool") { value = `__statement.with($held);`; }
+        else if(kind == "bytes") { value = `__statement.with_bytes($held);`; }
+        else { value = `__statement.with($held.to_string()!!);`; }
+        if(type.is_nullable) { return `if($access == null) { __statement.with_null(); } else { $value }`; }
         return value;
     }
 
@@ -458,33 +458,33 @@ class dao_writer {
 
     private static def read_cell_of(type: declared_type, kind: string) : string {
         plain : string = column_kinds.without_mark(type.source);
-        if(kind == "int") { return `sharp_ks_row.whole_at(0) as $plain`; }
-        if(kind == "real") { return `sharp_ks_row.number_at(0)`; }
-        if(kind == "text") { return `sharp_ks_row.text_at(0)`; }
-        if(kind == "bool") { return `sharp_ks_row.number_at(0) != 0`; }
-        if(kind == "bytes") { return `(sharp_ks_row.bytes_at(0) ?: new _int8[0])`; }
-        if(kind == "time") { return `${type.class_name}.parse(sharp_ks_row.text_at(0))`; }
-        return `${type.class_name}.from_name(sharp_ks_row.text_at(0))!!`;
+        if(kind == "int") { return `__row.whole_at(0) as $plain`; }
+        if(kind == "real") { return `__row.number_at(0)`; }
+        if(kind == "text") { return `__row.text_at(0)`; }
+        if(kind == "bool") { return `__row.number_at(0) != 0`; }
+        if(kind == "bytes") { return `(__row.bytes_at(0) ?: new _int8[0])`; }
+        if(kind == "time") { return `${type.class_name}.parse(__row.text_at(0))`; }
+        return `${type.class_name}.from_name(__row.text_at(0))!!`;
     }
 
     private static def scalar_one(item: dao_function) : string {
         type : declared_type = item.scalar!!;
         value : string = read_cell(type);
         shown : string = type.source;
-        empty : string = `sharp_ks_result = null;`;
+        empty : string = `__result = null;`;
         if(!type.is_nullable) { empty = `throw new std.keystone#keystone_exception(${generated_code.literal("The query result was empty, but expected a single row to return of type " + entity_reader.shown_type(type) + " in " + item.function.name)});`; }
         return `
-            sharp_ks_row : std.data#sql_row? = sharp_ks_s.first_row();
-            sharp_ks_result : $shown;
-            if(sharp_ks_row == null) { $empty }
-            else if(sharp_ks_row!!.is_null_at(0)) { ${null_cell(type, item)} }
-            else { sharp_ks_result = ${io_strings.replace_text(value, "sharp_ks_row", "sharp_ks_row!!")}; }
+            __row : std.data#sql_row? = __statement.first_row();
+            __result : $shown;
+            if(__row == null) { $empty }
+            else if(__row!!.is_null_at(0)) { ${null_cell(type, item)} }
+            else { __result = ${io_strings.replace_text(value, "__row", "__row!!")}; }
         `;
     }
 
     /** what a NULL first column gives: nothing for `T?`, otherwise the mistake */
     private static def null_cell(type: declared_type, item: dao_function) : string {
-        if(type.is_nullable) { return `sharp_ks_result = null;`; }
+        if(type.is_nullable) { return `__result = null;`; }
         return `throw new std.keystone#keystone_exception(${generated_code.literal("The query result of " + item.function.name + " has a NULL where the function gives " + entity_reader.shown_type(type))});`;
     }
 
@@ -492,11 +492,11 @@ class dao_writer {
         type : declared_type = item.scalar!!;
         value : string = read_cell(type);
         return `
-            sharp_ks_rows := sharp_ks_s.rows();
-            sharp_ks_result := new std#list<${type.source}>();
-            for(sharp_ks_at : _int64 = 0; sharp_ks_at < sharp_ks_rows.size(); sharp_ks_at++) {
-                sharp_ks_row := sharp_ks_rows.at(sharp_ks_at);
-                sharp_ks_result.add($value);
+            __rows := __statement.rows();
+            __result := new std#list<${type.source}>();
+            for(__at : _int64 = 0; __at < __rows.size(); __at++) {
+                __row := __rows.at(__at);
+                __result.add($value);
             }
         `;
     }
@@ -504,27 +504,27 @@ class dao_writer {
     private static def row_one(item: dao_function, rows: list<entity_model>, mapping: string) : string {
         number : _int64 = row_number(item.row!!, rows);
         shown : string = item.row!!.entity.full_name;
-        empty : string = `sharp_ks_result = null;`;
+        empty : string = `__result = null;`;
         if(!item.optional) { empty = `throw new std.keystone#keystone_exception(${generated_code.literal("The query result was empty, but expected a single row to return of type " + item.row!!.entity.name + " in " + item.function.name)});`; }
         decl : string = shown;
         if(item.optional) { decl = shown + "?"; }
         loading : string = "";
         if(item.row!!.relations.size() > 0) {
             loading = `
-                if(sharp_ks_row != null) {
-                    sharp_ks_parent_rows := new std#list<std.data#sql_row>();
-                    sharp_ks_parent_rows.add(sharp_ks_row!!);
-                    sharp_ks_parents := new std#list<$shown>();
-                    sharp_ks_parents.add(sharp_ks_result!!);
-                    $mapping.load_$number(sharp_ks_c, sharp_ks_parent_rows, sharp_ks_parents);
+                if(__row != null) {
+                    __parent_rows := new std#list<std.data#sql_row>();
+                    __parent_rows.add(__row!!);
+                    __parents := new std#list<$shown>();
+                    __parents.add(__result!!);
+                    $mapping.load_$number(__connection, __parent_rows, __parents);
                 }
             `;
         }
         return `
-            sharp_ks_row : std.data#sql_row? = sharp_ks_s.first_row();
-            sharp_ks_result : $decl;
-            if(sharp_ks_row == null) { $empty }
-            else { sharp_ks_result = $mapping.read_$number(sharp_ks_row!!); }
+            __row : std.data#sql_row? = __statement.first_row();
+            __result : $decl;
+            if(__row == null) { $empty }
+            else { __result = $mapping.read_$number(__row!!); }
             $loading
         `;
     }
@@ -533,12 +533,12 @@ class dao_writer {
         number : _int64 = row_number(item.row!!, rows);
         shown : string = item.row!!.entity.full_name;
         loading : string = "";
-        if(item.row!!.relations.size() > 0) { loading = `$mapping.load_$number(sharp_ks_c, sharp_ks_rows, sharp_ks_result);`; }
+        if(item.row!!.relations.size() > 0) { loading = `$mapping.load_$number(__connection, __rows, __result);`; }
         return `
-            sharp_ks_rows := sharp_ks_s.rows();
-            sharp_ks_result := new std#list<$shown>();
-            for(sharp_ks_at : _int64 = 0; sharp_ks_at < sharp_ks_rows.size(); sharp_ks_at++) {
-                sharp_ks_result.add($mapping.read_$number(sharp_ks_rows.at(sharp_ks_at)));
+            __rows := __statement.rows();
+            __result := new std#list<$shown>();
+            for(__at : _int64 = 0; __at < __rows.size(); __at++) {
+                __result.add($mapping.read_$number(__rows.at(__at)));
             }
             $loading
         `;

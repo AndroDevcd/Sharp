@@ -3,7 +3,8 @@ mod suite.library.coroutines.core;
 import (
     std.testing,
     std.io,
-    std.io.coroutines
+    std.io.coroutines,
+    std.sync
 )
 
 /**
@@ -682,6 +683,15 @@ tests "suite.library.coroutines.core" {
             done := new flag();
             with_timeout(60000, { -> delay(2); done.value = 1; });
             expect(done.value).should_be(1);
+        }
+
+        // the clock a timed wait measures its deadline by: the scheduler's (the one a delay goes by), not the wall clock
+        test "the clock of a timed wait follows a delay and never steps back" {
+            before := sync_support.now();
+            delay(30);
+            moved := sync_support.now() - before;
+            expect(moved >= 25, "a delay(30) moved the waits' clock at least 25 ms, not " + moved);
+            expect(moved < 10000, "and not by more than a few seconds: " + moved);
         }
 
         test "with_timeout_or_null gives null on time out" {

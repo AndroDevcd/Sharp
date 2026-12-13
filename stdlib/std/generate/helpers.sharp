@@ -1,0 +1,408 @@
+mod std.generate;
+
+import ( std.io, std.reflect )
+
+/**
+ * THE SHORT WORDS OF A GENERATOR: what every generator asks of what it is handed, said once
+ *
+ * A generator reads a `declared` (generate.sharp): a class with its fields, functions and types, each with
+ * its annotations. Everything a generator needs is there - but as the plain facts: `kind` is a text,
+ * `is_static` a flag on each field, a type's class is a full name. Written out every time, a generator fills
+ * up with the same loops and tests: skip the static fields, find the fields with @x, is this type a number,
+ * is it a `list<...>` and of what, refuse a `stable` class, refuse a class whose names clash with what will be
+ * written, say "the field `x` of `c`" in every message. The library's own generators wrote each of those
+ * five to twenty times, each a little differently (one number list left out `std#char`, one check let a
+ * private constructor pass).
+ *
+ * These are those words, written once, as extension functions of the classes of generate.sharp - so they
+ * read as members: `target.is_interface()`, `field.type.is_list()`, `target.fields_with<json>()`. A test of
+ * one fact is `inline`: the compiler folds it into its use, and the shorter spelling costs nothing.
+ *
+ *      class json_generator base generator<json> {
+ *          override def write(target: declared, code: generated_code) {
+ *              if(target.refuse_stable(code, "@json", "to_json() and from_json()")) { return; }
+ *              if(target.refuse_names_taken(code, "@json", new string[] { "to_json", "from_json" })) { return; }
+ *              lines := new list<string>();
+ *              foreach(field in target.instance_fields()) {
+ *                  if(!field.type.is_known) { code.error_at(target, field, "has no written type: @json needs one"); return; }
+ *                  if(field.type.is_list()) { lines.add(`... ${field.type.item()!!.source} ...`); }
+ *                  else if(field.type.is_any_number()) { lines.add(`...`); }
+ *              }
+ *              code.add_to(target, "std.json#json_generator", `
+ *                  def to_json() : std#string { ... ${generated_code.lines(lines)} ... }
+ *              `);
+ *          }
+ *      }
+ *
+ * WHAT THEY ARE FOR, in three parts:
+ *
+ *   What is it?          `is_class()`, `is_interface()`, `is_enum()`, `is_module()` on a declared;
+ *                        `is_any_number()`, `is_number_class()`, `is_list()`, `is_map()`, `is_class_with<x>()`
+ *                        on a type; `gives_nothing()` on a function. Each answers a bool and nothing else.
+ *   Which ones?          `instance_fields()`, `instance_functions()`, `fields_with<x>()`, `functions_with<x>()`
+ *                        on a declared; `item()`, `key()`, `value()` of a list or a map type;
+ *                        `has_plain_constructor()`: can an object be made with `new c()`.
+ *   Saying it right.     `refuse_stable`, `refuse_type_parameters`, `refuse_names_taken`: the three refusals
+ *                        every generator that adds to a class makes, each with one wording and `true` when
+ *                        it refused (so a generator writes `if(target.refuse_stable(...)) { return; }`);
+ *                        `describe(field)`, `describe(function)`, `describe(parameter, function)` for the
+ *                        messages; `code.error_at(target, field, "...")` that says the member first;
+ *                        `code.add_to(target, written_by, body)` for the `mutate` block with its "written by"
+ *                        header; `signature()`, `parameter_list()`, `argument_list()` of a function to write
+ *                        it again; `plain_source()`, `short_name()`, `shown()` of a type; `join`, `or_default`.
+ *
+ * NONE OF THEM KNOWS ANYTHING THE FACTS DO NOT SAY: each is written from the fields of generate.sharp, and a
+ * generator that wants the facts still has them. They are the library's own way of saying things, used by
+ * every generator in it - so when one of the facts changes, the library's own build says where.
+ *
+ * NUMBERS. `declared_type.is_number` is true for a plain number as the compiler marks it (`_int64`,
+ * `decimal`), and false for one that may be null (`_int64?`: carried as a reference) and for the library's
+ * number classes (`std#int`, `std#long` ...: objects that hold a number). `is_any_number()` is all three, and
+ * is what a generator that reads or writes a number nearly always means.
+ */
+
+// ---------------------------------------------------------------- what a declared is
+
+/** is it a class (not an interface, not an enum, not a module's own functions)? */
+inline def declared.is_class() : bool { return kind == "class"; }
+
+inline def declared.is_interface() : bool { return kind == "interface"; }
+
+inline def declared.is_enum() : bool { return kind == "enum"; }
+
+/** the functions and variables a module declares outside every class (`name` is the module's) */
+inline def declared.is_module() : bool { return kind == "module"; }
+
+/** "a class", "an interface", "an enum", "a module": for a message */
+def declared.a_kind() : string {
+    if(kind == "interface") { return "an interface"; }
+    if(kind == "enum") { return "an enum"; }
+    if(kind == "module") { return "a module"; }
+    return "a class";
+}
+
+/** the name with its type parameters as written: "point", "page<t>", "pair<k, v>" */
+def declared.short_type() : string {
+    if(type_parameters.size() == 0) { return name; }
+    return name + "<" + join(type_parameters, ", ") + ">";
+}
+
+// ---------------------------------------------------------------- which members
+
+/** its own fields an object has: the static ones left out, in the order they are written */
+def declared.instance_fields() : list<declared_field> {
+    found := new list<declared_field>();
+    foreach(field in fields) {
+        if(!field.is_static) { found.add(field); }
+    }
+    return found;
+}
+
+/** its own functions an object has: the static ones left out (constructors are in `constructors`), in the order they are written */
+def declared.instance_functions() : list<declared_function> {
+    found := new list<declared_function>();
+    foreach(function in functions) {
+        if(!function.is_static) { found.add(function); }
+    }
+    return found;
+}
+
+/** its own fields with the annotation x in front of them (static ones too), in the order they are written */
+def declared.fields_with<x>() : list<declared_field> {
+    found := new list<declared_field>();
+    foreach(field in fields) {
+        if(field.has<x>()) { found.add(field); }
+    }
+    return found;
+}
+
+/** its own functions with the annotation x in front of them (static ones too), in the order they are written */
+def declared.functions_with<x>() : list<declared_function> {
+    found := new list<declared_function>();
+    foreach(function in functions) {
+        if(function.has<x>()) { found.add(function); }
+    }
+    return found;
+}
+
+/**
+ * Can an object of it be made with `new c()`: it writes no constructor, or one of them takes nothing? (What a
+ * generator that writes `new ${target.name}()` - a copy, a reader - asks first. A private one counts: code a
+ * `mutate` adds is the class's own and may call it; code written OUTSIDE the class asks
+ * `has_public_plain_constructor()`.)
+ */
+def declared.has_plain_constructor() : bool {
+    if(constructors.size() == 0) { return true; }
+    foreach(one in constructors) {
+        if(one.parameters.size() == 0) { return true; }
+    }
+    return false;
+}
+
+/** ... and from outside the class: the constructor without parameters is not private (or none is written) */
+def declared.has_public_plain_constructor() : bool {
+    if(constructors.size() == 0) { return true; }
+    foreach(one in constructors) {
+        if(one.parameters.size() == 0 && !one.is_private) { return true; }
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------- the names of what a generator writes and nobody calls
+
+/**
+ * THE `__` CONVENTION. What a generator writes and the user never names - a field it adds to the class to
+ * keep its own state, a local in a function it writes - starts with two underscores and says what it is, in
+ * words: `__plan`, `__request`, `__out`. One underscore is the language's own mark (`_int64`, `_object_`);
+ * two mean "a generator wrote this". When the name is taken - the class has a `__plan` of its own - one
+ * underscore more is added, and again, until the name is free: `___plan`, `____plan`. The first free spelling
+ * wins, the way a file is named "x", then "x (2)", then "x (3)": `__plan` is `__plan` even when a `___plan`
+ * happens to exist. What the user DOES call (`to_json()`, `serve()`, `copy()`) is named plainly and refused
+ * when taken (refuse_names_taken).
+ */
+
+/** "__" + wanted, with an underscore more for as long as a field or a function of the class is called that */
+def declared.internal_name(wanted: string) : string {
+    name : string = "__" + wanted;
+    while(has_member(name)) { name = "_" + name; }
+    return name;
+}
+
+/**
+ * The underscores in front of every local the function's written body uses: "__", or more when a parameter
+ * of the function starts with that many - so that no local of the body can be a parameter's name. One prefix
+ * for the whole body, so its locals move together: `__request`, `__out` ... or `___request`, `___out` ...
+ */
+def declared_function.internal_prefix() : string {
+    prefix : string = "__";
+    for(tries : _int64 = 0; tries < 64; tries++) {
+        taken : bool = false;
+        foreach(parameter in parameters) {
+            if(parameter.name.starts_with(prefix)) { taken = true; }
+        }
+        if(!taken) { return prefix; }
+        prefix = "_" + prefix;
+    }
+    return prefix;
+}
+
+/** internal_prefix() + wanted: the name of one local of the function's written body */
+def declared_function.internal_name(wanted: string) : string {
+    return internal_prefix() + wanted;
+}
+
+// ---------------------------------------------------------------- saying it right
+
+/** "the field `shop#point.x`": for a message */
+def declared.describe(field: declared_field) : string {
+    return "the field `" + full_name + "." + field.name + "`";
+}
+
+/** "the function `shop#point.area`" ("the constructor of `shop#point`" for one) */
+def declared.describe(function: declared_function) : string {
+    if(function.is_constructor) { return "the constructor of `" + full_name + "`"; }
+    return "the function `" + full_name + "." + function.name + "`";
+}
+
+/** "the parameter `at` of `shop#point.move`" */
+def declared.describe(parameter: declared_parameter, function: declared_function) : string {
+    return "the parameter `" + parameter.name + "` of `" + full_name + "." + function.name + "`";
+}
+
+/**
+ * A `stable` class takes nothing from `mutate`: an error at the class and true when this one is stable -
+ * "@json adds to_json() and from_json() to the class, and `point` is stable: nothing can be added to it".
+ *
+ * @param writer  what is doing the adding, as the user wrote it: "@json"
+ * @param adds    what it would add: "to_json() and from_json()"
+ */
+def declared.refuse_stable(code: generated_code, writer: string, adds: string) : bool {
+    if(!is_stable) { return false; }
+    code.error(self, writer + " adds " + adds + " to the class, and `" + name + "` is stable: nothing can be added to it");
+    return true;
+}
+
+/** a class with type parameters, where the generator cannot write for every instance: an error and true when it has any */
+def declared.refuse_type_parameters(code: generated_code, writer: string) : bool {
+    if(type_parameters.size() == 0) { return false; }
+    code.error(self, writer + " does not go on " + a_kind() + " with type parameters (`" + short_type() + "`)");
+    return true;
+}
+
+/**
+ * The names the generator is about to write must be free: an error at the class naming the first that is a
+ * field or a function of it already, and true - "@server writes `serve` for `shop`, which has a `serve` of its own".
+ */
+def declared.refuse_names_taken(code: generated_code, writer: string, names: string[]) : bool {
+    foreach(taken in names) {
+        if(has_member(taken)) {
+            code.error(self, writer + " writes `" + taken + "` for `" + name + "`, which has a `" + taken + "` of its own");
+            return true;
+        }
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------- a type
+
+/** the source without a `?` at its end: "std#list<shop#order>" for "std#list<shop#order>?" */
+def declared_type.plain_source() : string {
+    if(source.size() > 0 && source.at(source.size() - 1).value == '?') { return source.substring(0, source.size() - 1); }
+    return source;
+}
+
+/** a plain number as written: `decimal`, `_int8` ... `_uint64` (the `?` left out of the question) */
+def declared_type.is_plain_number() : bool {
+    plain : string = plain_source();
+    return plain == "decimal" || plain == "_int8" || plain == "_int16" || plain == "_int32" || plain == "_int64"
+        || plain == "_uint8" || plain == "_uint16" || plain == "_uint32" || plain == "_uint64";
+}
+
+/** one of the library's number classes, an object that holds a number: `std#int`, `std#long`, `std#double` ... `std#byte` */
+def declared_type.is_number_class() : bool {
+    return class_name == "std#int" || class_name == "std#long" || class_name == "std#short" || class_name == "std#double"
+        || class_name == "std#uint" || class_name == "std#ulong" || class_name == "std#ushort" || class_name == "std#char"
+        || class_name == "std#uchar" || class_name == "std#byte";
+}
+
+/** a number of any spelling: a plain one, one that may be null (`_int64?`), or a number class (`std#int`) - not bool */
+def declared_type.is_any_number() : bool {
+    return is_number || is_plain_number() || is_number_class();
+}
+
+/** `list<t>`: a std#list with its one type argument */
+inline def declared_type.is_list() : bool { return class_name == "std#list" && arguments.size() == 1; }
+
+/** the `t` of a `list<t>`; null for any other type */
+def declared_type.item() : declared_type? {
+    if(!is_list()) { return null; }
+    return arguments.at(0);
+}
+
+/** `hash_map<k, v>` or `dictionary<k, v>`: a map with its two type arguments */
+inline def declared_type.is_map() : bool { return (class_name == "std#hash_map" || class_name == "std#dictionary") && arguments.size() == 2; }
+
+/** the `k` of a map type; null for any other type */
+def declared_type.key() : declared_type? {
+    if(!is_map()) { return null; }
+    return arguments.at(0);
+}
+
+/** the `v` of a map type; null for any other type */
+def declared_type.value() : declared_type? {
+    if(!is_map()) { return null; }
+    return arguments.at(1);
+}
+
+/** does the class this type names have the annotation x in front of it? (`has_annotation` by the class, not by a text) */
+def declared_type.is_class_with<x>() : bool {
+    return has_annotation(reflect.of<x>().full_name);
+}
+
+/** the class's name without its module: "order" for "shop#order"; "" for a type that names no class */
+def declared_type.short_name() : string {
+    return after_last_hash(class_name);
+}
+
+/** the source as a person reads it, every module left out: "list<order>?" for "std#list<shop#order>?" */
+def declared_type.shown() : string {
+    made := new string_builder("");
+    from : _int64 = 0;
+    for(i : _int64 = 0; i < source.size(); i++) {
+        ch : _int64 = source.at(i).value;
+        if(ch == '#') { from = i + 1; continue; }
+        if(ch == '<' || ch == ',' || ch == '>' || ch == ' ' || ch == '?' || ch == '[') {
+            made.append(source.substring(from, i + 1));
+            from = i + 1;
+        }
+    }
+    made.append(source.substring(from, source.size()));
+    return made.build();
+}
+
+/** what stands after the last `#` of a name ("order" of "shop#order"); the name itself without one */
+def after_last_hash(name: string) : string {
+    cut : _int64 = 0 - 1;
+    for(i : _int64 = 0; i < name.size(); i++) {
+        if(name.at(i).value == '#') { cut = i; }
+    }
+    if(cut < 0) { return name; }
+    return name.substring(cut + 1, name.size());
+}
+
+// ---------------------------------------------------------------- a function
+
+/** does it give nothing - no result, or one the compiler could not read? */
+def declared_function.gives_nothing() : bool {
+    return result == null || !result!!.is_known;
+}
+
+/** "a: _int64, b: std#string": its parameters as they are declared, to write them again */
+def declared_function.parameter_list() : string {
+    parts := new list<string>();
+    foreach(parameter in parameters) { parts.add(parameter.name + ": " + parameter.type.source); }
+    return join(parts, ", ");
+}
+
+/** "a, b": its parameters by name, to hand them on */
+def declared_function.argument_list() : string {
+    parts := new list<string>();
+    foreach(parameter in parameters) { parts.add(parameter.name); }
+    return join(parts, ", ");
+}
+
+/** "move(a: _int64, b: std#string) : shop#point" - without the result when it gives nothing: the function as a declaration names it */
+def declared_function.signature() : string {
+    made : string = name + "(" + parameter_list() + ")";
+    if(!gives_nothing()) { made = made + " : " + result!!.source; }
+    return made;
+}
+
+// ---------------------------------------------------------------- generated_code
+
+/** an error about a field of the class: "the field `shop#point.x` " + message, at the class */
+def generated_code.error_at(target: declared, field: declared_field, message: string) {
+    error(target, target.describe(field) + " " + message);
+}
+
+/** an error about a function of the class */
+def generated_code.error_at(target: declared, function: declared_function, message: string) {
+    error(target, target.describe(function) + " " + message);
+}
+
+/** an error about a parameter of a function of the class */
+def generated_code.error_at(target: declared, parameter: declared_parameter, function: declared_function, message: string) {
+    error(target, target.describe(parameter, function) + " " + message);
+}
+
+/**
+ * Members added to the class - a `mutate` of it - with what every generator writes in front of one: a doc
+ * line saying who wrote it ("written by std.json#json_generator for `class point`"), then `mutate point { body }`.
+ * (`mutate` is a word of the language, so the function cannot be called that.)
+ *
+ * @param written_by  the generator, with its module: "std.json#json_generator"
+ * @param body        the members to add, as source
+ */
+def generated_code.add_to(target: declared, written_by: string, body: string) {
+    add_for(target, `
+        /** written by $written_by for \`${target.kind} ${target.name}\` */
+        mutate ${target.name} {
+            $body
+        }
+    `);
+}
+
+/** the parts with the separator between them: "a, b, c" */
+def join(parts: list<string>, separator: string) : string {
+    made := new string_builder("");
+    for(i : _int64 = 0; i < parts.size(); i++) {
+        if(i > 0) { made.append(separator); }
+        made.append(parts.at(i));
+    }
+    return made.build();
+}
+
+/** `value` when it says something, else `fallback`: what an annotation's value means when it is left "" - `or_default(settings.name, target.name + "_api")` */
+inline def or_default(value: string, fallback: string) : string {
+    return value == "" ? fallback : value;
+}

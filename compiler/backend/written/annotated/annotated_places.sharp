@@ -8,7 +8,8 @@ import (
     backend.postprocessor.names,
     backend.types.declarations,
     backend.types.program,
-    backend.types.type_system
+    backend.types.type_system,
+    backend.annotations
 )
 
 /**
@@ -37,6 +38,11 @@ import (
  *      @stored class point                 through as many as it takes
  *
  * - exactly the places `has<json>()` answers true for when the program runs.
+ *
+ * A place the annotation's `on` does not allow (`@json interface shape` for an
+ * `annotation json on class`) is NOT a place: the compiler refuses it later
+ * (E0981, backend/compiler/annotations), and a generator is never handed it -
+ * so a generator need not ask what kind of declaration it got.
  *
  *      name_is_written         cheap, from the text alone: could this build have any? (`has_work`)
  *      places_annotated_with   every such place of a declared program (`write`)
@@ -103,6 +109,7 @@ def places_annotated_with(prog: sharp_program, full_name: string) : list<annotat
     found := new list<annotated_place>();
     wanted := annotation_named(prog, full_name);
     if(wanted == null) { return found; }
+    goes : _int64 = places_of_annotation(prog, wanted!!);
 
     // (what each annotation met was found to bring: asked once for each)
     known := new list<sharp_declaration>();
@@ -110,13 +117,16 @@ def places_annotated_with(prog: sharp_program, full_name: string) : list<annotat
 
     for(i : _int64 = 0; i < prog.files.size(); i++) {
         file := prog.files.at(i);
-        if(file.unit.parsed == null || file.unit.written_by_compiler == 1) { continue; }
+        // (what the program's own generators wrote in an earlier round is a place like a typed file; the compiler's other written units are not)
+        if(file.unit.parsed == null || (file.unit.written_by_compiler == 1 && file.unit.written_by_generator == 0)) { continue; }
         tree : syntax_tree = file.unit.parsed!!.tree;
         for(list : _int64 = 0; list < tree.count; list++) {
             if(tree.kinds!![list] != N_ANNOTATIONS || tree.parents!![list] < 0) { continue; }
             target : _int64 = tree.parents!![list];
             // (in front of an `annotation` declaration: what that annotation carries - found through the places it is put)
             if(tree.kinds!![target] == N_ANNOTATION_DECL) { continue; }
+            // (a place its `on` does not allow: E0981 later, and no generator sees it - the top of this file)
+            if(goes != 0 && (goes & place_of_node_kind(tree.kinds!![target])) == 0) { continue; }
             for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
                 if(tree.kinds!![use] != N_ANNOTATION) { continue; }
                 named := annotation_at(prog, file, use);
@@ -134,6 +144,37 @@ def places_annotated_with(prog: sharp_program, full_name: string) : list<annotat
         }
     }
     return found;
+}
+
+/**
+ * Where the annotation's declaration says it goes - `on class, field` as USE_ON_...
+ * added up, 0 for everywhere - read off the syntax tree of the file that declares
+ * it (the compiler's own account, annotation_declaration.places, is made after the
+ * bodies: too late for a generator).
+ */
+def places_of_annotation(prog: sharp_program, declared: sharp_declaration) : _int64 {
+    declared_in : source_unit? = declared.unit.annotations_of;
+    if(declared_in == null || declared_in!!.parsed == null) { return 0; }
+    p : parse_state = declared_in!!.parsed!!;
+    tree : syntax_tree = p.tree;
+    for(node : _int64 = tree.first_child!![0]; node >= 0; node = tree.next_sibling!![node]) {
+        if(tree.kinds!![node] != N_ANNOTATION_DECL || token_text(p.source, p.table, tree.tokens!![node]) != declared.name) { continue; }
+        places : _int64 = annotation_places_of(p, node);
+        if(places == ANNOTATION_ON_ALL) { return 0; }
+        return places;
+    }
+    return 0;
+}
+
+/** the place a declaration's node is, for an annotation's `on`: N_INTERFACE is USE_ON_INTERFACE, N_VARIABLE USE_ON_FIELD ... */
+def place_of_node_kind(kind: _int64) : _int64 {
+    if(kind == N_INTERFACE) { return USE_ON_INTERFACE; }
+    if(kind == N_ENUM) { return USE_ON_ENUM; }
+    if(kind == N_VARIABLE) { return USE_ON_FIELD; }
+    if(kind == N_FUNCTION) { return USE_ON_FUNCTION; }
+    if(kind == N_PARAMETER) { return USE_ON_PARAM; }
+    if(kind == N_TEST || kind == N_TESTS) { return USE_ON_TEST; }
+    return USE_ON_CLASS;
 }
 
 /** the class, interface or enum a place IS (its node is the class's); null for a place of another kind */

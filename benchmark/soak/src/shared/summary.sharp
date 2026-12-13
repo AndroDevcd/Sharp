@@ -1,0 +1,285 @@
+mod soak.shared;
+
+import ( std.io, std.json, std.time )
+
+/**
+ * `soak summary <folder>`: what the three files of a run say, in one page (<folder>/summary.md, and on the screen):
+ * totals, latency, the server, memory and whether it settled, the collector, CPU, threads and handles, the events,
+ * and a few plain checks with a verdict each. Written by run.ps1 when a run ends; may be asked for at any time, also of a
+ * run that crashed (it reads what is there).
+ */
+class run_summary {
+    static def write(folder: string) {
+        server := new list<server_sample>();
+        load := new list<load_sample>();
+        events := new list<run_event>();
+        foreach(line in lines_of(folder + "/server.jsonl")) {
+            try { server.add(server_sample.from_json(line)); } catch(bad: throwable) { }
+        }
+        foreach(line in lines_of(folder + "/load.jsonl")) {
+            try { load.add(load_sample.from_json(line)); } catch(bad: throwable) { }
+        }
+        foreach(line in lines_of(folder + "/events.jsonl")) {
+            try { events.add(run_event.from_json(line)); } catch(bad: throwable) { }
+        }
+
+        text : string = "# Soak run: " + folder + "\n\n";
+        text = text + about_the_run(server, load);
+        text = text + about_the_load(load);
+        text = text + about_the_server(server);
+        text = text + about_memory(server);
+        text = text + about_collector(server, load);
+        text = text + about_processes(server, load);
+        text = text + about_events(events);
+        text = text + verdicts(server, load, events);
+        file_utils.write_text(folder + "/summary.md", text);
+        println(text);
+    }
+
+    private static def lines_of(path: string) : list<string> {
+        if(!file_utils.exists(path)) { return new list<string>(); }
+        return file_utils.read_lines(path);
+    }
+
+    // ================================================================ small helpers
+
+    private static def number(value: decimal, places: _int64) : string {
+        scale : decimal = 1;
+        for(i : _int64 = 0; i < places; i++) { scale = scale * 10; }
+        shown : decimal = (value * scale + (value < 0 ? 0 - 0.5 : 0.5)) as _int64;
+        shown = shown / scale;
+        return "" + shown;
+    }
+
+    private static def median(values: list<decimal>) : decimal {
+        if(values.size() == 0) { return 0; }
+        sorted := new list<decimal>();
+        for(i : _int64 = 0; i < values.size(); i++) { sorted.add(values.at(i)); }
+        sorted.sort({ a: decimal, b: decimal -> return a - b; });
+        return sorted.at(sorted.size() / 2);
+    }
+
+    private static def biggest(values: list<decimal>) : decimal {
+        best : decimal = 0;
+        for(i : _int64 = 0; i < values.size(); i++) { if(i == 0 || values.at(i) > best) { best = values.at(i); } }
+        return best;
+    }
+
+    private static def part(values: list<decimal>, first_index: _int64, end_index: _int64) : list<decimal> {
+        found := new list<decimal>();
+        for(i : _int64 = first_index; i < end_index && i < values.size(); i++) { found.add(values.at(i)); }
+        return found;
+    }
+
+    private static def hours(seconds: _int64) : string {
+        return number(seconds / 3600.0, 2) + " h";
+    }
+
+    private static def row(name: string, value: string) : string {
+        return "| " + name + " | " + value + " |\n";
+    }
+
+    private static def when_text(millis: _int64) : string {
+        return "" + millis;
+    }
+
+    // ================================================================ the parts
+
+    private static def about_the_run(server: list<server_sample>, load: list<load_sample>) : string {
+        text : string = "## The run\n\n| | |\n|---|---|\n";
+        if(load.size() == 0) { return text + row("load.jsonl", "no lines (the load generator never reported)") + "\n"; }
+        last := load.at(load.size() - 1);
+        first := load.at(0);
+        text = text + row("load reported for", hours(last.elapsed) + " (" + last.elapsed + " s, " + load.size() + " lines)");
+        text = text + row("ended", last.phase == "done" ? "cleanly (the load generator wrote its last line)" : "the last line is not a clean end: the run was stopped or crashed, or is still going");
+        text = text + row("first line at (ms since 1970)", when_text(first.t));
+        text = text + row("last line at (ms since 1970)", when_text(last.t));
+        text = text + row("virtual users", "" + last.users);
+        if(server.size() > 0) { text = text + row("server reported for", hours(server.at(server.size() - 1).up)); }
+        return text + "\n";
+    }
+
+    private static def about_the_load(load: list<load_sample>) : string {
+        text : string = "## Load and latency (the client's view)\n\n| | |\n|---|---|\n";
+        if(load.size() == 0) { return text + "\n"; }
+        last := load.at(load.size() - 1);
+        text = text + row("requests sent", "" + last.sent);
+        text = text + row("ok", "" + last.ok);
+        text = text + row("failed", "" + last.failed);
+        text = text + row("timeouts", "" + last.timeouts);
+        text = text + row("WRONG answers (disagreed with the load generator's record)", "" + last.wrong);
+        if(last.elapsed > 0) { text = text + row("average rate", number(last.sent / (last.elapsed * 1.0), 0) + " requests a second"); }
+        p50 := new list<decimal>();
+        p99 := new list<decimal>();
+        p999 := new list<decimal>();
+        top := new list<decimal>();
+        short_windows : _int64 = 0;
+        steady : _int64 = 0;
+        for(i : _int64 = 0; i < load.size(); i++) {
+            one := load.at(i);
+            if(one.phase == "done") { continue; }
+            if(one.rate > 0 || one.phase != "quiet") { p50.add(one.p50); p99.add(one.p99); p999.add(one.p999); top.add(one.max); }
+            if(one.phase == "steady") {
+                steady++;
+                if(one.rate < one.target * 0.95) { short_windows++; }
+            }
+        }
+        text = text + row("steady windows below 95% of the target rate", "" + short_windows + " of " + steady);
+        text = text + row("latency p50 (median of the windows)", number(median(p50), 3) + " ms");
+        text = text + row("latency p99 (median / worst window)", number(median(p99), 3) + " / " + number(biggest(p99), 3) + " ms");
+        text = text + row("latency p99.9 (median / worst window)", number(median(p999), 3) + " / " + number(biggest(p999), 3) + " ms");
+        text = text + row("slowest request in any window", number(biggest(top), 3) + " ms");
+        text = text + "\nThe five windows with the worst p99:\n\n| at (s into the run) | phase | p99 ms | p99.9 ms | max ms | rate |\n|---|---|---|---|---|---|\n";
+        used := new list<_int64>();
+        for(rank : _int64 = 0; rank < 5; rank++) {
+            best : _int64 = 0 - 1;
+            for(i : _int64 = 0; i < load.size(); i++) {
+                if(used.contains(i) || load.at(i).phase == "done") { continue; }
+                if(best < 0 || load.at(i).p99 > load.at(best).p99) { best = i; }
+            }
+            if(best < 0) { break; }
+            used.add(best);
+            w := load.at(best);
+            text = text + "| " + w.elapsed + " | " + w.phase + " | " + number(w.p99, 3) + " | " + number(w.p999, 3) + " | " + number(w.max, 3) + " | " + number(w.rate, 0) + " |\n";
+        }
+        return text + "\n";
+    }
+
+    private static def about_the_server(server: list<server_sample>) : string {
+        text : string = "## The server\n\n| | |\n|---|---|\n";
+        if(server.size() == 0) { return text + "\n"; }
+        last := server.at(server.size() - 1);
+        text = text + row("requests counted", "" + last.requests);
+        text = text + row("answers of 500 or more", "" + last.errors);
+        srv50 := new list<decimal>();
+        srv99 := new list<decimal>();
+        for(i : _int64 = 0; i < server.size(); i++) { srv50.add(server.at(i).srv_p50); srv99.add(server.at(i).srv_p99); }
+        text = text + row("handler time p50 (median of the windows)", number(median(srv50), 3) + " ms");
+        text = text + row("handler time p99 (median / worst window)", number(median(srv99), 3) + " / " + number(biggest(srv99), 3) + " ms");
+        text = text + row("answers by status", describe(last));
+        return text + "\n";
+    }
+
+    private static def describe(last: server_sample) : string {
+        text : string = "";
+        foreach(entry in last.status) {
+            if(entry.second > 0) { text = text + (text.size() > 0 ? ", " : "") + entry.first + ": " + entry.second; }
+        }
+        return text;
+    }
+
+    private static def about_memory(server: list<server_sample>) : string {
+        text : string = "## Memory (does it settle?)\n\n| | at the start | at the end | most | change |\n|---|---|---|---|---|\n";
+        if(server.size() < 4) { return text + "\n(not enough lines yet)\n\n"; }
+        objects := new list<decimal>();
+        rss := new list<decimal>();
+        for(i : _int64 = 0; i < server.size(); i++) { objects.add(server.at(i).memory_mb); rss.add(server.at(i).rss_mb); }
+        text = text + memory_row("objects in use (MB, median of the first / last tenth)", objects);
+        text = text + memory_row("process working set (MB)", rss);
+        last := server.at(server.size() - 1);
+        text = text + "\nData held at the end: " + last.users + " users, " + last.posts + " posts, " + last.follows + " follows, " + last.comments + " comments, " + last.likes + " likes, " + last.sessions + " sessions. (These are capped, so they must stop growing: if they do, any growth of memory is not the data.)\n\n";
+        return text;
+    }
+
+    private static def memory_row(name: string, values: list<decimal>) : string {
+        tenth : _int64 = values.size() / 10;
+        if(tenth < 1) { tenth = 1; }
+        start : decimal = median(part(values, 0, tenth));
+        end : decimal = median(part(values, values.size() - tenth, values.size()));
+        if(end < 0 || start < 0) { return "| " + name + " | unknown | unknown | | |\n"; }
+        change : decimal = end - start;
+        return "| " + name + " | " + number(start, 1) + " | " + number(end, 1) + " | " + number(biggest(values), 1) + " | " + (change >= 0 ? "+" : "") + number(change, 1) + " MB |\n";
+    }
+
+    private static def about_collector(server: list<server_sample>, load: list<load_sample>) : string {
+        text : string = "## The collector\n\n| | server | load generator |\n|---|---|---|\n";
+        if(server.size() == 0) { return text + "\n"; }
+        last := server.at(server.size() - 1);
+        worst : decimal = 0;
+        slow : _int64 = 0;
+        for(i : _int64 = 0; i < server.size(); i++) {
+            if(server.at(i).gc_window_max_ms > worst) { worst = server.at(i).gc_window_max_ms; }
+            slow += server.at(i).gc_slow_pauses;
+        }
+        own_worst : decimal = 0;
+        own_longest : decimal = 0;
+        for(i : _int64 = 0; i < load.size(); i++) {
+            if(load.at(i).own_gc_window_max_ms > own_worst) { own_worst = load.at(i).own_gc_window_max_ms; }
+            if(load.at(i).own_gc_longest_ms > own_longest) { own_longest = load.at(i).own_gc_longest_ms; }
+        }
+        text = text + "| collections (young + full) | " + last.gc_collections + " (" + last.gc_full + " full) | |\n";
+        text = text + "| longest pause of the whole run (the VM's own figure) | " + number(last.gc_longest_ms, 3) + " ms | " + number(own_longest, 3) + " ms |\n";
+        text = text + "| worst pause noted in a window (20 looks a second: a lower bound) | " + number(worst, 3) + " ms | " + number(own_worst, 3) + " ms |\n";
+        text = text + "| pauses over 10 ms noted | " + slow + " | |\n";
+        if(last.up > 0) { text = text + "| time stopped by collections | " + number(last.gc_total_ms / 10.0 / last.up, 3) + " % of the run | |\n"; }
+        return text + "\n";
+    }
+
+    private static def about_processes(server: list<server_sample>, load: list<load_sample>) : string {
+        text : string = "## CPU, threads, handles\n\n| | |\n|---|---|\n";
+        if(server.size() > 0) {
+            last := server.at(server.size() - 1);
+            if(last.up > 0 && last.cpu_s >= 0) { text = text + row("server CPU, average", number(last.cpu_s * 100.0 / last.up, 1) + " % of one core"); }
+            low : _int64 = 1000000;
+            high : _int64 = 0 - 1;
+            low_files : _int64 = 1000000;
+            high_files : _int64 = 0 - 1;
+            for(i : _int64 = 0; i < server.size(); i++) {
+                one := server.at(i);
+                if(one.threads >= 0) { if(one.threads < low) { low = one.threads; } if(one.threads > high) { high = one.threads; } }
+                if(one.open_files >= 0) { if(one.open_files < low_files) { low_files = one.open_files; } if(one.open_files > high_files) { high_files = one.open_files; } }
+            }
+            if(high >= 0) { text = text + row("server threads (least / most / at the end)", "" + low + " / " + high + " / " + last.threads); }
+            if(high_files >= 0) { text = text + row("server open handles or files (least / most / at the end)", "" + low_files + " / " + high_files + " / " + last.open_files); }
+        }
+        if(load.size() > 0) {
+            last := load.at(load.size() - 1);
+            if(last.elapsed > 0 && last.own_cpu_s >= 0) { text = text + row("load generator CPU, average", number(last.own_cpu_s * 100.0 / last.elapsed, 1) + " % of one core"); }
+            text = text + row("load generator memory at the end", number(last.own_memory_mb, 1) + " MB objects, " + number(last.own_rss_mb, 1) + " MB working set");
+        }
+        return text + "\n";
+    }
+
+    private static def about_events(events: list<run_event>) : string {
+        text : string = "## Events\n\n";
+        errors : _int64 = 0;
+        wrongs : _int64 = 0;
+        for(i : _int64 = 0; i < events.size(); i++) {
+            if(events.at(i).kind == "error") { errors++; }
+            if(events.at(i).kind == "wrong") { wrongs++; }
+        }
+        text = text + "" + events.size() + " events written: " + errors + " errors, " + wrongs + " wrong answers (only the first 300 and then one in a hundred are written).\n\n";
+        shown : _int64 = 0;
+        for(i : _int64 = 0; i < events.size() && shown < 12; i++) {
+            if(events.at(i).kind == "info") { continue; }
+            text = text + "- [" + events.at(i).kind + "] " + events.at(i).text + "\n";
+            shown++;
+        }
+        return text + "\n";
+    }
+
+    private static def verdicts(server: list<server_sample>, load: list<load_sample>, events: list<run_event>) : string {
+        text : string = "## Checks\n\n";
+        if(load.size() == 0 || server.size() == 0) { return text + "- not enough data to judge\n"; }
+        last := load.at(load.size() - 1);
+        text = text + verdict(last.wrong == 0, "no wrong answers", "" + last.wrong + " wrong answers");
+        text = text + verdict(last.failed == 0 && last.timeouts == 0, "no failed requests and no timeouts", "" + last.failed + " failed, " + last.timeouts + " timeouts");
+        text = text + verdict(server.at(server.size() - 1).errors == 0, "the server answered nothing with 500 or more", "" + server.at(server.size() - 1).errors + " answers of 500 or more");
+        objects := new list<decimal>();
+        for(i : _int64 = 0; i < server.size(); i++) { objects.add(server.at(i).memory_mb); }
+        tenth : _int64 = objects.size() / 10;
+        if(tenth < 1) { tenth = 1; }
+        start : decimal = median(part(objects, objects.size() / 5, objects.size() / 5 + tenth));       // after the first fifth (warm-up)
+        end : decimal = median(part(objects, objects.size() - tenth, objects.size()));
+        text = text + verdict(end <= start * 1.10 + 2, "object memory did not grow after warm-up (" + number(start, 1) + " -> " + number(end, 1) + " MB)", "object memory grew after warm-up: " + number(start, 1) + " -> " + number(end, 1) + " MB");
+        worst99 : decimal = 0;
+        for(i : _int64 = 0; i < load.size(); i++) { if(load.at(i).phase != "done" && load.at(i).p99 > worst99) { worst99 = load.at(i).p99; } }
+        text = text + verdict(worst99 < 50, "no window had a p99 over 50 ms", "a window had a p99 of " + number(worst99, 1) + " ms");
+        text = text + verdict(last.phase == "done", "the run ended cleanly", "the run did not end cleanly (no last line with phase done)");
+        return text;
+    }
+
+    private static def verdict(good: bool, yes: string, no: string) : string {
+        return good ? "- PASS: " + yes + "\n" : "- **FAIL: " + no + "**\n";
+    }
+}

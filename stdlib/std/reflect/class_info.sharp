@@ -47,6 +47,8 @@ class class_info {
     module : string;
     /** 1 for an enum */
     is_enum : decimal;
+    /** 1 for an interface */
+    is_interface : decimal;
     /** 1 for a class made of a generic one: list<string> */
     is_generic : decimal;
 
@@ -77,6 +79,21 @@ class class_info {
         module = reflect_names.module_of(full_name);
         is_generic = io_strings.index_of(name, '<') >= 0;
         is_enum = base_id >= 0 && reflect_vm.text(1, base_id, 0) == "std#_enum_";
+        is_interface = (flags & 1) != 0;             // (the class record's flags, runtime/types/sharp_class.h: 1 an interface, 2 an enum)
+    }
+
+    /** "the class `app#user`", "the interface `app#readable`", "the enum `app#colour`": for messages */
+    private def described() : string {
+        if(is_interface) { return "the interface `" + full_name + "`"; }
+        if(is_enum) { return "the enum `" + full_name + "`"; }
+        return "the class `" + full_name + "`";
+    }
+
+    /** where an annotation on it stands, for the annotation's `on`: annotation.on_class, on_interface or on_enum */
+    private def annotation_place() : _int64 {
+        if(is_interface) { return annotation.on_interface; }
+        if(is_enum) { return annotation.on_enum; }
+        return annotation.on_class;
     }
 
     // ------------------------------------------------------------------ protections
@@ -160,9 +177,10 @@ class class_info {
     /**
      * Put an annotation on it.
      * @throws illegal_state_exception  it has one of that annotation already, the annotation does not
-     *         go here (its `on`), or this is part of an annotation
+     *         go here (its `on`: a class, an interface and an enum are places of their own), or this
+     *         is part of an annotation
      */
-    def annotate(note: annotation) { annotation_lists.add(annotation.on_class, id, 0, note, id, "the class `" + full_name + "`"); }
+    def annotate(note: annotation) { annotation_lists.add(annotation_place(), annotation.on_class, id, 0, note, id, described()); }
 
     /** take its annotation t off; false when it had none */
     def remove<t>() : bool { return annotation_lists.take<t>(annotation.on_class, id, 0); }

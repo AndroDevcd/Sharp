@@ -1,0 +1,19 @@
+// expect: E0981 E0981
+mod app;
+
+/*
+ * `annotation data on class`: an interface and an enum are places of their own, so the compiler refuses
+ * them (E0981) and the generator of std.data_class is never handed them. (A build with a generator's own
+ * errors stops before this check, so these two stand in a file of their own: data_class_rules.sharp.)
+ */
+import ( std.io, std.data_class )
+
+@data
+interface not_a_class {                         // E0981: `@data` goes on a class, and this is an interface
+    def f();
+}
+
+@data
+enum not_a_class_either { a, b }                // E0981: ... an enum
+
+def main() { }

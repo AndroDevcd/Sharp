@@ -1,0 +1,39 @@
+mod soak.shared;
+
+/**
+ * What the server and the load generator both know: how a user is named, and the words posts are made of (so a search
+ * for a word can be asked and its answer checked).
+ */
+class names {
+    static const FIRST : string[] = {
+        "ada", "bob", "cy", "dee", "eli", "fay", "gus", "hal", "ivy", "jo",
+        "kai", "lou", "mia", "ned", "oz", "pam", "quin", "rae", "sol", "tom",
+        "uma", "val", "wes", "xi", "yan", "zoe", "amy", "ben", "cal", "dan",
+        "eve", "fin", "gia", "hugo", "ian", "jade", "kim", "leo", "max", "nia"
+    };
+
+    static const WORDS : string[] = {
+        "river", "stone", "cloud", "ember", "falcon", "harbor", "island", "jungle", "kettle", "lantern",
+        "meadow", "needle", "orchard", "pebble", "quartz", "ripple", "saddle", "thistle", "umber", "velvet",
+        "willow", "yonder", "zephyr", "anchor", "bramble", "cobalt", "dune", "echo", "fjord", "glacier",
+        "hollow", "indigo", "juniper", "kelp", "lagoon", "marble", "nectar", "onyx", "prairie", "quill",
+        "reef", "summit", "tundra", "vapor", "walnut", "yarrow", "zenith", "acorn", "birch", "canyon"
+    };
+
+    /** the name of user `id`: a first name and the number */
+    static def user_name(id: _int64) : string {
+        return FIRST[id % sizeof(FIRST)] + id;
+    }
+
+    /** a text of `count` words, picked by `seed` (the same seed gives the same text) */
+    static def text_of(seed: _int64, count: _int64) : string {
+        text : string = "";
+        step : _int64 = seed;
+        for(i : _int64 = 0; i < count; i++) {
+            step = (step * 1103515245 + 12345) & 0x7fffffff;
+            if(i > 0) { text = text + " "; }
+            text = text + WORDS[(step >> 8) % sizeof(WORDS)];
+        }
+        return text;
+    }
+}

@@ -17,22 +17,22 @@ base_dir : string = "/tmp/sharp_suite_io_json";
 /** a double quote, to keep the JSON texts below readable: q + "a" + q */
 q : string = "\"";
 
-/** (called inside a test) the text must be rejected, with the error at the given line and column */
-def rejected_at(text: string, line: decimal, column: decimal) {
+/** (called inside a test) the text must be rejected, with the error at the given line and column; `what` names the case in a failure */
+def rejected_at(text: string, line: decimal, column: decimal, what: string) {
     try {
         json_parser.parse(text);
-        fail_test("no exception");
+        fail_test(what + ": no exception");
     } catch(e: json_exception) {
-        expect(e.line).named("line").should_be(line);
-        expect(e.column).named("column").should_be(column);
+        expect(e.line).named(what + ": line").should_be(line);
+        expect(e.column).named(what + ": column").should_be(column);
     }
 }
 
-/** (called inside a test) parse -> write -> parse must give an equal value, compact and pretty */
-def survives_writing(text: string) {
+/** (called inside a test) parse -> write -> parse must give an equal value, compact and pretty; `what` names the case in a failure */
+def survives_writing(text: string, what: string) {
     first := json_parser.parse(text);
-    expect_true(first.equals_value(json_parser.parse(json_writer.to_compact(first))));     // compact
-    expect_true(first.equals_value(json_parser.parse(json_writer.to_pretty(first))));      // pretty
+    expect(first.equals_value(json_parser.parse(json_writer.to_compact(first))), what + " (compact)");
+    expect(first.equals_value(json_parser.parse(json_writer.to_pretty(first))), what + " (pretty)");
 }
 
 /** an array of six: "a", 1, false, null, [] and the JSON null that add(null) stores */
@@ -277,11 +277,13 @@ tests "suite.library.data.json" {
         test "at_path member.member" { expect(doc.at_path("server.name")!!.as_string()).should_be("main"); }
         test "at_path index.member" { expect(doc.at_path("list[1].id")!!.as_number()).should_be(2); }
         test "at_path empty is the value itself" { expect_true(doc.at_path("")!!.is_object()); }
-        test "at_path missing member" { expect_null(doc.at_path("server.host")); }
-        test "at_path index outside" { expect_null(doc.at_path("server.ports[2]")); }
-        test "at_path through a number" { expect_null(doc.at_path("server.ports[0].x")); }
-        test "at_path index on object" { expect_null(doc.at_path("server[0]")); }
-        test "at_path continues after missing" { expect_null(doc.at_path("nope.deeper[3].x")); }
+        test "at_path to nothing is null" {
+            expect(doc.at_path("server.host") == null, "at_path missing member");
+            expect(doc.at_path("server.ports[2]") == null, "at_path index outside");
+            expect(doc.at_path("server.ports[0].x") == null, "at_path through a number");
+            expect(doc.at_path("server[0]") == null, "at_path index on object");
+            expect(doc.at_path("nope.deeper[3].x") == null, "at_path continues after missing");
+        }
         test "at_path starting with index" { expect(json_parser.parse("[[1, 2], [3, 4]]").at_path("[1][0]")!!.as_number()).should_be(3); }
         test "path with empty name" { expect_throws<json_exception>() { doc.at_path("server..name"); }; }
         test "path with bad index" { expect_throws<json_exception>() { doc.at_path("list[x]"); }; }
@@ -303,11 +305,13 @@ tests "suite.library.data.json" {
         a : json_value;
         before_each { a = json_parser.parse("{" + q + "x" + q + ": 1, " + q + "y" + q + ": [true, null]}"); }
 
-        test "member order does not matter" { expect_true(a.equals_value(json_parser.parse("{" + q + "y" + q + ": [true, null], " + q + "x" + q + ": 1.0}"))); }
-        test "element order matters" { expect_false(a.equals_value(json_parser.parse("{" + q + "x" + q + ": 1, " + q + "y" + q + ": [null, true]}"))); }
-        test "equals null" { expect_false(a.equals_value(null)); }
-        test "different member names" { expect_false(a.equals_value(json_parser.parse("{" + q + "x" + q + ": 1, " + q + "z" + q + ": [true, null]}"))); }
-        test "different sizes" { expect_false(a.equals_value(json_parser.parse("{" + q + "x" + q + ": 1}"))); }
+        test "equals_value: order, names, sizes" {
+            expect(a.equals_value(json_parser.parse("{" + q + "y" + q + ": [true, null], " + q + "x" + q + ": 1.0}")), "member order does not matter");
+            expect(!(a.equals_value(json_parser.parse("{" + q + "x" + q + ": 1, " + q + "y" + q + ": [null, true]}"))), "element order matters");
+            expect(!(a.equals_value(null)), "equals null");
+            expect(!(a.equals_value(json_parser.parse("{" + q + "x" + q + ": 1, " + q + "z" + q + ": [true, null]}"))), "different member names");
+            expect(!(a.equals_value(json_parser.parse("{" + q + "x" + q + ": 1}"))), "different sizes");
+        }
     }
     test "number vs string" { expect_false(json_value.of_number(1).equals_value(json_value.of_string("1"))); }
     test "null equals null" { expect_true(json_value.of_null().equals_value(json_value.of_null())); }
@@ -317,14 +321,16 @@ tests "suite.library.data.json" {
         test "true" { expect_true(json_parser.parse("true").as_bool()); }
         test "false" { expect_false(json_parser.parse("false").as_bool()); }
         test "null" { expect_true(json_parser.parse("null").is_null()); }
-        test "zero" { expect(json_parser.parse("0").as_number()).should_be(0); }
-        test "integer" { expect(json_parser.parse("12345").as_number()).should_be(12345); }
-        test "negative" { expect(json_parser.parse("-17").as_number()).should_be(0 - 17); }
-        test "fraction" { expect(json_parser.parse("3.25").as_number()).should_be(3.25); }
-        test "exponent" { expect(json_parser.parse("1e3").as_number()).should_be(1000); }
-        test "exponent with sign" { expect(json_parser.parse("25E-2").as_number()).should_be(0.25); }
-        test "exponent with plus" { expect(json_parser.parse("-1.5e+2").as_number()).should_be(0 - 150); }
-        test "negative zero" { expect(json_parser.parse("-0").as_number()).should_be(0); }
+        test "numbers" {
+            expect(json_parser.parse("0").as_number()).named("zero").should_be(0);
+            expect(json_parser.parse("12345").as_number()).named("integer").should_be(12345);
+            expect(json_parser.parse("-17").as_number()).named("negative").should_be(0 - 17);
+            expect(json_parser.parse("3.25").as_number()).named("fraction").should_be(3.25);
+            expect(json_parser.parse("1e3").as_number()).named("exponent").should_be(1000);
+            expect(json_parser.parse("25E-2").as_number()).named("exponent with sign").should_be(0.25);
+            expect(json_parser.parse("-1.5e+2").as_number()).named("exponent with plus").should_be(0 - 150);
+            expect(json_parser.parse("-0").as_number()).named("negative zero").should_be(0);
+        }
 
         // The parser works most numbers out itself and hands the rest to the runtime's strtod:
         // either way the number must be exactly the one strtod reads from the same text.
@@ -379,16 +385,20 @@ tests "suite.library.data.json" {
         test "white space around" { expect(json_parser.parse(" \t\r\n 7 \n").as_number()).should_be(7); }
         test "string" { expect(json_parser.parse(q + "hello" + q).as_string()).should_be("hello"); }
         test "empty string" { expect(json_parser.parse(q + q).as_string()).should_be(""); }
-        test "empty array" { expect(json_parser.parse("[]").size()).should_be(0); }
-        test "empty array with space" { expect(json_parser.parse("[ \n ]").size()).should_be(0); }
-        test "empty object" { expect(json_parser.parse("{}").size()).should_be(0); }
-        test "empty object with space" { expect(json_parser.parse("{ }").size()).should_be(0); }
+        test "empty containers" {
+            expect(json_parser.parse("[]").size()).named("empty array").should_be(0);
+            expect(json_parser.parse("[ \n ]").size()).named("empty array with space").should_be(0);
+            expect(json_parser.parse("{}").size()).named("empty object").should_be(0);
+            expect(json_parser.parse("{ }").size()).named("empty object with space").should_be(0);
+        }
 
         // escapes
-        test "escaped quote" { expect(json_parser.parse(q + "a\\" + q + "b" + q).as_string()).should_be("a" + q + "b"); }
-        test "escaped back slash" { expect(json_parser.parse(q + "a\\\\b" + q).as_string()).should_be("a\\b"); }
-        test "escaped slash" { expect(json_parser.parse(q + "a\\/b" + q).as_string()).should_be("a/b"); }
-        test "newline and tab" { expect(json_parser.parse(q + "a\\nb\\tc" + q).as_string()).should_be("a\nb\tc"); }
+        test "escapes" {
+            expect(json_parser.parse(q + "a\\" + q + "b" + q).as_string()).named("escaped quote").should_be("a" + q + "b");
+            expect(json_parser.parse(q + "a\\\\b" + q).as_string()).named("escaped back slash").should_be("a\\b");
+            expect(json_parser.parse(q + "a\\/b" + q).as_string()).named("escaped slash").should_be("a/b");
+            expect(json_parser.parse(q + "a\\nb\\tc" + q).as_string()).named("newline and tab").should_be("a\nb\tc");
+        }
         test "b f r: backspace, form feed, carriage return" {
             controls := json_parser.parse(q + "\\b\\f\\r" + q).as_string();
             expect(io_strings.length(controls)).named("b f r length").should_be(3);
@@ -507,52 +517,54 @@ tests "suite.library.data.json" {
     }
 
     tests "parser_bad" {
-        test "empty text" { rejected_at("", 1, 1); }
-        test "only space" { rejected_at("  \n ", 2, 2); }
-        test "open array" { rejected_at("[1, 2", 1, 6); }
-        test "open object" { rejected_at("{" + q + "a" + q + ": 1", 1, 8); }
-        test "trailing comma in array" { rejected_at("[1, 2,]", 1, 7); }
-        test "trailing comma in object" { rejected_at("{" + q + "a" + q + ": 1,}", 1, 9); }
-        test "missing comma" { rejected_at("[1 2]", 1, 4); }
-        test "missing colon" { rejected_at("{" + q + "a" + q + " 1}", 1, 6); }
-        test "missing value" { rejected_at("{" + q + "a" + q + ":}", 1, 6); }
-        test "name without quotes" { rejected_at("{a: 1}", 1, 2); }
-        test "number as name" { rejected_at("{1: 2}", 1, 2); }
-        test "single quotes" { rejected_at("['a']", 1, 2); }
-        test "wrong close" { rejected_at("[1}", 1, 3); }
-        test "close object with bracket" { rejected_at("{" + q + "a" + q + ": 1]", 1, 8); }
-        test "text after value" { rejected_at("1 2", 1, 3); }
-        test "two values" { rejected_at("{} {}", 1, 4); }
-        test "lone close" { rejected_at("]", 1, 1); }
-        test "comma first" { rejected_at("[,1]", 1, 2); }
-        test "leading zero" { rejected_at("01", 1, 2); }
-        test "negative leading zero" { rejected_at("-01", 1, 3); }
-        test "plus sign" { rejected_at("+1", 1, 1); }
-        test "lone minus" { rejected_at("-", 1, 2); }
-        test "dot without digits" { rejected_at("1.", 1, 3); }
-        test "leading dot" { rejected_at(".5", 1, 1); }
-        test "open exponent" { rejected_at("1e", 1, 3); }
-        test "exponent sign only" { rejected_at("1e+", 1, 4); }
-        test "hex number" { rejected_at("0x10", 1, 2); }
-        test "NaN" { rejected_at("NaN", 1, 1); }
-        test "Infinity" { rejected_at("-Infinity", 1, 2); }
-        test "misspelled true" { rejected_at("tru", 1, 1); }
-        test "capital True" { rejected_at("True", 1, 1); }
-        test "null with tail" { rejected_at("nullx", 1, 1); }
-        test "unclosed string" { rejected_at(q + "abc", 1, 1); }
-        test "unclosed string in array" { rejected_at("[1, " + q + "abc]", 1, 5); }
-        test "raw newline in string" { rejected_at(q + "a\nb" + q, 1, 3); }
-        test "raw tab in string" { rejected_at(q + "a\tb" + q, 1, 3); }
-        test "unknown escape" { rejected_at(q + "a\\qb" + q, 1, 4); }
-        test "short unicode escape" { rejected_at(q + "\\u12" + q, 1, 2); }
-        test "bad unicode digit" { rejected_at(q + "\\u12G4" + q, 1, 6); }
-        test "lone high surrogate" { rejected_at(q + "\\ud83d" + q, 1, 2); }
-        test "lone low surrogate" { rejected_at(q + "\\ude00" + q, 1, 2); }
-        test "high surrogate with wrong partner" { rejected_at(q + "\\ud83d\\u0041" + q, 1, 2); }
-        test "escape at the end of the text" { rejected_at(q + "abc\\", 1, 5); }
-        test "error on line 3" { rejected_at("{\n  " + q + "a" + q + ": 1,\n  " + q + "b" + q + ": ?\n}", 3, 8); }
-        test "error after crlf lines" { rejected_at("[\r\n1,\r\n}", 3, 1); }
-        test "comment" { rejected_at("[1] // no", 1, 5); }
+        test "what is rejected, and where" {
+            rejected_at("", 1, 1, "empty text");
+            rejected_at("  \n ", 2, 2, "only space");
+            rejected_at("[1, 2", 1, 6, "open array");
+            rejected_at("{" + q + "a" + q + ": 1", 1, 8, "open object");
+            rejected_at("[1, 2,]", 1, 7, "trailing comma in array");
+            rejected_at("{" + q + "a" + q + ": 1,}", 1, 9, "trailing comma in object");
+            rejected_at("[1 2]", 1, 4, "missing comma");
+            rejected_at("{" + q + "a" + q + " 1}", 1, 6, "missing colon");
+            rejected_at("{" + q + "a" + q + ":}", 1, 6, "missing value");
+            rejected_at("{a: 1}", 1, 2, "name without quotes");
+            rejected_at("{1: 2}", 1, 2, "number as name");
+            rejected_at("['a']", 1, 2, "single quotes");
+            rejected_at("[1}", 1, 3, "wrong close");
+            rejected_at("{" + q + "a" + q + ": 1]", 1, 8, "close object with bracket");
+            rejected_at("1 2", 1, 3, "text after value");
+            rejected_at("{} {}", 1, 4, "two values");
+            rejected_at("]", 1, 1, "lone close");
+            rejected_at("[,1]", 1, 2, "comma first");
+            rejected_at("01", 1, 2, "leading zero");
+            rejected_at("-01", 1, 3, "negative leading zero");
+            rejected_at("+1", 1, 1, "plus sign");
+            rejected_at("-", 1, 2, "lone minus");
+            rejected_at("1.", 1, 3, "dot without digits");
+            rejected_at(".5", 1, 1, "leading dot");
+            rejected_at("1e", 1, 3, "open exponent");
+            rejected_at("1e+", 1, 4, "exponent sign only");
+            rejected_at("0x10", 1, 2, "hex number");
+            rejected_at("NaN", 1, 1, "NaN");
+            rejected_at("-Infinity", 1, 2, "Infinity");
+            rejected_at("tru", 1, 1, "misspelled true");
+            rejected_at("True", 1, 1, "capital True");
+            rejected_at("nullx", 1, 1, "null with tail");
+            rejected_at(q + "abc", 1, 1, "unclosed string");
+            rejected_at("[1, " + q + "abc]", 1, 5, "unclosed string in array");
+            rejected_at(q + "a\nb" + q, 1, 3, "raw newline in string");
+            rejected_at(q + "a\tb" + q, 1, 3, "raw tab in string");
+            rejected_at(q + "a\\qb" + q, 1, 4, "unknown escape");
+            rejected_at(q + "\\u12" + q, 1, 2, "short unicode escape");
+            rejected_at(q + "\\u12G4" + q, 1, 6, "bad unicode digit");
+            rejected_at(q + "\\ud83d" + q, 1, 2, "lone high surrogate");
+            rejected_at(q + "\\ude00" + q, 1, 2, "lone low surrogate");
+            rejected_at(q + "\\ud83d\\u0041" + q, 1, 2, "high surrogate with wrong partner");
+            rejected_at(q + "abc\\", 1, 5, "escape at the end of the text");
+            rejected_at("{\n  " + q + "a" + q + ": 1,\n  " + q + "b" + q + ": ?\n}", 3, 8, "error on line 3");
+            rejected_at("[\r\n1,\r\n}", 3, 1, "error after crlf lines");
+            rejected_at("[1] // no", 1, 5, "comment");
+        }
         test "is_valid: garbage" { expect_false(json_parser.is_valid("hello")); }
         test "is_valid: open brace" { expect_false(json_parser.is_valid("{")); }
         test "is_valid: good" { expect_true(json_parser.is_valid("{" + q + "a" + q + ": [1, 2, 3]}")); }
@@ -638,13 +650,15 @@ tests "suite.library.data.json" {
     test "negative indent" { expect_throws<illegal_argument_exception>() { new json_writer().set_indent(0 - 1); }; }
 
     tests "round_trips" {
-        test "scalars" { survives_writing("[null, true, false, 0, -1, 2.5, 1e300, 1e-300, 123456789.125, " + q + "text" + q + "]"); }
-        test "nested" { survives_writing("{" + q + "a" + q + ": {" + q + "b" + q + ": {" + q + "c" + q + ": [1, [2, [3, {" + q + "d" + q + ": null}]]]}}, " + q + "e" + q + ": []}"); }
-        test "escapes" { survives_writing("[" + q + "quote \\" + q + " back \\\\ slash \\/ nl \\n tab \\t cr \\r bs \\b ff \\f" + q + ", " + q + "\\u0000\\u001f\\u007f" + q + "]"); }
-        test "unicode" { survives_writing("{" + q + "\\u00e9t\\u00e9" + q + ": " + q + "\\u4e2d\\u6587 \\ud83d\\ude00" + q + "}"); }
-        test "empty containers" { survives_writing("[[], {}, [[]], [{}], {" + q + "x" + q + ": {}}]"); }
-        test "odd names" { survives_writing("{" + q + q + ": 1, " + q + " " + q + ": 2, " + q + "a.b[0]" + q + ": 3, " + q + "\\n" + q + ": 4}"); }
-        test "numbers" { survives_writing("[0.1, 0.2, 0.30000000000000004, 3.141592653589793, 2.718281828459045, 1.7976931348623157e308, 5e-324, 9007199254740993, -0.000001]"); }
+        test "parse, write, parse again" {
+            survives_writing("[null, true, false, 0, -1, 2.5, 1e300, 1e-300, 123456789.125, " + q + "text" + q + "]", "scalars");
+            survives_writing("{" + q + "a" + q + ": {" + q + "b" + q + ": {" + q + "c" + q + ": [1, [2, [3, {" + q + "d" + q + ": null}]]]}}, " + q + "e" + q + ": []}", "nested");
+            survives_writing("[" + q + "quote \\" + q + " back \\\\ slash \\/ nl \\n tab \\t cr \\r bs \\b ff \\f" + q + ", " + q + "\\u0000\\u001f\\u007f" + q + "]", "escapes");
+            survives_writing("{" + q + "\\u00e9t\\u00e9" + q + ": " + q + "\\u4e2d\\u6587 \\ud83d\\ude00" + q + "}", "unicode");
+            survives_writing("[[], {}, [[]], [{}], {" + q + "x" + q + ": {}}]", "empty containers");
+            survives_writing("{" + q + q + ": 1, " + q + " " + q + ": 2, " + q + "a.b[0]" + q + ": 3, " + q + "\\n" + q + ": 4}", "odd names");
+            survives_writing("[0.1, 0.2, 0.30000000000000004, 3.141592653589793, 2.718281828459045, 1.7976931348623157e308, 5e-324, 9007199254740993, -0.000001]", "numbers");
+        }
 
         // through a file
         tests "file" {

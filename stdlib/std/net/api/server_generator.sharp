@@ -11,10 +11,10 @@ import ( std.io, std.generate )
  *      def repos(name: string, @query("per_page") count: _int64) : list<repo> { ... }
  *
  *      into.GET("/users/{name}/repos") {
- *          sharp_api_0 : std#string = it.path("name");
- *          sharp_api_1 : _int64 = std.net.api#api_server.number(std.net.api#api_server.query(it, "per_page"), "per_page");
- *          sharp_api_answer := repos(sharp_api_0, sharp_api_1);
- *          sharp_api_out := new std.data#json_output();
+ *          __arg_0 : std#string = it.path("name");
+ *          __arg_1 : _int64 = std.net.api#api_server.number(std.net.api#api_server.query(it, "per_page"), "per_page");
+ *          __answer := repos(__arg_0, __arg_1);
+ *          __out := new std.data#json_output();
  *          ...
  *      };
  *
@@ -25,10 +25,10 @@ import ( std.io, std.generate )
  * A route with `@rate_limit` (or in a class or interface that has one) gets, in front of everything else
  * (the guards too), a check of its limit: rate_limiting.admit answers 429 itself when the call is over it.
  *
- *      sharp_api_limits_0 : std.net.api#rate_limiting = std.net.api#rate_limiting.of(into);
- *      sharp_api_rate_0 : std.net.api#rate_route = std.net.api#rate_route.make("todo_add", 100, 3600000, { it -> ... });
+ *      __limits_0 : std.net.api#rate_limiting = std.net.api#rate_limiting.of(into);
+ *      __rate_0 : std.net.api#rate_route = std.net.api#rate_route.make("todo_add", 100, 3600000, { it -> ... });
  *      into.POST("/todos") {
- *          if(!sharp_api_limits_0.admit(it, sharp_api_rate_0)) { return; }
+ *          if(!__limits_0.admit(it, __rate_0)) { return; }
  *          ...
  */
 class server_generator base generator<server> {
@@ -43,17 +43,14 @@ class server_generator base generator<server> {
     override def write(target: declared, code: generated_code) {
         settings := target.find<server>();
         if(settings == null) { return; }
-        if(target.kind != "class" && target.kind != "interface") {
-            code.error(target, "@server goes in front of a class or an interface; `" + target.name + "` is a " + target.kind);
-            return;
-        }
+        // (that the target is a class or an interface, the annotation's `on class, interface` saw to)
         if(target.type_parameters.size() > 0) {
             code.error(target, "@server does not go on a " + target.kind + " with type parameters (`" + target.name + "<" + target.type_parameters.at(0) + ">`)");
             return;
         }
         for_interface : bool = target.kind == "interface";
         callee : string = "";
-        if(for_interface) { callee = "sharp_api_does."; }
+        if(for_interface) { callee = "__does."; }
 
         // ---- what stands in front of every route
         prefix : string = settings!!.prefix;
@@ -103,10 +100,10 @@ class server_generator base generator<server> {
             code.add(`
                 /** written by std.net.api#server_generator for \`@server interface ${target.name}\`: the server that asks an object of the interface */
                 class $class_name base $HOST {
-                    private sharp_api_does : ${target.full_name};
+                    private __does : ${target.full_name};
 
                     $class_name(does: ${target.full_name}) {
-                        sharp_api_does = does;
+                        __does = does;
                         server().processes = $processes;
                         server().workers = $threads;
                         routes(server());
@@ -125,83 +122,61 @@ class server_generator base generator<server> {
             code.error(target, "@server(name: ...) names the class written for an interface; `" + target.name + "` is a class, and is the server itself");
             return;
         }
-        if(target.is_stable) {
-            code.error(target, "@server adds the routes to the class, and `" + target.name + "` is stable: nothing can be added to it");
-            return;
-        }
-        foreach(taken in new string[] { "routes", "host", "serve", "start", "stop", "before", "after", "rate_limits", "sharp_api_host" }) {
-            if(target.has_member(taken)) {
-                code.error(target, "@server writes `" + taken + "` for `" + target.name + "`, which has a `" + taken + "` of its own");
-                return;
+        if(target.refuse_stable(code, "@server", "the routes")) { return; }
+        if(target.refuse_names_taken(code, "@server", new string[] { "routes", "host", "serve", "start", "stop", "before", "after", "rate_limits" })) { return; }
+        host_field : string = target.internal_name("api_host");       // the field that keeps the server behind the class
+        code.add_to(target, "std.net.api#server_generator", `
+            private $host_field : $HOST? = null;
+
+            /** the routes of this class, added to a server */
+            def routes(into: std.net#http_server) {
+                ${generated_code.lines(routes)}
             }
-        }
-        code.add(`
-            /** written by std.net.api#server_generator for \`@server class ${target.name}\` */
-            mutate ${target.name} {
-                private sharp_api_host : $HOST? = null;
 
-                /** the routes of this class, added to a server */
-                def routes(into: std.net#http_server) {
-                    ${generated_code.lines(routes)}
+            /** the server behind this object, with its routes */
+            def host() : $HOST {
+                if($host_field == null) {
+                    __made := new $HOST();
+                    __made.server().processes = $processes;
+                    __made.server().workers = $threads;
+                    routes(__made.server());
+                    $host_field = __made;
                 }
-
-                /** the server behind this object, with its routes */
-                def host() : $HOST {
-                    if(sharp_api_host == null) {
-                        sharp_api_made := new $HOST();
-                        sharp_api_made.server().processes = $processes;
-                        sharp_api_made.server().workers = $threads;
-                        routes(sharp_api_made.server());
-                        sharp_api_host = sharp_api_made;
-                    }
-                    return sharp_api_host!!;
-                }
-
-                /** serve and wait: returns when stop() is called */
-                def serve(port: _int64) { host().serve(port); }
-                /** serve in the background and return the port (0: any free port) */
-                def start(port: _int64) : _int64 { return host().start(port); }
-                def stop() { host().stop(); }
-                /** runs before every route; when it answers, the function is not called */
-                def before(hook: (std.net#http_exchange)()) { host().before(hook); }
-                /** runs after every route, the answer still open to change */
-                def after(hook: (std.net#http_exchange)()) { host().after(hook); }
-                /** the rate limits of this server: where the counts are kept, the proxies it trusts (std.net.api#rate_limiting) */
-                def rate_limits() : std.net.api#rate_limiting { return host().rate_limits(); }
+                return $host_field!!;
             }
+
+            /** serve and wait: returns when stop() is called */
+            def serve(port: _int64) { host().serve(port); }
+            /** serve in the background and return the port (0: any free port) */
+            def start(port: _int64) : _int64 { return host().start(port); }
+            def stop() { host().stop(); }
+            /** runs before every route; when it answers, the function is not called */
+            def before(hook: (std.net#http_exchange)()) { host().before(hook); }
+            /** runs after every route, the answer still open to change */
+            def after(hook: (std.net#http_exchange)()) { host().after(hook); }
+            /** the rate limits of this server: where the counts are kept, the proxies it trusts (std.net.api#rate_limiting) */
+            def rate_limits() : std.net.api#rate_limiting { return host().rate_limits(); }
         `);
     }
 
     /** one function as a route; "" for a function of a class that is none; null when it cannot be written (said with code.error) */
     private def route_written(target: declared, function: declared_function, callee: string, must_be_one: bool, prefix: string,
                               for_all: list<written_function>, for_every: rate_limit?, every_config: written_function?, code: generated_code) : string? {
-        where : string = "`" + target.name + "." + function.name + "`";
+        where : string = target.describe(function);
 
         // ---- which request
-        method : string = "";
-        route : string = "";
-        verbs : _int64 = 0;
-        of_get := function.find<GET>();
-        if(of_get != null) { method = "GET"; route = of_get!!.route; verbs++; }
-        of_post := function.find<POST>();
-        if(of_post != null) { method = "POST"; route = of_post!!.route; verbs++; }
-        of_put := function.find<PUT>();
-        if(of_put != null) { method = "PUT"; route = of_put!!.route; verbs++; }
-        of_patch := function.find<PATCH>();
-        if(of_patch != null) { method = "PATCH"; route = of_patch!!.route; verbs++; }
-        of_delete := function.find<DELETE>();
-        if(of_delete != null) { method = "DELETE"; route = of_delete!!.route; verbs++; }
-        of_head := function.find<HEAD>();
-        if(of_head != null) { method = "HEAD"; route = of_head!!.route; verbs++; }
-        if(verbs == 0) {
+        request := api_generator.request_of(function);
+        if(request.count == 0) {
             if(!must_be_one) { return ""; }
             code.error(target, where + " does not say which request it is: put @GET(\"/route\"), @POST, @PUT, @PATCH, @DELETE or @HEAD in front of it");
             return null;
         }
-        if(verbs > 1) {
+        if(request.count > 1) {
             code.error(target, where + " has more than one of @GET, @POST, @PUT, @PATCH, @DELETE, @HEAD: a function is one request");
             return null;
         }
+        method : string = request.method;
+        route : string = request.route;
         if(io_strings.starts_with(route, "http://") || io_strings.starts_with(route, "https://")) {
             code.error(target, "the route of " + where + " is a whole address (`" + route + "`): a server answers routes of its own, like `/users/{name}`");
             return null;
@@ -237,8 +212,8 @@ class server_generator base generator<server> {
             if(rate_buckets.index_of(bucket) < 0) { rate_buckets.add(bucket); rate_rules.add(rule_text); }
             config_text : string = "std.net.api#no_rate_config";
             if(config_in_use != null) { config_text = config_in_use!!.reference(); }
-            rate_name : string = "sharp_api_rate_" + rate_places;
-            limits_name : string = "sharp_api_limits_" + rate_places;
+            rate_name : string = "__rate_" + rate_places;
+            limits_name : string = "__limits_" + rate_places;
             rate_places++;
             rate_setup = `
                 $limits_name : std.net.api#rate_limiting = std.net.api#rate_limiting.of(into);
@@ -257,7 +232,7 @@ class server_generator base generator<server> {
         }
         place_of_guard : _int64 = 0;
         foreach(one in asked) {
-            held_guard : string = "sharp_api_guard_" + place_of_guard;
+            held_guard : string = "__guard_" + place_of_guard;
             place_of_guard++;
             // (the full name, so that it is found from any class the code is written into; the message says it as written)
             lines.add(`
@@ -272,13 +247,13 @@ class server_generator base generator<server> {
         has_form : bool = false;
         place : _int64 = 0;
         foreach(parameter in function.parameters) {
-            what : string = "the parameter `" + parameter.name + "` of " + where;
+            what : string = target.describe(parameter, function);
             if(!parameter.type.is_known) {
                 code.error(target, what + " has no type");
                 return null;
             }
             type : declared_type = parameter.type;
-            held : string = "sharp_api_" + place;
+            held : string = "__arg_" + place;
             place++;
             if(handed.size() > 0) { handed.append(", "); }
 
@@ -424,7 +399,7 @@ class server_generator base generator<server> {
                                    + "a list of those, string, std.data#json_value, or nothing");
                 return null;
             }
-            lines.add(`sharp_api_answer := $call;`);
+            lines.add(`__answer := $call;`);
             lines.add(written);
         }
 
@@ -502,7 +477,7 @@ class server_generator base generator<server> {
             return `
                 $held : ${api_generator.whole_name(type)}? = null;
                 try { $held = ${api_generator.whole_name(type)}.from_json(it.body_text()); }
-                catch(sharp_api_bad: std.data#json_exception) { throw $HOST.bad_body(sharp_api_bad); }
+                catch(__bad: std.data#json_exception) { throw $HOST.bad_body(__bad); }
             `;
         }
         item := api_generator.item_of(type);
@@ -516,48 +491,48 @@ class server_generator base generator<server> {
                 while(${held}_from.next_item()) { ${held}_items.add(${api_generator.whole_name(item!!)}.read_json(${held}_from)); }
                 ${held}_from.finish();
                 $held = ${held}_items;
-            } catch(sharp_api_bad: std.data#json_exception) { throw $HOST.bad_body(sharp_api_bad); }
+            } catch(__bad: std.data#json_exception) { throw $HOST.bad_body(__bad); }
         `;
     }
 
-    /** the statements that answer with `sharp_api_answer`; "" for a type that cannot be given back */
+    /** the statements that answer with `__answer`; "" for a type that cannot be given back */
     private def answer_written(type: declared_type) : string {
         if(type.is_array) { return ""; }
-        if(type.is_text && !type.is_nullable) { return `it.text(sharp_api_answer);`; }
-        if(type.class_name == "std.data#json_value" && !type.is_nullable) { return `it.json(sharp_api_answer);`; }
+        if(type.is_text && !type.is_nullable) { return `it.text(__answer);`; }
+        if(type.class_name == "std.data#json_value" && !type.is_nullable) { return `it.json(__answer);`; }
         if(api_generator.has_json(type)) {
             if(type.is_nullable) {
                 return `
-                    if(sharp_api_answer == null) { throw $HOST.missing(); }
-                    $HOST.answer_json(it, sharp_api_answer!!.to_json());
+                    if(__answer == null) { throw $HOST.missing(); }
+                    $HOST.answer_json(it, __answer!!.to_json());
                 `;
             }
-            return `$HOST.answer_json(it, sharp_api_answer.to_json());`;
+            return `$HOST.answer_json(it, __answer.to_json());`;
         }
         item := api_generator.item_of(type);
         if(item == null || type.is_nullable || item!!.is_nullable || item!!.is_array) { return ""; }
         write : string = "";
-        if(api_generator.has_json(item!!)) { write = `sharp_api_item.write_json(sharp_api_out);`; }
-        else if(item!!.is_text) { write = `sharp_api_out.text(sharp_api_item);`; }
-        else if(item!!.is_number) { write = `sharp_api_out.number(sharp_api_item);`; }
-        else if(item!!.is_bool) { write = `sharp_api_out.flag(sharp_api_item);`; }
+        if(api_generator.has_json(item!!)) { write = `__item.write_json(__out);`; }
+        else if(item!!.is_text) { write = `__out.text(__item);`; }
+        else if(item!!.is_number) { write = `__out.number(__item);`; }
+        else if(item!!.is_bool) { write = `__out.flag(__item);`; }
         else { return ""; }
         // a list of objects of a class with @json: the VM writes the whole array in one call when it can
         native_list : string = "null";
-        if(api_generator.has_json(item!!)) { native_list = `${api_generator.whole_name(item!!)}.sharp_json_list(sharp_api_answer)`; }
+        if(api_generator.has_json(item!!)) { native_list = `${api_generator.whole_name(item!!)}.__json_list(__answer)`; }
         return `
-            sharp_api_text : std#string? = $native_list;
-            if(sharp_api_text != null) {
-                $HOST.answer_json(it, sharp_api_text!!);
+            __text : std#string? = $native_list;
+            if(__text != null) {
+                $HOST.answer_json(it, __text!!);
             } else {
-                sharp_api_out := new std.data#json_output();
-                sharp_api_out.begin_array();
-                foreach(sharp_api_item in sharp_api_answer) {
-                    sharp_api_out.next_item();
+                __out := new std.data#json_output();
+                __out.begin_array();
+                foreach(__item in __answer) {
+                    __out.next_item();
                     $write
                 }
-                sharp_api_out.end_array();
-                $HOST.answer_json(it, sharp_api_out.build());
+                __out.end_array();
+                $HOST.answer_json(it, __out.build());
             }
         `;
     }

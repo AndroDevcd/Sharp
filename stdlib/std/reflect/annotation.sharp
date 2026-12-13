@@ -3,7 +3,7 @@ mod std.reflect;
 import ( std.io )
 
 /**
- * ANNOTATIONS: a name with a few values, put on a class, a field, a function or a parameter
+ * ANNOTATIONS: a name with a few values, put on a class, an interface, an enum, a field, a function or a parameter
  *
  *      annotation ignore on field
  *      annotation json(name: string = "", optional: bool = false)
@@ -103,6 +103,8 @@ class annotation : annotation_values {
     static const on_function : _int64 = 4;
     static const on_test : _int64 = 8;          // a `test "..." { }`: read by the running test (std.testing's current_test())
     static const on_param : _int64 = 16;        // a parameter of a function or a constructor (parameter_info)
+    static const on_interface : _int64 = 64;    // (32 is the compiler's own: what an annotation carries)
+    static const on_enum : _int64 = 128;
 
     private _placed_on : _int64;
 
@@ -111,7 +113,11 @@ class annotation : annotation_values {
         _placed_on = places;
     }
 
-    /** may this annotation be put on a class (on_class), a field (on_field), a function (on_function), a test (on_test), a parameter (on_param)? */
+    /**
+     * May this annotation be put on a class (on_class), an interface (on_interface), an enum (on_enum), a field (on_field),
+     * a function (on_function), a test (on_test), a parameter (on_param)? `on class` is classes alone: an interface and an
+     * enum are places of their own.
+     */
     def goes_on(place: _int64) : bool {
         return _placed_on == 0 || (_placed_on & place) != 0;
     }
@@ -142,9 +148,10 @@ class annotation_guard { }
 /**
  * The lists themselves, for class_info, field_info, function_info and
  * parameter_info (and for the start-up code the compiler writes). A list is
- * named the way the VM names it: kind 1 and a class, kind 2 with a class and
- * a field's place in it, kind 4 and a function, kind 16 with a function and a
- * parameter's place in it.
+ * named the way the VM names it: kind 1 and a class (an interface and an enum
+ * are classes to the VM: one list, kind 1, for all three), kind 2 with a class
+ * and a field's place in it, kind 4 and a function, kind 16 with a function
+ * and a parameter's place in it.
  *
  * WHAT A LIST HOLDS is what was PUT ON: written in the source, or handed to
  * annotate. What those carry is never copied into it - it is followed each
@@ -197,10 +204,13 @@ class annotation_lists {
     /**
      * Put one on, checked.
      *
+     * @param place     where it is put, for the annotation's `on` (annotation.on_class ...): the kind of the list for
+     *                  everything but an interface and an enum, whose list is a class's (kind 1)
+     * @param kind      the list, as the VM names it (1, 2, 4, 16)
      * @param owner_id  the class the annotated thing is, or is part of (-1: a function of no class)
      * @param what      "the field `app#user.name`": for the messages
      */
-    static def add(kind: _int64, a: _int64, b: _int64, note: annotation, owner_id: _int64, what: string) {
+    static def add(place: _int64, kind: _int64, a: _int64, b: _int64, note: annotation, owner_id: _int64, what: string) {
         note_class : _int64 = reflect_vm.class_of(note)[1];
         note_name : string = reflect_vm.text(1, note_class, 0);
         // (the class every annotation extends is the one above the annotation's own: it has no number of its own to ask for)
@@ -211,8 +221,8 @@ class annotation_lists {
                                                   + "its declaration, and is not changed while the program runs");
             }
         }
-        if(!note.goes_on(kind)) {
-            throw new illegal_state_exception("the annotation `" + note_name + "` does not go on " + place_name(kind)
+        if(!note.goes_on(place)) {
+            throw new illegal_state_exception("the annotation `" + note_name + "` does not go on " + place_name(place)
                                               + ": it cannot be put on " + what);
         }
 
@@ -363,10 +373,12 @@ class annotation_lists {
         return null;
     }
 
-    private static def place_name(kind: _int64) : string {
-        if(kind == annotation.on_class) { return "a class"; }
-        if(kind == annotation.on_field) { return "a field"; }
-        if(kind == annotation.on_param) { return "a parameter"; }
+    private static def place_name(place: _int64) : string {
+        if(place == annotation.on_class) { return "a class"; }
+        if(place == annotation.on_interface) { return "an interface"; }
+        if(place == annotation.on_enum) { return "an enum"; }
+        if(place == annotation.on_field) { return "a field"; }
+        if(place == annotation.on_param) { return "a parameter"; }
         return "a function";
     }
 }

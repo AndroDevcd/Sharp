@@ -353,10 +353,12 @@ tests "suite.library.crypto2.hashes" {
         }
         expect(shake256.hex_of(all, 64)).should_be("bef8db39a4a53804c95044a350bba21ff2686629a9e6642f0a12498656bdb975b03ee90db1c88e6d129f7a0499095b50a9283ee68f3cd55220e41cdd6d1ac7b2");
     }
-    test "blake2b: abc with 1 bytes" { expect(to_hex(blake2b.bytes_of("abc".data, 1))).should_be("6b"); }
-    test "blake2b: abc with 16 bytes" { expect(to_hex(blake2b.bytes_of("abc".data, 16))).should_be("cf4ab791c62b8d2b2109c90275287816"); }
-    test "blake2b: abc with 20 bytes" { expect(to_hex(blake2b.bytes_of("abc".data, 20))).should_be("384264f676f39536840523f284921cdc68b6846b"); }
-    test "blake2b: abc with 64 bytes" { expect(to_hex(blake2b.bytes_of("abc".data, 64))).should_be("ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923"); }
+    test "blake2b: abc at every output size" {
+        expect(to_hex(blake2b.bytes_of("abc".data, 1))).named("blake2b: abc with 1 bytes").should_be("6b");
+        expect(to_hex(blake2b.bytes_of("abc".data, 16))).named("blake2b: abc with 16 bytes").should_be("cf4ab791c62b8d2b2109c90275287816");
+        expect(to_hex(blake2b.bytes_of("abc".data, 20))).named("blake2b: abc with 20 bytes").should_be("384264f676f39536840523f284921cdc68b6846b");
+        expect(to_hex(blake2b.bytes_of("abc".data, 64))).named("blake2b: abc with 64 bytes").should_be("ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923");
+    }
     test "blake2b: keyed with a key of 1 bytes, a message of 77" {
         key := new _int8[1];
         for(i : _int64 = 0; i < 1; i++) { key[i] = (i * 11 + 5) & 0xFF; }
@@ -378,10 +380,12 @@ tests "suite.library.crypto2.hashes" {
     }
     test "blake2b: a key that is too long is refused" { expect_throws<crypto_exception>() { new blake2b(64, new _int8[65]); }; }
     test "blake2b: default size" { expect(sizeof(new blake2b().bytes())).should_be(64); }
-    test "blake2s: abc with 1 bytes" { expect(to_hex(blake2s.bytes_of("abc".data, 1))).should_be("0d"); }
-    test "blake2s: abc with 16 bytes" { expect(to_hex(blake2s.bytes_of("abc".data, 16))).should_be("aa4938119b1dc7b87cbad0ffd200d0ae"); }
-    test "blake2s: abc with 20 bytes" { expect(to_hex(blake2s.bytes_of("abc".data, 20))).should_be("5ae3b99be29b01834c3b508521ede60438f8de17"); }
-    test "blake2s: abc with 32 bytes" { expect(to_hex(blake2s.bytes_of("abc".data, 32))).should_be("508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982"); }
+    test "blake2s: abc at every output size" {
+        expect(to_hex(blake2s.bytes_of("abc".data, 1))).named("blake2s: abc with 1 bytes").should_be("0d");
+        expect(to_hex(blake2s.bytes_of("abc".data, 16))).named("blake2s: abc with 16 bytes").should_be("aa4938119b1dc7b87cbad0ffd200d0ae");
+        expect(to_hex(blake2s.bytes_of("abc".data, 20))).named("blake2s: abc with 20 bytes").should_be("5ae3b99be29b01834c3b508521ede60438f8de17");
+        expect(to_hex(blake2s.bytes_of("abc".data, 32))).named("blake2s: abc with 32 bytes").should_be("508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982");
+    }
     test "blake2s: keyed with a key of 1 bytes, a message of 77" {
         key := new _int8[1];
         for(i : _int64 = 0; i < 1; i++) { key[i] = (i * 11 + 5) & 0xFF; }

@@ -1,0 +1,79 @@
+mod soak.shared;
+
+/**
+ * Times in microseconds, counted in buckets of 8 to each doubling (so a figure read back is at most 12.5% above the true
+ * one). A worker only ever adds to its own counts; the reporter reads them and subtracts what it read the last time,
+ * which gives the window: no lock between them.
+ */
+class time_histogram {
+    static const BUCKETS : _int64 = 8 * 28;
+
+    counts : _int64[] = new _int64[BUCKETS];
+
+    static def bucket_of(micros: _int64) : _int64 {
+        if(micros < 16) { return micros < 0 ? 0 : micros; }
+        high : _int64 = 0;
+        rest : _int64 = micros;
+        while(rest > 1) { rest = rest >> 1; high++; }
+        index : _int64 = high * 8 + ((micros >> (high - 3)) & 7) - 16;
+        if(index >= BUCKETS) { return BUCKETS - 1; }
+        return index;
+    }
+
+    /** the largest time (microseconds) that falls in bucket `index` */
+    static def upper_bound(index: _int64) : _int64 {
+        if(index < 16) { return index; }
+        shifted : _int64 = index + 16;
+        high : _int64 = shifted / 8;
+        part : _int64 = shifted % 8;
+        return ((8 + part + 1) << (high - 3)) - 1;
+    }
+
+    def add(micros: _int64) {
+        counts[bucket_of(micros)]++;
+    }
+
+    def copy() : time_histogram {
+        made := new time_histogram();
+        for(i : _int64 = 0; i < BUCKETS; i++) { made.counts[i] = counts[i]; }
+        return made;
+    }
+
+    /** the counts in `now` that `before` did not have: a time_histogram of the window between them */
+    static def window(now: time_histogram, before: time_histogram) : time_histogram {
+        made := new time_histogram();
+        for(i : _int64 = 0; i < BUCKETS; i++) {
+            difference : _int64 = now.counts[i] - before.counts[i];
+            made.counts[i] = difference < 0 ? 0 : difference;
+        }
+        return made;
+    }
+
+    def total() : _int64 {
+        sum : _int64 = 0;
+        for(i : _int64 = 0; i < BUCKETS; i++) { sum += counts[i]; }
+        return sum;
+    }
+
+    /** the time (milliseconds) under which `share` of a thousand of the times fall: 500 is the median, 999 the p99.9 */
+    def percentile(share: _int64) : decimal {
+        all : _int64 = total();
+        if(all == 0) { return 0; }
+        wanted : _int64 = (all * share + 999) / 1000;
+        if(wanted < 1) { wanted = 1; }
+        seen : _int64 = 0;
+        for(i : _int64 = 0; i < BUCKETS; i++) {
+            seen += counts[i];
+            if(seen >= wanted) { return upper_bound(i) / 1000.0; }
+        }
+        return upper_bound(BUCKETS - 1) / 1000.0;
+    }
+
+    /** the upper end of the highest bucket that holds anything (milliseconds) */
+    def highest() : decimal {
+        for(i : _int64 = BUCKETS - 1; i >= 0; i--) {
+            if(counts[i] > 0) { return upper_bound(i) / 1000.0; }
+        }
+        return 0;
+    }
+}

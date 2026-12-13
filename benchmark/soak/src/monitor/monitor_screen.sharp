@@ -1,0 +1,575 @@
+mod soak.monitor;
+
+import ( std, std.io, std.math, std.time, std.guikit.* )
+
+/**
+ * THE SCREEN OF THE MONITOR. A page that scrolls: the state of the run on top (running or stale, how long, the totals), the time
+ * range to look at, a chart for each thing worth watching, and the events at the bottom. It reads the files again every two seconds
+ * (soak_run.refresh reads only the bytes that were added) and builds again; each chart is made anew from the new numbers and its
+ * marks glide there.
+ *
+ * What to look for in a 24-hour run: the data sizes and the memory PLATEAU, latency stays level, the errors stay at nothing, the
+ * line "behind schedule" stays near 0, and the GC pauses stay short. A line that climbs for hours is a leak, in the server or in
+ * the library under it.
+ */
+
+/** the colours of the lines: the same one means the same thing in every chart */
+class inks {
+    static def blue() : color { return rgb(66, 133, 244); }
+    static def amber() : color { return rgb(245, 166, 35); }
+    static def green() : color { return rgb(52, 168, 83); }
+    static def red() : color { return rgb(234, 67, 53); }
+    static def violet() : color { return rgb(171, 71, 188); }
+    static def teal() : color { return rgb(0, 172, 193); }
+    static def orange() : color { return rgb(255, 112, 67); }
+    static def grey() : color { return rgb(130, 148, 160); }
+}
+
+class soak_screen base composable {
+    shown := state(0);                      // the time range: 0 last 15 minutes, 1 last hour, 2 last 6 hours, 3 everything
+    tick := state(0);                       // changed at every look at the files: the screen is built again
+    dark := state(1);
+
+    run : soak_run;
+    /** the clock the stale rule uses: milliseconds since 1970; 0 is the real one (a test sets it) */
+    fixed_now : _int64 = 0;
+    private status_words : string = "";
+
+    soak_screen(folder: string) {
+        run = new soak_run(folder);
+        run.refresh();
+        every(2) {
+            // built again only when there is something new to show: a line came, or the words of the status changed
+            // (a stale run counts its seconds) - a day-long window at rest uses next to no processor
+            came : bool = run.refresh();
+            words : string = run_status.words(run.status(now()), run.newest_t(), now());
+            if(came || words != status_words) {
+                status_words = words;
+                tick.value += 1;
+            }
+        };
+    }
+
+    def now() : _int64 {
+        if(fixed_now > 0) { return fixed_now; }
+        return system_clock.instance.millis() as _int64;
+    }
+
+    /** the milliseconds the chosen range shows (0: all) */
+    def range_ms() : _int64 {
+        if(shown.value == 0) { return 15 * 60 * 1000; }
+        if(shown.value == 1) { return 60 * 60 * 1000; }
+        if(shown.value == 2) { return 6 * 60 * 60 * 1000; }
+        return 0;
+    }
+
+    override def build() : element {
+        numbers : _int64 = tick.value;      // read: this screen is built again at every look at the files
+        return lazy_column(modifier().fill().tag("page")) {
+            item { header(); };
+            item { range_row(); };
+            item { charts(); };
+            item { actions_card(); };
+            item { events_card(); };
+        };
+    }
+
+    // ================================================================ the top
+
+    def header() {
+        status : _int64 = run.status(now());
+        newest : _int64 = run.newest_t();
+        light := run.latest_load();
+        machine := run.latest_server();
+        column(modifier().fill_width().padding(16, 12)) {
+            row(modifier().fill_width()) {
+                text("Soak run").size(24).bold();
+                gap(12);
+                text(run_status.words(status, newest, now()), modifier().tag("status").padding(12, 5).background(status_colour(status)).corner(8)).bold().color(rgb(255, 255, 255));
+                spacer();
+                button(dark.value == 1 ? "Light" : "Dark", modifier().tag("theme")) {
+                    dark.value = dark.value == 1 ? 0 : 1;
+                    gui.use_theme(dark.value == 1 ? theme.dark() : theme.light());
+                }.outline();
+            }.gap(8);
+            text(run.folder, modifier().tag("folder")).dim().size(12);
+            if(run.skipped > 0) { text("" + run.skipped + " lines could not be read and were skipped", modifier().tag("skipped")).color(inks.amber()).size(12); }
+
+            if(light != null) {
+                l := light!!;
+                row(modifier().fill_width()) {
+                    stat("elapsed", duration_text(l.elapsed as _int64), "elapsed");
+                    stat("phase", l.phase, "phase");
+                    stat("rate / target", chart_text.number(l.rate) + " / " + chart_text.number(l.target), "rate");
+                    stat("sent", chart_text.number(l.sent), "sent");
+                    stat("ok", chart_text.number(l.ok), "ok");
+                    stat("failed", chart_text.number(l.failed), "failed", l.failed > 0 ? inks.red() : inks.green());
+                    stat("timeouts", chart_text.number(l.timeouts), "timeouts", l.timeouts > 0 ? inks.red() : inks.green());
+                    stat("wrong answers", chart_text.number(l.wrong), "wrong", l.wrong > 0 ? inks.red() : inks.green());
+                }.gap(8);
+                actions_row(l);
+            } else {
+                text("no load.jsonl yet", modifier().tag("no_load")).dim();
+            }
+            if(machine != null) {
+                m := machine!!;
+                row(modifier().fill_width()) {
+                    stat("server up", duration_text(m.up as _int64), "server_up");
+                    stat("memory", chart_text.number(m.memory_mb) + " MB (" + chart_text.number(m.pressure * 100) + "%)", "memory");
+                    stat("requests", chart_text.number(m.requests), "requests");
+                    stat("server errors", chart_text.number(m.errors), "server_errors", m.errors > 0 ? inks.red() : inks.green());
+                    stat("users", chart_text.number(m.users), "users");
+                    stat("posts", chart_text.number(m.posts), "posts");
+                    stat("sessions", chart_text.number(m.sessions), "sessions");
+                }.gap(8);
+            } else {
+                text("no server.jsonl yet", modifier().tag("no_server")).dim();
+            }
+        }.gap(8);
+    }
+
+    static def status_colour(status: _int64) : color {
+        if(status == run_status.RUNNING) { return rgb(46, 150, 80); }
+        if(status == run_status.STALE) { return rgb(200, 50, 45); }
+        return rgb(110, 125, 135);
+    }
+
+    def stat(name: string, value: string, tag: string) {
+        card(modifier().padding(10, 8).grow(1)) {
+            text(name).dim().size(12);
+            text(value, modifier().tag(tag)).size(18).bold();
+        }.gap(2);
+    }
+
+    def stat(name: string, value: string, tag: string, ink: color) {
+        card(modifier().padding(10, 8).grow(1)) {
+            text(name).dim().size(12);
+            text(value, modifier().tag(tag)).size(18).bold().color(ink);
+        }.gap(2);
+    }
+
+    /** the window's count of each action: "feed 4,200   post 310 ..." */
+    def actions_row(l: load_sample) {
+        names := l.actions.keys();
+        if(names.size() == 0) { return; }
+        said : string = "";
+        for(i : _int64 = 0; i < names.size(); i++) {
+            said = said + (i > 0 ? "    " : "") + names.at(i) + " " + chart_text.number(l.actions.at_or_default(names.at(i), 0));
+        }
+        text("last window: " + said, modifier().tag("actions")).dim().size(12);
+    }
+
+    def range_row() {
+        row(modifier().fill_width().padding(16, 4)) {
+            text("Show").dim();
+            radio("last 15 minutes", shown, 0, modifier().tag("range_15m"));
+            radio("last hour", shown, 1, modifier().tag("range_1h"));
+            radio("last 6 hours", shown, 2, modifier().tag("range_6h"));
+            radio("everything", shown, 3, modifier().tag("range_all"));
+        }.gap(16);
+    }
+
+    // ================================================================ the charts
+
+    def charts() {
+        if(run.last_t() == 0) {
+            text("waiting for the first line of server.jsonl or load.jsonl ...", modifier().tag("waiting").padding(16)).dim();
+            return;
+        }
+        places := run.timeline_for(range_ms());
+        origin : _int64 = run.first_t();
+        exact := places.names(origin, places.count);    // a word for every place: the chart picks the ones that fit
+        grid(2, modifier().fill_width().padding(16, 4)) {
+            throughput(places, exact);
+            latency(places, exact);
+            errors(places, exact);
+            if(run.has_status()) { status_codes(places, exact); }
+            memory(places, exact);
+            pauses(places, exact);
+            collections(places, exact);
+            threads(places, exact);
+            cpu(places, exact);
+            accounts(places, exact);
+            content(places, exact);
+            behind(places, exact);
+            if(run.has_own()) {
+                own_memory(places, exact);
+                own_cpu(places, exact);
+            }
+        }.gap(12);
+    }
+
+    /** the box of a chart: the same key every time, so a rebuild keeps the chart and its marks glide */
+    def chart_box(name: string) : modifier {
+        return modifier().fill_width().height(210).key(name).tag(name);
+    }
+
+    def card_of(title: string, latest: string, tag: string, drawing: ()()) {
+        card(modifier().padding(12).grow(1).tag("card_" + tag)) {
+            text(title).bold();
+            text(latest, modifier().tag("now_" + tag)).dim().size(13);
+            drawing();
+        }.gap(4);
+    }
+
+    def throughput(places: timeline, exact: string[]) {
+        made := run.load_series(places, { s: load_sample -> return s.rate; }, how_to_join.MEAN, how_to_join.ZERO);
+        aim := run.load_series(places, { s: load_sample -> return s.target; }, how_to_join.MEAN, how_to_join.HOLD);
+        served := run.server_series(places, { s: server_sample -> return s.requests_in / s.window_s; }, how_to_join.MEAN, how_to_join.ZERO);
+        latest : string = "";
+        l := run.latest_load();
+        if(l != null) { latest = chart_text.number(l!!.rate) + " / s"; }
+        card_of("Throughput (requests per second)", latest, "throughput") {
+            chart(chart_box("throughput")) {
+                line("completed", made).color(inks.blue()).thickness(2);
+                line("target", aim).color(inks.amber()).thickness(1).dashed();
+                line("server counted", served).color(inks.teal()).thickness(1);
+                x_axis(exact);
+                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v); };
+                grid_lines().dashed();
+                legend().bottom().sign(LEGEND_LINE);
+                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+            };
+        };
+    }
+
+    def latency(places: timeline, exact: string[]) {
+        p50 := run.load_series(places, { s: load_sample -> return soak_run.log_ms(s.p50); }, how_to_join.MAX, how_to_join.HOLD);
+        p99 := run.load_series(places, { s: load_sample -> return soak_run.log_ms(s.p99); }, how_to_join.MAX, how_to_join.HOLD);
+        p999 := run.load_series(places, { s: load_sample -> return soak_run.log_ms(s.p999); }, how_to_join.MAX, how_to_join.HOLD);
+        worst := run.load_series(places, { s: load_sample -> return soak_run.log_ms(s.max); }, how_to_join.MAX, how_to_join.HOLD);
+        own : bool = run.has_server_latency();
+        server_p50 := run.server_series(places, { s: server_sample -> return soak_run.log_known(s.srv_p50); }, how_to_join.MAX, how_to_join.HOLD);
+        server_p99 := run.server_series(places, { s: server_sample -> return soak_run.log_known(s.srv_p99); }, how_to_join.MAX, how_to_join.HOLD);
+        latest : string = "";
+        l := run.latest_load();
+        if(l != null) { latest = "client p50 " + chart_text.number(l!!.p50) + "   p99 " + chart_text.number(l!!.p99) + "   p99.9 " + chart_text.number(l!!.p999) + " ms"; }
+        m := run.latest_server();
+        if(own && m != null) { latest = latest + "    server p50 " + chart_text.number(m!!.srv_p50) + "   p99 " + chart_text.number(m!!.srv_p99) + " ms"; }
+        card_of(own ? "Latency (ms, log scale): the client's solid, the server's own dashed" : "Latency (milliseconds, log scale)", latest, "latency") {
+            chart(chart_box("latency")) {
+                line("p50", p50).color(inks.green()).thickness(2);
+                line("p99", p99).color(inks.blue()).thickness(2);
+                line("p99.9", p999).color(inks.amber()).thickness(1);
+                line("max", worst).color(inks.red()).thickness(1);
+                if(own) {
+                    line("server p50", server_p50).color(inks.green()).thickness(1).dashed();
+                    line("server p99", server_p99).color(inks.blue()).thickness(1).dashed();
+                }
+                x_axis(exact);
+                y_axis().ticks(5).format { v: decimal -> return chart_text.number(pow(10, v)) + " ms"; };
+                grid_lines().dashed();
+                legend().bottom().sign(LEGEND_LINE);
+                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; }
+                        .format { v: decimal -> return chart_text.number(pow(10, v)) + " ms"; };
+            };
+        };
+    }
+
+    def errors(places: timeline, exact: string[]) {
+        failed := run.load_series(places, { s: load_sample -> return s.failed_in; }, how_to_join.SUM, how_to_join.ZERO);
+        timeouts := run.load_series(places, { s: load_sample -> return s.timeouts_in; }, how_to_join.SUM, how_to_join.ZERO);
+        wrong := run.load_series(places, { s: load_sample -> return s.wrong_in; }, how_to_join.SUM, how_to_join.ZERO);
+        refused := run.server_series(places, { s: server_sample -> return s.errors_in; }, how_to_join.SUM, how_to_join.ZERO);
+        latest : string = "none";
+        l := run.latest_load();
+        if(l != null && l!!.failed_in + l!!.timeouts_in + l!!.wrong_in > 0) {
+            latest = "" + (l!!.failed_in + l!!.timeouts_in + l!!.wrong_in) + " in the last window";
+        }
+        card_of("Errors per window", latest, "errors") {
+            chart(chart_box("errors")) {
+                bars("failed", failed).color(inks.red());
+                bars("timeouts", timeouts).color(inks.orange());
+                bars("wrong answers", wrong).color(inks.violet());
+                line("server errors", refused).color(inks.teal()).thickness(1);
+                x_axis(exact);
+                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v); };
+                grid_lines().dashed();
+                legend().bottom().sign(LEGEND_SQUARE);
+                marker().title { i: _int64 -> return "at " + exact[i]; };
+            }.stacked();
+        };
+    }
+
+    def memory(places: timeline, exact: string[]) {
+        used := run.server_series(places, { s: server_sample -> return s.memory_mb; }, how_to_join.MAX, how_to_join.HOLD);
+        held := run.server_series(places, { s: server_sample -> return s.rss_mb < 0 ? how_to_join.NO_VALUE * 1.0 : s.rss_mb; }, how_to_join.MAX, how_to_join.HOLD);
+        latest : string = "";
+        m := run.latest_server();
+        if(m != null) { latest = chart_text.number(m!!.memory_mb) + " MB of objects"; }
+        card_of("Server memory (MB)", latest, "memory") {
+            chart(chart_box("memory")) {
+                line("objects", used).color(inks.blue()).thickness(2);
+                line("process (rss)", held).color(inks.violet()).thickness(1);
+                x_axis(exact);
+                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v) + " MB"; };
+                grid_lines().dashed();
+                legend().bottom().sign(LEGEND_LINE);
+                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+            };
+        };
+    }
+
+    def pauses(places: timeline, exact: string[]) {
+        last := run.server_series(places, { s: server_sample -> return s.gc_last_ms; }, how_to_join.MAX, how_to_join.HOLD);
+        longest := run.server_series(places, { s: server_sample -> return s.gc_longest_ms; }, how_to_join.MAX, how_to_join.HOLD);
+        worst := run.server_series(places, { s: server_sample -> return soak_run.or_unknown(s.gc_window_max_ms); }, how_to_join.MAX, how_to_join.HOLD);
+        sampled : bool = run.has_gc_window();
+        latest : string = "";
+        m := run.latest_server();
+        if(m != null) {
+            latest = "last " + chart_text.number(m!!.gc_last_ms) + "   longest ever " + chart_text.number(m!!.gc_longest_ms) + " ms";
+            if(sampled) { latest = "worst in this window " + chart_text.number(m!!.gc_window_max_ms) + "   " + latest; }
+        }
+        card_of("Collector pauses (ms)", latest, "pauses") {
+            chart(chart_box("pauses")) {
+                if(sampled) { line("worst in the window", worst).color(inks.red()).thickness(2); }
+                line("last pause", last).color(inks.amber()).thickness(1);
+                line("longest ever (all time)", longest).color(inks.grey()).thickness(1).dashed();
+                x_axis(exact);
+                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v) + " ms"; };
+                grid_lines().dashed();
+                legend().bottom().sign(LEGEND_LINE);
+                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+            };
+        };
+    }
+
+    def collections(places: timeline, exact: string[]) {
+        young := run.server_series(places, { s: server_sample -> return s.young_in; }, how_to_join.SUM, how_to_join.ZERO);
+        full := run.server_series(places, { s: server_sample -> return s.full_in; }, how_to_join.SUM, how_to_join.ZERO);
+        slow := run.server_series(places, { s: server_sample -> return soak_run.or_unknown(s.gc_slow_pauses * 1.0); }, how_to_join.SUM, how_to_join.ZERO);
+        counted : bool = run.has_slow_pauses();
+        latest : string = "";
+        m := run.latest_server();
+        if(m != null) {
+            latest = chart_text.number(m!!.gc_collections) + " so far, " + chart_text.number(m!!.gc_full) + " full";
+            if(counted) { latest = latest + "; " + chart_text.number(m!!.gc_slow_pauses) + " pauses over 10 ms in the last window"; }
+        }
+        card_of(counted ? "Collections and slow pauses per window" : "Collections per window", latest, "collections") {
+            chart(chart_box("collections")) {
+                if(counted) { bars("pauses over 10 ms", slow).color(inks.orange()); }
+                line("young", young).color(inks.green()).thickness(1);
+                line("full", full).color(inks.red()).thickness(2);
+                x_axis(exact);
+                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v); };
+                grid_lines().dashed();
+                legend().bottom().sign(LEGEND_LINE);
+                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+            };
+        };
+    }
+
+    def threads(places: timeline, exact: string[]) {
+        alive := run.server_series(places, { s: server_sample -> return s.threads * 1.0; }, how_to_join.MAX, how_to_join.HOLD);
+        files := run.server_series(places, { s: server_sample -> return s.open_files < 0 ? how_to_join.NO_VALUE * 1.0 : s.open_files * 1.0; }, how_to_join.MAX, how_to_join.HOLD);
+        latest : string = "";
+        m := run.latest_server();
+        if(m != null) { latest = "" + m!!.threads + " threads, " + (m!!.open_files < 0 ? "files not known" : "" + m!!.open_files + " files open"); }
+        card_of("Threads and open files", latest, "threads") {
+            chart(chart_box("threads")) {
+                line("threads", alive).color(inks.blue()).thickness(2);
+                line("open files", files).color(inks.orange()).thickness(1);
+                x_axis(exact);
+                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v); };
+                grid_lines().dashed();
+                legend().bottom().sign(LEGEND_LINE);
+                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+            };
+        };
+    }
+
+    def cpu(places: timeline, exact: string[]) {
+        busy := run.server_series(places, { s: server_sample -> return s.cpu_in / s.window_s * 100; }, how_to_join.MEAN, how_to_join.ZERO);
+        latest : string = "";
+        m := run.latest_server();
+        if(m != null) { latest = chart_text.number(m!!.cpu_in / m!!.window_s * 100) + " % of one core"; }
+        card_of("Server processor (percent of one core; 100 is one core busy)", latest, "cpu") {
+            chart(chart_box("cpu")) {
+                line("server", busy).color(inks.violet()).thickness(2).fill_below();
+                x_axis(exact);
+                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v) + " %"; };
+                grid_lines().dashed();
+                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+            };
+        };
+    }
+
+    def accounts(places: timeline, exact: string[]) {
+        users := run.server_series(places, { s: server_sample -> return s.users * 1.0; }, how_to_join.LAST, how_to_join.HOLD);
+        sessions := run.server_series(places, { s: server_sample -> return s.sessions * 1.0; }, how_to_join.LAST, how_to_join.HOLD);
+        latest : string = "";
+        m := run.latest_server();
+        if(m != null) { latest = chart_text.number(m!!.users) + " users, " + chart_text.number(m!!.sessions) + " sessions"; }
+        card_of("Accounts and sessions (must level off)", latest, "accounts") {
+            chart(chart_box("accounts")) {
+                line("users", users).color(inks.blue()).thickness(2);
+                line("sessions", sessions).color(inks.green()).thickness(2);
+                x_axis(exact);
+                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v); };
+                grid_lines().dashed();
+                legend().bottom().sign(LEGEND_LINE);
+                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+            };
+        };
+    }
+
+    def content(places: timeline, exact: string[]) {
+        posts := run.server_series(places, { s: server_sample -> return s.posts * 1.0; }, how_to_join.LAST, how_to_join.HOLD);
+        comments := run.server_series(places, { s: server_sample -> return s.comments * 1.0; }, how_to_join.LAST, how_to_join.HOLD);
+        likes := run.server_series(places, { s: server_sample -> return s.likes * 1.0; }, how_to_join.LAST, how_to_join.HOLD);
+        follows := run.server_series(places, { s: server_sample -> return s.follows * 1.0; }, how_to_join.LAST, how_to_join.HOLD);
+        latest : string = "";
+        m := run.latest_server();
+        if(m != null) { latest = chart_text.number(m!!.posts) + " posts, " + chart_text.number(m!!.follows) + " follows"; }
+        card_of("Posts, comments, likes, follows (must level off)", latest, "content") {
+            chart(chart_box("content")) {
+                line("posts", posts).color(inks.blue()).thickness(2);
+                line("comments", comments).color(inks.amber()).thickness(1);
+                line("likes", likes).color(inks.red()).thickness(1);
+                line("follows", follows).color(inks.green()).thickness(1);
+                x_axis(exact);
+                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v); };
+                grid_lines().dashed();
+                legend().bottom().sign(LEGEND_LINE);
+                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+            };
+        };
+    }
+
+    def behind(places: timeline, exact: string[]) {
+        late := run.load_series(places, { s: load_sample -> return s.behind_ms; }, how_to_join.MAX, how_to_join.ZERO);
+        latest : string = "";
+        l := run.latest_load();
+        if(l != null) { latest = chart_text.number(l!!.behind_ms) + " ms"; }
+        card_of("Load generator behind its schedule (ms)", latest, "behind") {
+            chart(chart_box("behind")) {
+                line("behind", late).color(inks.orange()).thickness(2).fill_below();
+                x_axis(exact);
+                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v) + " ms"; };
+                grid_lines().dashed();
+                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+            };
+        };
+    }
+
+    def status_codes(places: timeline, exact: string[]) {
+        client := run.server_series(places, { s: server_sample -> return s.client_in * 1.0; }, how_to_join.SUM, how_to_join.ZERO);
+        refused := run.server_series(places, { s: server_sample -> return s.server_in * 1.0; }, how_to_join.SUM, how_to_join.ZERO);
+        latest : string = "";
+        m := run.latest_server();
+        if(m != null) { latest = "totals  " + soak_run.status_words(m!!.status); }
+        card_of("Answers 4xx and 5xx per window", latest, "status") {
+            chart(chart_box("status")) {
+                bars("4xx (the caller's fault)", client).color(inks.amber());
+                bars("5xx (the server's fault)", refused).color(inks.red());
+                x_axis(exact);
+                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v); };
+                grid_lines().dashed();
+                legend().bottom().sign(LEGEND_SQUARE);
+                marker().title { i: _int64 -> return "at " + exact[i]; };
+            }.stacked();
+        };
+    }
+
+    /** the load generator's own memory: in its own cards, so nobody takes it for the server's */
+    def own_memory(places: timeline, exact: string[]) {
+        used := run.load_series(places, { s: load_sample -> return soak_run.or_unknown(s.own_memory_mb); }, how_to_join.MAX, how_to_join.HOLD);
+        held := run.load_series(places, { s: load_sample -> return soak_run.or_unknown(s.own_rss_mb); }, how_to_join.MAX, how_to_join.HOLD);
+        latest : string = "";
+        l := run.latest_load();
+        if(l != null) {
+            latest = chart_text.number(l!!.own_memory_mb) + " MB of objects";
+            if(l!!.own_threads >= 0) { latest = latest + ", " + l!!.own_threads + " threads"; }
+            if(l!!.own_gc_window_max_ms >= 0) { latest = latest + ", worst pause " + chart_text.number(l!!.own_gc_window_max_ms) + " ms"; }
+            if(l!!.own_gc_longest_ms >= 0) { latest = latest + " (longest ever " + chart_text.number(l!!.own_gc_longest_ms) + " ms)"; }
+        }
+        card_of("LOAD GENERATOR memory (MB) - the generator, not the server", latest, "own_memory") {
+            chart(chart_box("own_memory")) {
+                line("generator objects", used).color(inks.teal()).thickness(2);
+                line("generator process (rss)", held).color(inks.grey()).thickness(1);
+                x_axis(exact);
+                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v) + " MB"; };
+                grid_lines().dashed();
+                legend().bottom().sign(LEGEND_LINE);
+                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+            };
+        };
+    }
+
+    def own_cpu(places: timeline, exact: string[]) {
+        busy := run.load_series(places, { s: load_sample -> return s.own_cpu_in < 0 ? how_to_join.NO_VALUE * 1.0 : s.own_cpu_in / s.window_s * 100; }, how_to_join.MEAN, how_to_join.HOLD);
+        latest : string = "";
+        l := run.latest_load();
+        if(l != null && l!!.own_cpu_in >= 0) { latest = chart_text.number(l!!.own_cpu_in / l!!.window_s * 100) + " % of one core"; }
+        card_of("LOAD GENERATOR processor (percent of one core) - not the server", latest, "own_cpu") {
+            chart(chart_box("own_cpu")) {
+                line("generator", busy).color(inks.teal()).thickness(2).fill_below();
+                x_axis(exact);
+                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v) + " %"; };
+                grid_lines().dashed();
+                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+            };
+        };
+    }
+
+    // ================================================================ the actions
+
+    /** the last window's actions: how many, and how long they took (by the load generator's clock), the slowest first */
+    def actions_card() {
+        last := run.latest_load();
+        if(last == null) { return; }
+        rows := soak_run.action_rows(last!!);
+        if(rows.size() == 0) { return; }
+        card(modifier().fill_width().padding(12).margin(16, 6).tag("actions_card")) {
+            text("The last window, action by action (the slowest first)").bold();
+            row(modifier().fill_width().padding(4, 2)) {
+                text("action", modifier().width(220)).dim().size(12);
+                text("requests", modifier().width(110)).dim().size(12);
+                text("p50 ms", modifier().width(110)).dim().size(12);
+                text("p99 ms", modifier().width(110)).dim().size(12);
+            };
+            for(i : _int64 = 0; i < rows.size(); i++) {
+                one := rows.at(i);
+                row(modifier().fill_width().padding(4, 2).tag("action_" + one.name)) {
+                    text(one.name, modifier().width(220));
+                    text(chart_text.number(one.count), modifier().width(110).tag("count_" + one.name));
+                    text(one.p50 < 0 ? "-" : chart_text.number(one.p50), modifier().width(110).tag("p50_" + one.name));
+                    text(one.p99 < 0 ? "-" : chart_text.number(one.p99), modifier().width(110).tag("p99_" + one.name)).bold();
+                };
+            }
+        }.gap(4);
+    }
+
+    // ================================================================ the events
+
+    def events_card() {
+        count : _int64 = run.events.size();
+        if(count > 200) { count = 200; }
+        origin : _int64 = run.first_t();
+        card(modifier().fill_width().padding(12).margin(16, 6).tag("events_card")) {
+            text(count == 0 ? "Events" : "Events (newest first)").bold();
+            if(count == 0) {
+                text("nothing happened that is worth a line", modifier().tag("no_events")).dim();
+            } else {
+                lazy_column(modifier().fill_width().height(260).tag("events")) {
+                    items(count) { i: _int64 ->
+                        one := run.events.at(run.events.size() - 1 - i);
+                        row(modifier().fill_width().padding(4, 3).tag("event_" + i)) {
+                            text(one.kind, modifier().padding(8, 2).background(event_colour(one.kind)).corner(6)).size(12).bold().color(rgb(255, 255, 255));
+                            text(origin > 0 ? "+" + duration_text((one.t - origin) / 1000) : "").dim().size(12);
+                            text(one.text, modifier().grow(1));
+                        }.gap(10);
+                    };
+                };
+            }
+        }.gap(6);
+    }
+
+    static def event_colour(kind: string) : color {
+        if(kind == "error") { return rgb(200, 50, 45); }
+        if(kind == "wrong") { return rgb(150, 60, 170); }
+        if(kind == "chaos") { return rgb(215, 130, 20); }
+        return rgb(110, 125, 135);
+    }
+}

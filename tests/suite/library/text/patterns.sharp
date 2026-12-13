@@ -49,46 +49,48 @@ tests "suite.library.text.patterns" {
     }
 
     // ================================================================ text_pattern
-    test "star" { expect_true(text_pattern.matches("*.sharp", "main.sharp")); }
-    test "star, other ending" { expect_false(text_pattern.matches("*.sharp", "main.cpp")); }
-    test "star matches nothing" { expect_true(text_pattern.matches("*.sharp", ".sharp")); }
-    test "star alone matches everything" { expect_true(text_pattern.matches("*", "anything at all")); }
-    test "star alone matches \"\"" { expect_true(text_pattern.matches("*", "")); }
-    test "empty pattern matches \"\"" { expect_true(text_pattern.matches("", "")); }
-    test "empty pattern does not match text" { expect_false(text_pattern.matches("", "a")); }
-    test "wildcard literal" { expect_true(text_pattern.matches("abc", "abc")); }
-    test "literal must match the whole text" { expect_false(text_pattern.matches("abc", "abcd")); }
-    test "literal is case sensitive" { expect_false(text_pattern.matches("abc", "ABC")); }
-    test "question mark" { expect_true(text_pattern.matches("data_??.csv", "data_07.csv")); }
-    test "question mark needs a character" { expect_false(text_pattern.matches("data_??.csv", "data_7.csv")); }
-    test "question mark does not match \"\"" { expect_false(text_pattern.matches("?", "")); }
-    test "star in the middle" { expect_true(text_pattern.matches("a*z", "a to z")); }
-    test "star in the middle matching nothing" { expect_true(text_pattern.matches("a*z", "az")); }
-    test "two stars" { expect_true(text_pattern.matches("*ab*cd*", "xxabyycdzz")); }
-    test "two stars, wrong order" { expect_false(text_pattern.matches("*ab*cd*", "xxcdyyabzz")); }
-    test "several stars in a row" { expect_true(text_pattern.matches("a***b", "ab")); }
-    test "star has to back up" { expect_true(text_pattern.matches("*aab", "aaaab")); }
-    test "star with repeated text" { expect_true(text_pattern.matches("*.tar.gz", "a.tar.tar.gz")); }
-    test "wildcard set" { expect_true(text_pattern.matches("[abc]at", "cat")); }
-    test "wildcard set, not a member" { expect_false(text_pattern.matches("[abc]at", "rat")); }
-    test "wildcard range" { expect_true(text_pattern.matches("file[0-9].txt", "file7.txt")); }
-    test "range, outside" { expect_false(text_pattern.matches("file[0-9].txt", "fileA.txt")); }
-    test "mixed set" { expect_true(text_pattern.matches("[a-cx-z_]", "y")); }
-    test "mixed set, single member" { expect_true(text_pattern.matches("[a-cx-z_]", "_")); }
-    test "mixed set, outside" { expect_false(text_pattern.matches("[a-cx-z_]", "m")); }
-    test "wildcard negated set" { expect_true(text_pattern.matches("[!abc]at", "rat")); }
-    test "wildcard negated set, member" { expect_false(text_pattern.matches("[!abc]at", "cat")); }
-    test "negated set with ^" { expect_true(text_pattern.matches("[^0-9]", "x")); }
-    test "']' first in a set is a member" { expect_true(text_pattern.matches("[]x]", "]")); }
-    test "'-' last in a set is a member" { expect_true(text_pattern.matches("[a-]", "-")); }
-    test "escaped star" { expect_true(text_pattern.matches("a\\*b", "a*b")); }
-    test "escaped star is not a wildcard" { expect_false(text_pattern.matches("a\\*b", "axb")); }
-    test "escaped question mark" { expect_true(text_pattern.matches("what\\?", "what?")); }
-    test "wildcard ignore case" { expect_true(text_pattern.matches_ignore_case("*.TXT", "notes.txt")); }
-    test "wildcard ignore case in a set" { expect_true(text_pattern.matches_ignore_case("[a-c]", "B")); }
-    test "ignore case still needs the right letters" { expect_false(text_pattern.matches_ignore_case("*.TXT", "notes.md")); }
-    test "many stars on a long text stay fast" { expect_false(text_pattern.matches("*a*a*a*a*a*b", character.repeat('a', 5000))); }
-    test "a long text that matches" { expect_true(text_pattern.matches("*a*a*a*a*a", character.repeat('a', 5000))); }
+    test "wildcard matching" {
+        expect(text_pattern.matches("*.sharp", "main.sharp"), "star");
+        expect(!(text_pattern.matches("*.sharp", "main.cpp")), "star, other ending");
+        expect(text_pattern.matches("*.sharp", ".sharp"), "star matches nothing");
+        expect(text_pattern.matches("*", "anything at all"), "star alone matches everything");
+        expect(text_pattern.matches("*", ""), "star alone matches \"\"");
+        expect(text_pattern.matches("", ""), "empty pattern matches \"\"");
+        expect(!(text_pattern.matches("", "a")), "empty pattern does not match text");
+        expect(text_pattern.matches("abc", "abc"), "wildcard literal");
+        expect(!(text_pattern.matches("abc", "abcd")), "literal must match the whole text");
+        expect(!(text_pattern.matches("abc", "ABC")), "literal is case sensitive");
+        expect(text_pattern.matches("data_??.csv", "data_07.csv"), "question mark");
+        expect(!(text_pattern.matches("data_??.csv", "data_7.csv")), "question mark needs a character");
+        expect(!(text_pattern.matches("?", "")), "question mark does not match \"\"");
+        expect(text_pattern.matches("a*z", "a to z"), "star in the middle");
+        expect(text_pattern.matches("a*z", "az"), "star in the middle matching nothing");
+        expect(text_pattern.matches("*ab*cd*", "xxabyycdzz"), "two stars");
+        expect(!(text_pattern.matches("*ab*cd*", "xxcdyyabzz")), "two stars, wrong order");
+        expect(text_pattern.matches("a***b", "ab"), "several stars in a row");
+        expect(text_pattern.matches("*aab", "aaaab"), "star has to back up");
+        expect(text_pattern.matches("*.tar.gz", "a.tar.tar.gz"), "star with repeated text");
+        expect(text_pattern.matches("[abc]at", "cat"), "wildcard set");
+        expect(!(text_pattern.matches("[abc]at", "rat")), "wildcard set, not a member");
+        expect(text_pattern.matches("file[0-9].txt", "file7.txt"), "wildcard range");
+        expect(!(text_pattern.matches("file[0-9].txt", "fileA.txt")), "range, outside");
+        expect(text_pattern.matches("[a-cx-z_]", "y"), "mixed set");
+        expect(text_pattern.matches("[a-cx-z_]", "_"), "mixed set, single member");
+        expect(!(text_pattern.matches("[a-cx-z_]", "m")), "mixed set, outside");
+        expect(text_pattern.matches("[!abc]at", "rat"), "wildcard negated set");
+        expect(!(text_pattern.matches("[!abc]at", "cat")), "wildcard negated set, member");
+        expect(text_pattern.matches("[^0-9]", "x"), "negated set with ^");
+        expect(text_pattern.matches("[]x]", "]"), "']' first in a set is a member");
+        expect(text_pattern.matches("[a-]", "-"), "'-' last in a set is a member");
+        expect(text_pattern.matches("a\\*b", "a*b"), "escaped star");
+        expect(!(text_pattern.matches("a\\*b", "axb")), "escaped star is not a wildcard");
+        expect(text_pattern.matches("what\\?", "what?"), "escaped question mark");
+        expect(text_pattern.matches_ignore_case("*.TXT", "notes.txt"), "wildcard ignore case");
+        expect(text_pattern.matches_ignore_case("[a-c]", "B"), "wildcard ignore case in a set");
+        expect(!(text_pattern.matches_ignore_case("*.TXT", "notes.md")), "ignore case still needs the right letters");
+        expect(!(text_pattern.matches("*a*a*a*a*a*b", character.repeat('a', 5000))), "many stars on a long text stay fast");
+        expect(text_pattern.matches("*a*a*a*a*a", character.repeat('a', 5000)), "a long text that matches");
+    }
 
     tests "source_files" {
         source_files : text_pattern;
@@ -98,10 +100,12 @@ tests "suite.library.text.patterns" {
             names = { "a.sharp", "b.cpp", "c.sharp", "sharp" };
         }
 
-        test "filter" { expect(show(source_files.filter(names))).should_be("2:a.sharp|c.sharp"); }
-        test "count_matches" { expect(source_files.count_matches(names)).should_be(2); }
-        test "filter with no match" { expect(show(new text_pattern("*.md").filter(names))).should_be("0:"); }
-        test "pattern" { expect(source_files.pattern()).should_be("*.sharp"); }
+        test "filter, count_matches and pattern" {
+            expect(show(source_files.filter(names))).named("filter").should_be("2:a.sharp|c.sharp");
+            expect(source_files.count_matches(names)).named("count_matches").should_be(2);
+            expect(show(new text_pattern("*.md").filter(names))).named("filter with no match").should_be("0:");
+            expect(source_files.pattern()).named("pattern").should_be("*.sharp");
+        }
         test "is_literal with a wildcard" { expect_false(source_files.is_literal()); }
     }
     test "is_literal" { expect_true(new text_pattern("plain.txt").is_literal()); }
@@ -113,83 +117,89 @@ tests "suite.library.text.patterns" {
     test "backslash at the end" { expect_throws<parse_exception>() { new text_pattern("abc\\"); }; }
 
     // ================================================================ regex: matches (the whole text)
-    test "matches" { expect_true(digits.matches("12345")); }
-    test "matches needs the whole text" { expect_false(digits.matches("123a")); }
-    test "matches of \"\" with +" { expect_false(digits.matches("")); }
-    test "matches of \"\" with *" { expect_true(new regex("\\d*").matches("")); }
-    test "regex literal" { expect_true(regex.matches("abc", "abc")); }
-    test "literal, longer text" { expect_false(regex.matches("abc", "abcd")); }
-    test "dot" { expect_true(regex.matches("a.c", "axc")); }
-    test "dot does not match a line feed" { expect_false(regex.matches("a.c", "a\nc")); }
-    test "escaped dot" { expect_true(regex.matches("a\\.c", "a.c")); }
-    test "escaped dot is literal" { expect_false(regex.matches("a\\.c", "axc")); }
-    test "regex set" { expect_true(regex.matches("[abc]+", "abcabc")); }
-    test "regex set, not a member" { expect_false(regex.matches("[abc]+", "abd")); }
-    test "regex range" { expect_true(regex.matches("[a-f0-9]+", "c0ffee")); }
-    test "regex negated set" { expect_true(regex.matches("[^0-9]+", "abc")); }
-    test "regex negated set, member" { expect_false(regex.matches("[^0-9]+", "ab1")); }
-    test "class in a set" { expect_true(regex.matches("[\\d.]+", "3.14")); }
-    test "word class" { expect_true(regex.matches("\\w+", "snake_case1")); }
-    test "word class, space" { expect_false(regex.matches("\\w+", "two words")); }
-    test "space class" { expect_true(regex.matches("a\\s+b", "a \t\nb")); }
-    test "negated classes" { expect_true(regex.matches("\\D\\W\\S", "a b")); }
-    test "optional, present" { expect_true(regex.matches("colou?r", "colour")); }
-    test "optional, absent" { expect_true(regex.matches("colou?r", "color")); }
-    test "exact count" { expect_true(regex.matches("a{3}", "aaa")); }
-    test "exact count, too few" { expect_false(regex.matches("a{3}", "aa")); }
-    test "exact count, too many" { expect_false(regex.matches("a{3}", "aaaa")); }
-    test "count range, low end" { expect_true(regex.matches("a{2,4}", "aa")); }
-    test "count range, high end" { expect_true(regex.matches("a{2,4}", "aaaa")); }
-    test "count range, above" { expect_false(regex.matches("a{2,4}", "aaaaa")); }
-    test "open count range" { expect_true(regex.matches("a{2,}", "aaaaaaa")); }
-    test "open count range, below" { expect_false(regex.matches("a{2,}", "a")); }
-    test "a brace that is no count is literal" { expect_true(regex.matches("a{x}", "a{x}")); }
-    test "alternation, first" { expect_true(regex.matches("cat|dog", "cat")); }
-    test "alternation, second" { expect_true(regex.matches("cat|dog", "dog")); }
-    test "alternation, neither" { expect_false(regex.matches("cat|dog", "cow")); }
-    test "alternation in a group" { expect_true(regex.matches("(cat|dog)s", "dogs")); }
-    test "empty alternative" { expect_true(regex.matches("ab(c|)", "ab")); }
-    test "group with a count" { expect_true(regex.matches("(ab){2}c", "ababc")); }
-    test "nested groups" { expect_true(regex.matches("((a|b)c)+", "acbc")); }
-    test "regex ignore case" { expect_true(new regex("hello", true).matches("HeLLo")); }
-    test "regex ignore case in a set" { expect_true(new regex("[a-c]+", true).matches("AbC")); }
-    test "hex escape" { expect_true(regex.matches("\\x41+", "AAA")); }
-    test "escaped tab" { expect_true(regex.matches("a\\tb", "a\tb")); }
-    test "the empty pattern matches \"\"" { expect_true(regex.matches("", "")); }
-    test "the empty pattern does not match text" { expect_false(regex.matches("", "a")); }
+    test "regex matching" {
+        expect(digits.matches("12345"), "matches");
+        expect(!(digits.matches("123a")), "matches needs the whole text");
+        expect(!(digits.matches("")), "matches of \"\" with +");
+        expect(new regex("\\d*").matches(""), "matches of \"\" with *");
+        expect(regex.matches("abc", "abc"), "regex literal");
+        expect(!(regex.matches("abc", "abcd")), "literal, longer text");
+        expect(regex.matches("a.c", "axc"), "dot");
+        expect(!(regex.matches("a.c", "a\nc")), "dot does not match a line feed");
+        expect(regex.matches("a\\.c", "a.c"), "escaped dot");
+        expect(!(regex.matches("a\\.c", "axc")), "escaped dot is literal");
+        expect(regex.matches("[abc]+", "abcabc"), "regex set");
+        expect(!(regex.matches("[abc]+", "abd")), "regex set, not a member");
+        expect(regex.matches("[a-f0-9]+", "c0ffee"), "regex range");
+        expect(regex.matches("[^0-9]+", "abc"), "regex negated set");
+        expect(!(regex.matches("[^0-9]+", "ab1")), "regex negated set, member");
+        expect(regex.matches("[\\d.]+", "3.14"), "class in a set");
+        expect(regex.matches("\\w+", "snake_case1"), "word class");
+        expect(!(regex.matches("\\w+", "two words")), "word class, space");
+        expect(regex.matches("a\\s+b", "a \t\nb"), "space class");
+        expect(regex.matches("\\D\\W\\S", "a b"), "negated classes");
+        expect(regex.matches("colou?r", "colour"), "optional, present");
+        expect(regex.matches("colou?r", "color"), "optional, absent");
+        expect(regex.matches("a{3}", "aaa"), "exact count");
+        expect(!(regex.matches("a{3}", "aa")), "exact count, too few");
+        expect(!(regex.matches("a{3}", "aaaa")), "exact count, too many");
+        expect(regex.matches("a{2,4}", "aa"), "count range, low end");
+        expect(regex.matches("a{2,4}", "aaaa"), "count range, high end");
+        expect(!(regex.matches("a{2,4}", "aaaaa")), "count range, above");
+        expect(regex.matches("a{2,}", "aaaaaaa"), "open count range");
+        expect(!(regex.matches("a{2,}", "a")), "open count range, below");
+        expect(regex.matches("a{x}", "a{x}"), "a brace that is no count is literal");
+        expect(regex.matches("cat|dog", "cat"), "alternation, first");
+        expect(regex.matches("cat|dog", "dog"), "alternation, second");
+        expect(!(regex.matches("cat|dog", "cow")), "alternation, neither");
+        expect(regex.matches("(cat|dog)s", "dogs"), "alternation in a group");
+        expect(regex.matches("ab(c|)", "ab"), "empty alternative");
+        expect(regex.matches("(ab){2}c", "ababc"), "group with a count");
+        expect(regex.matches("((a|b)c)+", "acbc"), "nested groups");
+        expect(new regex("hello", true).matches("HeLLo"), "regex ignore case");
+        expect(new regex("[a-c]+", true).matches("AbC"), "regex ignore case in a set");
+        expect(regex.matches("\\x41+", "AAA"), "hex escape");
+        expect(regex.matches("a\\tb", "a\tb"), "escaped tab");
+        expect(regex.matches("", ""), "the empty pattern matches \"\"");
+        expect(!(regex.matches("", "a")), "the empty pattern does not match text");
+    }
 
     // ================================================================ regex: searching
     test "contains" { expect_true(digits.contains("abc 42 def")); }
     test "contains, no match" { expect_false(digits.contains("no digits")); }
     test "is_match" { expect_true(regex.is_match("b+", "aabbcc")); }
-    test "index_of" { expect(digits.index_of("abc 42 def")).should_be(4); }
-    test "index_of, no match" { expect(digits.index_of("none")).should_be(0 - 1); }
-    test "find" { expect(first("\\d+", "abc 42 def 7")).should_be("42@4"); }
-    test "find, no match" { expect(first("\\d+", "none")).should_be("none"); }
-    test "find is leftmost" { expect(first("b|ab", "xab")).should_be("ab@1"); }
-    test "greedy" { expect(first("<.+>", "<a><b>")).should_be("<a><b>@0"); }
-    test "lazy" { expect(first("<.+?>", "<a><b>")).should_be("<a>@0"); }
-    test "lazy star" { expect(first("a*?b", "aaab")).should_be("aaab@0"); }
-    test "lazy optional" { expect(first("ab??", "ab")).should_be("a@0"); }
-    test "start anchor" { expect(first("^ab", "abab")).should_be("ab@0"); }
-    test "start anchor fails later" { expect(first("^b", "ab")).should_be("none"); }
-    test "end anchor" { expect(first("ab" + '$', "abab")).should_be("ab@2"); }
-    test "both anchors" { expect(first("^a.c" + '$', "abc")).should_be("abc@0"); }
-    test "word boundary" { expect(first("\\bcat\\b", "concat cat")).should_be("cat@7"); }
-    test "not a word boundary" { expect(first("\\Bcat", "concat cat")).should_be("cat@3"); }
-    test "an empty match" { expect(first("x*", "abc")).should_be("@0"); }
-    test "backing out of a star" { expect(first("a*ab", "aaab")).should_be("aaab@0"); }
+    test "index_of and find" {
+        expect(digits.index_of("abc 42 def")).named("index_of").should_be(4);
+        expect(digits.index_of("none")).named("index_of, no match").should_be(0 - 1);
+        expect(first("\\d+", "abc 42 def 7")).named("find").should_be("42@4");
+        expect(first("\\d+", "none")).named("find, no match").should_be("none");
+        expect(first("b|ab", "xab")).named("find is leftmost").should_be("ab@1");
+        expect(first("<.+>", "<a><b>")).named("greedy").should_be("<a><b>@0");
+        expect(first("<.+?>", "<a><b>")).named("lazy").should_be("<a>@0");
+        expect(first("a*?b", "aaab")).named("lazy star").should_be("aaab@0");
+        expect(first("ab??", "ab")).named("lazy optional").should_be("a@0");
+        expect(first("^ab", "abab")).named("start anchor").should_be("ab@0");
+        expect(first("^b", "ab")).named("start anchor fails later").should_be("none");
+        expect(first("ab" + '$', "abab")).named("end anchor").should_be("ab@2");
+        expect(first("^a.c" + '$', "abc")).named("both anchors").should_be("abc@0");
+        expect(first("\\bcat\\b", "concat cat")).named("word boundary").should_be("cat@7");
+        expect(first("\\Bcat", "concat cat")).named("not a word boundary").should_be("cat@3");
+        expect(first("x*", "abc")).named("an empty match").should_be("@0");
+        expect(first("a*ab", "aaab")).named("backing out of a star").should_be("aaab@0");
+    }
     test "find from a start" {
         later := digits.find("a1 b22 c333", 3);
         expect(later!!.value()).should_be("22");
     }
     test "find from a start, nothing left" { expect_null(digits.find("a1 b", 2)); }
-    test "find_all" { expect(all("\\d+", "a1 b22 c333")).should_be("3:1|22|333"); }
-    test "find_all, no match" { expect(all("\\d+", "none")).should_be("0:"); }
-    test "find_all does not overlap" { expect(all("aa", "aaaaa")).should_be("2:aa|aa"); }
-    test "find_all with empty matches" { expect(sizeof(new regex("x*").find_all("abc"))).should_be(4); }
-    test "count" { expect(digits.count("a1 b22 c333")).should_be(3); }
-    test "count, no match" { expect(digits.count("none")).should_be(0); }
+    test "find_all and count" {
+        expect(all("\\d+", "a1 b22 c333")).named("find_all").should_be("3:1|22|333");
+        expect(all("\\d+", "none")).named("find_all, no match").should_be("0:");
+        expect(all("aa", "aaaaa")).named("find_all does not overlap").should_be("2:aa|aa");
+        expect(sizeof(new regex("x*").find_all("abc"))).named("find_all with empty matches").should_be(4);
+        expect(digits.count("a1 b22 c333")).named("count").should_be(3);
+        expect(digits.count("none")).named("count, no match").should_be(0);
+    }
 
     // ================================================================ regex: groups
     test "group_count" { expect(pair.group_count()).should_be(2); }
@@ -198,17 +208,19 @@ tests "suite.library.text.patterns" {
         m : regex_match;
         before_each { m = pair.find("mail ada@example now")!!; }
 
-        test "value" { expect(m.value()).should_be("ada@example"); }
-        test "start" { expect(m.start()).should_be(5); }
-        test "end" { expect(m.end()).should_be(16); }
-        test "length" { expect(m.length()).should_be(11); }
-        test "group(0) is the whole match" { expect(m.group(0)).should_be("ada@example"); }
-        test "group(1)" { expect(m.group(1)).should_be("ada"); }
-        test "group(2)" { expect(m.group(2)).should_be("example"); }
-        test "group_start" { expect(m.group_start(2)).should_be(9); }
-        test "group_end" { expect(m.group_end(2)).should_be(16); }
-        test "match group_count" { expect(m.group_count()).should_be(2); }
-        test "groups_array" { expect(show(m.groups_array())).should_be("3:ada@example|ada|example"); }
+        test "value, position and groups of the match" {
+            expect(m.value()).named("value").should_be("ada@example");
+            expect(m.start()).named("start").should_be(5);
+            expect(m.end()).named("end").should_be(16);
+            expect(m.length()).named("length").should_be(11);
+            expect(m.group(0)).named("group(0) is the whole match").should_be("ada@example");
+            expect(m.group(1)).named("group(1)").should_be("ada");
+            expect(m.group(2)).named("group(2)").should_be("example");
+            expect(m.group_start(2)).named("group_start").should_be(9);
+            expect(m.group_end(2)).named("group_end").should_be(16);
+            expect(m.group_count()).named("match group_count").should_be(2);
+            expect(show(m.groups_array())).named("groups_array").should_be("3:ada@example|ada|example");
+        }
         test "group(3) of two" { expect_throws<out_of_bounds_exception>() { m.group(3); }; }
     }
     tests "group_not_taken" {
@@ -229,24 +241,28 @@ tests "suite.library.text.patterns" {
     }
 
     // ================================================================ regex: replace and split
-    test "replace_all" { expect(digits.replace_all("a1 b22 c333", "#")).should_be("a# b# c#"); }
-    test "replace_first" { expect(digits.replace_first("a1 b22 c333", "#")).should_be("a# b22 c333"); }
-    test "replace_all, no match" { expect(digits.replace_all("none", "#")).should_be("none"); }
-    test "replace_all with \"\"" { expect(digits.replace_all("a1b22", "")).should_be("ab"); }
-    test "replace_all with groups" { expect(pair.replace_all("ada@example", "\\2 at \\1")).should_be("example at ada"); }
-    test "replace_all with the whole match" { expect(digits.replace_all("7 8", "[\\0]")).should_be("[7] [8]"); }
-    test "replace_all with an escaped backslash" { expect(digits.replace_all("7", "\\\\")).should_be("\\"); }
-    test "replace_all with empty matches" { expect(new regex("x*").replace_all("abc", "-")).should_be("-a-b-c-"); }
-    test "replace_all ignoring case" { expect(new regex("[a-c]+", true).replace_all("xabcABCx", "#")).should_be("x#x"); }
-    test "replace_all of \"\"" { expect(digits.replace_all("", "#")).should_be(""); }
+    test "replace_all and replace_first" {
+        expect(digits.replace_all("a1 b22 c333", "#")).named("replace_all").should_be("a# b# c#");
+        expect(digits.replace_first("a1 b22 c333", "#")).named("replace_first").should_be("a# b22 c333");
+        expect(digits.replace_all("none", "#")).named("replace_all, no match").should_be("none");
+        expect(digits.replace_all("a1b22", "")).named("replace_all with \"\"").should_be("ab");
+        expect(pair.replace_all("ada@example", "\\2 at \\1")).named("replace_all with groups").should_be("example at ada");
+        expect(digits.replace_all("7 8", "[\\0]")).named("replace_all with the whole match").should_be("[7] [8]");
+        expect(digits.replace_all("7", "\\\\")).named("replace_all with an escaped backslash").should_be("\\");
+        expect(new regex("x*").replace_all("abc", "-")).named("replace_all with empty matches").should_be("-a-b-c-");
+        expect(new regex("[a-c]+", true).replace_all("xabcABCx", "#")).named("replace_all ignoring case").should_be("x#x");
+        expect(digits.replace_all("", "#")).named("replace_all of \"\"").should_be("");
+    }
     test "replacement with a missing group" { expect_throws<illegal_argument_exception>() { digits.replace_all("7", "\\1"); }; }
-    test "split" { expect(show(commas.split("a , b,c"))).should_be("3:a|b|c"); }
-    test "split keeps empty parts" { expect(show(commas.split(",a,,b,"))).should_be("5:|a||b|"); }
-    test "split, no match" { expect(show(commas.split("abc"))).should_be("1:abc"); }
-    test "split of \"\"" { expect(show(commas.split(""))).should_be("1:"); }
-    test "split with a limit" { expect(show(commas.split("a,b,c,d", 2))).should_be("2:a|b,c,d"); }
-    test "split by the empty pattern" { expect(show(new regex("").split("abc"))).should_be("3:a|b|c"); }
-    test "split by whitespace" { expect(show(new regex("\\s+").split("to  be\tor"))).should_be("3:to|be|or"); }
+    test "split" {
+        expect(show(commas.split("a , b,c"))).named("split").should_be("3:a|b|c");
+        expect(show(commas.split(",a,,b,"))).named("split keeps empty parts").should_be("5:|a||b|");
+        expect(show(commas.split("abc"))).named("split, no match").should_be("1:abc");
+        expect(show(commas.split(""))).named("split of \"\"").should_be("1:");
+        expect(show(commas.split("a,b,c,d", 2))).named("split with a limit").should_be("2:a|b,c,d");
+        expect(show(new regex("").split("abc"))).named("split by the empty pattern").should_be("3:a|b|c");
+        expect(show(new regex("\\s+").split("to  be\tor"))).named("split by whitespace").should_be("3:to|be|or");
+    }
 
     // ================================================================ regex: bad patterns, hard patterns
     test "the message names the problem" {

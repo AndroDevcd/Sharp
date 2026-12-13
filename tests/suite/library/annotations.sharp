@@ -17,6 +17,8 @@ annotation graded(at: level = level.low, ratio: decimal = 1.5)
 annotation sized(small: _int8 = 7, wide: _int64 = 5000000000, flag: bool = true)
 annotation plain
 annotation unused_anywhere(text: string = "never read")
+annotation shape on interface
+annotation palette on enum
 
 @table("users")
 @graded
@@ -65,8 +67,8 @@ class student base user {
     school : string = "";
 }
 
-@plain interface readable { def read() : string; }
-@graded(level.high) enum colour { red, green }
+@plain @shape interface readable { def read() : string; }
+@graded(level.high) @palette enum colour { red, green }
 
 @plain @far_note("box")
 class box<t> {
@@ -344,6 +346,19 @@ tests "suite.library.annotations" {
         test "goes_on" {
             expect_true(new ignore().goes_on(annotation.on_field) && !new ignore().goes_on(annotation.on_class)
                         && new plain().goes_on(annotation.on_class) && new plain().goes_on(annotation.on_function));
+        }
+        test "an interface and an enum are places of their own" {
+            expect_true(reflect.of<readable>().has<shape>() && reflect.of<readable>().has<plain>() && reflect.of<colour>().has<palette>()
+                        && reflect.of<readable>().is_interface && !reflect.of<colour>().is_interface && !reflect.of<user>().is_interface);
+            expect_true(new shape().goes_on(annotation.on_interface) && !new shape().goes_on(annotation.on_class) && !new shape().goes_on(annotation.on_enum)
+                        && !new table("t").goes_on(annotation.on_interface) && new palette().goes_on(annotation.on_enum)
+                        && new plain().goes_on(annotation.on_interface) && new plain().goes_on(annotation.on_enum));
+            expect(refused { reflect.of<readable>().annotate(new table("t")); })
+                .should_be("the annotation `suite.library.annotations#table` does not go on an interface: it cannot be put on the interface `suite.library.annotations#readable`");
+            expect(refused { reflect.of<colour>().annotate(new shape()); })
+                .should_be("the annotation `suite.library.annotations#shape` does not go on an enum: it cannot be put on the enum `suite.library.annotations#colour`");
+            expect(refused { reflect.of<playground>().annotate(new palette()); })
+                .should_be("the annotation `suite.library.annotations#palette` does not go on a class: it cannot be put on the class `suite.library.annotations#playground`");
         }
         test "its values are const: reflection does not write them" {
             made := new json("n", true);

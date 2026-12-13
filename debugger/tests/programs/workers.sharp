@@ -3,9 +3,9 @@ mod app;
 import ( std.io, std.io.coroutines )
 
 /**
- * A program for sdb's tests of threads and fibers: a second thread that
- * computes, and coroutines that sleep - more of them than fit on one page of
- * `fibers`.
+ * For sdb's tests of threads and fibers: a second thread that computes, and coroutines that sleep - more than one page of
+ * `fibers`. The pool is pinned to 4 workers (each has an idle fiber the listing counts), so the tests see 30 fibers on
+ * every machine. LINE NUMBERS ARE IN THE TESTS: sdb_tests.sharp names lines 13, 26, 37 and 40 - do not shift them.
  */
 counter : _int64 = 0;
 
@@ -27,9 +27,9 @@ def nap(time: _int64) {
 }
 
 def main() {
-    sleepers := new list<job>();
+    dispatchers.set_parallelism(4); sleepers := new list<job>();
     for(i : _int64 = 0; i < 25; i++) {
-        sleepers.add(launch({ -> nap(600); }));
+        sleepers.add(launch({ -> nap(60000); }));     // (longer than the test's typing on any machine: every sleeper is still asleep at line 40)
     }
 
     helper := new thread("worker", worker);

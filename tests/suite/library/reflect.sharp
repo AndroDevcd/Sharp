@@ -131,6 +131,7 @@ tests "suite.library.reflect" {
         test "is_a an interface" { expect_true(shape().is_a(reflect.of<greeter>()) && reflect.of<student>().is_a(reflect.of<greeter>()) && !reflect.of<animal>().is_a(reflect.of<greeter>())); }
         test "interfaces" { expect_true(shape().interfaces().contains(reflect.of<greeter>())); }
         test "is_enum, is_generic" { expect_true(!shape().is_enum && reflect.of<color>().is_enum && reflect.of<list<string> >().is_generic && !shape().is_generic); }
+        test "is_interface" { expect_true(reflect.of<greeter>().is_interface && !shape().is_interface && !reflect.of<color>().is_interface); }
         test "type_arguments" { expect(reflect.of<list<user> >().type_arguments().at(0).full_name).should_be("suite.library.reflect#user"); }
     }
 

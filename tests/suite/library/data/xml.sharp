@@ -126,10 +126,12 @@ tests "suite.library.data.xml" {
             expect(root_of("<a>" + made + "</a>").text()).should_be(made);
         }
         test "entities in an attribute value" { expect(root_of("<a x='a&lt;b&amp;c&quot;d'/>").attribute("x")!!).should_be("a<b&c\"d"); }
-        test "CDATA is text as written" { expect(root_of("<a><![CDATA[<b> & </b>]]></a>").text()).should_be("<b> & </b>"); }
-        test "CDATA and text together" { expect(root_of("<a>x<![CDATA[<y>]]>z</a>").text()).should_be("x<y>z"); }
-        test "an empty CDATA" { expect(root_of("<a><![CDATA[]]></a>").text()).should_be(""); }
-        test "comments are not text" { expect(root_of("<a>x<!-- note -->y</a>").text()).should_be("xy"); }
+        test "CDATA and comments" {
+            expect(root_of("<a><![CDATA[<b> & </b>]]></a>").text()).named("CDATA is text as written").should_be("<b> & </b>");
+            expect(root_of("<a>x<![CDATA[<y>]]>z</a>").text()).named("CDATA and text together").should_be("x<y>z");
+            expect(root_of("<a><![CDATA[]]></a>").text()).named("an empty CDATA").should_be("");
+            expect(root_of("<a>x<!-- note -->y</a>").text()).named("comments are not text").should_be("xy");
+        }
         test "a comment holding markup" { expect(root_of("<a><!-- <b>no</b> --><c/></a>").child_count()).should_be(1); }
         test "processing instructions are not text" { expect(root_of("<a>x<?target some data?>y</a>").text()).should_be("xy"); }
         test "mixed content is one text" { expect(root_of("<a>one<b/>two</a>").text()).should_be("onetwo"); }
@@ -165,10 +167,12 @@ tests "suite.library.data.xml" {
             doc := xml_document.parse("<?xml version=" + q + "1.0" + q + " standalone=" + q + "yes" + q + "?>\n<a/>");
             expect(doc.version()).should_be("1.0");
         }
-        test "white space and comments around the root" { expect(root_of("\n  <!-- first -->\n<a/>\n<!-- last -->\n  ").name()).should_be("a"); }
-        test "a processing instruction before the root" { expect(root_of("<?xml-stylesheet href='x.css'?><a/>").name()).should_be("a"); }
-        test "a byte order mark" { expect(root_of(new string(new _int8[] { 0 - 17, 0 - 69, 0 - 65 }) + "<a/>").name()).should_be("a"); }
-        test "a document type declaration is read past" { expect(root_of("<!DOCTYPE note SYSTEM 'note.dtd'><note/>").name()).should_be("note"); }
+        test "what may stand before the root" {
+            expect(root_of("\n  <!-- first -->\n<a/>\n<!-- last -->\n  ").name()).named("white space and comments around the root").should_be("a");
+            expect(root_of("<?xml-stylesheet href='x.css'?><a/>").name()).named("a processing instruction before the root").should_be("a");
+            expect(root_of(new string(new _int8[] { 0 - 17, 0 - 69, 0 - 65 }) + "<a/>").name()).named("a byte order mark").should_be("a");
+            expect(root_of("<!DOCTYPE note SYSTEM 'note.dtd'><note/>").name()).named("a document type declaration is read past").should_be("note");
+        }
         test "a document type declaration with an inner part" {
             root := root_of("<!DOCTYPE note [\n<!ELEMENT note (#PCDATA)>\n<!ENTITY greeting 'hello'>\n]>\n<note>text</note>");
             expect(root.text()).should_be("text");
@@ -181,48 +185,52 @@ tests "suite.library.data.xml" {
         test "says the line and column" {
             expect(refused("<a>\n  <b>\n  </c>\n</a>")).should_be("xml: line 3, column 3: </c> where </b> was expected");
         }
-        test "an element never closed" { expect_true(io_strings.contains(refused("<a><b>"), "the element <b> is never closed")); }
-        test "an end tag with nothing open" { expect_true(refused("<a/></a>") != ""); }
-        test "an end tag not closed with >" { expect_true(refused("<a></a <b/>") != ""); }
-        test "a start tag never closed" { expect_true(io_strings.contains(refused("<a x='1'"), "never closed")); }
-        test "an attribute given twice" { expect_true(io_strings.contains(refused("<a x='1' x='2'/>"), "given twice")); }
-        test "an attribute without quotes" { expect_true(io_strings.contains(refused("<a x=1/>"), "not in quotes")); }
-        test "an attribute without a value" { expect_true(io_strings.contains(refused("<a x/>"), "no = and value")); }
-        test "an attribute value never closed" { expect_true(io_strings.contains(refused("<a x='1/>"), "never closed")); }
-        test "a < in an attribute value" { expect_true(io_strings.contains(refused("<a x='1<2'/>"), "'<'")); }
-        test "no white space between attributes" { expect_true(refused("<a x='1'y='2'/>") != ""); }
-        test "a slash not followed by >" { expect_true(refused("<a / >") != ""); }
-        test "two roots" { expect_true(io_strings.contains(refused("<a/><b/>"), "a second root element")); }
-        test "two roots, the first with content" { expect_true(refused("<a>x</a><b/>") != ""); }
-        test "text before the root" { expect_true(io_strings.contains(refused("hello<a/>"), "text outside the root element")); }
-        test "text after the root" { expect_true(io_strings.contains(refused("<a/>hello"), "text outside the root element")); }
-        test "no root" { expect_true(io_strings.contains(refused("<!-- nothing -->"), "no root element")); }
-        test "empty text" { expect_true(io_strings.contains(refused(""), "no root element")); }
-        test "only a declaration" { expect_true(io_strings.contains(refused("<?xml version='1.0'?>"), "no root element")); }
-        test "a name that is none" { expect_true(io_strings.contains(refused("<1a/>"), "a name is expected")); }
-        test "a < with nothing after it" { expect_true(refused("<a/><") != ""); }
-        test "a comment never closed" { expect_true(io_strings.contains(refused("<a><!-- x </a>"), "never closed")); }
-        test "a CDATA never closed" { expect_true(io_strings.contains(refused("<a><![CDATA[ x </a>"), "never closed")); }
-        test "a CDATA outside the root" { expect_true(refused("<![CDATA[x]]><a/>") != ""); }
-        test "a processing instruction never closed" { expect_true(io_strings.contains(refused("<a><?x </a>"), "never closed")); }
-        test "a document type declaration never closed" { expect_true(io_strings.contains(refused("<!DOCTYPE a [ <a/>"), "never closed")); }
-        test "a document type declaration inside the document" { expect_true(refused("<a><!DOCTYPE b></a>") != ""); }
-        test "a declaration never closed" { expect_true(io_strings.contains(refused("<?xml version='1.0'<a/>"), "never closed")); }
-        test "a declaration value without quotes" { expect_true(refused("<?xml version=1.0?><a/>") != ""); }
-        test "something else after <!" { expect_true(refused("<a><!x></a>") != ""); }
+        test "what is refused" {
+            expect(io_strings.contains(refused("<a><b>"), "the element <b> is never closed"), "an element never closed");
+            expect(refused("<a/></a>") != "", "an end tag with nothing open");
+            expect(refused("<a></a <b/>") != "", "an end tag not closed with >");
+            expect(io_strings.contains(refused("<a x='1'"), "never closed"), "a start tag never closed");
+            expect(io_strings.contains(refused("<a x='1' x='2'/>"), "given twice"), "an attribute given twice");
+            expect(io_strings.contains(refused("<a x=1/>"), "not in quotes"), "an attribute without quotes");
+            expect(io_strings.contains(refused("<a x/>"), "no = and value"), "an attribute without a value");
+            expect(io_strings.contains(refused("<a x='1/>"), "never closed"), "an attribute value never closed");
+            expect(io_strings.contains(refused("<a x='1<2'/>"), "'<'"), "a < in an attribute value");
+            expect(refused("<a x='1'y='2'/>") != "", "no white space between attributes");
+            expect(refused("<a / >") != "", "a slash not followed by >");
+            expect(io_strings.contains(refused("<a/><b/>"), "a second root element"), "two roots");
+            expect(refused("<a>x</a><b/>") != "", "two roots, the first with content");
+            expect(io_strings.contains(refused("hello<a/>"), "text outside the root element"), "text before the root");
+            expect(io_strings.contains(refused("<a/>hello"), "text outside the root element"), "text after the root");
+            expect(io_strings.contains(refused("<!-- nothing -->"), "no root element"), "no root");
+            expect(io_strings.contains(refused(""), "no root element"), "empty text");
+            expect(io_strings.contains(refused("<?xml version='1.0'?>"), "no root element"), "only a declaration");
+            expect(io_strings.contains(refused("<1a/>"), "a name is expected"), "a name that is none");
+            expect(refused("<a/><") != "", "a < with nothing after it");
+            expect(io_strings.contains(refused("<a><!-- x </a>"), "never closed"), "a comment never closed");
+            expect(io_strings.contains(refused("<a><![CDATA[ x </a>"), "never closed"), "a CDATA never closed");
+            expect(refused("<![CDATA[x]]><a/>") != "", "a CDATA outside the root");
+            expect(io_strings.contains(refused("<a><?x </a>"), "never closed"), "a processing instruction never closed");
+            expect(io_strings.contains(refused("<!DOCTYPE a [ <a/>"), "never closed"), "a document type declaration never closed");
+            expect(refused("<a><!DOCTYPE b></a>") != "", "a document type declaration inside the document");
+            expect(io_strings.contains(refused("<?xml version='1.0'<a/>"), "never closed"), "a declaration never closed");
+            expect(refused("<?xml version=1.0?><a/>") != "", "a declaration value without quotes");
+            expect(refused("<a><!x></a>") != "", "something else after <!");
+        }
     }
 
     tests "entities" {
-        test "an entity that is not defined" { expect_true(io_strings.contains(refused("<a>&nbsp;</a>"), "an entity that is not defined: &nbsp;")); }
-        test "a bare ampersand" { expect_true(io_strings.contains(refused("<a>Tom & Jerry</a>"), "does not begin a reference")); }
-        test "an ampersand at the end of the text" { expect_true(refused("<a>x &") != ""); }
-        test "an ampersand in an attribute" { expect_true(refused("<a x='a & b'/>") != ""); }
-        test "a reference with no end" { expect_true(refused("<a>&amp</a>") != ""); }
-        test "a character reference that is none" { expect_true(io_strings.contains(refused("<a>&#xZZ;</a>"), "not a character reference")); }
-        test "a reference to nothing" { expect_true(refused("<a>&#;</a>") != ""); }
-        test "the null character" { expect_true(refused("<a>&#0;</a>") != ""); }
-        test "a surrogate" { expect_true(refused("<a>&#xD800;</a>") != ""); }
-        test "past the last code point" { expect_true(refused("<a>&#x110000;</a>") != ""); }
+        test "references that are refused" {
+            expect(io_strings.contains(refused("<a>&nbsp;</a>"), "an entity that is not defined: &nbsp;"), "an entity that is not defined");
+            expect(io_strings.contains(refused("<a>Tom & Jerry</a>"), "does not begin a reference"), "a bare ampersand");
+            expect(refused("<a>x &") != "", "an ampersand at the end of the text");
+            expect(refused("<a x='a & b'/>") != "", "an ampersand in an attribute");
+            expect(refused("<a>&amp</a>") != "", "a reference with no end");
+            expect(io_strings.contains(refused("<a>&#xZZ;</a>"), "not a character reference"), "a character reference that is none");
+            expect(refused("<a>&#;</a>") != "", "a reference to nothing");
+            expect(refused("<a>&#0;</a>") != "", "the null character");
+            expect(refused("<a>&#xD800;</a>") != "", "a surrogate");
+            expect(refused("<a>&#x110000;</a>") != "", "past the last code point");
+        }
         test "billion laughs has nothing to work with" {
             bomb : string = "<!DOCTYPE lolz [<!ENTITY lol 'lol'><!ENTITY lol2 '&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;'>"
                 + "<!ENTITY lol3 '&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;'>]><lolz>&lol3;</lolz>";

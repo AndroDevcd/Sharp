@@ -48,6 +48,28 @@ self-hosting, 18 collector stress, and above all 17 (the whole suite under qemu 
 Tagged on 10 December 2026: print_is_seen, signals, uncaught_coroutine (each starts a program of its own), http_server slow_handlers (2),
 file_stream_turns random walk, deflate_streams pieces, trace_spans slow exporter: 8 tests, 19.6 s of the 87.
 
+## The suite without the library: `test.py suite language`
+
+Four fifths of the suite's lines are `tests/suite/library`, which guards the standard library. When the work is on the
+language, the compiler or the VM, `test.py suite language` builds the one program WITHOUT that folder (`sharpc -ignoredir`)
+and runs what is left: language, classes, functions, strings, arrays, control, generics, jit, exceptions, concurrency,
+isolated. A much shorter compile; the run was already short. Groups may follow (`test.py suite language suite.jit`), and
+`O` as ever. The full suite (`test.py suite`, test 8) is unchanged and is what runs before a push.
+
+## Writing a test (so that the suite does not bloat)
+
+The suite reached 16,600 `test` declarations, half of them one-liners, with runs of them that differed only in the input
+value (`"is_prime(0)"`, `"is_prime(1)"` ... as sixteen tests). Count without value; compile time follows lines. The rule:
+
+- ONE test per behaviour, not per input. A table of inputs is one test, each row named so that the report still says which
+  one failed: `expect(gcd(12, 18)).named("gcd(12, 18)").should_be(6);` - for a bool, `expect(cond, "gcd(0, 0) is 0")`.
+- Several facts about one fixture are one test ("fields"), not a test per getter.
+- Before a new file or group, grep for the thing under test: extend the group that has it; no sibling file for the same class.
+- A regression stays its own test, named after the bug, in the area's `*_fixes.sharp`; never folded, never deleted.
+- Another code path (literal vs variable, interpreter vs JIT vs -O, Windows vs Linux) is another behaviour: its own test,
+  named for the path, in the file that owns the path (`jit/`, `math/instructions.sharp`).
+- Fixture data lives in one file. The same scenario list against two implementations (codecs, drivers) is one helper.
+
 ## Extending the map
 
 `tests/test_map.txt`: one rule a line, `path prefix -> targets`, comments after `#`. Targets: `suite.<group>`, `test:<n>`,

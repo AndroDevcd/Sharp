@@ -84,6 +84,7 @@ void op_strtol(Int interrupt);
 // time.cpp - the clock and pausing
 void op_os_time(Int interrupt);
 void op_nano_time(Int interrupt);
+void op_sched_time(Int interrupt);
 void op_delay(Int interrupt);
 
 // numbers.cpp - math and random numbers

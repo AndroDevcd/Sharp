@@ -78,14 +78,14 @@ class mapping_writer {
     private static def read_function(model: entity_model, number: _int64) : string {
         lines := new list<string>();
         // (an embedded object is made before its fields are set)
-        foreach(held in model.embedded) { lines.add(`sharp_ks_made.${held.path} = new ${held.class_name}();`); }
+        foreach(held in model.embedded) { lines.add(`__made.${held.path} = new ${held.class_name}();`); }
         foreach(one in model.columns) { lines.add(read_column(one)); }
         full : string = model.entity.full_name;
         return `
             static def read_$number(row: std.data#sql_row) : $full {
-                sharp_ks_made := new $full();
+                __made := new $full();
                 ${generated_code.lines(lines)}
-                return sharp_ks_made;
+                return __made;
             }
         `;
     }
@@ -93,7 +93,7 @@ class mapping_writer {
     /** the lines that fill one field from its column, when the row has that column */
     private static def read_column(one: stored_column) : string {
         name : string = generated_code.literal(one.column_name);
-        into : string = "sharp_ks_made." + one.field_name;
+        into : string = "__made." + one.field_name;
         plain : string = column_kinds.without_mark(one.type.source);
         converting : converter_pair? = converter_table.find(one.type);
         if(converting != null) { plain = column_kinds.without_mark(converting!!.db_type.source); }
@@ -110,8 +110,8 @@ class mapping_writer {
         if(one.kind == "enum" && converting == null) {
             enum_name : string = one.type.class_name;
             assign : string = `
-                sharp_ks_named := $enum_name.from_name(row.text($name));
-                if(sharp_ks_named != null) { $into = sharp_ks_named!!; }
+                __named := $enum_name.from_name(row.text($name));
+                if(__named != null) { $into = __named!!; }
                 else { throw new std.keystone#keystone_exception("Can't convert the value '" + row.text($name) + "' of a column to the enum ${one.type.class_name}: it has no such value"); }
             `;
             if(one.nullable) { return `if(row.has($name)) { if(row.is_null($name)) { $into = null; } else { $assign } }`; }
@@ -149,49 +149,49 @@ class mapping_writer {
                 head = "select * from `" + relation.child_model!!.table.name + "` where `" + relation.child_column + "` in (";
                 child_key = generated_code.literal(relation.child_column);
             } else {
-                head = "select `" + relation.child_model!!.table.name + "`.*, `" + relation.link_model!!.table.name + "`.`" + relation.link_parent + "` as `sharp_ks_parent` from `"
+                head = "select `" + relation.child_model!!.table.name + "`.*, `" + relation.link_model!!.table.name + "`.`" + relation.link_parent + "` as `__parent` from `"
                        + relation.link_model!!.table.name + "` inner join `" + relation.child_model!!.table.name + "` on `" + relation.link_model!!.table.name + "`.`" + relation.link_child
                        + "` = `" + relation.child_model!!.table.name + "`.`" + relation.child_column + "` where `" + relation.link_model!!.table.name + "`.`" + relation.link_parent + "` in (";
-                child_key = "\"sharp_ks_parent\"";
+                child_key = "\"__parent\"";
             }
             head_literal : string = generated_code.literal(head);
             fill : string = "";
-            if(relation.many) { fill = `foreach(sharp_ks_x_$n in sharp_ks_hit_$n!!) { made.at(sharp_ks_i).${relation.field_name}.add(sharp_ks_x_$n); }`; }
-            else { fill = `made.at(sharp_ks_i).${relation.field_name} = sharp_ks_hit_$n!!.at(0);`; }
-            bind : string = key_bind(parent_column!!, `sharp_ks_distinct_$n.at(sharp_ks_j)`, pcol);
+            if(relation.many) { fill = `foreach(__child_$n in __hit_$n!!) { made.at(__i).${relation.field_name}.add(__child_$n); }`; }
+            else { fill = `made.at(__i).${relation.field_name} = __hit_$n!!.at(0);`; }
+            bind : string = key_bind(parent_column!!, `__distinct_$n.at(__j)`, pcol);
             parts.add(`
-                sharp_ks_seen_$n := new std#hash_map<std#string, _int64>();
-                sharp_ks_distinct_$n := new std#list<std.data#sql_row>();
-                for(sharp_ks_i : _int64 = 0; sharp_ks_i < rows.size(); sharp_ks_i++) {
-                    sharp_ks_r := rows.at(sharp_ks_i);
-                    if(!sharp_ks_r.has($pcol) || sharp_ks_r.is_null($pcol)) { continue; }
-                    if(sharp_ks_seen_$n.contains_key(sharp_ks_r.text($pcol))) { continue; }
-                    sharp_ks_seen_$n.put(sharp_ks_r.text($pcol), 1);
-                    sharp_ks_distinct_$n.add(sharp_ks_r);
+                __seen_$n := new std#hash_map<std#string, _int64>();
+                __distinct_$n := new std#list<std.data#sql_row>();
+                for(__i : _int64 = 0; __i < rows.size(); __i++) {
+                    __one := rows.at(__i);
+                    if(!__one.has($pcol) || __one.is_null($pcol)) { continue; }
+                    if(__seen_$n.contains_key(__one.text($pcol))) { continue; }
+                    __seen_$n.put(__one.text($pcol), 1);
+                    __distinct_$n.add(__one);
                 }
-                sharp_ks_found_$n := new std#hash_map<std#string, std#list<$child_name>>();
-                for(sharp_ks_from : _int64 = 0; sharp_ks_from < sharp_ks_distinct_$n.size(); sharp_ks_from = sharp_ks_from + 500) {
-                    sharp_ks_to : _int64 = sharp_ks_from + 500;
-                    if(sharp_ks_to > sharp_ks_distinct_$n.size()) { sharp_ks_to = sharp_ks_distinct_$n.size(); }
-                    s := c.sql($head_literal + std.keystone#keystone_text.marks(sharp_ks_to - sharp_ks_from) + ")");
-                    for(sharp_ks_j : _int64 = sharp_ks_from; sharp_ks_j < sharp_ks_to; sharp_ks_j++) { $bind }
-                    sharp_ks_got := s.rows();
-                    for(sharp_ks_g : _int64 = 0; sharp_ks_g < sharp_ks_got.size(); sharp_ks_g++) {
-                        sharp_ks_child_row := sharp_ks_got.at(sharp_ks_g);
-                        sharp_ks_key := sharp_ks_child_row.text($child_key);
-                        sharp_ks_bucket : std#list<$child_name>? = sharp_ks_found_$n.at(sharp_ks_key);
-                        if(sharp_ks_bucket == null) {
-                            sharp_ks_bucket = new std#list<$child_name>();
-                            sharp_ks_found_$n.put(sharp_ks_key, sharp_ks_bucket!!);
+                __found_$n := new std#hash_map<std#string, std#list<$child_name>>();
+                for(__from : _int64 = 0; __from < __distinct_$n.size(); __from = __from + 500) {
+                    __to : _int64 = __from + 500;
+                    if(__to > __distinct_$n.size()) { __to = __distinct_$n.size(); }
+                    s := c.sql($head_literal + std.keystone#keystone_text.marks(__to - __from) + ")");
+                    for(__j : _int64 = __from; __j < __to; __j++) { $bind }
+                    __got := s.rows();
+                    for(__g : _int64 = 0; __g < __got.size(); __g++) {
+                        __child_row := __got.at(__g);
+                        __key := __child_row.text($child_key);
+                        __bucket : std#list<$child_name>? = __found_$n.at(__key);
+                        if(__bucket == null) {
+                            __bucket = new std#list<$child_name>();
+                            __found_$n.put(__key, __bucket!!);
                         }
-                        sharp_ks_bucket!!.add(${name_of_mapping()}.read_$child_number(sharp_ks_child_row));
+                        __bucket!!.add(${name_of_mapping()}.read_$child_number(__child_row));
                     }
                 }
-                for(sharp_ks_i : _int64 = 0; sharp_ks_i < rows.size(); sharp_ks_i++) {
-                    sharp_ks_r := rows.at(sharp_ks_i);
-                    if(!sharp_ks_r.has($pcol) || sharp_ks_r.is_null($pcol)) { continue; }
-                    sharp_ks_hit_$n : std#list<$child_name>? = sharp_ks_found_$n.at(sharp_ks_r.text($pcol));
-                    if(sharp_ks_hit_$n == null || sharp_ks_hit_$n!!.size() == 0) { continue; }
+                for(__i : _int64 = 0; __i < rows.size(); __i++) {
+                    __one := rows.at(__i);
+                    if(!__one.has($pcol) || __one.is_null($pcol)) { continue; }
+                    __hit_$n : std#list<$child_name>? = __found_$n.at(__one.text($pcol));
+                    if(__hit_$n == null || __hit_$n!!.size() == 0) { continue; }
                     $fill
                 }
             `);

@@ -28,6 +28,9 @@ WHICH COMMAND WHEN - four tiers (doc/TESTING.md has the page, with the measured 
                                  run; every test
     test.py suite suite.library.collections      ... one group of it and the groups inside (several may be named)
     test.py suite O windows      ... built with -O; and on the Windows VM too
+    test.py suite language       ... built WITHOUT tests/suite/library: the language, classes, functions, jit ... groups
+                                 alone (a fifth of the lines, so a much shorter compile) - for iterating on the language;
+                                 the library's groups guard the library and run in the full suite (groups may follow)
     test.py hone                 HONE alone, the package manager (hone/): its own suite, built and run on whichever side
                                  this is (Windows too, no WSL); under a minute, no internet needed (its one live group
                                  skips itself offline). Run it every time hone changes
@@ -112,9 +115,9 @@ def main(words):
                                          for word in words[1:]):
         return 0 if testing.run_hone(words[1:]) else 1
     if words[:1] == ["suite-once"]:
-        rest = [word for word in words[1:] if word != "O"]
+        rest = [word for word in words[1:] if word not in ("O", "language")]
         before, _, options = " ".join(rest).partition("--")         # (the groups, then `--`, then the program's own arguments)
-        testing.suite_once("O" in words[1:], before.split(), options.split())
+        testing.suite_once("O" in words[1:], before.split(), options.split(), "language" in words[1:])
         return 0
     if words == ["hand-over-compiler"]:
         testing.hand_over_compiler()
@@ -124,7 +127,7 @@ def main(words):
         say("test.py full is test.py nightly: EVERYTHING, and it takes HOURS (the ARM JIT under qemu, collector stress, the suite four ways).",
             "                      For every day:  test.py check   (minutes)     before a push:  test.py check --all-groups --both")
     level, chosen, groups = "quick", [], []
-    changed = suite_mode = optimized = False
+    changed = suite_mode = optimized = without_library = False
     program_options = []
     windows = None
     for word in words:
@@ -149,6 +152,8 @@ def main(words):
             suite_mode = True
         elif word in ("O", "-O"):
             optimized = True
+        elif suite_mode and word == "language":
+            without_library = True      # (the suite program built without tests/suite/library: the language groups alone)
         elif suite_mode and (word.startswith("-") or (word.isdigit() and program_options[-1:] == ["-test-times"])):
             program_options.append(word)    # (-test-times, -test-fast: the suite program's own arguments)
         elif suite_mode:
@@ -163,7 +168,7 @@ def main(words):
         windows = level == "full"
 
     if suite_mode:
-        return 0 if testing.run_suite(optimized, groups, windows, program_options) else 1
+        return 0 if testing.run_suite(optimized, groups, windows, program_options, without_library) else 1
     if changed:
         chosen = testing.changed_parts()
         if not chosen:

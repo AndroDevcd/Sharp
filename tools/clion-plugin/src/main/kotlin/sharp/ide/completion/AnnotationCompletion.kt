@@ -14,7 +14,7 @@
  *                      value was written by position (an annotation takes them all one way).
  *
  *     a place          `annotation route(path: string) on |` and `on class, |` list the places an
- *                      annotation can go - class, field, function, param, test - that are not
+ *                      annotation can go - class, interface, enum, field, function, param, test - that are not
  *                      written yet, each with what it means. Read off the text alone: needs no index.
  *
  *   The annotations come from the loaded index (declarations.json, kind `annotation`); the place is
@@ -33,7 +33,9 @@ object AnnotationCompletion {
 
     /** The words after `on`, in the order the compiler lists them, each with what it means. */
     val PLACES = listOf(
-        "class" to "a class, an interface or an enum",
+        "class" to "a class (an interface and an enum are places of their own)",
+        "interface" to "an interface",
+        "enum" to "an enum",
         "field" to "a field of a class",
         "function" to "a function or a constructor",
         "param" to "a parameter of a function",

@@ -1,0 +1,72 @@
+# THE WEBSITE, when a release is PUBLISHED (the click on a draft that release.yml made), or by hand.
+#
+# Nothing public changes before that click: versions.json, the list `hone sharp` installs from, is made from the archives of the
+# published releases alone (tools/site/versions_json.py), downloaded here from the GitHub releases themselves. The site is built
+# from master (tools/site/build_site.py: the library pages come from stdlib, the "source" links point at master) into a checkout
+# of gh-pages, and pushed; GitHub Pages serves it a minute or two later.
+name: site
+
+on:
+  release:
+    types: [ published ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+env:
+  PYTHONUNBUFFERED: "1"
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  site:
+    name: build the site from master and publish gh-pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: build/site
+      - name: the archives of every published release the site lists (tools/site/managed_since.txt and up)
+        run: |
+          python3 - <<'EOF'
+          import json, os, subprocess
+          since = open("tools/site/managed_since.txt").read().split()[0]
+          def number(v): return [int(p) for p in v.split(".")]
+          tags = json.loads(subprocess.check_output(["gh", "release", "list", "--exclude-drafts", "--exclude-pre-releases", "--limit", "200",
+                                                     "--json", "tagName"]))
+          for row in tags:
+              tag = row["tagName"]
+              version = tag[1:] if tag.startswith("v") else tag
+              try:
+                  if number(version) < number(since): continue
+              except ValueError:
+                  continue
+              folder = os.path.join("releases", version)
+              os.makedirs(folder, exist_ok=True)
+              print("downloading the archives of", tag)
+              subprocess.check_call(["gh", "release", "download", tag, "--dir", folder, "--pattern", "sharp-*", "--clobber"])
+          EOF
+          find releases -type f | sort
+      - name: build the site
+        env:
+          SITE_BRANCH: master
+        run: python3 tools/site/build_site.py build/site
+      - name: publish gh-pages
+        run: |
+          cd build/site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "the site is up to date: nothing to publish"; exit 0; fi
+          git commit -m "Site for Sharp: ${{ github.event.release.tag_name || 'rebuilt by hand' }} published"
+          git push origin gh-pages
+          echo "published: the site follows in a minute or two"

@@ -94,9 +94,54 @@ def write_generated_code(units: list<source_unit>, collects_tests: _int64, libra
 
     build.declared = declared_first;
     for(i : _int64 = 0; i < waiting.size(); i++) { waiting.at(i).write(build); }
+
+    // THE ROUNDS of the program's own generators (std.generate: ordering.sharp, repeat.sharp): while they want
+    // another round, what the last one wrote joins the program, the program is declared again - the new classes
+    // and what `mutate` added are seen - and they are asked again. Then `on_finish` for each that ran; what that
+    // writes is declared once more, only to say that no generator runs over it.
+    own : library_generators? = null;
+    for(i : _int64 = 0; i < waiting.size(); i++) {
+        if(waiting.at(i) is library_generators) { own = waiting.at(i) as library_generators; }
+    }
+    rounds : _int64 = 0;
+    while(own != null && build.another_round != 0 && build.stopped() == 0 && rounds < 64) {
+        rounds++;
+        asked : _int64 = build.another_round;
+        if(build.take_written() == 0) { break; }
+        if(declare_again(build, units, collects_tests, library_folders) == 0) { break; }
+        if(asked == 2) { own!!.check_nothing_left(build); }
+        else { own!!.write(build); }
+    }
+    // `on_finish` of the @repeat generators that ran, in a program of its own (every other generator's `on_finish` came with its
+    // run): the program declared once more, with everything written; and once again after it when `on_finish` wrote code
+    if(own != null && build.stopped() == 0 && own!!.needs_done() == 1) {
+        if(build.take_written() == 1 && declare_again(build, units, collects_tests, library_folders) == 1) {
+            own!!.finish_rounds(build);
+            if(build.another_round == 2 && build.stopped() == 0 && build.take_written() == 1 && declare_again(build, units, collects_tests, library_folders) == 1) {
+                own!!.check_nothing_left(build);
+            }
+        }
+    }
     build.declared = null;
     build.take_written();
     return build;
+}
+
+/** the program declared once more, with everything written so far among its files; 0 when the declarations have mistakes (the compile proper reports them) */
+def declare_again(build: code_generation, units: list<source_unit>, collects_tests: _int64, library_folders: list<string>) : _int64 {
+    found := new list<diagnostic>();
+    declared := pre_process(units, found, collects_tests, library_folders);
+    process_imports(declared, found);
+    resolve_type_names(declared, found);
+    check_classes(declared, found);
+    if(errors_that_stop(found) == 0) { resolve_members(declared, found); }
+    if(errors_that_stop(found) > 0) {
+        build.declarations_failed = 1;
+        build.declared = null;
+        return 0;
+    }
+    build.declared = declared;
+    return 1;
 }
 
 /**

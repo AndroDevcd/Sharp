@@ -29,97 +29,78 @@ annotation data on class
 
 class data_class_generator base generator<data> {
     override def write(target: declared, code: generated_code) {
-        if(target.kind != "class") {
-            code.error(target, "@data goes on a class; `" + target.name + "` is " + (target.kind == "interface" ? "an interface" : "an enum"));
-            return;
-        }
-        if(target.is_stable) {
-            code.error(target, "@data adds functions to the class, and `" + target.name + "` is stable: nothing can be added to it");
-            return;
-        }
-        foreach(taken in new string[] { "to_string", "hash_code", "copy" }) {
-            if(target.has_function(taken)) {
-                code.error(target, "@data writes `" + taken + "` for `" + target.name + "`, which has a `" + taken + "` of its own");
-                return;
-            }
-        }
+        // (that the target is a class, the annotation's `on class` saw to: E0981 at the use)
+        if(target.refuse_stable(code, "@data", "functions")) { return; }
+        if(target.refuse_names_taken(code, "@data", new string[] { "to_string", "hash_code", "copy" })) { return; }
 
         own : string = target.full_name;
         same := new list<string>();         // the checks of ==, one per field
         shown := new list<string>();        // the pieces of to_string(), one per field
         copied := new list<string>();       // the lines of copy(), one per field it can set
-        foreach(field in target.fields) {
-            if(field.is_static) { continue; }
+        foreach(field in target.instance_fields()) {
             if(!field.type.is_known) {
-                code.error(target, "the field `" + field.name + "` has no written type (`" + field.name + " := ...`): @data needs to know what it is - write `"
-                                   + field.name + " : <type> = ...`");
+                code.error_at(target, field, "has no written type (`" + field.name + " := ...`): @data needs to know what it is - write `"
+                                             + field.name + " : <type> = ...`");
                 return;
             }
             same.add(field_is_same(field));
             shown.add(field_shown(field, shown.size() == 0));
-            if(!field.is_const) { copied.add(`sharp_data_made.${field.name} = self->${field.name};`); }
+            if(!field.is_const) { copied.add(`__made.${field.name} = self->${field.name};`); }
         }
 
         // copy(): only a class that can be made without arguments
-        plain : bool = target.constructors.size() == 0;
-        foreach(constructor in target.constructors) {
-            if(constructor.parameters.size() == 0) { plain = true; }
-        }
         copy_text : string = "";
-        if(plain) {
+        if(target.has_plain_constructor()) {
             copy_text = `
                 /** a new ${target.name} with the same fields (the objects in them are the same objects) */
                 def copy() : $own {
-                    sharp_data_made := new $own();
+                    __made := new $own();
                     ${generated_code.lines(copied)}
-                    return sharp_data_made;
+                    return __made;
                 }
             `;
         }
 
-        code.add(`
-            /** written by std.data_class#data_class_generator for \`@data class ${target.name}\` */
-            mutate ${target.name} {
-                /** true when \`other\` is a ${target.name} whose every field is equal to this one's */
-                def operator==(other: $own?) : bool {
-                    if((other as object) == null) { return false; }
-                    if((self as object) == (other as object)) { return true; }
-                    sharp_data_other : $own = other!!;
-                    ${generated_code.lines(same)}
-                    return true;
-                }
-
-                def operator!=(other: $own?) : bool { return !operator==(other); }
-
-                /** "${target.name}(field=value, ...)" */
-                override def to_string() : std#string? {
-                    sharp_data_text := new std#string_builder(${generated_code.literal(target.name + "(")});
-                    ${generated_code.lines(shown)}
-                    sharp_data_text.append(")");
-                    return sharp_data_text.build();
-                }
-
-                /** from to_string(): two equal ${target.name}s give the same number */
-                override def hash_code() : _int64 {
-                    return to_string()!!.hash_code();
-                }
-
-                $copy_text
+        code.add_to(target, "std.data_class#data_class_generator", `
+            /** true when \`other\` is a ${target.name} whose every field is equal to this one's */
+            def operator==(other: $own?) : bool {
+                if((other as object) == null) { return false; }
+                if((self as object) == (other as object)) { return true; }
+                __other : $own = other!!;
+                ${generated_code.lines(same)}
+                return true;
             }
+
+            def operator!=(other: $own?) : bool { return !operator==(other); }
+
+            /** "${target.name}(field=value, ...)" */
+            override def to_string() : std#string? {
+                __text := new std#string_builder(${generated_code.literal(target.name + "(")});
+                ${generated_code.lines(shown)}
+                __text.append(")");
+                return __text.build();
+            }
+
+            /** from to_string(): two equal ${target.name}s give the same number */
+            override def hash_code() : _int64 {
+                return to_string()!!.hash_code();
+            }
+
+            $copy_text
         `);
     }
 
     /** the check of one field for ==: `return false` when it differs */
     private def field_is_same(field: declared_field) : string {
         mine : string = "self->" + field.name;
-        theirs : string = "sharp_data_other." + field.name;
+        theirs : string = "__other." + field.name;
         type : declared_type = field.type;
         if(type.is_array) {
             // an array: as many elements, and each the same
             return `
                 if(sizeof($mine) != sizeof($theirs)) { return false; }
-                for(sharp_data_at : _int64 = 0; sharp_data_at < sizeof($mine); sharp_data_at++) {
-                    if(!($mine[sharp_data_at] == $theirs[sharp_data_at])) { return false; }
+                for(__at : _int64 = 0; __at < sizeof($mine); __at++) {
+                    if(!($mine[__at] == $theirs[__at])) { return false; }
                 }
             `;
         }
@@ -142,36 +123,33 @@ class data_class_generator base generator<data> {
         if(field.type.is_array) {
             // an array: its elements between [ ]
             return `
-                sharp_data_text.append(${generated_code.literal(name + "[")});
-                for(sharp_data_at : _int64 = 0; sharp_data_at < sizeof($value); sharp_data_at++) {
-                    if(sharp_data_at > 0) { sharp_data_text.append(", "); }
-                    sharp_data_text.append("" + $value[sharp_data_at]);
+                __text.append(${generated_code.literal(name + "[")});
+                for(__at : _int64 = 0; __at < sizeof($value); __at++) {
+                    if(__at > 0) { __text.append(", "); }
+                    __text.append("" + $value[__at]);
                 }
-                sharp_data_text.append("]");
+                __text.append("]");
             `;
         }
         type : declared_type = field.type;
         if(type.is_text || ((type.is_number || type.is_bool || type.is_enum) && !type.is_nullable)) {
-            return `sharp_data_text.append(${generated_code.literal(name)} + $value);`;
+            return `__text.append(${generated_code.literal(name)} + $value);`;
         }
         // an object: its own text - or, for one that has none (a class that is not @data), its class
         // and where it is: `point@1b6d3586`, as Kotlin and Java show it
-        short_name : string = type.class_name;
-        for(i : _int64 = 0; i < short_name.size(); i++) {
-            if(short_name.at(i).value == '#') { short_name = short_name.substring(i + 1, short_name.size()); i = 0 - 1; }
-        }
+        short_name : string = type.short_name();
         // (the object itself, once it is known not to be null)
         held : string = value;
         if(type.is_nullable) { held = value + "!!"; }
         return `
-            sharp_data_text.append(${generated_code.literal(name)});
-            if(($value as object) == null) { sharp_data_text.append("null"); }
+            __text.append(${generated_code.literal(name)});
+            if(($value as object) == null) { __text.append("null"); }
             else {
-                sharp_data_shown : std#string? = ($held).to_string();
-                if((sharp_data_shown as object) != null) { sharp_data_text.append(sharp_data_shown!!); }
+                __shown : std#string? = ($held).to_string();
+                if((__shown as object) != null) { __text.append(__shown!!); }
                 else {
-                    sharp_data_text.append(${generated_code.literal(short_name + "@")});
-                    sharp_data_text.append(std.io#io_strings.int_to_hex(($held).identity_hash() & 0xFFFFFFFF, 8));
+                    __text.append(${generated_code.literal(short_name + "@")});
+                    __text.append(std.io#io_strings.int_to_hex(($held).identity_hash() & 0xFFFFFFFF, 8));
                 }
             }
         `;

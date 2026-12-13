@@ -1,0 +1,111 @@
+mod std.generate;
+
+import ( std.reflect )
+
+/**
+ * THE ORDER GENERATORS RUN IN: `@after` and `@before`
+ *
+ *      @after({ data_class_generator })
+ *      class json_generator base generator<json> { ... }
+ *
+ *      @before({ json_generator })
+ *      class data_class_generator base generator<data> { ... }
+ *
+ * WHY THERE IS AN ORDER AT ALL. A generator writes code for the classes that have its annotation,
+ * and what it writes joins the program. Sometimes what one generator writes is what ANOTHER
+ * generator is for: `@data` could write a class and put `@json` in front of it, or add a `copy()`
+ * that `@json` must know about. Left to itself the compiler would run every generator over the
+ * program as it was written, in one go: the json generator would never be handed the class that
+ * `@data` wrote, because it decided what to write for before `@data` ran. Nothing says so; the class
+ * is simply there, with no `to_json()`, and the mistake shows up far away as "no such function".
+ *
+ * Other platforms learned this the hard way. Java's annotation processors run in an order nobody
+ * chose, and whole libraries exist to make one processor go first; C#'s source generators cannot
+ * see each other's output at all, by design, and that is their most asked-for change; Swift's macros
+ * cannot compose. Sharp says the order out loud, in the generator's declaration, and the compiler
+ * runs the generators in ROUNDS that honour it.
+ *
+ * WHAT THE WORDS MEAN
+ *
+ *      @after({ a, b })     this generator runs in a round AFTER a and b have run: it sees what they
+ *                           wrote - the classes they added, the members they put into existing classes
+ *                           with `mutate`, the annotations in front of either.
+ *      @before({ c })       the same edge from the other end: c runs after this one. For a library
+ *                           that wants to come before a generator it does not own and cannot change.
+ *
+ * The names are classes that extend `generator<t>`: `@after({ point })` for a plain class is an error
+ * of the build, at the annotation. A generator named that the program does not use (nothing has its
+ * annotation) is allowed and changes nothing: a library declares its order once, for every program.
+ *
+ * ROUNDS. The compiler sorts the generators by these edges into rounds. Round 1 is every generator
+ * nothing waits for; round 2 is every generator that comes after one of round 1; and so on. After a
+ * round, what its generators wrote joins the program, the program is declared again, and the next
+ * round's generators are handed the classes as they are NOW - including what the round before added
+ * to them. Inside a round the generators run in one fixed order (by their full names), so a build
+ * is the same bytes every time; they cannot see each other within a round, so the order there
+ * decides nothing.
+ *
+ * A generator with no `@after` and no `@before` pointing at it runs in round 1, as every generator
+ * did before there were rounds. A program whose generators declare nothing is built in one round,
+ * exactly as before: the rounds cost nothing until somebody asks for them.
+ *
+ * CIRCLES. `a` after `b` and `b` after `a` cannot both hold, nor can a longer ring: a after b, b
+ * after c, ... , z after a. The compiler follows every edge through the whole graph before any
+ * generator runs, and a circle is an error of the build (E0718) at the annotation that closes it,
+ * naming the whole chain so that it can be broken where it should be:
+ *
+ *      error[E0718]: the generators run in a circle: `z_generator` runs after `y_generator`, which
+ *                    runs after `x_generator`, ... which runs after `a_generator`, which runs after
+ *                    `z_generator`
+ *        --> shop/generators.sharp:40:1
+ *         |
+ *      40 | @after({ a_generator })
+ *         | ^^^^^^^^^^^^^^^^^^^^^^ this edge closes the circle
+ *
+ * A `@before` is reported the same way, as the "runs after" it means.
+ *
+ * WHAT COMES AFTER THE LAST ROUND. When the last declared round has run, a generator that already
+ * ran may find NEW classes with its annotation - written by a later round. It does not run again by
+ * itself: that is what `@repeat` is for (repeat.sharp). Without it the build stops with an error at
+ * the new class, saying which generator wrote it and which one never saw it, and offering the two
+ * fixes: `@repeat` on the generator that should run again, or `@after` on the one that writes too
+ * late. Nothing a generator writes is ever left half done in silence.
+ *
+ * A SMALL EXAMPLE, three generators in a row:
+ *
+ *      annotation seed on class                  // a class to grow
+ *      annotation sprout on class                // what the first generator writes
+ *      annotation fruit on class                 // what the second writes
+ *
+ *      class seed_generator base generator<seed> {           // round 1: writes `@sprout class <x>_sprout`
+ *          override def write(target: declared, code: generated_code) {
+ *              code.add(`@sprout class ${target.name}_sprout { value : _int64 = 1; }`);
+ *          }
+ *      }
+ *
+ *      @after({ seed_generator })
+ *      class sprout_generator base generator<sprout> {       // round 2: sees every sprout, writes a fruit each
+ *          override def write(target: declared, code: generated_code) {
+ *              if(target.field("value") == null) { code.error(target, "a sprout has a `value`"); return; }
+ *              code.add(`@fruit class ${target.name}_fruit { }`);
+ *          }
+ *      }
+ *
+ *      @after({ sprout_generator })
+ *      class fruit_generator base generator<fruit> {         // round 3: sees every fruit, writes the harvest
+ *          override def on_written(all: list<declared>, code: generated_code) {
+ *              names := new list<string>();
+ *              foreach(one in all) { names.add(generated_code.literal(one.name)); }
+ *              code.add_for(all.at(0), `class harvest { static def all() : std#string[] { return new std#string[] { ${join(names, ", ")} }; } }`);
+ *          }
+ *      }
+ *
+ * `@seed class apple { }` then gives the program `apple_sprout`, `apple_sprout_fruit` and
+ * `harvest.all()` = { "apple_sprout_fruit" } - three rounds, each handed what the one before wrote.
+ */
+
+/** this generator runs in a round after the generators named have run, and sees what they wrote */
+annotation after(generators: class_info[]) on class
+
+/** the generators named run in a round after this one: the same order, said from the other end */
+annotation before(generators: class_info[]) on class

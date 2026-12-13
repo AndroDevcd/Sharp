@@ -22,7 +22,81 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
 
-##### Version 0.7.2 (December 11, 2026)
+##### Version 0.7.5 (December 12, 2026)
+    # Language
+        * An annotation's `on` has two new places, `interface` and `enum`, and `on class` now means classes alone (before, `class` covered
+          classes, interfaces and enums together). `annotation api(...) on interface` goes in front of interfaces only; every place there is
+          reads `on class, interface, enum, field, function, param, test`. The library's annotations say where they go: `@api` and `@ipc` on an
+          interface; `@server`, `@rate_limit`, `@guard` and `@guards` on a class or an interface; `@headers` and `@async` on an interface or a
+          function; `@suppress` on a class, an interface, an enum or a function; `@json`, `@data`, `@entity`, `@keystone`, `@ipc_service`,
+          `@embed` and the rest on a class, as before; `@slow` and `@flaky` are `on test` (a test or a group of tests), where before they went
+          anywhere and meant something on a test only. A generator no longer has to check the kind of what it was handed.
+        * `@async` outside an `@api` interface is an error of the build that says what it is for (the client's `<name>_async`), with a
+          word for a `@server`: a server answers every request on its own threads, there is nothing for @async to do there. Before, it
+          was silently nothing.
+        * Generators run in ROUNDS, and say their order. `@after({ other_generator })` in front of a generator class runs it in a round
+          after `other_generator`, where it sees what that one wrote - new classes, members added with `mutate`, annotations on either;
+          `@before({ x })` is the same edge from the other end. The compiler sorts the whole graph; a circle of any length (a after b
+          after ... after a) is an error at the edge that closes it, naming the chain. `@repeat` makes a generator run again, over the new
+          ones only, whenever a later round writes classes with its annotation - until a round writes nothing new (ten repeat rounds at
+          most, then an error naming the generator and the last class it wrote). A class written with the annotation of a generator that
+          already ran and does not repeat is an error at that class, saying who wrote it and the two ways to put it right. The three
+          steps of a generator are `write(target, code)` for one class, `on_written(all, code)` once the classes of a run are all written
+          (what was `finish`), and `on_finish(all, code)` once when the rounds are over, with every class it ever wrote for; what `on_finish` writes
+          is after the rounds, so no generator runs over it (a class with an annotation written there is an error). Every run is a
+          fresh object, handed the new classes only. A program whose generators declare nothing is built in one round, as before.
+          `std.json`'s generator is `@repeat`.
+          Long explanations with examples: `std/generate/ordering.sharp`, `std/generate/repeat.sharp`.
+        * The short words of a generator (`std/generate/helpers.sharp`): `target.is_interface()`, `instance_fields()`, `fields_with<x>()`,
+          `has_plain_constructor()`, `refuse_stable(...)`, `refuse_type_parameters(...)`, `refuse_names_taken(...)`, `describe(field)`;
+          on a type `plain_source()`, `is_any_number()` (a plain number, one that may be null, or a number class), `is_list()`, `item()`,
+          `is_map()`, `key()`, `value()`, `is_class_with<x>()`, `short_name()`, `shown()`; on a function `gives_nothing()`, `signature()`,
+          `parameter_list()`, `argument_list()`; `code.error_at(target, member, "...")`, `code.add_to(target, written_by, body)` for a
+          `mutate` with its header, `code.fresh(prefix)`, `join(parts, ", ")`, `or_default(value, fallback)`. Extension functions, so they
+          read as members. The library's generators (json, api, server, ipc, data, proto, embed) are written through them. The names a
+          generator writes and nobody calls - a field it keeps for itself, a local in a written body - now start with `__` and say what
+          they are (`__request`, `__out`, `__json_plan`), where they used to start with `sharp_`; when the name is taken, one underscore
+          more until it is free (`target.internal_name("json_plan")`, `function.internal_prefix()`): one underscore is the language's
+          mark, two are a generator's. Fixed on the way:
+          `generated_code.literal` wrote one `$` for a `$` in the text (now two, as the written source needs) and did not escape line ends.
+    # The virtual machine
+        * A class record of a program file now says what was declared (a class, an interface or an enum; `sharp_class.flags`), so std.reflect can
+          tell them apart while the program runs. Program file version 8; the VM runs version 8 only.
+        * A program file of another version is refused with a message that says what to do: built by an OLDER Sharp - "build the program
+          again with the sharpc of this Sharp"; built by a NEWER one - "update Sharp (hone sharp update), or build it again with this
+          Sharp's sharpc". Before, the message named the version numbers and asked whether the wrong virtual machine was meant.
+        * A new system interrupt, `sched_time` (0x81), gives the scheduler's clock: steady, and standing still while a debugger holds
+          the program - the clock a `delay` goes by. VM 4.1.3r19.
+    # Standard library
+        * A timed wait (`waiter.park_for`, and the timeouts of std.sync built on it) measures its deadline by the scheduler's clock,
+          not the wall clock. Under sdb a wait with 400 ms to go still has 400 ms to go after the person at the prompt took a minute;
+          before, the library saw that minute as elapsed and the wait timed out as soon as the program went on. A clock step on the
+          machine (WSL steps back ~0.9 s every 35 s) no longer lengthens or shortens a wait either. `now()` and the dates are unchanged.
+        * std.reflect: `class_info.is_interface` beside `is_enum`. `annotate(...)` on an interface or an enum checks the annotation's `on` for
+          that place and says "does not go on an interface" / "an enum" when it refuses; the message names "the interface `...`" / "the enum `...`".
+    # Tools
+        * CLion plugin 0.5.21: `interface` and `enum` are offered after `on` (and after each `,`), and shown in what hover and completion say
+          of an annotation's places.
+        * The tests run on GitHub: every push and pull request to `develop` or `master` runs the short tests on a clean Ubuntu 24.04,
+          one job for each numbered test (`.github/workflows/tests.yml`); a newer push to the same branch cancels the older run.
+        * A release is made on GitHub's machines by pushing the tag `v<version>` after the merge into `master`
+          (`.github/workflows/release.yml`): the Linux half, the Windows half and the archives of the four platforms, then a DRAFT
+          release whose text is this change list's section (`release.py notes`). Publishing the draft rebuilds the website and
+          `versions.json` (`.github/workflows/site.yml`), so `hone sharp` sees a version only once it is published.
+          `release.py set-version` / `check` / `notes` are the pieces, each of which runs alone. doc/RELEASE_CHECKLIST.md has the steps.
+        * `test.py suite language` builds the suite's program WITHOUT tests/suite/library (the language, classes, functions, jit ...
+          groups alone, a fifth of the lines) and runs it: under a minute, for iterating on the language; the full suite is unchanged.
+        * The tests of the standard library's tables (time, math, text, crypto, data, io, the language's operators) are one test per
+          behaviour with a named row per input, not a test per input: 13,683 test declarations where there were 16,632, every input
+          still checked and named in the report. doc/TESTING.md says how a test is written so that the suite does not grow back.
+
+    runtime version: 4.1.3r19
+    compiler version: 0.7.5
+    debugger (sdb) version: 0.3.3
+
+    Backwards compatibility support tested Version: 0.6.23
+
+##### Version 0.7.2 (December 12, 2026)
     # Tools
         * hone 0.2.1: what is done on the machine and what is done in a project are two sets of commands, so a package can be installed from any folder.
           `hone install <package>[@version]` downloads it (and what it needs) onto the machine and changes no project, `hone uninstall <package>[@version]`

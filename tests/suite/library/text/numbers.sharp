@@ -47,26 +47,30 @@ tests "suite.library.text.numbers" {
     }
 
     // ---- number_parser: whole numbers
-    test "parse_int" { expect(number_parser.parse_int("42")).should_be(42); }
-    test "parse_int negative" { expect(number_parser.parse_int("-42")).should_be(0 - 42); }
-    test "parse_int with a plus sign" { expect(number_parser.parse_int("+7")).should_be(7); }
-    test "parse_int zero" { expect(number_parser.parse_int("0")).should_be(0); }
-    test "parse_int with leading zeros" { expect(number_parser.parse_int("007")).should_be(7); }
-    test "parse_int largest" { expect(number_parser.parse_int("2147483647")).should_be(2147483647); }
-    test "parse_int smallest" { expect(number_parser.parse_int("-2147483648")).should_be(0 - 2147483648); }
-    test "parse_int hexadecimal" { expect(number_parser.parse_int("ff", 16)).should_be(255); }
-    test "parse_int hexadecimal capitals" { expect(number_parser.parse_int("FF", 16)).should_be(255); }
-    test "parse_int binary" { expect(number_parser.parse_int("-101", 2)).should_be(0 - 5); }
-    test "parse_int radix 36" { expect(number_parser.parse_int("z", 36)).should_be(35); }
-    test "parse_int octal" { expect(number_parser.parse_int("17", 8)).should_be(15); }
-    test "is_int" { expect_true(number_parser.is_int("123")); }
-    test "is_int with a letter" { expect_false(number_parser.is_int("12a")); }
-    test "is_int of \"\"" { expect_false(number_parser.is_int("")); }
-    test "is_int of a sign only" { expect_false(number_parser.is_int("-")); }
-    test "is_int with spaces" { expect_false(number_parser.is_int(" 1")); }
-    test "is_int with a decimal point" { expect_false(number_parser.is_int("1.5")); }
-    test "is_int too large" { expect_false(number_parser.is_int("2147483648")); }
-    test "is_long of the same number" { expect_true(number_parser.is_long("2147483648")); }
+    test "parse_int" {
+        expect(number_parser.parse_int("42")).named("parse_int").should_be(42);
+        expect(number_parser.parse_int("-42")).named("parse_int negative").should_be(0 - 42);
+        expect(number_parser.parse_int("+7")).named("parse_int with a plus sign").should_be(7);
+        expect(number_parser.parse_int("0")).named("parse_int zero").should_be(0);
+        expect(number_parser.parse_int("007")).named("parse_int with leading zeros").should_be(7);
+        expect(number_parser.parse_int("2147483647")).named("parse_int largest").should_be(2147483647);
+        expect(number_parser.parse_int("-2147483648")).named("parse_int smallest").should_be(0 - 2147483648);
+        expect(number_parser.parse_int("ff", 16)).named("parse_int hexadecimal").should_be(255);
+        expect(number_parser.parse_int("FF", 16)).named("parse_int hexadecimal capitals").should_be(255);
+        expect(number_parser.parse_int("-101", 2)).named("parse_int binary").should_be(0 - 5);
+        expect(number_parser.parse_int("z", 36)).named("parse_int radix 36").should_be(35);
+        expect(number_parser.parse_int("17", 8)).named("parse_int octal").should_be(15);
+    }
+    test "is_int and is_long" {
+        expect(number_parser.is_int("123"), "is_int");
+        expect(!(number_parser.is_int("12a")), "is_int with a letter");
+        expect(!(number_parser.is_int("")), "is_int of \"\"");
+        expect(!(number_parser.is_int("-")), "is_int of a sign only");
+        expect(!(number_parser.is_int(" 1")), "is_int with spaces");
+        expect(!(number_parser.is_int("1.5")), "is_int with a decimal point");
+        expect(!(number_parser.is_int("2147483648")), "is_int too large");
+        expect(number_parser.is_long("2147483648"), "is_long of the same number");
+    }
     test "parse_long" { expect(number_parser.parse_long("9007199254740991")).should_be(9007199254740991); }
     test "parse_long negative" { expect(number_parser.parse_long("-12345678901")).should_be(0 - big); }
     test "is_long too large" { expect_false(number_parser.is_long("9007199254740992")); }
@@ -83,10 +87,12 @@ tests "suite.library.text.numbers" {
     test "parse_int_or: bad text" { expect(number_parser.parse_int_or("five", 9)).should_be(9); }
     test "parse_long_or_null of text" { expect_null(number_parser.parse_long_or_null("1e3")); }
     test "parse_long_or: bad text" { expect(number_parser.parse_long_or("", 0 - 1)).should_be(0 - 1); }
-    test "decode decimal" { expect(number_parser.decode("42")).should_be(42); }
-    test "decode hexadecimal" { expect(number_parser.decode("0xFF")).should_be(255); }
-    test "decode binary" { expect(number_parser.decode("-0b101")).should_be(0 - 5); }
-    test "decode octal" { expect(number_parser.decode("0o17")).should_be(15); }
+    test "decode" {
+        expect(number_parser.decode("42")).named("decode decimal").should_be(42);
+        expect(number_parser.decode("0xFF")).named("decode hexadecimal").should_be(255);
+        expect(number_parser.decode("-0b101")).named("decode binary").should_be(0 - 5);
+        expect(number_parser.decode("0o17")).named("decode octal").should_be(15);
+    }
 
     // ---- number_parser: what is thrown
     test "the message names the character and position" {
@@ -110,20 +116,24 @@ tests "suite.library.text.numbers" {
     test "decode of a prefix only" { expect_throws<number_format_exception>() { number_parser.decode("0x"); }; }
 
     // ---- number_parser: decimals and bools
-    test "parse_double" { expect(number_parser.parse_double("3.25")).should_be(3.25); }
-    test "parse_double negative" { expect(number_parser.parse_double("-0.5")).should_be(0 - 0.5); }
-    test "parse_double whole" { expect(number_parser.parse_double("7")).should_be(7); }
-    test "parse_double with an exponent" { expect(number_parser.parse_double("1e3")).should_be(1000); }
-    test "parse_double with a negative exponent" { expect(number_parser.parse_double("25E-2")).should_be(0.25); }
-    test "parse_double without leading digits" { expect(number_parser.parse_double(".5")).should_be(0.5); }
-    test "parse_double without trailing digits" { expect(number_parser.parse_double("5.")).should_be(5); }
-    test "is_double" { expect_true(number_parser.is_double("-1.5e+3")); }
-    test "is_double of a point only" { expect_false(number_parser.is_double(".")); }
-    test "is_double with two points" { expect_false(number_parser.is_double("1.2.3")); }
-    test "is_double with an empty exponent" { expect_false(number_parser.is_double("1e")); }
-    test "is_double of text" { expect_false(number_parser.is_double("abc")); }
-    test "is_double of \"\"" { expect_false(number_parser.is_double("")); }
-    test "is_double with trailing text" { expect_false(number_parser.is_double("1.5x")); }
+    test "parse_double" {
+        expect(number_parser.parse_double("3.25")).named("parse_double").should_be(3.25);
+        expect(number_parser.parse_double("-0.5")).named("parse_double negative").should_be(0 - 0.5);
+        expect(number_parser.parse_double("7")).named("parse_double whole").should_be(7);
+        expect(number_parser.parse_double("1e3")).named("parse_double with an exponent").should_be(1000);
+        expect(number_parser.parse_double("25E-2")).named("parse_double with a negative exponent").should_be(0.25);
+        expect(number_parser.parse_double(".5")).named("parse_double without leading digits").should_be(0.5);
+        expect(number_parser.parse_double("5.")).named("parse_double without trailing digits").should_be(5);
+    }
+    test "is_double" {
+        expect(number_parser.is_double("-1.5e+3"), "is_double");
+        expect(!(number_parser.is_double(".")), "is_double of a point only");
+        expect(!(number_parser.is_double("1.2.3")), "is_double with two points");
+        expect(!(number_parser.is_double("1e")), "is_double with an empty exponent");
+        expect(!(number_parser.is_double("abc")), "is_double of text");
+        expect(!(number_parser.is_double("")), "is_double of \"\"");
+        expect(!(number_parser.is_double("1.5x")), "is_double with trailing text");
+    }
     test "parse_double_or_null of text" { expect_null(number_parser.parse_double_or_null("x")); }
     test "parse_double_or_null of a number" { expect(number_parser.parse_double_or_null("2.5")!!.value).should_be(2.5); }
     test "parse_double_or: bad text" { expect(number_parser.parse_double_or("?", 1.5)).should_be(1.5); }
@@ -150,108 +160,120 @@ tests "suite.library.text.numbers" {
     test "to_bool" { expect(yes.to_bool()); }
     test "to_bool_or" { expect(bad.to_bool_or(false)).should_be(0); }
     test "to_bool_or_null" { expect_null(bad.to_bool_or_null()); }
-    test "is_number" { expect_true(half.is_number()); }
-    test "is_number of text" { expect_false(bad.is_number()); }
-    test "is_integer" { expect_true(n123.is_integer()); }
-    test "is_integer of a fraction" { expect_false(half.is_integer()); }
+    test "is_number and is_integer" {
+        expect(half.is_number(), "is_number");
+        expect(!(bad.is_number()), "is_number of text");
+        expect(n123.is_integer(), "is_integer");
+        expect(!(half.is_integer()), "is_integer of a fraction");
+    }
     test "to_int of \"12a\"" { expect_throws<number_format_exception>() { bad.to_int(); }; }
 
     // ---- number_format: whole numbers
-    test "integer" { expect(number_format.integer(42)).should_be("42"); }
-    test "integer zero" { expect(number_format.integer(0)).should_be("0"); }
-    test "integer negative" { expect(number_format.integer(0 - 7)).should_be("-7"); }
-    test "integer cuts the fraction off" { expect(number_format.integer(2.9)).should_be("2"); }
-    test "integer cuts towards zero" { expect(number_format.integer(0 - 2.9)).should_be("-2"); }
-    test "integer beyond 32 bit" { expect(number_format.integer(12345678901)).should_be("12345678901"); }
-    test "integer negative beyond 32 bit" { expect(number_format.integer(0 - big)).should_be("-12345678901"); }
-    test "integer, largest exact" { expect(number_format.integer(9007199254740991)).should_be("9007199254740991"); }
-    test "padded" { expect(number_format.padded(7, 3)).should_be("007"); }
-    test "padded, already wide" { expect(number_format.padded(1234, 3)).should_be("1234"); }
-    test "padded negative" { expect(number_format.padded(0 - 7, 3)).should_be("-007"); }
-    test "hex" { expect(number_format.hex(255)).should_be("ff"); }
-    test "hex zero" { expect(number_format.hex(0)).should_be("0"); }
-    test "hex with a width" { expect(number_format.hex(255, 4)).should_be("00ff"); }
-    test "hex_upper" { expect(number_format.hex_upper(48879)).should_be("BEEF"); }
-    test "hex_upper with a width" { expect(number_format.hex_upper(10, 2)).should_be("0A"); }
-    test "hex negative" { expect(number_format.hex(0 - 255)).should_be("-ff"); }
-    test "binary" { expect(number_format.binary(5)).should_be("101"); }
-    test "binary with a width" { expect(number_format.binary(5, 8)).should_be("00000101"); }
-    test "octal" { expect(number_format.octal(8)).should_be("10"); }
-    test "to_radix 36" { expect(number_format.to_radix(35, 36)).should_be("z"); }
-    test "to_radix with a width" { expect(number_format.to_radix(5, 3, 4)).should_be("0012"); }
-    test "hex and parse_int agree" { expect(number_parser.parse_int(number_format.hex(123456), 16)).should_be(123456); }
+    test "integer, padded, hex, binary, octal and to_radix" {
+        expect(number_format.integer(42)).named("integer").should_be("42");
+        expect(number_format.integer(0)).named("integer zero").should_be("0");
+        expect(number_format.integer(0 - 7)).named("integer negative").should_be("-7");
+        expect(number_format.integer(2.9)).named("integer cuts the fraction off").should_be("2");
+        expect(number_format.integer(0 - 2.9)).named("integer cuts towards zero").should_be("-2");
+        expect(number_format.integer(12345678901)).named("integer beyond 32 bit").should_be("12345678901");
+        expect(number_format.integer(0 - big)).named("integer negative beyond 32 bit").should_be("-12345678901");
+        expect(number_format.integer(9007199254740991)).named("integer, largest exact").should_be("9007199254740991");
+        expect(number_format.padded(7, 3)).named("padded").should_be("007");
+        expect(number_format.padded(1234, 3)).named("padded, already wide").should_be("1234");
+        expect(number_format.padded(0 - 7, 3)).named("padded negative").should_be("-007");
+        expect(number_format.hex(255)).named("hex").should_be("ff");
+        expect(number_format.hex(0)).named("hex zero").should_be("0");
+        expect(number_format.hex(255, 4)).named("hex with a width").should_be("00ff");
+        expect(number_format.hex_upper(48879)).named("hex_upper").should_be("BEEF");
+        expect(number_format.hex_upper(10, 2)).named("hex_upper with a width").should_be("0A");
+        expect(number_format.hex(0 - 255)).named("hex negative").should_be("-ff");
+        expect(number_format.binary(5)).named("binary").should_be("101");
+        expect(number_format.binary(5, 8)).named("binary with a width").should_be("00000101");
+        expect(number_format.octal(8)).named("octal").should_be("10");
+        expect(number_format.to_radix(35, 36)).named("to_radix 36").should_be("z");
+        expect(number_format.to_radix(5, 3, 4)).named("to_radix with a width").should_be("0012");
+        expect(number_parser.parse_int(number_format.hex(123456), 16)).named("hex and parse_int agree").should_be(123456);
+    }
     test "to_radix 37" { expect_throws<illegal_argument_exception>() { number_format.to_radix(5, 37); }; }
 
     // ---- number_format: decimals
-    test "fixed" { expect(number_format.fixed(3.14159, 2)).should_be("3.14"); }
-    test "fixed rounds up" { expect(number_format.fixed(3.146, 2)).should_be("3.15"); }
-    test "fixed adds zeros" { expect(number_format.fixed(2, 2)).should_be("2.00"); }
-    test "fixed with 0 decimals" { expect(number_format.fixed(2.5, 0)).should_be("3"); }
-    test "fixed negative" { expect(number_format.fixed(0 - 2.5, 0)).should_be("-3"); }
-    test "fixed of a small fraction" { expect(number_format.fixed(0.05, 1)).should_be("0.1"); }
-    test "fixed never prints -0" { expect(number_format.fixed(0 - 0.001, 2)).should_be("0.00"); }
-    test "fixed carries into the whole part" { expect(number_format.fixed(9.999, 2)).should_be("10.00"); }
-    test "fixed with many decimals" { expect(number_format.fixed(0.125, 5)).should_be("0.12500"); }
-    test "trimmed" { expect(number_format.trimmed(2.5, 4)).should_be("2.5"); }
-    test "trimmed whole number" { expect(number_format.trimmed(2, 4)).should_be("2"); }
-    test "trimmed rounds" { expect(number_format.trimmed(1.23456, 2)).should_be("1.23"); }
-    test "trimmed keeps zeros before the point" { expect(number_format.trimmed(100, 2)).should_be("100"); }
-    test "plain whole" { expect(number_format.plain(42)).should_be("42"); }
-    test "plain fraction" { expect(number_format.plain(0.1)).should_be("0.1"); }
-    test "grouped" { expect(number_format.grouped(1234567)).should_be("1,234,567"); }
-    test "grouped small" { expect(number_format.grouped(999)).should_be("999"); }
-    test "grouped exactly four digits" { expect(number_format.grouped(1000)).should_be("1,000"); }
-    test "grouped negative, rounded" { expect(number_format.grouped(0 - 1234.5)).should_be("-1,235"); }
-    test "grouped with decimals" { expect(number_format.grouped(1234567.891, 2)).should_be("1,234,567.89"); }
-    test "grouped with other characters" { expect(number_format.grouped(1234567.891, 2, '.', ',')).should_be("1.234.567,89"); }
-    test "grouped zero" { expect(number_format.grouped(0)).should_be("0"); }
-    test "percent" { expect(number_format.percent(0.256, 1)).should_be("25.6%"); }
-    test "percent whole" { expect(number_format.percent(1, 0)).should_be("100%"); }
-    test "scientific" { expect(number_format.scientific(31415.9, 2)).should_be("3.14e+04"); }
-    test "scientific small" { expect(number_format.scientific(0.00012, 1)).should_be("1.2e-04"); }
-    test "scientific zero" { expect(number_format.scientific(0, 2)).should_be("0.00e+00"); }
-    test "scientific negative" { expect(number_format.scientific(0 - 1500, 1)).should_be("-1.5e+03"); }
-    test "scientific carries" { expect(number_format.scientific(9.99, 1)).should_be("1.0e+01"); }
+    test "fixed, trimmed, plain, grouped, percent and scientific" {
+        expect(number_format.fixed(3.14159, 2)).named("fixed").should_be("3.14");
+        expect(number_format.fixed(3.146, 2)).named("fixed rounds up").should_be("3.15");
+        expect(number_format.fixed(2, 2)).named("fixed adds zeros").should_be("2.00");
+        expect(number_format.fixed(2.5, 0)).named("fixed with 0 decimals").should_be("3");
+        expect(number_format.fixed(0 - 2.5, 0)).named("fixed negative").should_be("-3");
+        expect(number_format.fixed(0.05, 1)).named("fixed of a small fraction").should_be("0.1");
+        expect(number_format.fixed(0 - 0.001, 2)).named("fixed never prints -0").should_be("0.00");
+        expect(number_format.fixed(9.999, 2)).named("fixed carries into the whole part").should_be("10.00");
+        expect(number_format.fixed(0.125, 5)).named("fixed with many decimals").should_be("0.12500");
+        expect(number_format.trimmed(2.5, 4)).named("trimmed").should_be("2.5");
+        expect(number_format.trimmed(2, 4)).named("trimmed whole number").should_be("2");
+        expect(number_format.trimmed(1.23456, 2)).named("trimmed rounds").should_be("1.23");
+        expect(number_format.trimmed(100, 2)).named("trimmed keeps zeros before the point").should_be("100");
+        expect(number_format.plain(42)).named("plain whole").should_be("42");
+        expect(number_format.plain(0.1)).named("plain fraction").should_be("0.1");
+        expect(number_format.grouped(1234567)).named("grouped").should_be("1,234,567");
+        expect(number_format.grouped(999)).named("grouped small").should_be("999");
+        expect(number_format.grouped(1000)).named("grouped exactly four digits").should_be("1,000");
+        expect(number_format.grouped(0 - 1234.5)).named("grouped negative, rounded").should_be("-1,235");
+        expect(number_format.grouped(1234567.891, 2)).named("grouped with decimals").should_be("1,234,567.89");
+        expect(number_format.grouped(1234567.891, 2, '.', ',')).named("grouped with other characters").should_be("1.234.567,89");
+        expect(number_format.grouped(0)).named("grouped zero").should_be("0");
+        expect(number_format.percent(0.256, 1)).named("percent").should_be("25.6%");
+        expect(number_format.percent(1, 0)).named("percent whole").should_be("100%");
+        expect(number_format.scientific(31415.9, 2)).named("scientific").should_be("3.14e+04");
+        expect(number_format.scientific(0.00012, 1)).named("scientific small").should_be("1.2e-04");
+        expect(number_format.scientific(0, 2)).named("scientific zero").should_be("0.00e+00");
+        expect(number_format.scientific(0 - 1500, 1)).named("scientific negative").should_be("-1.5e+03");
+        expect(number_format.scientific(9.99, 1)).named("scientific carries").should_be("1.0e+01");
+    }
     test "fixed with 16 decimals" { expect_throws<illegal_argument_exception>() { number_format.fixed(1, 16); }; }
 
     // ---- number_format: for people
-    test "ordinal 1" { expect(number_format.ordinal(1)).should_be("1st"); }
-    test "ordinal 2" { expect(number_format.ordinal(2)).should_be("2nd"); }
-    test "ordinal 3" { expect(number_format.ordinal(3)).should_be("3rd"); }
-    test "ordinal 4" { expect(number_format.ordinal(4)).should_be("4th"); }
-    test "ordinal 11" { expect(number_format.ordinal(11)).should_be("11th"); }
-    test "ordinal 12" { expect(number_format.ordinal(12)).should_be("12th"); }
-    test "ordinal 13" { expect(number_format.ordinal(13)).should_be("13th"); }
-    test "ordinal 22" { expect(number_format.ordinal(22)).should_be("22nd"); }
-    test "ordinal 113" { expect(number_format.ordinal(113)).should_be("113th"); }
-    test "bytes" { expect(number_format.bytes(512)).should_be("512 B"); }
-    test "bytes KB" { expect(number_format.bytes(1536)).should_be("1.5 KB"); }
-    test "bytes MB" { expect(number_format.bytes(1048576)).should_be("1.0 MB"); }
-    test "bytes GB" { expect(number_format.bytes(3221225472)).should_be("3.0 GB"); }
-    test "roman" { expect(number_format.roman(1994)).should_be("MCMXCIV"); }
-    test "roman 4" { expect(number_format.roman(4)).should_be("IV"); }
-    test "roman 3999" { expect(number_format.roman(3999)).should_be("MMMCMXCIX"); }
+    test "ordinal, bytes and roman" {
+        expect(number_format.ordinal(1)).named("ordinal 1").should_be("1st");
+        expect(number_format.ordinal(2)).named("ordinal 2").should_be("2nd");
+        expect(number_format.ordinal(3)).named("ordinal 3").should_be("3rd");
+        expect(number_format.ordinal(4)).named("ordinal 4").should_be("4th");
+        expect(number_format.ordinal(11)).named("ordinal 11").should_be("11th");
+        expect(number_format.ordinal(12)).named("ordinal 12").should_be("12th");
+        expect(number_format.ordinal(13)).named("ordinal 13").should_be("13th");
+        expect(number_format.ordinal(22)).named("ordinal 22").should_be("22nd");
+        expect(number_format.ordinal(113)).named("ordinal 113").should_be("113th");
+        expect(number_format.bytes(512)).named("bytes").should_be("512 B");
+        expect(number_format.bytes(1536)).named("bytes KB").should_be("1.5 KB");
+        expect(number_format.bytes(1048576)).named("bytes MB").should_be("1.0 MB");
+        expect(number_format.bytes(3221225472)).named("bytes GB").should_be("3.0 GB");
+        expect(number_format.roman(1994)).named("roman").should_be("MCMXCIV");
+        expect(number_format.roman(4)).named("roman 4").should_be("IV");
+        expect(number_format.roman(3999)).named("roman 3999").should_be("MMMCMXCIX");
+    }
     test "roman(0)" { expect_throws<illegal_argument_exception>() { number_format.roman(0); }; }
 
     // ---- string_format.sharp
-    test "format" { expect(sentence.format({ "cart", "3" })).should_be("cart has 3 items"); }
-    test "format with indexes" { expect(indexed.format({ "a", "b" })).should_be("b before a, b again"); }
-    test "format with doubled braces" { expect(braces.format_one("x")).should_be("{literal} x"); }
-    test "format leaves other braces alone" { expect(named.format_one("this")).should_be("{name} stays, this goes"); }
+    test "format" {
+        expect(sentence.format({ "cart", "3" })).named("format").should_be("cart has 3 items");
+        expect(indexed.format({ "a", "b" })).named("format with indexes").should_be("b before a, b again");
+        expect(braces.format_one("x")).named("format with doubled braces").should_be("{literal} x");
+        expect(named.format_one("this")).named("format leaves other braces alone").should_be("{name} stays, this goes");
+    }
     test "format with too few arguments" { expect_throws<illegal_argument_exception>() { sentence.format_one("only one"); }; }
-    test "escape" { expect(raw.escape()).should_be("a\\tb\\n\\\"c\\\"\\\\"); }
-    test "unescape undoes escape" { expect(raw.escape().unescape()).should_be(raw); }
-    test "escape with nothing to do" { expect(plain_text.escape()).should_be("plain"); }
-    test "quote" { expect(plain_text.quote()).should_be("\"plain\""); }
-    test "quote of \"\"" { expect(empty.quote()).should_be("\"\""); }
-    test "ellipsize" { expect(fox.ellipsize(10)).should_be("The qui..."); }
-    test "ellipsize, already short" { expect(plain_text.ellipsize(10)).should_be("plain"); }
-    test "ellipsize to the exact length" { expect(plain_text.ellipsize(5)).should_be("plain"); }
-    test "ellipsize with a marker" { expect(fox.ellipsize(5, "~")).should_be("The ~"); }
-    test "of_int" { expect(string.of_int(42)).should_be("42"); }
-    test "of_number" { expect(string.of_number(2.5)).should_be("2.5"); }
-    test "of_char" { expect(string.of_char('x')).should_be("x"); }
-    test "of_bool true" { expect(string.of_bool(1)).should_be("true"); }
-    test "of_bool false" { expect(string.of_bool(0)).should_be("false"); }
-    test "of_chars" { expect(string.of_chars(plain_text.chars())).should_be("plain"); }
+    test "escape, quote, ellipsize and string.of_..." {
+        expect(raw.escape()).named("escape").should_be("a\\tb\\n\\\"c\\\"\\\\");
+        expect(raw.escape().unescape()).named("unescape undoes escape").should_be(raw);
+        expect(plain_text.escape()).named("escape with nothing to do").should_be("plain");
+        expect(plain_text.quote()).named("quote").should_be("\"plain\"");
+        expect(empty.quote()).named("quote of \"\"").should_be("\"\"");
+        expect(fox.ellipsize(10)).named("ellipsize").should_be("The qui...");
+        expect(plain_text.ellipsize(10)).named("ellipsize, already short").should_be("plain");
+        expect(plain_text.ellipsize(5)).named("ellipsize to the exact length").should_be("plain");
+        expect(fox.ellipsize(5, "~")).named("ellipsize with a marker").should_be("The ~");
+        expect(string.of_int(42)).named("of_int").should_be("42");
+        expect(string.of_number(2.5)).named("of_number").should_be("2.5");
+        expect(string.of_char('x')).named("of_char").should_be("x");
+        expect(string.of_bool(1)).named("of_bool true").should_be("true");
+        expect(string.of_bool(0)).named("of_bool false").should_be("false");
+        expect(string.of_chars(plain_text.chars())).named("of_chars").should_be("plain");
+    }
 }
