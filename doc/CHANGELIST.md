@@ -21,6 +21,10 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Tools
+        * The site's Packages page is two screens: a front page that says what the index is, how many packages it holds and how to list
+          one, with a single "Browse packages" button; and the browse screen (#browse) with the search box, the letters with an "All"
+          button, and the list, where every row carries its `hone install` line with a copy button and a tag can be clicked to search for it.
 
 ##### Version 0.7.6 (December 13, 2026)
     # Tools
