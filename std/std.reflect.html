@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=5ebc6d7b">
+<link rel="stylesheet" href="../site.css?v=bb618634">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=5ebc6d7b" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=5ebc6d7b" alt="Sharp" height="40"></a>
-    <span class="version">0.7.2</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=bb618634" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=bb618634" alt="Sharp" height="40"></a>
+    <span class="version">0.7.5</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -83,10 +83,10 @@
 <h2><span class="kind">class</span> annotation</h2>
 <p class="meta"><code>: annotation_values</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/reflect/annotation.sharp">source</a></p>
 
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>on_class</code></td><td><code>_int64</code></td><td>where an annotation may go: what <code>on class, field</code> adds up</td></tr><tr><td><code>on_field</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>on_function</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>on_test</code></td><td><code>_int64</code></td><td>a <code>test &quot;...&quot; { }</code>: read by the running test (std.testing&#x27;s current_test())</td></tr><tr><td><code>on_param</code></td><td><code>_int64</code></td><td>a parameter of a function or a constructor (parameter_info)</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>on_class</code></td><td><code>_int64</code></td><td>where an annotation may go: what <code>on class, field</code> adds up</td></tr><tr><td><code>on_field</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>on_function</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>on_test</code></td><td><code>_int64</code></td><td>a <code>test &quot;...&quot; { }</code>: read by the running test (std.testing&#x27;s current_test())</td></tr><tr><td><code>on_param</code></td><td><code>_int64</code></td><td>a parameter of a function or a constructor (parameter_info)</td></tr><tr><td><code>on_interface</code></td><td><code>_int64</code></td><td>(32 is the compiler&#x27;s own: what an annotation carries)</td></tr><tr><td><code>on_enum</code></td><td><code>_int64</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="annotation.carries"><div class="sig">def <b>carries</b>() : list&lt;annotation&gt;</div><p>What this annotation carries: the ones written in front of its declaration (<code>@slow @flaky(2) annotation slow_network</code>), in that order. Not what THEY carry in turn - ask each.</p></div>
-<div class="fn" id="annotation.goes_on"><div class="sig">def <b>goes_on</b>(place: _int64) : bool</div><p>may this annotation be put on a class (on_class), a field (on_field), a function (on_function), a test (on_test), a parameter (on_param)?</p></div>
+<div class="fn" id="annotation.goes_on"><div class="sig">def <b>goes_on</b>(place: _int64) : bool</div><p>May this annotation be put on a class (on_class), an interface (on_interface), an enum (on_enum), a field (on_field), a function (on_function), a test (on_test), a parameter (on_param)? <code>on class</code> is classes alone: an interface and an enum are places of their own.</p></div>
 <div class="fn" id="annotation.same_as"><div class="sig">override def <b>same_as</b>(other: annotation) : bool</div><p>Does <code>other</code> say the same thing: the same annotation, with the same values (an array item by item)? Two such are one annotation. The compiler writes this for every <code>annotation</code> declaration; here it is what holds for one without values.</p></div>
 </div>
 </section>
@@ -98,12 +98,12 @@
 <section class="type" id="annotation_lists">
 <h2><span class="kind">class</span> annotation_lists</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/reflect/annotation.sharp">source</a></p>
-<p>The lists themselves, for class_info, field_info, function_info and parameter_info (and for the start-up code the compiler writes). A list is named the way the VM names it: kind 1 and a class, kind 2 with a class and a field&#x27;s place in it, kind 4 and a function, kind 16 with a function and a parameter&#x27;s place in it.</p>
+<p>The lists themselves, for class_info, field_info, function_info and parameter_info (and for the start-up code the compiler writes). A list is named the way the VM names it: kind 1 and a class (an interface and an enum are classes to the VM: one list, kind 1, for all three), kind 2 with a class and a field&#x27;s place in it, kind 4 and a function, kind 16 with a function and a parameter&#x27;s place in it.</p>
 <p>WHAT A LIST HOLDS is what was PUT ON: written in the source, or handed to annotate. What those carry is never copied into it - it is followed each time the list is read (spread), from the list of the carrier&#x27;s own class, where the start-up code put it. So taking an annotation off takes what it carried with it, and leaves what something else still brings, with nothing to count.</p>
 <p>The functions that take a <code>list&lt;annotation&gt;</code> are for whoever keeps such a list itself (std.testing: the annotations of a test and of a group).</p>
 <h3>Functions</h3><div>
-<div class="fn" id="annotation_lists.add"><div class="sig">static def <b>add</b>(kind: _int64, a: _int64, b: _int64, note: annotation, owner_id: _int64, what: string)</div><p>Put one on, checked.</p>
-<p>@param owner_id  the class the annotated thing is, or is part of (-1: a function of no class) @param what      &quot;the field <code>app#user.name</code>&quot;: for the messages</p></div>
+<div class="fn" id="annotation_lists.add"><div class="sig">static def <b>add</b>(place: _int64, kind: _int64, a: _int64, b: _int64, note: annotation, owner_id: _int64, what: string)</div><p>Put one on, checked.</p>
+<p>@param place     where it is put, for the annotation&#x27;s <code>on</code> (annotation.on_class ...): the kind of the list for everything but an interface and an enum, whose list is a class&#x27;s (kind 1) @param kind      the list, as the VM names it (1, 2, 4, 16) @param owner_id  the class the annotated thing is, or is part of (-1: a function of no class) @param what      &quot;the field <code>app#user.name</code>&quot;: for the messages</p></div>
 <div class="fn" id="annotation_lists.all"><div class="sig">static def <b>all</b>(kind: _int64, a: _int64, b: _int64) : list&lt;annotation&gt;</div><p>all of them: the ones put on, in that order, then what they carry</p></div>
 <div class="fn" id="annotation_lists.as_list"><div class="sig">static def <b>as_list</b>(had: object[]?) : list&lt;annotation&gt;</div><p>a list of the VM as a list (null: an empty one)</p></div>
 <div class="fn" id="annotation_lists.find"><div class="sig">static def <b>find</b>&lt;t&gt;(kind: _int64, a: _int64, b: _int64) : t?</div><p>the one of the annotation t - put on, or carried by one that is - or null</p></div>
@@ -151,10 +151,10 @@ colors.value(&quot;red&quot;)</pre></div>
 shape.open().field(&quot;secret&quot;)!!.read(someone)    // allowed
 shape.open().create()                           // a private constructor too</pre></div>
 <p>open() gives another class_info for the same class (compare the two by <code>id</code>); the one every other part of the program gets stays closed.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>id</code></td><td><code>_int64</code></td><td>the VM&#x27;s number for the class (there is one class_info for each class, and one more from open(): <code>==</code> compares them)</td></tr><tr><td><code>name</code></td><td><code>string</code></td><td>the name as it is written: &quot;user&quot;, &quot;list&lt;string&gt;&quot;</td></tr><tr><td><code>full_name</code></td><td><code>string</code></td><td>with the modules: &quot;app.models#user&quot;, &quot;std#list&lt;std#string&gt;&quot;</td></tr><tr><td><code>module</code></td><td><code>string</code></td><td>the module it is declared in</td></tr><tr><td><code>is_enum</code></td><td><code>decimal</code></td><td>1 for an enum</td></tr><tr><td><code>is_generic</code></td><td><code>decimal</code></td><td>1 for a class made of a generic one: list&lt;string&gt;</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>id</code></td><td><code>_int64</code></td><td>the VM&#x27;s number for the class (there is one class_info for each class, and one more from open(): <code>==</code> compares them)</td></tr><tr><td><code>name</code></td><td><code>string</code></td><td>the name as it is written: &quot;user&quot;, &quot;list&lt;string&gt;&quot;</td></tr><tr><td><code>full_name</code></td><td><code>string</code></td><td>with the modules: &quot;app.models#user&quot;, &quot;std#list&lt;std#string&gt;&quot;</td></tr><tr><td><code>module</code></td><td><code>string</code></td><td>the module it is declared in</td></tr><tr><td><code>is_enum</code></td><td><code>decimal</code></td><td>1 for an enum</td></tr><tr><td><code>is_interface</code></td><td><code>decimal</code></td><td>1 for an interface</td></tr><tr><td><code>is_generic</code></td><td><code>decimal</code></td><td>1 for a class made of a generic one: list&lt;string&gt;</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="class_info.class_info"><div class="sig"><b>class_info</b>(id: _int64)</div></div>
-<div class="fn" id="class_info.annotate"><div class="sig">def <b>annotate</b>(note: annotation)</div><p>Put an annotation on it. @throws illegal_state_exception  it has one of that annotation already, the annotation does not go here (its <code>on</code>), or this is part of an annotation</p></div>
+<div class="fn" id="class_info.annotate"><div class="sig">def <b>annotate</b>(note: annotation)</div><p>Put an annotation on it. @throws illegal_state_exception  it has one of that annotation already, the annotation does not go here (its <code>on</code>: a class, an interface and an enum are places of their own), or this is part of an annotation</p></div>
 <div class="fn" id="class_info.annotations"><div class="sig">def <b>annotations</b>() : list&lt;annotation&gt;</div><p>all its annotations, in the order they were put on</p></div>
 <div class="fn" id="class_info.base_class"><div class="sig">def <b>base_class</b>() : class_info?</div><p>the class it is based on; null when it is based on none</p></div>
 <div class="fn" id="class_info.constructors"><div class="sig">def <b>constructors</b>() : list&lt;function_info&gt;</div><p>the constructors of the class</p></div>
@@ -493,6 +493,6 @@ field.type.arguments()      // for list&lt;string&gt;: the type `string`</pre></
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=5ebc6d7b"></script>
+<script src="../site.js?v=bb618634"></script>
 </body>
 </html>

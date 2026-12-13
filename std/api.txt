@@ -3391,6 +3391,7 @@ std.generate  declared.line : _int64
 std.generate  declared.mirror : class_info?
 std.generate  declared.module : string
 std.generate  declared.name : string
+std.generate  declared.own_mirror : class_info?
 std.generate  declared.static def known_at(number: _int64) : declared
 std.generate  declared.static def set_known(all: list<declared>)
 std.generate  declared.type_parameters : list<string>
@@ -3460,18 +3461,64 @@ std.generate  declared_type.is_nullable : bool
 std.generate  declared_type.is_number : bool
 std.generate  declared_type.is_text : bool
 std.generate  declared_type.source : string
+std.generate  def after_last_hash(name: string) : string
+std.generate  def declared.a_kind() : string
+std.generate  def declared.describe(field: declared_field) : string
+std.generate  def declared.describe(function: declared_function) : string
+std.generate  def declared.describe(parameter: declared_parameter, function: declared_function) : string
+std.generate  def declared.fields_with<x>() : list<declared_field>
+std.generate  def declared.functions_with<x>() : list<declared_function>
+std.generate  def declared.has_plain_constructor() : bool
+std.generate  def declared.has_public_plain_constructor() : bool
+std.generate  def declared.instance_fields() : list<declared_field>
+std.generate  def declared.instance_functions() : list<declared_function>
+std.generate  def declared.internal_name(wanted: string) : string
+std.generate  def declared.refuse_names_taken(code: generated_code, writer: string, names: string[]) : bool
+std.generate  def declared.refuse_stable(code: generated_code, writer: string, adds: string) : bool
+std.generate  def declared.refuse_type_parameters(code: generated_code, writer: string) : bool
+std.generate  def declared.short_type() : string
+std.generate  def declared_function.argument_list() : string
+std.generate  def declared_function.gives_nothing() : bool
+std.generate  def declared_function.internal_name(wanted: string) : string
+std.generate  def declared_function.internal_prefix() : string
+std.generate  def declared_function.parameter_list() : string
+std.generate  def declared_function.signature() : string
+std.generate  def declared_type.is_any_number() : bool
+std.generate  def declared_type.is_class_with<x>() : bool
+std.generate  def declared_type.is_number_class() : bool
+std.generate  def declared_type.is_plain_number() : bool
+std.generate  def declared_type.item() : declared_type?
+std.generate  def declared_type.key() : declared_type?
+std.generate  def declared_type.plain_source() : string
+std.generate  def declared_type.short_name() : string
+std.generate  def declared_type.shown() : string
+std.generate  def declared_type.value() : declared_type?
+std.generate  def generated_code.add_to(target: declared, written_by: string, body: string)
+std.generate  def generated_code.error_at(target: declared, field: declared_field, message: string)
+std.generate  def generated_code.error_at(target: declared, function: declared_function, message: string)
+std.generate  def generated_code.error_at(target: declared, parameter: declared_parameter, function: declared_function, message: string)
+std.generate  def join(parts: list<string>, separator: string) : string
 std.generate  generated_code.def add(text: string)
 std.generate  generated_code.def add_for(target: declared, text: string)
 std.generate  generated_code.def error(target: declared, message: string)
+std.generate  generated_code.def fresh(prefix: string) : string
 std.generate  generated_code.def save(path: string)
-std.generate  generated_code.def unique_name(target: declared, wanted: string) : string
 std.generate  generated_code.def warning(target: declared, message: string)
 std.generate  generated_code.def writing_for(generator: _int64, target: _int64)
 std.generate  generated_code.static def lines(all: list<string>) : string
 std.generate  generated_code.static def literal(text: string) : string
 std.generate  generator.def write(target: declared, code: generated_code)
-std.generate  generator.override def finish(all: list<declared>, code: generated_code)
-std.generate  generator_steps.def finish(all: list<declared>, code: generated_code)
+std.generate  generator.override def on_finish(all: list<declared>, code: generated_code)
+std.generate  generator.override def on_written(all: list<declared>, code: generated_code)
+std.generate  generator_steps.def on_finish(all: list<declared>, code: generated_code)
+std.generate  generator_steps.def on_written(all: list<declared>, code: generated_code)
+std.generate  inline def declared.is_class() : bool
+std.generate  inline def declared.is_enum() : bool
+std.generate  inline def declared.is_interface() : bool
+std.generate  inline def declared.is_module() : bool
+std.generate  inline def declared_type.is_list() : bool
+std.generate  inline def declared_type.is_map() : bool
+std.generate  inline def or_default(value: string, fallback: string) : string
 std.generate  interface generator_steps
 std.generate  written_function.def reference() : string
 std.generate  written_function.def with_parameter(name: string, type: declared_type) : written_function
@@ -6452,7 +6499,6 @@ std.io  disk_stream_hal.override def write(from: _int8[], count: _int64) : _int6
 std.io  disk_stream_hal.static def open(path: string, mode: string) : open_file?
 std.io  embed_dir_generator.override def write(target: declared, code: generated_code)
 std.io  embed_files.static def good_name(name: string) : bool
-std.io  embed_files.static def literal(text: string) : string
 std.io  embed_files.static def resolve(target: declared, given: string) : string
 std.io  embed_files.static def say(given: string) : string
 std.io  embed_files.static def too_large(some: file) : bool
@@ -7449,7 +7495,7 @@ std.ipc  ipc_wire.static def send(line: tcp_socket, kind: _int64, text: string)
 std.ipc  ipc_workers.static def offer(class_name: string, make: ()(ipc_host)) : bool
 std.json  class json_generator
 std.json  class json_of<t>
-std.json  json_generator.override def finish(all: list<declared>, code: generated_code)
+std.json  json_generator.override def on_written(all: list<declared>, code: generated_code)
 std.json  json_generator.override def write(target: declared, code: generated_code)
 std.json  json_of.static def read(from: json_reader) : t
 std.json  json_of.static def write(out: json_output, value: t)
@@ -10019,6 +10065,7 @@ std.net.api  api_generator.static def has_json(type: declared_type) : bool
 std.net.api  api_generator.static def is_json_body(type: declared_type) : bool
 std.net.api  api_generator.static def item_of(type: declared_type) : declared_type?
 std.net.api  api_generator.static def names_in(route: string) : list<string>
+std.net.api  api_generator.static def request_of(function: declared_function) : request_said
 std.net.api  api_generator.static def whole_name(type: declared_type) : string
 std.net.api  api_interceptor.api_interceptor(work: (api_call)(http_response))
 std.net.api  api_interceptor.work : (api_call)(http_response)
@@ -10043,6 +10090,7 @@ std.net.api  api_server.static def number(text: string, name: string) : decimal
 std.net.api  api_server.static def query(asked: http_exchange, name: string) : string
 std.net.api  api_server.static def refuse(asked: http_exchange, guard: string)
 std.net.api  api_server.static def upload(asked: http_exchange, name: string) : upload
+std.net.api  async_generator.override def write(target: declared, code: generated_code)
 std.net.api  cas_rate_store.cas_rate_store(backend: rate_cas_backend, prefix: string, backend_clock: bool)
 std.net.api  cas_rate_store.override def check(bucket: string, key: string, rule: rate_rule, weight: _int64, now_ms: _int64) : rate_result
 std.net.api  cas_rate_store.override def close()
@@ -10054,6 +10102,7 @@ std.net.api  class api_client
 std.net.api  class api_generator
 std.net.api  class api_interceptor
 std.net.api  class api_server
+std.net.api  class async_generator
 std.net.api  class cas_rate_store
 std.net.api  class counter_rate_store
 std.net.api  class memory_backend
@@ -10082,6 +10131,7 @@ std.net.api  class redis_backend
 std.net.api  class redis_cas_view
 std.net.api  class redis_counter_view
 std.net.api  class redis_slot
+std.net.api  class request_said
 std.net.api  class server_generator
 std.net.api  class sqlite_rate_store
 std.net.api  counter_rate_store.counter_rate_store(backend: rate_counter_backend, prefix: string, backend_clock: bool)
@@ -10277,6 +10327,10 @@ std.net.api  redis_counter_view.override def close()
 std.net.api  redis_counter_view.override def read(key: string) : _int64
 std.net.api  redis_counter_view.redis_counter_view(core: redis_backend)
 std.net.api  redis_slot.client : redis_client?
+std.net.api  request_said.count : _int64
+std.net.api  request_said.def say(method: string, route: string)
+std.net.api  request_said.method : string
+std.net.api  request_said.route : string
 std.net.api  server_generator.override def write(target: declared, code: generated_code)
 std.net.api  sqlite_rate_store.override def check(bucket: string, key: string, rule: rate_rule, weight: _int64, now_ms: _int64) : rate_result
 std.net.api  sqlite_rate_store.override def close()
@@ -10850,7 +10904,7 @@ std.proto  proto_file.imports : list<string>
 std.proto  proto_file.messages : list<proto_message_def>
 std.proto  proto_file.package_name : string
 std.proto  proto_file.syntax : string
-std.proto  proto_generator.override def finish(all: list<declared>, code: generated_code)
+std.proto  proto_generator.override def on_written(all: list<declared>, code: generated_code)
 std.proto  proto_generator.override def write(target: declared, code: generated_code)
 std.proto  proto_message_def.def field_by_name(field_name: string) : proto_field_def?
 std.proto  proto_message_def.def field_by_number(number: _int64) : proto_field_def?
@@ -10973,12 +11027,14 @@ std.proto  proto_writer.varint : _int64
 std.reflect  annotation.def carries() : list<annotation>
 std.reflect  annotation.def goes_on(place: _int64) : bool
 std.reflect  annotation.on_class : _int64
+std.reflect  annotation.on_enum : _int64
 std.reflect  annotation.on_field : _int64
 std.reflect  annotation.on_function : _int64
+std.reflect  annotation.on_interface : _int64
 std.reflect  annotation.on_param : _int64
 std.reflect  annotation.on_test : _int64
 std.reflect  annotation.override def same_as(other: annotation) : bool
-std.reflect  annotation_lists.static def add(kind: _int64, a: _int64, b: _int64, note: annotation, owner_id: _int64, what: string)
+std.reflect  annotation_lists.static def add(place: _int64, kind: _int64, a: _int64, b: _int64, note: annotation, owner_id: _int64, what: string)
 std.reflect  annotation_lists.static def all(kind: _int64, a: _int64, b: _int64) : list<annotation>
 std.reflect  annotation_lists.static def as_list(had: object[]?) : list<annotation>
 std.reflect  annotation_lists.static def find<t>(kind: _int64, a: _int64, b: _int64) : t?
@@ -11045,6 +11101,7 @@ std.reflect  class_info.full_name : string
 std.reflect  class_info.id : _int64
 std.reflect  class_info.is_enum : decimal
 std.reflect  class_info.is_generic : decimal
+std.reflect  class_info.is_interface : decimal
 std.reflect  class_info.module : string
 std.reflect  class_info.name : string
 std.reflect  class_info.override def to_string() : string?
