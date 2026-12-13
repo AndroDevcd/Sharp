@@ -80,8 +80,9 @@ not know the language: what can be done now, or what behaves differently.
         * The tests run on GitHub: every push and pull request to `develop` or `master` runs the short tests on a clean Ubuntu 24.04,
           one job for each numbered test (`.github/workflows/tests.yml`); a newer push to the same branch cancels the older run.
         * A release is made on GitHub's machines by pushing the tag `v<version>` after the merge into `master`
-          (`.github/workflows/release.yml`): the Linux half, the Windows half and the archives of the four platforms, then a DRAFT
-          release whose text is this change list's section (`release.py notes`). Publishing the draft rebuilds the website and
+          (`.github/workflows/release.yml`): the Linux half, the Windows half and the archives of the four platforms; each archive is
+          then unpacked on a machine of its platform and its installer run, which compiles and runs the hello example (linux-arm32
+          under qemu-arm); only then a DRAFT release whose text is this change list's section (`release.py notes`). Publishing the draft rebuilds the website and
           `versions.json` (`.github/workflows/site.yml`), so `hone sharp` sees a version only once it is published.
           `release.py set-version` / `check` / `notes` are the pieces, each of which runs alone. doc/RELEASE_CHECKLIST.md has the steps.
         * `test.py suite language` builds the suite's program WITHOUT tests/suite/library (the language, classes, functions, jit ...

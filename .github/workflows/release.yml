@@ -1,6 +1,7 @@
 # THE RELEASE, on GitHub's machines, when a tag v<version> is pushed.
 #
-# The same steps as build-scripts/release.py (its top lists them), split over the two systems a release holds programs for:
+# The same steps as build-scripts/release.py (its top lists them), split over the two systems a release holds programs for,
+# and then the proof a person would make by hand:
 #
 #   check    the tag is on master; doc/CHANGELIST.md has the section for the version and nothing waits under "Current
 #            development"; the sources say that version; no PUBLISHED release of that tag exists (a draft is replaced)
@@ -8,12 +9,17 @@
 #            the Linux GUI library (and the C++ bridge the Windows one needs), sdb, the ARM VMs by cross compilers (their GUI
 #            libraries when SDL2 for ARM installs through multiarch; else the zip says `gui library: not included`), linux-x86
 #   windows  the Windows VM, GUI library (SDL2's MinGW files, linked in) and sdb with MSYS2's MinGW g++; the CLion plugin with Gradle
-#   pack     the archives, one per platform (build.py pack-release), and a DRAFT release "Sharp <version>" whose body is the
-#            change list's section (release.py notes). NOTHING PUBLIC CHANGES HERE: publishing the draft is a person's click,
-#            and site.yml then rebuilds the website and versions.json, which hone reads.
+#   pack     the archives, one per platform (build.py pack-release: it links every Linux program again from its objects)
+#   smoke    EVERY ARCHIVE UNPACKED AND RUN ON A MACHINE OF ITS PLATFORM: its own installer into a folder, which compiles and
+#            runs examples/hello.sharp through the installed starters (windows-x64 on Windows, linux-x64 on Ubuntu, linux-arm64
+#            on GitHub's ARM runner; linux-arm32 and linux-x86 have no runner: the ARM one runs under qemu-arm, the x86 one
+#            natively as a 32-bit program). What a person would do after a download; a release whose hello does not run is not made.
+#   draft    a DRAFT release "Sharp <version>" with the archives, whose body is the change list's section (release.py notes).
+#            NOTHING PUBLIC CHANGES HERE: publishing the draft is a person's click, and site.yml then rebuilds the website
+#            and versions.json, which hone reads.
 #
 # A deleted draft and a re-pushed tag start it over. A tag whose release is published is refused: a published archive is what
-# hone and the site point at, and is never replaced silently. About 35 minutes.
+# hone and the site point at, and is never replaced silently. About 45 minutes.
 name: release
 
 on:
@@ -109,9 +115,11 @@ jobs:
         continue-on-error: true         # (a platform that did not build is missing at the pack step, which then refuses)
         run: python3 build-scripts/build.py arm-vms
       - name: the Linux half as one archive (a tar keeps the programs executable; an artifact alone does not)
+        # the whole build folders, OBJECT FILES included: pack-release links every Linux program again from its objects
+        # (steps/package.py, _link_for_any_linux: the C++ library inside it, stripped), it does not copy the programs
         run: |
           cd "$HOME"
-          tar czf "$GITHUB_WORKSPACE/linux-half.tgz" sharp_work/sharp_dev/sharp sharp_work/sdb_dev/sdb sharp_work/out/boot \
+          tar czf "$GITHUB_WORKSPACE/linux-half.tgz" sharp_work/sharp_dev sharp_work/sdb_dev \
             sharp_work/out/release_build sharp_work/out/gui_lib sharp_work/out/platforms sharp_work/stdlib
           ls -la "$GITHUB_WORKSPACE/linux-half.tgz"
       - uses: actions/upload-artifact@v4
@@ -206,17 +214,22 @@ jobs:
           retention-days: 7
 
   pack:
-    name: the archives and the draft release
+    name: the archives, one per platform
     needs: [ check, linux, windows ]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       VERSION: ${{ needs.check.outputs.version }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
           lfs: true
+      - name: what packing needs - it links the Linux programs again, each platform with its own g++ (and runs the ARM ones under qemu)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++ binutils python3 qemu-user \
+            g++-aarch64-linux-gnu g++-arm-linux-gnueabihf \
+            gcc-13-multilib g++-13-multilib libc6-dev-i386 lib32gcc-13-dev lib32stdc++-13-dev
       - uses: actions/download-artifact@v4
         with:
           name: linux-half
@@ -226,7 +239,7 @@ jobs:
         with:
           name: windows-half
           path: .
-      - name: "11  the archives, one per platform"
+      - name: "11  the archives"
         run: python3 build-scripts/build.py pack-release
       - name: all four required platforms have an archive
         run: |
@@ -235,7 +248,130 @@ jobs:
             ls "releases/$VERSION"/sharp-$VERSION-$p.* > /dev/null 2>&1 || { echo "::error::no archive for $p"; MISSING=1; }
           done
           [ -z "$MISSING" ]
-      - name: the release notes, from the change list
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archives
+          path: releases/${{ needs.check.outputs.version }}/
+          retention-days: 7
+
+  # ---- the proof: each archive unpacked and its hello run, on a machine of its platform, through its own installer
+  smoke-linux:
+    name: ${{ matrix.platform }} runs hello
+    needs: [ check, pack ]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x64,   runs-on: ubuntu-24.04 }
+          - { platform: linux-arm64, runs-on: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: archives
+      - name: unpack, install into a folder, compile and run hello (the installer does the last two and fails when they do)
+        run: |
+          uname -m
+          tar xzf "sharp-$VERSION-${{ matrix.platform }}.tar.gz"
+          cd "sharp-$VERSION-${{ matrix.platform }}"
+          cat VERSION.txt | head -8
+          sh linux/unix-install.sh --root "$PWD/installed"
+          ./installed/bin/sharp -V
+          ./installed/bin/sharpc shared/examples/hello.sharp -o hello_again && ./installed/bin/sharp hello_again | tee said.txt
+          grep -q "Hello from Sharp" said.txt
+
+  smoke-linux-arm32:
+    name: linux-arm32 runs hello (under qemu-arm)
+    needs: [ check, pack ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - name: qemu-arm and the 32-bit ARM C library it needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user libc6-armhf-cross
+      - uses: actions/download-artifact@v4
+        with:
+          name: archives
+      - name: "unpack, compile and run hello with the archive's own programs (no runner has this CPU - qemu-arm stands in)"
+        run: |
+          tar xzf "sharp-$VERSION-linux-arm32.tar.gz"
+          cd "sharp-$VERSION-linux-arm32"
+          cat VERSION.txt | head -8
+          Q="qemu-arm -L /usr/arm-linux-gnueabihf"
+          $Q linux/sharp -V
+          COMPILER=$(ls shared/compiler/sharpc-v*)
+          $Q linux/sharp -mem 512mb "$COMPILER" -installed-stdlib shared/lib shared/examples/hello.sharp -o hello
+          $Q linux/sharp hello | tee said.txt
+          grep -q "Hello from Sharp" said.txt
+
+  smoke-linux-x86:
+    name: linux-x86 runs hello (32-bit, natively)
+    needs: [ check, pack ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true           # (linux-x86 is not a required platform of a release: places.LATER_PLATFORMS)
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - name: the 32-bit C library
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libc6-i386
+      - uses: actions/download-artifact@v4
+        with:
+          name: archives
+      - name: unpack, install into a folder, compile and run hello
+        run: |
+          ls sharp-$VERSION-linux-x86.tar.gz || { echo "no linux-x86 archive in this release: nothing to run"; exit 0; }
+          tar xzf "sharp-$VERSION-linux-x86.tar.gz"
+          cd "sharp-$VERSION-linux-x86"
+          sh linux/unix-install.sh --root "$PWD/installed"
+
+  smoke-windows:
+    name: windows-x64 runs hello
+    needs: [ check, pack ]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: archives
+      - name: unpack, install into a folder, compile and run hello (the installer does the last two and fails when they do)
+        shell: cmd
+        run: |
+          tar -xf sharp-%VERSION%-windows-x64.zip || exit /b 1
+          cd sharp-%VERSION%-windows-x64 || exit /b 1
+          type VERSION.txt | more /e +0 | findstr /n "^" | findstr "^[1-8]:"
+          call windows\win-install.cmd /quiet /root "%CD%\installed" || exit /b 1
+          installed\bin\sharp.exe -V || exit /b 1
+          call installed\bin\sharpc.cmd shared\examples\hello.sharp -o hello_again || exit /b 1
+          installed\bin\sharp.exe hello_again > said.txt || exit /b 1
+          type said.txt
+          findstr /c:"Hello from Sharp" said.txt || exit /b 1
+
+  draft:
+    name: the draft release
+    needs: [ check, pack, smoke-linux, smoke-linux-arm32, smoke-windows ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: archives
+          path: releases/${{ needs.check.outputs.version }}
+      - name: the release notes, from the change list (with the sizes and SHA-256 of the archives)
         run: python3 build-scripts/release.py notes "$VERSION" | tee notes.md
       - name: the DRAFT release (an older draft of the same tag is replaced)
         run: |
