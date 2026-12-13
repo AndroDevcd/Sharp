@@ -58,7 +58,11 @@ Machine commands work in any folder. Project commands run in your project's fold
 |---|---|
 | `hone link <package> <folder>` | use the copy in `<folder>` instead (you are writing the package yourself) |
 | `hone unlink <package>` | go back to the published one |
-| `hone check` | for package authors, in the package's folder: is it ready to publish? |
+| `hone check` | for package authors, in the package's folder: is it ready to publish? It notes a package without a `description`: it installs the same, but the index does not list it |
+| `hone index update` | the list of the packages there are, onto this machine: the index's manifest and only the shards whose SHA-256 changed (see "Finding packages") |
+| `hone index reset` | the copy on this machine thrown away and fetched from nothing (a damaged file, certainty) |
+| `hone search <word...> [--tag <tag>]` | in the copy on this machine, never the network: every word must be in the address, the description or the tags; `--tag` a whole tag |
+| `hone info <package>` | what the index says about one package (description, tags, license, newest listed version), then the versions GitHub's tags give |
 | `hone login` / `hone logout` | `login` asks for a GitHub token (nothing is shown), checks it with GitHub and keeps it only if GitHub accepts it (optional: only needed if GitHub says you are asking too often); `logout` forgets it |
 | `hone config [get / set / unset] [key] [value]` | the settings of the tools (their memory), kept in the install folder's `options` file: see "Settings of the tools" below |
 | `hone -V` (`--version`), `hone help` | the version, only the number after `hone` |
@@ -105,6 +109,9 @@ repositories only, for now.
 | `sharp` | the lowest language version; older ones are refused |
 | `packages` | the packages it needs itself (same line as a project's) |
 | `native` | its C++ and libraries (sharpc builds them; `hone` only reads `required`, below) |
+| `description` | one sentence, at most 200 characters: what `hone search` and the site show. Needed to be LISTED in the index, not to be installed |
+| `tags` | up to 10 words of `a-z`, `0-9` and `-`: `["yaml", "files"]`; what `hone search --tag` finds |
+| `license` | a short name like `Apache-2.0` or `MIT` |
 
 Rules a package keeps (`hone check` tests them): its modules start with its name (`mod postgres.pool;`; a name with a
 dash writes an underscore), nothing runs when it is installed (it is only source), and it needs packages, never a folder.
@@ -141,6 +148,40 @@ Written by `hone`, read by `sharpc`. Never edited by hand; always committed.
   from different code than you locked.
 - At build time `sharpc` reads the lock and uses each package from the cache folder. If one is missing: run
   `hone install`. The compiler never uses the network, so builds work offline.
+
+## Finding packages: the index
+
+The index is a phone book, not a store. A package's code stays in its repository and `hone install` fetches it from there by
+its tag, listed or not. The index only says what exists, so that it can be found:
+
+```
+hone index update                   # the list onto this machine (the first time everything, later only what changed)
+hone search json                    # offline, in that copy
+hone search json patches            # every word must match
+hone search --tag yaml              # a whole tag
+hone info androdevcd/yaml           # one package: description, tags, license, newest, the versions there are
+```
+
+```
+$ hone search yaml
+  androdevcd/yaml       0.1.1   YAML files read and written as Sharp values   [yaml, files, text]
+
+1 package; the index is from 2026-12-13 09:40 UTC (hone index update refreshes it)
+```
+
+apt's shape: `apt update` fetches the lists, `apt search` reads them on the machine. `hone search` never touches the network, so
+it is instant and works offline; `hone index update` is the one that does, and says per shard what it fetched. The index is the
+repository [AndroDevcd/sharp-packages](https://github.com/AndroDevcd/sharp-packages), published by GitHub Pages: a manifest
+(`index.json`, every shard with its SHA-256) and one shard per first letter of the package's name. An update downloads the
+manifest (a few hundred bytes), compares the hashes with those applied here, and fetches only the shards that differ, each
+checked against its hash and applied in one transaction; the copy is a SQLite file, `package-index.db`, beside `github.token`.
+`hone index reset` deletes it and fetches everything again.
+
+**Listing your package.** Give its `settings.json` a `description` (and `tags`, `license`), tag the version, then in a fork of
+sharp-packages run `python tools/package.py add github.com/you/yaml` and open a pull request with the file it wrote
+(`packages/you/yaml.json`). The file is made from your `settings.json` at the tag, never written by hand, and the pull request's
+check reads your repository again. Nothing else about your repository is looked at. `hone check` tells you before you tag whether
+the three settings have the right shape.
 
 ## Working on a package yourself: link
 
@@ -254,4 +295,5 @@ hone finds the install folder from `SHARP_INSTALL_ROOT`, else `SHARP_ROOT`, else
 | the tool | `hone` / `hone.cmd` next to `sharpc` (a Sharp program, with its own version number) |
 | the packages, once per machine | `%LOCALAPPDATA%\Sharp\packages`, `~/.sharp/packages` (or the folder `HONE_CACHE` names): `<address>/<version>/` |
 | the GitHub token (if you log in) | `github.token` in the folder above the packages folder |
+| the copy of the package index | `package-index.db` in the same folder (`HONE_INDEX_DB` names another; `HONE_INDEX_FOLDER` a folder instead of the site) |
 | your project | `settings.json`, `packages.lock`, `packages.local` (links, not committed) |

@@ -52,6 +52,12 @@ class required_block {
  *      "sharp": "0.7.0"            the lowest Sharp it runs on; a newer Sharp than this machine's is refused
  *      "packages": { ... }         the packages it needs itself, written like a project's
  *
+ * and may say, FOR THE PACKAGE INDEX (sharp-packages; a package without them installs the same, it is just not listed):
+ *
+ *      "description": "..."        one sentence, at most 200 characters: what hone search shows
+ *      "tags": ["yaml", "files"]   up to 10 words of a-z, 0-9 and -, each at most 30 characters
+ *      "license": "Apache-2.0"     a short name
+ *
  * and its modules start with its name: a package `github.com/o/postgres` has `mod postgres;` and
  * `mod postgres.pool;`, so two packages can never declare the same module (a name with `-` may write `_`).
  * The folders `tests`, `build` and `.git` are not looked at.
@@ -163,7 +169,64 @@ class package_rules {
         } catch(wrong: hone_error) {
             found.add(wrong.get_message());
         }
+        found.add_all(index_problems(known));
         check_modules(folder, address, found);
+        return found;
+    }
+
+    static const description_most : _int64 = 200;
+    static const tags_most : _int64 = 10;
+
+    /** a tag of the index: a-z, 0-9 and -, 1 to 30 characters */
+    static def is_tag_word(word: string) : bool {
+        if(word.size() == 0 || word.size() > 30) { return false; }
+        for(i : _int64 = 0; i < word.size(); i++) {
+            c : char = word.at(i);
+            ok : bool = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+            if(!ok) { return false; }
+        }
+        return true;
+    }
+
+    /**
+     * What is wrong with `description`, `tags` and `license` WHEN THEY ARE THERE (the index's rules, so that `hone check`
+     * says it before the pull request does). Leaving them out is no problem here: the package is just not listed.
+     */
+    static def index_problems(settings: json_value) : list<string> {
+        found := new list<string>();
+        description := settings.find("description");
+        if(description != null) {
+            if(!description!!.is_string() || description!!.as_string().trim().size() == 0) {
+                found.add("\"description\" in settings.json is one sentence about the package");
+            } else if(description!!.as_string().trim().size() > description_most) {
+                found.add("\"description\" is " + description!!.as_string().trim().size() + " characters; the index takes at most " + description_most);
+            } else if(description!!.as_string().contains("\n")) {
+                found.add("\"description\" is one line");
+            }
+        }
+        tags := settings.find("tags");
+        if(tags != null) {
+            if(!tags!!.is_array()) {
+                found.add("\"tags\" in settings.json is a list of words: [\"yaml\", \"files\"]");
+            } else {
+                if(tags!!.size() > tags_most) { found.add("\"tags\" has " + tags!!.size() + " words; the index takes at most " + tags_most); }
+                seen := new list<string>();
+                for(i : _int64 = 0; i < tags!!.size(); i++) {
+                    one := tags!!.at(i);
+                    if(!one.is_string() || !is_tag_word(one.as_string())) {
+                        found.add("the tag " + (one.is_string() ? "\"" + one.as_string() + "\"" : "" + (i + 1)) + " is not a word of a-z, 0-9 and -, at most 30 characters");
+                    } else if(seen.contains(one.as_string())) {
+                        found.add("\"tags\" names \"" + one.as_string() + "\" twice");
+                    } else {
+                        seen.add(one.as_string());
+                    }
+                }
+            }
+        }
+        license := settings.find("license");
+        if(license != null && (!license!!.is_string() || license!!.as_string().trim().size() == 0 || license!!.as_string().size() > 60)) {
+            found.add("\"license\" in settings.json is a short name like \"Apache-2.0\" or \"MIT\"");
+        }
         return found;
     }
 

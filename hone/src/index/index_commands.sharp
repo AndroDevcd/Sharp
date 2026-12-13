@@ -1,0 +1,212 @@
+mod hone.index;
+
+import ( std.io, std.crypto, std.util, hone, hone.packages )
+
+/**
+ * THE PACKAGE INDEX ON THE COMMAND LINE (doc/HONE.md, doc/ideas/package_index.md):
+ *
+ *      hone index update                  the manifest, then only the shards whose sha256 changed; each applied in one transaction
+ *      hone index reset                   the local copy thrown away and fetched from nothing
+ *      hone search <word...> [--tag <t>]  LOCAL: every word in the address, the description or the tags; never the network
+ *      hone info <package>                the row, then the versions the host's tags give
+ *
+ * apt's shape: `apt update` fetches the lists, `apt search` reads the copy on the machine.
+ */
+class index_commands {
+    private context : hone_context;
+    private store : index_store;
+
+    index_commands(context: hone_context) {
+        self->context = context;
+        store = new index_store(context.index_path);
+    }
+
+    private def say(line: string) { context.out.say(line); }
+
+    private def pad(text: string, width: _int64) : string {
+        padded : string = text;
+        while(padded.size() < width) { padded = padded + " "; }
+        return padded;
+    }
+
+    private def size_text(bytes: decimal) : string {
+        return data_size.of_bytes(bytes).to_string() ?: "";
+    }
+
+    /** `2026-12-13T09:40:00Z` as `2026-12-13 09:40 UTC` */
+    static def when_text(built: string) : string {
+        if(built.size() < 16) { return built; }
+        return built.substring(0, 10) + " " + built.substring(11, 16) + " UTC";
+    }
+
+    // ================================================================ update, reset
+
+    /** `hone index update` */
+    def update() {
+        if(context.offline) { throw new hone_error("hone index update needs the network (it was run with --offline)"); }
+        manifest := index_manifest.parse(context.index_source.manifest());
+        say("index: " + manifest.shards.size() + " shards, " + manifest.packages + " packages, built " + when_text(manifest.built));
+        have := new dictionary<string, shard_row>();
+        if(store.exists()) {
+            foreach(row in store.rows().shards()) { have.put(row.name, row); }
+        }
+        applied : _int64 = 0;
+        unchanged : _int64 = 0;
+        problems := new list<string>();
+        foreach(shard in manifest.shards) {
+            known := have.at(shard.name);
+            if(known != null && known!!.sha256 == shard.sha256) { unchanged++; continue; }
+            try {
+                bytes : _int8[] = context.index_source.shard(shard.file);
+                fingerprint : string = sha256.hex_of(bytes);
+                if(fingerprint != shard.sha256) {
+                    throw new hone_error("the shard `" + shard.name + "` does not match its sha256: not applied");
+                }
+                entries := index_entry.parse_shard(new string(bytes), shard.name);
+                store.apply(shard, entries);
+                applied++;
+                say("  " + pad(shard.name, 6) + pad("" + entries.size() + " packages", 18) + (known == null ? "new" : "changed") + ": " + size_text(sizeof(bytes)) + ", applied");
+            } catch(refused: hone_error) {
+                problems.add(refused.get_message());
+                say("  " + pad(shard.name, 6) + "FAILED: " + refused.get_message());
+            }
+        }
+        gone : _int64 = 0;
+        foreach(name in have.keys()) {
+            if(manifest.find(name) == null) {
+                store.drop(name);
+                gone++;
+                say("  " + pad(name, 6) + "gone from the index: its " + have.at(name)!!.packages + " packages removed");
+            }
+        }
+        if(problems.size() == 0) { store.remember(manifest); }
+        if(unchanged > 0) { say("  " + unchanged + " shards unchanged"); }
+        total : _int64 = store.exists() ? store.rows().how_many() : 0;
+        store.close();
+        if(problems.size() > 0) {
+            throw new hone_error("" + problems.size() + " shards could not be applied; " + applied + " were, " + total + " packages indexed")
+                .with_help("run hone index update again: only the failed shards are fetched");
+        }
+        if(applied == 0 && gone == 0) { say("the index is current: " + total + " packages"); }
+        else { say("" + applied + " shards applied" + (gone > 0 ? ", " + gone + " removed" : "") + "; " + total + " packages indexed"); }
+    }
+
+    /** `hone index reset`: as if this machine had never had an index, then an update */
+    def reset() {
+        if(store.delete()) { say("the index on this machine was removed (" + store.path + ")"); }
+        else { say("there was no index on this machine yet"); }
+        update();
+    }
+
+    // ================================================================ search, info
+
+    private def need_index() {
+        if(!store.exists()) {
+            throw new hone_error("there is no package index on this machine yet").with_help("hone index update downloads it (then hone search works offline)");
+        }
+    }
+
+    private def footer(count: _int64) {
+        say("");
+        say("" + count + (count == 1 ? " package" : " packages") + "; the index is from " + when_text(store.built()) + " (hone index update refreshes it)");
+    }
+
+    /** `hone search <word...> [--tag <tag>]` */
+    def search(words: list<string>, tag: string) {
+        need_index();
+        lowered := new list<string>();
+        foreach(word in words) { if(word.trim().size() > 0) { lowered.add(word.trim().to_lower()); } }
+        if(lowered.size() == 0 && tag.size() == 0) {
+            throw new hone_error("search needs a word, or a tag: hone search <word...> [--tag <tag>]");
+        }
+        found : list<package_row> = new list<package_row>();
+        if(tag.size() > 0) { found = store.rows().tagged("% " + tag.to_lower() + " %"); }
+        else { found = store.rows().matching("%" + lowered.at(0) + "%"); }
+        kept := new list<package_row>();
+        foreach(row in found) {
+            ok : bool = true;
+            foreach(word in lowered) {
+                if(!(row.package.contains(word) || row.description.to_lower().contains(word) || row.tags.contains(word))) { ok = false; }
+            }
+            if(ok) { kept.add(row); }
+        }
+        kept.sort({ a, b -> order(a, b, lowered) });
+        store.close();
+        if(kept.size() == 0) {
+            say("nothing in the index matches " + (tag.size() > 0 ? "the tag `" + tag + "`" + (lowered.size() > 0 ? " and " : "") : "") + io_strings.join(lowered, " "));
+            footer(0);
+            return;
+        }
+        show(kept);
+        footer(kept.size());
+    }
+
+    /** by how well the name matches, then stars, then the address */
+    private static def order(a: package_row, b: package_row, words: list<string>) : _int64 {
+        ra : _int64 = rank(a, words);
+        rb : _int64 = rank(b, words);
+        if(ra != rb) { return ra - rb; }
+        if(a.stars != b.stars) { return b.stars - a.stars; }
+        return io_strings.compare(a.package, b.package);
+    }
+
+    /** 0: the name is a word; 1: the name holds a word; 2: the match is elsewhere */
+    private static def rank(row: package_row, words: list<string>) : _int64 {
+        best : _int64 = 2;
+        foreach(word in words) {
+            if(row.name == word) { return 0; }
+            if(row.name.contains(word)) { best = 1; }
+        }
+        return best;
+    }
+
+    private def show(rows: list<package_row>) {
+        name_width : _int64 = 0;
+        version_width : _int64 = 0;
+        foreach(row in rows) {
+            if(row.short().size() > name_width) { name_width = row.short().size(); }
+            if(row.version.size() > version_width) { version_width = row.version.size(); }
+        }
+        foreach(row in rows) {
+            tags : string = row.tag_list().size() > 0 ? "   [" + io_strings.join(row.tag_list(), ", ") + "]" : "";
+            say("  " + pad(row.short(), name_width + 3) + pad(row.version, version_width + 3) + row.description + tags);
+        }
+    }
+
+    /** `hone info <package>` */
+    def info(written: string) {
+        need_index();
+        address := package_address.parse(written);
+        row := store.rows().find(address.text());
+        store.close();
+        if(row == null) {
+            throw new hone_error(address.text() + " is not in the index")
+                .with_help("it can still be installed by its address (hone install " + address.text() + "); the index lists what its owner listed");
+        }
+        r := row!!;
+        say(r.package);
+        say("  " + r.description);
+        if(r.tag_list().size() > 0) { say("  tags:     " + io_strings.join(r.tag_list(), ", ")); }
+        if(r.license.size() > 0) { say("  license:  " + r.license); }
+        say("  newest:   " + r.version + (r.updated.size() > 0 ? "  (" + r.updated + ")" : ""));
+        if(r.sharp.size() > 0) { say("  needs:    Sharp " + r.sharp + " or newer"); }
+        if(r.stars >= 0) { say("  stars:    " + r.stars); }
+        if(context.offline) { return; }
+        versions := new list<semver>();
+        try {
+            foreach(tag in context.host.tags(address)) {
+                if(!tag.starts_with("v")) { continue; }
+                parsed := semver.parse(tag.substring(1));
+                if(parsed != null) { versions.add(parsed!!); }
+            }
+        } catch(unreachable: hone_error) {
+            say("  versions: could not ask the host (" + unreachable.get_message() + ")");
+            return;
+        }
+        versions.sort({ a, b -> b.compare(a) });
+        names := new list<string>();
+        foreach(v in versions) { names.add(v.text()); }
+        say("  versions: " + (names.size() == 0 ? "none tagged" : io_strings.join(names, ", ")));
+        say("install:    hone install " + r.package);
+    }
+}

@@ -1,0 +1,250 @@
+mod hone_tests;
+
+import ( std.io, std.data, std.crypto, std.system, std.testing, hone, hone.hosts, hone.packages, hone.index )
+
+/**
+ * A WORLD FOR THE PACKAGE INDEX: a folder that plays the published site (index.json and the shards it names, with real
+ * sha256 values), and a context whose index lives in a temporary file. Nothing here reaches the internet.
+ */
+class index_world {
+    fx : fixture;
+    site : string;
+    host : index_folder_host;
+    /** shard name -> the JSON text of its list */
+    shards : dictionary<string, string> = new dictionary<string, string>();
+    built : string = "2026-12-13T09:40:00Z";
+
+    index_world() {
+        fx = new fixture();
+        site = fx.root + "/site";
+        file_utils.ensure_directory(site + "/shards");
+        host = new index_folder_host(site);
+        fx.context.index_source = host;
+        fx.context.index_path = fx.root + "/hone/package-index.db";
+    }
+
+    def manager() : index_commands { return new index_commands(fx.context); }
+    def said() : string { return fx.said(); }
+
+    /** one package's line of a shard */
+    static def entry(address: string, description: string, tags: string, version: string, stars: _int64) : string {
+        return "{ \"package\": \"" + address + "\", \"description\": \"" + description + "\", \"tags\": [" + tags + "], \"license\": \"MIT\""
+            + ", \"version\": \"" + version + "\", \"sharp\": \"0.7.0\"" + (stars >= 0 ? ", \"stars\": " + stars : "") + ", \"updated\": \"2026-12-10\" }";
+    }
+
+    /** a shard's text of these entries */
+    static def shard_of(entries: list<string>) : string {
+        return "[" + io_strings.join(entries, ", ") + "]\n";
+    }
+
+    def put(name: string, text: string) { shards.put(name, text); }
+    def take(name: string) { shards.remove(name); }
+
+    /** write the shards and the manifest as build_index.py would (the manifest hashes the shard files); `format` for a wrong one */
+    def publish() { publish_as(1, false); }
+
+    def publish_as(format: _int64, lie_about_hashes: bool) {
+        lines := new list<string>();
+        count : _int64 = 0;
+        foreach(name in shards.keys()) {
+            text : string = shards.at(name)!!;
+            file_utils.write_text(site + "/shards/" + name + ".json", text);
+            hash : string = lie_about_hashes ? "0000000000000000000000000000000000000000000000000000000000000000" : sha256.hex_of(text.data);
+            packages : _int64 = json_parser.parse(text).size();
+            count = count + packages;
+            lines.add("\"" + name + "\": { \"file\": \"shards/" + name + ".json\", \"sha256\": \"" + hash + "\", \"packages\": " + packages + " }");
+        }
+        file_utils.write_text(site + "/index.json", "{ \"format\": " + format + ", \"built\": \"" + built + "\", \"packages\": " + count + ", \"shards\": { " + io_strings.join(lines, ", ") + " } }\n");
+    }
+
+    /** the rows the database holds, as `address version` lines in address order */
+    def rows() : list<string> {
+        store := new index_store(fx.context.index_path);
+        found := new list<string>();
+        if(store.exists()) {
+            foreach(row in store.rows().everything()) { found.add(row.package + " " + row.version); }
+        }
+        store.close();
+        return found;
+    }
+}
+
+/** three packages in two shards: yaml and yet-another-json under `y`, json-extras under `j` */
+def small_world() : index_world {
+    w := new index_world();
+    yaml := new list<string>();
+    yaml.add(index_world.entry("github.com/ana/yaml", "YAML files read and written as Sharp values", "\"yaml\", \"files\"", "1.2.0", 7));
+    yaml.add(index_world.entry("github.com/bob/yet-another-json", "JSON with comments", "\"json\"", "0.3.0", 2));
+    w.put("y", index_world.shard_of(yaml));
+    json := new list<string>();
+    json.add(index_world.entry("github.com/ana/json-extras", "JSON paths, patches and pretty printing on top of std.json", "\"json\", \"text\"", "1.3.0", 41));
+    w.put("j", index_world.shard_of(json));
+    w.publish();
+    return w;
+}
+
+tests "hone.index" {
+    after_each { temp_files.cleanup(); }
+
+    test "update from nothing fetches every shard, then search works offline" {
+        w := small_world();
+        w.manager().update();
+        expect(w.said()).should_contain("index: 2 shards, 3 packages, built 2026-12-13 09:40 UTC");
+        expect(w.said()).should_contain("2 shards applied; 3 packages indexed");
+        expect(w.host.asked_for.size()).should_be(2);
+        expect(w.rows().size()).should_be(3);
+
+        w.fx.context.offline = true;                                  // (search never asks the host anyway)
+        w.manager().search(list_of("json"), "");
+        said : string = w.said();
+        expect(said).should_contain("ana/json-extras");
+        expect(said).should_contain("bob/yet-another-json");
+        expect_false(said.contains("ana/yaml     "), "yaml does not match json");
+        expect(said).should_contain("2 packages; the index is from 2026-12-13 09:40 UTC");
+        // the name's match comes before the description's, whatever the stars say
+        expect(said.index_of("ana/json-extras") < said.index_of("bob/yet-another-json"), "json-extras first: json is in its name");
+    }
+
+    test "a second update with nothing changed fetches no shard" {
+        w := small_world();
+        w.manager().update();
+        w.host.asked_for.clear();
+        w.manager().update();
+        expect(w.host.asked_for.size()).should_be(0);
+        expect(w.said()).should_contain("2 shards unchanged");
+        expect(w.said()).should_contain("the index is current: 3 packages");
+    }
+
+    test "only the shard that changed is fetched, and its rows are replaced whole" {
+        w := small_world();
+        w.manager().update();
+        w.host.asked_for.clear();
+        yaml := new list<string>();
+        yaml.add(index_world.entry("github.com/ana/yaml", "YAML files read and written as Sharp values", "\"yaml\"", "1.3.0", 8));
+        yaml.add(index_world.entry("github.com/cy/yoga", "stretching plans", "", "0.1.0", -1));
+        w.put("y", index_world.shard_of(yaml));                       // yet-another-json is gone, yoga is new, yaml moved
+        w.publish();
+        w.manager().update();
+        expect(w.host.asked_for.size()).should_be(1);
+        expect(w.host.asked_for.at(0)).should_be("shards/y.json");
+        expect(w.said()).should_contain("1 shards applied; 3 packages indexed");
+        rows := w.rows();
+        expect(rows.size()).should_be(3);
+        expect(rows.contains("github.com/ana/yaml 1.3.0"), "yaml moved to 1.3.0");
+        expect(rows.contains("github.com/cy/yoga 0.1.0"), "yoga is new");
+        expect_false(rows.contains("github.com/bob/yet-another-json 0.3.0"), "yet-another-json is gone");
+    }
+
+    test "a shard gone from the manifest loses its rows" {
+        w := small_world();
+        w.manager().update();
+        w.take("j");
+        w.publish();
+        w.manager().update();
+        expect(w.said()).should_contain("gone from the index: its 1 packages removed");
+        expect(w.rows().size()).should_be(2);
+    }
+
+    test "a shard that does not match its sha256 is not applied, the others are" {
+        w := small_world();
+        w.publish_as(1, true);
+        said := fixture.error_of() { w.manager().update(); };
+        expect(said).should_contain("2 shards could not be applied");
+        expect(w.rows().size()).should_be(0);
+        // mended: the next update takes them
+        w.publish();
+        w.manager().update();
+        expect(w.rows().size()).should_be(3);
+    }
+
+    test "search needs every word, --tag a whole tag, and says when nothing matches" {
+        w := small_world();
+        w.manager().update();
+        w.manager().search(list_of("json", "patches"), "");
+        expect(w.said()).should_contain("ana/json-extras");
+        expect_false(w.said().contains("yet-another-json"), "patches is not in yet-another-json");
+
+        w.manager().search(new list<string>(), "yaml");
+        expect(w.said()).should_contain("ana/yaml");
+        w.manager().search(new list<string>(), "yam");
+        expect(w.said()).should_contain("nothing in the index matches the tag `yam`");
+        said := fixture.error_of() { w.manager().search(new list<string>(), ""); };
+        expect(said).should_contain("search needs a word, or a tag");
+    }
+
+    test "without an index on the machine, search says how to get one" {
+        w := small_world();
+        said := fixture.error_of() { w.manager().search(list_of("json"), ""); };
+        expect(said).should_contain("there is no package index on this machine yet");
+        expect(said).should_contain("hone index update");
+    }
+
+    test "info shows the row and the versions the host has" {
+        w := small_world();
+        w.fx.publish("github.com/ana/yaml", "1.0.0", "");
+        w.fx.publish("github.com/ana/yaml", "1.2.0", "");
+        w.manager().update();
+        w.manager().info("ana/yaml");
+        said : string = w.said();
+        expect(said).should_contain("github.com/ana/yaml");
+        expect(said).should_contain("YAML files read and written as Sharp values");
+        expect(said).should_contain("tags:     yaml, files");
+        expect(said).should_contain("license:  MIT");
+        expect(said).should_contain("newest:   1.2.0  (2026-12-10)");
+        expect(said).should_contain("stars:    7");
+        expect(said).should_contain("versions: 1.2.0, 1.0.0");
+        expect(said).should_contain("install:    hone install github.com/ana/yaml");
+
+        refused := fixture.error_of() { w.manager().info("ana/unknown"); };
+        expect(refused).should_contain("github.com/ana/unknown is not in the index");
+        expect(refused).should_contain("hone install github.com/ana/unknown");
+    }
+
+    test "reset throws the copy away and fetches everything again" {
+        w := small_world();
+        w.manager().update();
+        w.host.asked_for.clear();
+        w.manager().reset();
+        expect(w.said()).should_contain("the index on this machine was removed");
+        expect(w.host.asked_for.size()).should_be(2);
+        expect(w.rows().size()).should_be(3);
+    }
+
+    test "a manifest of a newer format is refused with the advice to update hone" {
+        w := small_world();
+        w.publish_as(2, false);
+        said := fixture.error_of() { w.manager().update(); };
+        expect(said).should_contain("newer than this hone understands");
+        expect(said).should_contain("hone sharp update");
+    }
+
+    test "the index's rules for description, tags and license in settings.json" {
+        none := json_parser.parse("{ \"kind\": \"package\" }");
+        expect(package_rules.index_problems(none).size()).should_be(0);
+        fine := json_parser.parse("{ \"description\": \"YAML files\", \"tags\": [\"yaml\", \"files-2\"], \"license\": \"MIT\" }");
+        expect(package_rules.index_problems(fine).size()).should_be(0);
+        long_text : string = "x";
+        while(long_text.size() < 201) { long_text = long_text + "x"; }
+        wrong := json_parser.parse("{ \"description\": \"" + long_text + "\", \"tags\": [\"Yaml Files\", \"ok\", \"ok\"], \"license\": \"\" }");
+        problems := package_rules.index_problems(wrong);
+        expect(problems.size()).should_be(4);
+        expect(problems.at(0)).should_contain("201 characters");
+        expect(problems.at(1)).should_contain("\"Yaml Files\" is not a word");
+        expect(problems.at(2)).should_contain("names \"ok\" twice");
+        expect(problems.at(3)).should_contain("\"license\"");
+        expect_false(package_rules.is_tag_word(""), "empty");
+        expect(package_rules.is_tag_word("3d-things"), "digits and a dash");
+    }
+}
+
+def list_of(word: string) : list<string> {
+    made := new list<string>();
+    made.add(word);
+    return made;
+}
+
+def list_of(first: string, second: string) : list<string> {
+    made := list_of(first);
+    made.add(second);
+    return made;
+}

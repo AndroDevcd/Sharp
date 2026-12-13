@@ -8,6 +8,8 @@ WHAT IT MAKES
 
     index.html  gui.html  projects.html  install.html   the pages written by hand: pages/*.html
     testing.html  tools.html  debugger.html ...         with the header and the footer put round them
+    packages.html                                       the package index, read in the browser from
+                                                        androdevcd.github.io/sharp-packages (the manifest and its shards)
     std/index.html                                      the standard library: every module
     std/<module>.html                                   one page a module, READ FROM THE LIBRARY ITSELF
     std/search.js                                       every name, for the search box
@@ -43,7 +45,7 @@ LOGOS = {"logo-light.png": "logo-light.png", "logo-dark.png": "logo-dark.png"}
 
 # the top bar: address, words, and the pages that light it up besides its own
 NAV = [("index.html", "Home", ()), ("guide/index.html", "Guide", ("guide/", "projects.html")),
-       ("std/index.html", "Library", ("std/",)), ("testing.html", "Testing", ()),
+       ("std/index.html", "Library", ("std/",)), ("packages.html", "Packages", ()), ("testing.html", "Testing", ()),
        ("gui.html", "GUI", ("gui-guide.html",)),
        # Tools: coverage, the profiler, the debugger (its own page and its guide) and the editor plugin
        ("tools.html", "Tools", ("debugger.html", "sdb.html")),
@@ -71,6 +73,8 @@ HAND_WRITTEN = [
      "The tools that come with Sharp: code coverage, a profiler, the debugger sdb and the CLion plugin."),
     ("debugger.html", "sdb, the debugger - Sharp",
      "sdb, the Sharp debugger: breakpoints, variables, threads and fibers in the terminal."),
+    ("packages.html", "Packages - Sharp",
+     "The index of Sharp packages: search it here or with hone search, and how to list your own."),
 ]
 
 
