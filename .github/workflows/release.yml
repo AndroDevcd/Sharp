@@ -1,0 +1,244 @@
+# THE RELEASE, on GitHub's machines, when a tag v<version> is pushed.
+#
+# The same steps as build-scripts/release.py (its top lists them), split over the two systems a release holds programs for:
+#
+#   check    the tag is on master; doc/CHANGELIST.md has the section for the version and nothing waits under "Current
+#            development"; the sources say that version; no PUBLISHED release of that tag exists (a draft is replaced)
+#   linux    Ubuntu 24.04: the Linux VM and the compiler from the pinned snapshot, the short tests, the three release compilers,
+#            the Linux GUI library (and the C++ bridge the Windows one needs), sdb, the ARM VMs by cross compilers (their GUI
+#            libraries when SDL2 for ARM installs through multiarch; else the zip says `gui library: not included`), linux-x86
+#   windows  the Windows VM, GUI library (SDL2's MinGW files, linked in) and sdb with MSYS2's MinGW g++; the CLion plugin with Gradle
+#   pack     the archives, one per platform (build.py pack-release), and a DRAFT release "Sharp <version>" whose body is the
+#            change list's section (release.py notes). NOTHING PUBLIC CHANGES HERE: publishing the draft is a person's click,
+#            and site.yml then rebuilds the website and versions.json, which hone reads.
+#
+# A deleted draft and a re-pushed tag start it over. A tag whose release is published is refused: a published archive is what
+# hone and the site point at, and is never replaced silently. About 35 minutes.
+name: release
+
+on:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHONUNBUFFERED: "1"
+  SDL2_VERSION: "2.32.10"         # SDL2's MinGW development files for the Windows GUI library (build-scripts/steps/gui_library.py)
+
+jobs:
+  check:
+    name: the tag, the change list, the sources
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: the version is the tag's
+        id: version
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "release $VERSION from tag $GITHUB_REF_NAME at $GITHUB_SHA"
+      - name: the tagged commit is on master
+        run: |
+          git fetch origin master --depth=200
+          if git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then echo "on master"; else
+            echo "::error::the tag $GITHUB_REF_NAME is not on master - a release is tagged after the merge into master"; exit 1; fi
+      - name: the change list has the section and the sources say the version
+        run: python3 build-scripts/release.py check "${{ steps.version.outputs.version }}"
+      - name: no published release of this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft > state.txt 2>/dev/null; then
+            if [ "$(cat state.txt)" = "false" ]; then
+              echo "::error::$GITHUB_REF_NAME is PUBLISHED already - a published release is never replaced; make a new version"; exit 1
+            fi
+            echo "a draft of $GITHUB_REF_NAME exists: it will be replaced"
+          else
+            echo "no release of $GITHUB_REF_NAME yet"
+          fi
+
+  linux:
+    name: the Linux half (Ubuntu 24.04)
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: what the Linux half needs (build-scripts/README.md, doc/RELEASE_CHECKLIST.md)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++ rsync python3 libsdl2-dev cmake make qemu-user \
+            g++-aarch64-linux-gnu g++-arm-linux-gnueabihf \
+            gcc-13-multilib g++-13-multilib libc6-dev-i386 lib32gcc-13-dev lib32stdc++-13-dev
+      - name: "SDL2 for the ARM GUI libraries (multiarch; when this fails the ARM zips say 'gui library: not included')"
+        continue-on-error: true
+        run: |
+          sudo dpkg --add-architecture arm64
+          sudo dpkg --add-architecture armhf
+          # the existing sources serve amd64 only; the ARM packages live on ports.ubuntu.com
+          for f in /etc/apt/sources.list.d/*.sources; do
+            grep -q '^Architectures:' "$f" || sudo sed -i 's/^Types: deb$/Types: deb\nArchitectures: amd64/' "$f"
+          done
+          printf 'Types: deb\nURIs: http://ports.ubuntu.com/ubuntu-ports\nSuites: noble noble-updates noble-security\nComponents: main universe\nArchitectures: arm64 armhf\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
+            | sudo tee /etc/apt/sources.list.d/arm-ports.sources
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsdl2-dev:arm64 libsdl2-dev:armhf
+      - name: "1  the VM and the compiler, from the pinned snapshot"
+        run: python3 build-scripts/build.py
+      - name: "2  the short tests"
+        run: python3 test.py short
+      - name: "3  the three release compilers"
+        run: python3 build-scripts/build.py release-compilers
+      - name: "4  the Linux GUI library, and the bridge for the Windows one"
+        run: python3 build-scripts/build.py gui
+      - name: "5  sdb, the debugger"
+        run: python3 build-scripts/build.py sdb
+      - name: "6  the ARM VMs and sdb (cross compiled), linux-x86"
+        continue-on-error: true         # (a platform that did not build is missing at the pack step, which then refuses)
+        run: python3 build-scripts/build.py arm-vms
+      - name: the Linux half as one archive (a tar keeps the programs executable; an artifact alone does not)
+        run: |
+          cd "$HOME"
+          tar czf "$GITHUB_WORKSPACE/linux-half.tgz" sharp_work/sharp_dev/sharp sharp_work/sdb_dev/sdb sharp_work/out/boot \
+            sharp_work/out/release_build sharp_work/out/gui_lib sharp_work/out/platforms sharp_work/stdlib
+          ls -la "$GITHUB_WORKSPACE/linux-half.tgz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-half
+          path: linux-half.tgz
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui-bridge
+          path: build/gui/glue/
+          retention-days: 3
+      - name: keep the logs when something failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-logs
+          path: |
+            build/test/
+            ~/sharp_work/out/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  windows:
+    name: the Windows half
+    needs: linux
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: MinGW g++ (MSYS2)
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc
+      - name: Java 17 for Gradle (the CLion plugin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: the bridge the Linux half wrote
+        uses: actions/download-artifact@v4
+        with:
+          name: gui-bridge
+          path: build/gui/glue
+      - name: SDL2's MinGW development files
+        run: |
+          New-Item -ItemType Directory -Force build/deps | Out-Null
+          $zip = "SDL2-devel-$env:SDL2_VERSION-mingw.zip"
+          Invoke-WebRequest -Uri "https://github.com/libsdl-org/SDL/releases/download/release-$env:SDL2_VERSION/$zip" -OutFile "build/deps/$zip"
+          Expand-Archive -Path "build/deps/$zip" -DestinationPath build/deps -Force
+          if (-not (Test-Path "build/deps/SDL2-$env:SDL2_VERSION/x86_64-w64-mingw32/lib/libSDL2.a")) { throw "SDL2 did not unpack as expected" }
+      - name: "7  the Windows VM, and the starter"
+        env:
+          MINGW: ${{ steps.msys2.outputs.msys2-location }}\mingw64\bin
+        run: python build-scripts\build.py vm
+      - name: "8  the Windows GUI library"
+        env:
+          MINGW: ${{ steps.msys2.outputs.msys2-location }}\mingw64\bin
+        run: python build-scripts\build.py gui
+      - name: "9  sdb, the debugger"
+        env:
+          MINGW: ${{ steps.msys2.outputs.msys2-location }}\mingw64\bin
+        run: python build-scripts\build.py sdb
+      - name: "10  the CLion plugin"
+        run: python build-scripts\build.py plugin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-half
+          path: |
+            cmake-build-windows-vm/sharp.exe
+            cmake-build-windows-vm/starter.exe
+            cmake-build-windows-sdb/sdb.exe
+            build/gui/sharpgui.dll
+            tools/clion-plugin/build/distributions/*.zip
+          retention-days: 3
+      - name: keep the logs when something failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-logs
+          path: |
+            cmake-build-windows-vm/*.txt
+            cmake-build-windows-sdb/*.txt
+            build/gui/*.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
+  pack:
+    name: the archives and the draft release
+    needs: [ check, linux, windows ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-half
+      - name: the Linux half back in its place (~/sharp_work)
+        run: tar xzf linux-half.tgz -C "$HOME" && rm linux-half.tgz && ls "$HOME/sharp_work/out"
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-half
+          path: .
+      - name: "11  the archives, one per platform"
+        run: python3 build-scripts/build.py pack-release
+      - name: all four required platforms have an archive
+        run: |
+          ls -la "releases/$VERSION"
+          for p in windows-x64 linux-x64 linux-arm64 linux-arm32; do
+            ls "releases/$VERSION"/sharp-$VERSION-$p.* > /dev/null 2>&1 || { echo "::error::no archive for $p"; MISSING=1; }
+          done
+          [ -z "$MISSING" ]
+      - name: the release notes, from the change list
+        run: python3 build-scripts/release.py notes "$VERSION" | tee notes.md
+      - name: the DRAFT release (an older draft of the same tag is replaced)
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then gh release delete "v$VERSION" --yes; fi
+          gh release create "v$VERSION" --draft --verify-tag --title "Sharp $VERSION" --notes-file notes.md "releases/$VERSION"/sharp-$VERSION-*
+          echo "DRAFT READY: https://github.com/${GITHUB_REPOSITORY}/releases - read it, then Publish; the site follows (site.yml)"

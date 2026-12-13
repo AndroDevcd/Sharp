@@ -54,7 +54,17 @@ changed, so a second run is quick up to the point of failure).
 
 NOT DONE HERE: the full tests (test.py full - run them yourself before a release that changed code
 generation, the optimizer or the VM), the commit, and the push.
+
+THE RELEASE ON GITHUB (.github/workflows/release.yml) runs the same steps on GitHub's machines when a tag v<version> is
+pushed, and makes a DRAFT release with the four archives; the site follows when the draft is published (site.yml). Its
+pieces, each of which runs alone, on any system (no WSL needed):
+
+    python build-scripts/release.py set-version 0.7.5     writes the version into the sources (before the commit that is tagged)
+    python build-scripts/release.py check 0.7.5           the change list has the section and nothing waits, and the sources say 0.7.5
+    python build-scripts/release.py notes 0.7.5           the section of the change list as Markdown: the body of the GitHub release
+                                                          (with the sizes and sha256 of releases/0.7.5/* when they are there)
 """
+import hashlib
 import datetime
 import re
 import sys
@@ -69,6 +79,8 @@ CHANGE_LIST = places.REPO / "doc" / "CHANGELIST.md"
 
 
 def main(words):
+    if words and words[0] in ("set-version", "check", "notes"):
+        return by_itself(words)
     version, install, with_tests = "", False, True
     for word in words:
         if word == "install":
@@ -122,6 +134,72 @@ def main(words):
         say("", "INCOMPLETE: %d of the %d required platforms have a zip. NO ZIP FOR: %s" % (len(have), len(places.REQUIRED_PLATFORMS), ", ".join(lacking)),
             "A release is the four archives: build what step 11 listed, and run  python3 build-scripts/build.py pack-release  in WSL again.")
     return 0
+
+
+def by_itself(words):
+    """The pieces the GitHub workflow runs one by one (the top of this file): set-version, check, notes - each with a version."""
+    if len(words) != 2 or not re.fullmatch(r"\d+\.\d+\.\d+", words[1]):
+        print("release.py %s: a version like 0.7.5 follows" % words[0])
+        return 2
+    what, version = words
+    if what == "set-version":
+        sources.set_language_version(version)
+        return 0
+    if what == "check":
+        check_the_change_list(version)
+        current = places.language_version()
+        if current != version:
+            fail("the sources say %s, the release is %s: run  python build-scripts/release.py set-version %s  and commit before tagging"
+                 % (current, version, version))
+        say("release %s: the change list has its section, nothing waits under Current development, the sources agree" % version)
+        return 0
+    print(release_notes(version))
+    return 0
+
+
+def release_notes(version):
+    """
+    The section of doc/CHANGELIST.md for `version`, as the Markdown of the GitHub release: `# Language` headings become `###`, the
+    `* ` lines bullets with their continuation lines, the version lines at the end a small code block. When releases/<version>/ holds
+    the archives, a table with their sizes and SHA-256 follows (what hone and a careful person check).
+    """
+    lines = CHANGE_LIST.read_text(encoding="utf-8").splitlines()
+    inside, body, facts = False, [], []
+    for line in lines:
+        if line.startswith("#####"):
+            if inside:
+                break
+            inside = line.startswith("##### Version %s (" % version)
+            continue
+        if not inside:
+            continue
+        bare = line.strip()
+        if not bare:
+            continue
+        if bare.startswith("# "):
+            body.append("")
+            body.append("### " + bare[2:])
+        elif bare.startswith("* "):
+            body.append("- " + bare[2:])
+        elif re.match(r"[A-Za-z ().]+: ", bare) and len(line) - len(line.lstrip()) <= 4:
+            facts.append(bare)                      # runtime version: ..., compiler version: ...
+        elif body:
+            body[-1] += " " + bare                  # a continuation line of the bullet above
+    if not body and not facts:
+        fail("doc/CHANGELIST.md has no section '##### Version %s ('" % version)
+    text = ["Sharp %s. The change list, as kept in doc/CHANGELIST.md:" % version, *body, ""]
+    if facts:
+        text += ["```", *facts, "```", ""]
+    folder = places.RELEASES / version
+    archives = sorted(list(folder.glob("sharp-%s-*.zip" % version)) + list(folder.glob("sharp-%s-*.tar.gz" % version))) if folder.is_dir() else []
+    if archives:
+        text += ["### Downloads", "", "`hone sharp install %s` takes the right one. By hand: the archive of your platform, unpacked anywhere; "
+                 "its START-HERE.txt says the rest." % version, "", "| archive | size | SHA-256 |", "|---|---|---|"]
+        for path in archives:
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            text.append("| %s | %.1f MB | `%s` |" % (path.name, path.stat().st_size / 1048576.0, digest))
+        text.append("")
+    return "\n".join(text)
 
 
 def check_the_change_list(version):

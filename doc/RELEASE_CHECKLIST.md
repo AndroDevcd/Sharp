@@ -1,8 +1,26 @@
 # What is left before the next release
 
-Brought up to date 2026-12-10. The last published release is 0.6.10; 0.7.0 (VM 4.1.0r19, plugin 0.5.20) is built
-(`releases/0.7.0/`: a `.zip` for Windows, a `.tar.gz` for each Linux platform) and waits for the nightly run, the tag and the
-upload. Anything after it is under "Current development" in `doc/CHANGELIST.md`. Tick a line off by deleting it.
+Brought up to date 2026-12-12. The last published release is 0.7.2. Anything after it is under "Current development" in
+`doc/CHANGELIST.md`. Tick a line off by deleting it.
+
+## How a release is made now: the tag (since 0.7.5)
+
+1. On `develop`: `python build-scripts/release.py set-version <version>` (the sources), rename "Current development" in
+   `doc/CHANGELIST.md` to `##### Version <version> (<date>)` with the version lines at its end and a new, empty "Current
+   development" above it; `python build-scripts/release.py check <version>` says when something is missing. Commit, push.
+2. Pull request `develop` -> `master`, merge (the short tests ran on the push, `.github/workflows/tests.yml`).
+3. `git tag v<version> <the merge commit> && git push origin v<version>`. `.github/workflows/release.yml` then builds the Linux half
+   (Ubuntu 24.04: the short tests, the three compilers, GUI library, sdb, the ARM VMs), the Windows half (MSYS2's MinGW, SDL2 2.32.10,
+   the plugin with Gradle), packs the archives and makes a DRAFT release "Sharp <version>" whose text is the change list's section
+   and a table of sizes and SHA-256 (`release.py notes`). About 35 minutes. It refuses a tag that is not on master, a change list
+   without the section, sources that say another version, and a tag whose release is PUBLISHED already. A deleted draft and a
+   re-pushed tag start it over.
+4. Read the draft, then **Publish** it. That click runs `.github/workflows/site.yml`: the archives of every published release are
+   downloaded, the site is built from master and pushed to `gh-pages`; `versions.json` (what `hone sharp` reads) lists the new
+   version from then on - never before the click. `workflow_dispatch` rebuilds the site by hand.
+5. `python build-scripts\build.py snapshot <version + 1>` on Windows when the pin should move (it does not have to).
+
+The steps below are the release made on this PC (`release.py <version>`), which still works and which the workflow follows.
 
 ## Done since this list was first written (kept for one release, so it is clear what was decided)
 

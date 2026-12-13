@@ -1,14 +1,13 @@
-# THE SHORT TESTS ON EVERY PUSH AND PULL REQUEST (the pilot of building Sharp away from the user's PC).
+# THE SHORT TESTS ON EVERY PUSH AND PULL REQUEST.
 #
-# One Ubuntu job. The Linux VM and the compiler are built from the pinned snapshot (build-scripts/seed.txt,
-# snapshots/latest/sharp-snapshot.zip over git LFS - so the checkout fetches LFS); then the tests a release runs
-# (`test.py short`: build-scripts/steps/testing.py lists them), ONE STEP EACH so that the run's page ticks them
-# off as they pass instead of printing everything at the end. The tests go on when one of them fails (every
-# result is wanted), not when the build failed. About 15 to 20 minutes.
+# One job for every numbered test of `test.py short` (build-scripts/steps/testing.py lists them), all at the same time: each
+# builds the Linux VM and the compiler from the pinned snapshot (build-scripts/seed.txt, snapshots/latest/sharp-snapshot.zip over
+# git LFS - so the checkout fetches LFS; about a minute) and runs its one test. The run takes as long as the slowest test
+# (5, the messages, about 4 minutes) plus the build, instead of the sum of them; the run's page shows every test's own tick.
 #
-# The runner is Ubuntu 24.04 on purpose: the same release, g++ 13 and Python 3.12 as the WSL the scripts are
-# developed in. The Windows half, the suite four ways, ARM under qemu and the GUI library are not run here
-# (doc/TESTING.md: the tiers).
+# The runner is Ubuntu 24.04 on purpose: the same release, g++ 13 and Python 3.12 as the WSL the scripts are developed in.
+# The Windows half, the suite four ways, ARM under qemu and the GUI library are not run here (doc/TESTING.md: the tiers).
+# A newer push to the same branch cancels the run of the older one.
 name: tests
 
 on:
@@ -27,9 +26,22 @@ env:
 
 jobs:
   short:
-    name: the short tests (Ubuntu 24.04)
+    name: ${{ matrix.test.name }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false          # (every test's result is wanted, not only the first failure's)
+      matrix:
+        test:
+          - { number: 2,  name: "2  the standard library compiles" }
+          - { number: 4,  name: "4  frontend: reading and parsing source" }
+          - { number: 5,  name: "5  backend: types, checks, the error messages" }
+          - { number: 12, name: "12  driver: the command line, projects, the build cache" }
+          - { number: 14, name: "14  the editor's files: what the CLion plugin reads" }
+          - { number: 15, name: "15  the native interface: Sharp calling C++" }
+          - { number: 16, name: "16  the debugger: sdb built and driven by a Sharp program" }
+          - { number: 20, name: "20  the chain: the pinned compiler builds these sources, three generations" }
+          - { number: 21, name: "21  backwards compatibility: the programs frozen at each release" }
     steps:
       - name: check out, with the pinned snapshot (git LFS)
         uses: actions/checkout@v4
@@ -40,45 +52,18 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends g++ rsync python3 libsdl2-dev cmake make
-          g++ --version | head -1; cmake --version | head -1; python3 --version
 
       - name: "1  the VM and the compiler, built from the pinned snapshot"
-        id: build
         run: python3 build-scripts/build.py
 
-      - name: "2  the standard library compiles"
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 test.py only 2
-      - name: "4  frontend: reading and parsing source"
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 test.py only 4
-      - name: "5  backend: types, checks, the error messages"
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 test.py only 5
-      - name: "12  driver: the command line, projects, the build cache"
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 test.py only 12
-      - name: "14  the editor's files: what the CLion plugin reads"
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 test.py only 14
-      - name: "15  the native interface: Sharp calling C++"
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 test.py only 15
-      - name: "16  the debugger: sdb built and driven by a Sharp program"
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 test.py only 16
-      - name: "20  the chain: the pinned compiler builds these sources, three generations"
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 test.py only 20
-      - name: "21  backwards compatibility: the programs frozen at each release"
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 test.py only 21
+      - name: ${{ matrix.test.name }}
+        run: python3 test.py only ${{ matrix.test.number }}
 
-      - name: keep the logs when something failed
+      - name: keep the logs when it failed
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-logs
+          name: test-${{ matrix.test.number }}-logs
           path: |
             build/test/
             ~/sharp_work/out/
