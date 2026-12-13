@@ -11,8 +11,10 @@ Brought up to date 2026-12-12. The last published release is 0.7.2. Anything aft
 2. Pull request `develop` -> `master`, merge (the short tests ran on the push, `.github/workflows/tests.yml`).
 3. `git tag v<version> <the merge commit> && git push origin v<version>`. `.github/workflows/release.yml` then builds the Linux half
    (Ubuntu 24.04: the short tests, the three compilers, GUI library, sdb, the ARM VMs), the Windows half (MSYS2's MinGW, SDL2 2.32.10,
-   the plugin with Gradle), packs the archives and makes a DRAFT release "Sharp <version>" whose text is the change list's section
-   and a table of sizes and SHA-256 (`release.py notes`). About 35 minutes. It refuses a tag that is not on master, a change list
+   the plugin with Gradle), packs the archives, then UNPACKS EACH ARCHIVE ON A MACHINE OF ITS PLATFORM and runs its installer into
+   a folder, which compiles and runs examples/hello.sharp (Windows, Ubuntu, GitHub's ARM runner; linux-arm32 under qemu-arm,
+   linux-x86 natively as a 32-bit program), and only then makes a DRAFT release "Sharp <version>" whose text is the change list's
+   section and a table of sizes and SHA-256 (`release.py notes`). About 45 minutes. It refuses a tag that is not on master, a change list
    without the section, sources that say another version, and a tag whose release is PUBLISHED already. A deleted draft and a
    re-pushed tag start it over.
 4. Read the draft, then **Publish** it. That click runs `.github/workflows/site.yml`: the archives of every published release are
