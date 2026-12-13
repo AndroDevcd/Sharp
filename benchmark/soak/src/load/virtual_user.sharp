@@ -44,6 +44,9 @@ class virtual_user {
 
     static const MOST_POSTS : _int64 = 30;
     static const MOST_FOLLOWING : _int64 = 100;
+    // the record of likes is kept to this many: the mix likes ~3.5 times as often as it unlikes, and a record that only
+    // an unlike of that very post shrinks grew by 460 ids a second (300 MB in 17 hours of the first 24-hour run)
+    static const MOST_LIKED : _int64 = 200;
     /** a user signs in again after this many cycles (a new token; the old must stop working) */
     static relogin_every : _int64 = 400;
 
@@ -268,6 +271,23 @@ class virtual_user {
             }
             conflicts++;
         }
+        while(liked.size() > MOST_LIKED) { take_back_oldest_like(); }
+    }
+
+    /**
+     * The oldest like is taken back FOR REAL before it leaves the record, so that the server and the record keep
+     * agreeing (a record that merely forgot a like would make the next like of that post a 409 it cannot explain).
+     * A 404 is fine: the post is gone, its author replaced it, and the server dropped the like with it.
+     */
+    private def take_back_oldest_like() {
+        oldest : _int64 = liked.at(0);
+        try {
+            api.unlike(oldest, token);
+        } catch(refused: http_status_exception) {
+            if(refused.status != 404) { throw refused; }
+            conflicts++;
+        }
+        liked.remove_at(0);
     }
 
     private def do_unlike() {
