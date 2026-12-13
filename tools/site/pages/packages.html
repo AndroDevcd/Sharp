@@ -1,0 +1,155 @@
+<div class="pkgs">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Packages</p>
+      <h1>What exists, by name or by letter.</h1>
+      <p>The index of Sharp packages. A package is a GitHub repository; <code>hone install owner/name</code> fetches it by its tag, listed here or not. This page and <code>hone search</code> read the same index.</p>
+    </div>
+
+    <div class="finder">
+      <label class="eyebrow" for="pkg-search">Search</label>
+      <input id="pkg-search" type="search" placeholder="A word of the name, the description or the tags" autocomplete="off">
+      <div class="letters" id="pkg-letters" aria-label="By the first letter of the name"></div>
+      <p class="status" id="pkg-status">Reading the index …</p>
+      <ul class="rows" id="pkg-rows"></ul>
+    </div>
+
+    <div class="pair top">
+      <div class="col">
+        <h2>From the terminal</h2>
+        <div class="code"><pre>$ hone index update
+index: 2 shards, 3 packages, built 2026-12-13 09:40 UTC
+  j     1 packages        new: 202 B, applied
+  y     2 packages        new: 410 B, applied
+2 shards applied; 3 packages indexed
+
+$ hone search yaml
+  androdevcd/yaml   0.1.1   YAML files read and written as Sharp values   [yaml, files, text]
+
+1 package; the index is from 2026-12-13 09:40 UTC (hone index update refreshes it)</pre></div>
+        <ul class="plainlist">
+          <li><code>hone index update</code> fetches the list onto your machine: the first time all of it, afterwards only the shards whose hash changed</li>
+          <li><code>hone search</code> reads that copy and never the network, so it is instant and works offline</li>
+          <li><code>hone info owner/name</code> shows one package and the versions there are</li>
+        </ul>
+      </div>
+      <div class="col">
+        <h2>Listing your package</h2>
+        <p>Give its <code>settings.json</code> a <code>description</code> (one sentence), <code>tags</code> and a <code>license</code>, and tag the version. Then, in a fork of <a href="https://github.com/AndroDevcd/sharp-packages">sharp-packages</a>:</p>
+        <div class="code"><pre>$ python tools/package.py add github.com/you/yaml
+github.com/you/yaml v1.2.0: settings.json ok (sharp 0.7.0)
+wrote packages/you/yaml.json</pre></div>
+        <p>Commit the file and open a pull request. It is written from your <code>settings.json</code> at the tag, never by hand, and the pull request's check reads your repository again. Nothing else about your repository is looked at: how the code inside is laid out is yours.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var SITE = "https://androdevcd.github.io/sharp-packages/";
+  var status = document.getElementById("pkg-status"), rows = document.getElementById("pkg-rows");
+  var letters = document.getElementById("pkg-letters"), box = document.getElementById("pkg-search");
+  if (!status || !window.fetch) { return; }
+  var manifest = null, shards = {}, loading = {}, chosen = "", asked = "", generation = 0;
+
+  function safe(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function short(address) { return address.replace(/^github\.com\//, ""); }
+  function when(built) { return built.length >= 16 ? built.slice(0, 10) + " " + built.slice(11, 16) + " UTC" : built; }
+
+  function shard(key) {
+    if (shards[key]) { return Promise.resolve(shards[key]); }
+    if (!loading[key]) {
+      loading[key] = fetch(SITE + manifest.shards[key].file).then(function (a) { return a.ok ? a.json() : []; })
+        .then(function (list) { shards[key] = list; return list; }).catch(function () { return []; });
+    }
+    return loading[key];
+  }
+
+  function row(p) {
+    var tags = (p.tags || []).map(function (t) { return '<span class="tag">' + safe(t) + "</span>"; }).join("");
+    var stars = typeof p.stars === "number" && p.stars >= 0 ? '<span class="stars" title="GitHub stars">&#9733; ' + p.stars + "</span>" : "";
+    return '<li><div class="name"><a href="https://' + safe(p.package) + '">' + safe(short(p.package)) + "</a>" + stars +
+      '<code class="version">' + safe(p.version || "") + "</code></div>" +
+      '<p>' + safe(p.description || "") + "</p>" +
+      (tags || p.license ? '<div class="meta">' + tags + (p.license ? '<span class="license">' + safe(p.license) + "</span>" : "") + "</div>" : "") +
+      '<code class="install">hone install ' + safe(p.package) + "</code></li>";
+  }
+
+  function show(list, words) {
+    rows.innerHTML = list.map(row).join("");
+    var count = list.length + (list.length === 1 ? " package" : " packages");
+    status.textContent = (words ? count + " matching " + words : count) + " · the index was built " + when(manifest.built);
+  }
+
+  function rank(p, words) {
+    var name = p.package.split("/").pop().toLowerCase(), best = 2;
+    for (var i = 0; i < words.length; i++) {
+      if (name === words[i]) { return 0; }
+      if (name.indexOf(words[i]) >= 0) { best = 1; }
+    }
+    return best;
+  }
+
+  function matches(p, words) {
+    var text = (p.package + " " + (p.description || "") + " " + (p.tags || []).join(" ")).toLowerCase();
+    return words.every(function (w) { return text.indexOf(w) >= 0; });
+  }
+
+  function search(text) {
+    var words = text.toLowerCase().split(/\s+/).filter(Boolean), mine = ++generation;
+    if (!words.length) { if (chosen) { letter(chosen); } else { rows.innerHTML = ""; status.textContent = manifest.packages + " packages listed · pick a letter or type a word"; } return; }
+    var keys = Object.keys(manifest.shards), found = [];
+    status.textContent = "Searching …";
+    keys.forEach(function (key) {
+      shard(key).then(function (list) {
+        if (mine !== generation) { return; }
+        list.forEach(function (p) { if (matches(p, words)) { found.push(p); } });
+        found.sort(function (a, b) {
+          var r = rank(a, words) - rank(b, words);
+          if (r) { return r; }
+          var s = (b.stars || 0) - (a.stars || 0);
+          return s || a.package.localeCompare(b.package);
+        });
+        show(found, words.join(" "));
+      });
+    });
+  }
+
+  function letter(key) {
+    chosen = key;
+    Array.prototype.forEach.call(letters.children, function (b) { b.classList.toggle("on", b.dataset.key === key); });
+    if (!manifest.shards[key]) { show([], ""); status.textContent = "no package whose name starts with " + (key === "other" ? "a symbol" : key.toUpperCase()) + " · the index was built " + when(manifest.built); return; }
+    status.textContent = "Loading …";
+    shard(key).then(function (list) { if (chosen === key && !box.value.trim()) { show(list.slice().sort(function (a, b) { return a.package.split("/").pop().localeCompare(b.package.split("/").pop()); }), ""); } });
+  }
+
+  function bar() {
+    var keys = "abcdefghijklmnopqrstuvwxyz".split("").concat(["0-9", "other"]);
+    letters.innerHTML = keys.map(function (k) {
+      var has = !!manifest.shards[k], label = k === "other" ? "#" : k.toUpperCase();
+      return '<button type="button" data-key="' + k + '"' + (has ? "" : ' disabled title="no package starts with this"') + ">" + label + "</button>";
+    }).join("");
+    letters.addEventListener("click", function (e) {
+      var b = e.target.closest("button"); if (!b || b.disabled) { return; }
+      box.value = ""; letter(b.dataset.key);
+    });
+  }
+
+  fetch(SITE + "index.json").then(function (a) { if (!a.ok) { throw new Error(a.status); } return a.json(); }).then(function (m) {
+    manifest = m;
+    bar();
+    if (!m.packages) {
+      status.textContent = "No package is listed yet. The first one could be yours: see below.";
+      return;
+    }
+    status.textContent = m.packages + " packages listed · pick a letter or type a word";
+    box.addEventListener("input", function () { search(box.value); });
+    var first = Object.keys(m.shards)[0];
+    if (first) { letter(first); }
+  }).catch(function () {
+    status.textContent = "The index could not be reached (" + SITE + "index.json). hone index update reads the same place.";
+    letters.innerHTML = "";
+  });
+})();
+</script>

@@ -22,6 +22,15 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
 
+# Tools
+* hone has a package index (hone 0.2.2): `hone index update` fetches the list of the packages there are onto the machine (a manifest and
+  shards by the package's first letter, only the shards whose SHA-256 changed), `hone search <word...> [--tag <tag>]` looks through the copy on
+  the machine without the network, `hone info <package>` says what the list knows about one and which versions exist, `hone index reset`
+  starts the copy over. The list is the repository AndroDevcd/sharp-packages, published by GitHub Pages; a package is listed by a pull request
+  with one file written by its tools from the package's own settings.json. Being listed is optional: `hone install` works by the address alone.
+* A package's settings.json may say `description`, `tags` and `license` (what the index shows); `hone check` tests their shape and notes a
+  package without a description, which installs the same but is not listed.
+
 ##### Version 0.7.5 (December 12, 2026)
     # Language
         * An annotation's `on` has two new places, `interface` and `enum`, and `on class` now means classes alone (before, `class` covered

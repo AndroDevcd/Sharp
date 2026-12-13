@@ -1,0 +1,128 @@
+mod hone.index;
+
+import ( std.io, std.data, hone )
+
+/**
+ * THE MANIFEST AND THE SHARDS as the index publishes them (tools/build_index.py of sharp-packages).
+ *
+ *      index.json      { "format": 1, "built": "2026-12-13T09:40:00Z", "packages": 2,
+ *                        "shards": { "y": { "file": "shards/y.json", "sha256": "9f2c...", "packages": 1 }, ... } }
+ *      shards/y.json   [ { "package": "github.com/androdevcd/yaml", "description": "...", "tags": ["yaml", "files"],
+ *                          "license": "Apache-2.0", "version": "0.1.1", "sharp": "0.6.29", "stars": 3, "updated": "2026-12-10" }, ... ]
+ *
+ * A shard holds every package whose NAME starts with its letter (`0-9`: a digit, `other`: anything else). Only the shards
+ * that exist are listed. A `format` hone does not know is refused ("update hone").
+ */
+class index_shard {
+    name : string;
+    file : string = "";
+    sha256 : string = "";
+    packages : _int64 = 0;
+
+    index_shard(name: string) {
+        self->name = name;
+    }
+}
+
+class index_manifest {
+    static const understood : decimal = 1;
+
+    built : string = "";
+    packages : _int64 = 0;
+    /** in the manifest's order (its keys are sorted when it is built) */
+    shards : list<index_shard> = new list<index_shard>();
+
+    def find(name: string) : index_shard? {
+        foreach(item in shards) { if(item.name == name) { return item; } }
+        return null;
+    }
+
+    static def parse(text: string) : index_manifest {
+        document : json_value? = null;
+        try {
+            document = json_parser.parse(text);
+        } catch(broken: json_exception) {
+            throw new hone_error("the package index's index.json is not JSON: " + broken.get_message());
+        }
+        if(!document!!.is_object()) { throw new hone_error("the package index's index.json must hold one JSON object"); }
+        if(document!!.number_or("format", 0) != understood) {
+            throw new hone_error("this package index is newer than this hone understands")
+                .with_help("update hone (hone sharp update) and run hone index update again");
+        }
+        made := new index_manifest();
+        made.built = document!!.string_or("built", "");
+        made.packages = document!!.number_or("packages", 0) as _int64;
+        listed := document!!.find("shards");
+        if(listed == null || !listed!!.is_object()) { throw new hone_error("the package index's index.json has no shards"); }
+        foreach(name in listed!!.keys()) {
+            one := listed!!.member(name);
+            shard := new index_shard(name);
+            shard.file = one.string_or("file", "");
+            shard.sha256 = one.string_or("sha256", "").to_lower();
+            shard.packages = one.number_or("packages", 0) as _int64;
+            if(shard.file.size() == 0 || shard.sha256.size() != 64) {
+                throw new hone_error("the package index's shard `" + name + "` has no file or no sha256");
+            }
+            made.shards.add(shard);
+        }
+        return made;
+    }
+}
+
+/** one package as a shard lists it */
+class index_entry {
+    package : string;
+    description : string = "";
+    tags : list<string> = new list<string>();
+    license : string = "";
+    version : string = "";
+    sharp : string = "";
+    /** -1: not known */
+    stars : _int64 = -1;
+    updated : string = "";
+
+    index_entry(package: string) {
+        self->package = package;
+    }
+
+    /** the part after the owner: `yaml` of `github.com/androdevcd/yaml` */
+    def name() : string { return package.substring_after_last("/"); }
+
+    /** `androdevcd/yaml` */
+    def short() : string {
+        if(package.starts_with("github.com/")) { return package.substring("github.com/".size()); }
+        return package;
+    }
+
+    /** the entries of one shard's text */
+    static def parse_shard(text: string, shard: string) : list<index_entry> {
+        document : json_value? = null;
+        try {
+            document = json_parser.parse(text);
+        } catch(broken: json_exception) {
+            throw new hone_error("the shard `" + shard + "` of the package index is not JSON: " + broken.get_message());
+        }
+        if(!document!!.is_array()) { throw new hone_error("the shard `" + shard + "` of the package index must hold a list"); }
+        found := new list<index_entry>();
+        for(i : _int64 = 0; i < document!!.size(); i++) {
+            one := document!!.at(i);
+            address : string = one.string_or("package", "").to_lower();
+            if(address.size() == 0) { throw new hone_error("the shard `" + shard + "` lists a package with no address"); }
+            made := new index_entry(address);
+            made.description = one.string_or("description", "");
+            made.license = one.string_or("license", "");
+            made.version = one.string_or("version", "");
+            made.sharp = one.string_or("sharp", "");
+            made.stars = one.number_or("stars", -1) as _int64;
+            made.updated = one.string_or("updated", "");
+            tags := one.find("tags");
+            if(tags != null && tags!!.is_array()) {
+                for(t : _int64 = 0; t < tags!!.size(); t++) {
+                    if(tags!!.at(t).is_string()) { made.tags.add(tags!!.at(t).as_string().to_lower()); }
+                }
+            }
+            found.add(made);
+        }
+        return found;
+    }
+}

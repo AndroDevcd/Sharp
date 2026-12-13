@@ -1,0 +1,192 @@
+mod hone.index;
+
+import ( std.io, std.time, std.keystone, hone )
+
+/**
+ * THE COPY OF THE INDEX ON THIS MACHINE: `<install root>/package-index.db` (beside github.token, above the packages cache),
+ * Keystone on SQLite. `hone search` and `hone info` read it and never the network; `hone index update` writes it.
+ *
+ *      index_meta    one row: the manifest's format and when the index was built
+ *      shards        one row per shard applied here: its sha256 (what the next update compares the manifest with)
+ *      packages      one row per package, the shard it came from
+ *
+ * THE HASHES LIVE IN THE DATABASE, not in a file beside it, so that a shard's rows and its hash change in ONE TRANSACTION:
+ * an update that breaks off leaves the old hash on the shard it was applying, and the next update fetches that shard again.
+ */
+@entity(table: "index_meta")
+class index_meta_row {
+    @primary_key id : _int64 = 1;
+    format : _int64 = 0;
+    built : string = "";
+}
+
+@entity(table: "shards")
+class shard_row {
+    @primary_key name : string = "";
+    sha256 : string = "";
+    packages : _int64 = 0;
+    synced_at : string = "";
+}
+
+@entity(table: "packages")
+class package_row {
+    @primary_key package : string = "";
+    @index shard : string = "";
+    /** the part after the owner, for the ranking of a search */
+    name : string = "";
+    description : string = "";
+    /** the tags as one text with a space before, between and after each: ` yaml files `, so that ` yaml ` finds the whole word */
+    tags : string = "";
+    license : string = "";
+    version : string = "";
+    sharp : string = "";
+    /** -1: not known */
+    stars : _int64 = -1;
+    updated : string = "";
+
+    /** the tags as a list again */
+    def tag_list() : list<string> {
+        found := new list<string>();
+        foreach(word in tags.trim().split(" ")) { if(word.size() > 0) { found.add(word); } }
+        return found;
+    }
+
+    /** `androdevcd/yaml` */
+    def short() : string {
+        if(package.starts_with("github.com/")) { return package.substring("github.com/".size()); }
+        return package;
+    }
+
+    static def of(entry: index_entry, shard: string) : package_row {
+        made := new package_row();
+        made.package = entry.package;
+        made.shard = shard;
+        made.name = entry.name();
+        made.description = entry.description;
+        tags : string = " ";
+        foreach(tag in entry.tags) { tags = tags + tag + " "; }
+        made.tags = entry.tags.size() == 0 ? "" : tags;
+        made.license = entry.license;
+        made.version = entry.version;
+        made.sharp = entry.sharp;
+        made.stars = entry.stars;
+        made.updated = entry.updated;
+        return made;
+    }
+}
+
+@dao
+class index_dao base keystone_dao {
+    @query("select * from index_meta where id = 1") def meta() : index_meta_row?;
+    @upsert def save_meta(row: index_meta_row) : _int64;
+
+    @query("select * from shards order by name") def shards() : list<shard_row>;
+    @query("select * from shards where name = :name") def shard(name: string) : shard_row?;
+    @upsert def save_shard(row: shard_row) : _int64;
+    @query("delete from shards where name = :name") def forget_shard(name: string) : _int64;
+
+    @query("delete from packages where shard = :shard") def clear_shard(shard: string) : _int64;
+    @insert def add_all(rows: list<package_row>);
+    @query("select count(*) from packages") def how_many() : _int64;
+    @query("select * from packages where package = :address") def find(address: string) : package_row?;
+    /** a word anywhere: in the address, the description or the tags (`pattern` is `%word%`) */
+    @query("select * from packages where package like :pattern or description like :pattern or tags like :pattern") def matching(pattern: string) : list<package_row>;
+    /** a whole tag (`pattern` is `% tag %`) */
+    @query("select * from packages where tags like :pattern") def tagged(pattern: string) : list<package_row>;
+    @query("select * from packages order by package") def everything() : list<package_row>;
+}
+
+@keystone(version: 1, entities: { index_meta_row, shard_row, package_row }, daos: { index_dao }, schema_dir: "")
+class index_database base keystone_database {
+    def rows() : index_dao;
+}
+
+/** the database, opened when first needed; `path` is where it is */
+class index_store {
+    path : string;
+    private opened : index_database? = null;
+
+    index_store(path: string) {
+        self->path = path;
+    }
+
+    /** is there an index on this machine at all? */
+    def exists() : bool { return new file(path).is_file(); }
+
+    def database() : index_database {
+        if(opened == null) {
+            parent := new file(path).parent_path();
+            if(parent != null && parent!!.size() > 0) { file_utils.ensure_directory(parent!!); }
+            try {
+                opened = index_database.open(path);
+            } catch(broken: throwable) {
+                throw new hone_error("the package index on this machine cannot be opened (" + broken.get_message() + ")")
+                    .with_help("hone index reset throws it away and downloads it again");
+            }
+        }
+        return opened!!;
+    }
+
+    def rows() : index_dao { return database().rows(); }
+
+    def close() {
+        if(opened != null) { opened!!.close(); opened = null; }
+    }
+
+    /** the file and what SQLite keeps beside it, gone; false when nothing was there */
+    def delete() : bool {
+        close();
+        was : bool = false;
+        foreach(suffix in list_of("", "-journal", "-wal", "-shm")) {
+            f := new file(path + suffix);
+            if(f.exists()) { f.remove(); was = true; }
+        }
+        return was;
+    }
+
+    private static def list_of(a: string, b: string, c: string, d: string) : list<string> {
+        made := new list<string>();
+        made.add(a); made.add(b); made.add(c); made.add(d);
+        return made;
+    }
+
+    /** the rows of one shard replaced by `entries` and its hash recorded, all or nothing */
+    def apply(shard: index_shard, entries: list<index_entry>) {
+        rows := new list<package_row>();
+        foreach(entry in entries) { rows.add(package_row.of(entry, shard.name)); }
+        record := new shard_row();
+        record.name = shard.name;
+        record.sha256 = shard.sha256;
+        record.packages = entries.size();
+        record.synced_at = date_time.now().to_string() ?: "";
+        data := database();
+        data.transaction {
+            data.rows().clear_shard(shard.name);
+            if(rows.size() > 0) { data.rows().add_all(rows); }
+            data.rows().save_shard(record);
+        };
+    }
+
+    /** a shard the manifest no longer lists: its rows and its record gone */
+    def drop(name: string) {
+        data := database();
+        data.transaction {
+            data.rows().clear_shard(name);
+            data.rows().forget_shard(name);
+        };
+    }
+
+    def remember(manifest: index_manifest) {
+        row := new index_meta_row();
+        row.format = index_manifest.understood as _int64;
+        row.built = manifest.built;
+        rows().save_meta(row);
+    }
+
+    /** when the index on this machine was built, as the manifest said; "" when there is none */
+    def built() : string {
+        if(!exists()) { return ""; }
+        meta := rows().meta();
+        return meta == null ? "" : meta!!.built;
+    }
+}

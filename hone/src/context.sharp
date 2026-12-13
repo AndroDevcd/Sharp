@@ -1,6 +1,6 @@
 mod hone;
 
-import ( std.io, std.system, platform, platform.kernel, hone.hosts, hone.packages, hone.versions )
+import ( std.io, std.system, platform, platform.kernel, hone.hosts, hone.packages, hone.versions, hone.index )
 
 /**
  * EVERYTHING A COMMAND NEEDS FROM OUTSIDE: where packages come from, where they are kept, where the words go,
@@ -11,6 +11,8 @@ import ( std.io, std.system, platform, platform.kernel, hone.hosts, hone.package
  *      HONE_CACHE           the cache folder (default: see package_cache)
  *      GITHUB_TOKEN         a GitHub token (wins over the one `hone login` kept)
  *      HONE_HOME            the folder Sharp is installed in (its VERSION.txt says which Sharp this is)
+ *      HONE_INDEX_FOLDER    a folder laid out like the package index's site (index.json, shards/): the index instead of the site
+ *      HONE_INDEX_DB        where the copy of the index is kept (default: package-index.db beside github.token)
  */
 class hone_context {
     host : package_host;
@@ -33,6 +35,10 @@ class hone_context {
     platform_override : string = "";
     /** `--yes`: questions are answered yes */
     yes : bool = false;
+    /** where the package index comes from (`hone index update`) */
+    index_source : index_host = new index_web_host();
+    /** the copy of the package index on this machine (`hone search`), a SQLite file */
+    index_path : string = "";
     /** answers a test has ready for the questions (y or n), taken in order; when there are none the person is asked */
     answers : list<string> = new list<string>();
 
@@ -57,6 +63,8 @@ class hone_context {
         self->cache = cache;
         self->out = out;
         tokens = new token_store(cache.root);
+        above : string = path.parent(cache.root);
+        index_path = (above.size() == 0 ? "." : above) + "/package-index.db";
     }
 
     /** the context of a run: everything from the environment */
@@ -72,6 +80,10 @@ class hone_context {
         made.install_root = sharp_root.of_environment();
         hosted := environment.value("HONE_SHARP_HOST_FOLDER");
         if(hosted != null) { made.sharp_source = new sharp_folder_host(hosted!!); }
+        index_folder := environment.value("HONE_INDEX_FOLDER");
+        if(index_folder != null) { made.index_source = new index_folder_host(index_folder!!); }
+        index_db := environment.value("HONE_INDEX_DB");
+        if(index_db != null && index_db!!.trim().size() > 0) { made.index_path = index_db!!.trim(); }
         return made;
     }
 

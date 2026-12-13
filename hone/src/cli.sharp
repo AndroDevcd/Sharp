@@ -1,6 +1,6 @@
 mod hone;
 
-import ( std.io, platform, hone.packages, hone.versions )
+import ( std.io, platform, hone.packages, hone.versions, hone.index )
 
 /**
  * THE COMMAND LINE: which command was typed, with what.
@@ -18,6 +18,11 @@ import ( std.io, platform, hone.packages, hone.versions )
  *      hone link <package> <folder>          use the copy in <folder> instead
  *      hone unlink <package>                 go back to the published one
  *      hone check                            in a package's folder: is it ready to publish?
+ *      THE PACKAGE INDEX (the phone book; being listed is optional, hone install works by the address alone):
+ *      hone index update                     the list of packages there are, onto this machine (only what changed)
+ *      hone index reset                      the list thrown away and fetched again
+ *      hone search <word...> [--tag <tag>]   in the list on this machine; never the network
+ *      hone info <package>                   what the list says about one, and its versions
  *      hone config [get|set|unset] [key] [value]   the settings of the tools (memory), in <install folder>/options
  *      hone login / hone logout              keep / forget a GitHub token
  *      hone -V (--version), hone help
@@ -41,6 +46,11 @@ class hone_cli {
             + "  hone link <package> <folder>       use the copy in <folder> instead (you are writing the package)\n"
             + "  hone unlink <package>              go back to the published one\n"
             + "  hone check                         in a package's folder: is it ready to publish?\n"
+            + "  the package index (what exists; a package is installed by its address, listed or not):\n"
+            + "  hone index update                  the list of packages there are, onto this machine (only what changed)\n"
+            + "  hone index reset                   the list thrown away and fetched again\n"
+            + "  hone search <word...> [--tag <t>]  in the list on this machine, offline (every word must match)\n"
+            + "  hone info <package>                what the list says about one, and the versions there are\n"
             + "  hone login | logout                keep | forget a GitHub token (only needed when GitHub says to)\n"
             + "  hone sharp list|install|use|update|uninstall|prune   the installed Sharp versions, side by side\n"
             + "  hone config [get|set|unset] [key] [value]   settings of the tools, such as sharpc.memory 1gb\n"
@@ -72,6 +82,7 @@ class hone_cli {
         project : string = ".";
         use_it : bool = false;
         locked : bool = false;
+        tag : string = "";
         words := new list<string>();
         for(i : _int64 = 0; i < sizeof(args); i++) {
             word : string = args[i];
@@ -89,6 +100,10 @@ class hone_cli {
                 use_it = true;
             } else if(word == "--locked") {
                 locked = true;
+            } else if(word == "--tag") {
+                if(i + 1 >= sizeof(args)) { throw new hone_error("--tag needs a tag: hone search --tag <tag>"); }
+                i++;
+                tag = args[i];
             } else if(word == "--platform") {
                 if(i + 1 >= sizeof(args)) { throw new hone_error("--platform needs a platform: --platform linux-arm64"); }
                 i++;
@@ -115,6 +130,10 @@ class hone_cli {
         }
         if(command == "config") {
             config_command(words, context);
+            return;
+        }
+        if(command == "index" || command == "search" || command == "info") {
+            index_command(words, tag, context);
             return;
         }
         commands := new hone_commands(context, project);
@@ -181,6 +200,39 @@ class hone_cli {
             manager.unset(words.at(2));
         } else {
             throw new hone_error("there is no command `config " + sub + "`").with_help("list, get, set, unset");
+        }
+    }
+
+    /** `hone index update|reset`, `hone search <word...> [--tag <tag>]`, `hone info <package>`: the package index */
+    private static def index_command(words: list<string>, tag: string, context: hone_context) {
+        manager := new index_commands(context);
+        command : string = words.at(0);
+        if(command == "search") {
+            rest := new list<string>();
+            for(i : _int64 = 1; i < words.size(); i++) { rest.add(words.at(i)); }
+            manager.search(rest, tag);
+            return;
+        }
+        if(tag.size() > 0) { throw new hone_error("--tag goes with search: hone search <word...> --tag <tag>"); }
+        if(command == "info") {
+            need("info", words.size() - 1, 1, "<package>");
+            manager.info(words.at(1));
+            return;
+        }
+        if(words.size() < 2) {
+            throw new hone_error("`index` needs a command: update or reset")
+                .with_help("hone index update fetches the list of packages there are (only what changed); hone search looks through it");
+        }
+        sub : string = words.at(1);
+        count : _int64 = words.size() - 2;
+        if(sub == "update") {
+            need("index update", count, 0, "");
+            manager.update();
+        } else if(sub == "reset") {
+            need("index reset", count, 0, "");
+            manager.reset();
+        } else {
+            throw new hone_error("there is no command `index " + sub + "`").with_help("update, reset");
         }
     }
 

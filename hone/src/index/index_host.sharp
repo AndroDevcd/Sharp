@@ -1,0 +1,95 @@
+mod hone.index;
+
+import ( std.io, std.net, hone )
+
+/**
+ * WHERE THE PACKAGE INDEX COMES FROM (doc/ideas/package_index.md): the manifest `index.json` and the shard files it names,
+ * published by the repository AndroDevcd/sharp-packages through GitHub Pages. Two hosts:
+ *
+ *      index_web_host       the real one: https://androdevcd.github.io/sharp-packages
+ *      index_folder_host    a folder laid out like the site (index.json, shards/a.json ...): the tests, a mirror; HONE_INDEX_FOLDER
+ *
+ * The index is a phone book, not a store: `hone install` never reads it. Only `hone index update` does, and it fetches the
+ * manifest (a few hundred bytes) and then the shards whose sha256 is not the one applied last time.
+ */
+interface index_host {
+    /** the text of index.json */
+    def manifest() : string;
+
+    /** the bytes of a shard, by the file the manifest names (`shards/a.json`) */
+    def shard(file: string) : _int8[];
+
+    /** where the index is, for the words hone says */
+    def where() : string;
+}
+
+/** a folder laid out like the published site */
+class index_folder_host : index_host {
+    root : string;
+    /** the shard files that were asked for, in order (a test counts them: only the changed ones are) */
+    asked_for : list<string> = new list<string>();
+
+    index_folder_host(root: string) {
+        self->root = root;
+    }
+
+    override def manifest() : string {
+        listing := new file(root + "/index.json");
+        if(!listing.is_file()) { throw new hone_error("could not reach the package index (no index.json in " + root + ")"); }
+        return listing.read_text();
+    }
+
+    override def shard(file: string) : _int8[] {
+        if(file.contains("..") || file.contains(":")) { throw new hone_error("the index names a shard outside its folder: " + file); }
+        source := new file(root + "/" + file);
+        if(!source.is_file()) { throw new hone_error("the index names a shard that is not there: " + file); }
+        asked_for.add(file);
+        return source.read_bytes() ?: new _int8[0];
+    }
+
+    override def where() : string { return root; }
+}
+
+/**
+ * THE REAL HOST: the GitHub Pages site of sharp-packages, over https only, through the proxy the environment names (as
+ * every request of hone). THE ADDRESS IS THE ONE CONSTANT BELOW.
+ */
+class index_web_host : index_host {
+    static const site : string = "https://androdevcd.github.io/sharp-packages";
+
+    private client : http_client = new http_client();
+    base_address : string = site;
+
+    index_web_host() {
+        client.agent = "hone/" + hone_cli.version();
+        client.use_proxy_from_environment();
+    }
+
+    override def manifest() : string {
+        answer := ask(base_address + "/index.json");
+        if(!answer.ok()) { throw new hone_error("could not get the package index (" + base_address + "/index.json answered " + answer.status + ")"); }
+        return answer.text();
+    }
+
+    override def shard(file: string) : _int8[] {
+        if(file.contains("..") || file.contains("://")) { throw new hone_error("the index names a shard outside its site: " + file); }
+        answer := ask(base_address + "/" + file);
+        if(!answer.ok()) { throw new hone_error("the shard " + file + " answered " + answer.status); }
+        return answer.bytes();
+    }
+
+    override def where() : string { return base_address; }
+
+    private def ask(address: string) : http_response {
+        try {
+            return client.send(new http_request("GET", address));
+        } catch(failed: http_exception) {
+            via := http_proxy.from_environment(true);
+            if(via != null && via!!.applies_to("androdevcd.github.io", 443)) {
+                throw new hone_error("could not reach the package index through the proxy " + via!!.host + ":" + via!!.port)
+                    .with_help("check HTTPS_PROXY (and NO_PROXY), or unset them to go direct");
+            }
+            throw new hone_error("could not reach the package index (" + failed.get_message() + ")").with_help("check the network");
+        }
+    }
+}
