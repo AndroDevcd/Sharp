@@ -567,16 +567,21 @@ def _suite_seconds():
     return int(os.environ.get("SUITE_SECONDS") or 3600)
 
 
-def suite_once(optimized, groups, program_options=()):
+def suite_once(optimized, groups, program_options=(), without_library=False):
     """
     Linux: THE SUITE, ONCE - its one program (a tests build) and the isolated programs beside it,
     built with the VM, the compiler and the library of the repository as they are now, and run.
     groups: run only these groups and the groups inside them. Its last line is `exit <the program's exit code>`.
+    without_library (`test.py suite language`): the program is built WITHOUT tests/suite/library - the language,
+    classes, functions, jit ... groups alone, 20 % of the lines - for iterating on the language; the library's
+    groups are what guards the library and run in the full suite.
     """
     _build_quietly()
-    project, out = places.REPO / "tests" / "suite", W / "out" / "suite_once"
+    project, out = places.REPO / "tests" / "suite", W / "out" / ("suite_language" if without_library else "suite_once")
     out.mkdir(parents=True, exist_ok=True)
     options = ["-O"] if optimized else []
+    if without_library:
+        options = [*options, "-ignoredir", str(project / "library")]
     built = suite.build(project, out / "suite", out / "compile.txt",
                         [places.VM, places.COMPILER, "-P", project, "-j", "1", "-stdlib", places.STDLIB, *options])
     say(*built.text.splitlines())
@@ -590,10 +595,10 @@ def suite_once(optimized, groups, program_options=()):
     say("exit %d" % code)
 
 
-def run_suite(optimized, groups, with_windows, program_options=()):
-    """`test.py suite [groups] [O] [windows]`: the suite once on Linux, then on the Windows VM when asked. Returns True when it passed."""
+def run_suite(optimized, groups, with_windows, program_options=(), without_library=False):
+    """`test.py suite [groups] [O] [language] [windows]`: the suite once on Linux, then on the Windows VM when asked. Returns True when it passed."""
     LOGS.mkdir(parents=True, exist_ok=True)
-    words = ["suite-once", *(["O"] if optimized else []), *groups, "--", *program_options]
+    words = ["suite-once", *(["O"] if optimized else []), *(["language"] if without_library else []), *groups, "--", *program_options]
     linux = _linux_half(words, LOGS / "suite.txt")
     # (a pass: the program's exit code 0, and its last line says all passed)
     passed = has_line(linux.text, "exit 0") and re.search(r"(?m)^all \d+ tests passed", linux.text) is not None

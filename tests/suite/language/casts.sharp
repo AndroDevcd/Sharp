@@ -41,41 +41,56 @@ def as_small(x: decimal) : _int16 { return x; }
 
 tests "suite.language.casts" {
     // ---- _int8: -128 .. 127
-    test "127 as _int8 fits" { x : decimal = 127; expect(x as _int8).should_be(127); }
-    test "128 as _int8" { x : decimal = 128; expect(x as _int8).should_be(0 - 128); }
-    test "200 as _int8" { x : decimal = 200; expect(x as _int8).should_be(0 - 56); }
-    test "255 as _int8" { x : decimal = 255; expect(x as _int8).should_be(0 - 1); }
-    test "256 as _int8" { x : decimal = 256; expect(x as _int8).should_be(0); }
-    test "300 as _int8" { x : decimal = 300; expect(x as _int8).should_be(44); }
-    test "-1 as _int8 fits" { x : decimal = 0 - 1; expect(x as _int8).should_be(0 - 1); }
-    test "-128 as _int8 fits" { x : decimal = 0 - 128; expect(x as _int8).should_be(0 - 128); }
-    test "-129 as _int8" { x : decimal = 0 - 129; expect(x as _int8).should_be(127); }
+    test "casts of variables to _int8" {
+        x : decimal = 0;
+        x = 127; expect(x as _int8).named("127 as _int8 fits").should_be(127);
+        x = 128; expect(x as _int8).named("128 as _int8").should_be(0 - 128);
+        x = 200; expect(x as _int8).named("200 as _int8").should_be(0 - 56);
+        x = 255; expect(x as _int8).named("255 as _int8").should_be(0 - 1);
+        x = 256; expect(x as _int8).named("256 as _int8").should_be(0);
+        x = 300; expect(x as _int8).named("300 as _int8").should_be(44);
+        x = 0 - 1; expect(x as _int8).named("-1 as _int8 fits").should_be(0 - 1);
+        x = 0 - 128; expect(x as _int8).named("-128 as _int8 fits").should_be(0 - 128);
+        x = 0 - 129; expect(x as _int8).named("-129 as _int8").should_be(127);
+    }
 
     // ---- _uint8: 0 .. 255
-    test "255 as _uint8 fits" { x : decimal = 255; expect(x as _uint8).should_be(255); }
-    test "256 as _uint8" { x : decimal = 256; expect(x as _uint8).should_be(0); }
-    test "511 as _uint8" { x : decimal = 511; expect(x as _uint8).should_be(255); }
-    test "-1 as _uint8" { x : decimal = 0 - 1; expect(x as _uint8).should_be(255); }
+    test "casts of variables to _uint8" {
+        x : decimal = 0;
+        x = 255; expect(x as _uint8).named("255 as _uint8 fits").should_be(255);
+        x = 256; expect(x as _uint8).named("256 as _uint8").should_be(0);
+        x = 511; expect(x as _uint8).named("511 as _uint8").should_be(255);
+        x = 0 - 1; expect(x as _uint8).named("-1 as _uint8").should_be(255);
+    }
 
     // ---- _int16: -32768 .. 32767
-    test "32767 as _int16 fits" { x : decimal = 32767; expect(x as _int16).should_be(32767); }
-    test "32768 as _int16" { x : decimal = 32768; expect(x as _int16).should_be(0 - 32768); }
-    test "40000 as _int16" { x : decimal = 40000; expect(x as _int16).should_be(0 - 25536); }
-    test "65535 as _int16" { x : decimal = 65535; expect(x as _int16).should_be(0 - 1); }
-    test "70000 as _int16" { x : decimal = 70000; expect(x as _int16).should_be(4464); }
+    test "casts of variables to _int16" {
+        x : decimal = 0;
+        x = 32767; expect(x as _int16).named("32767 as _int16 fits").should_be(32767);
+        x = 32768; expect(x as _int16).named("32768 as _int16").should_be(0 - 32768);
+        x = 40000; expect(x as _int16).named("40000 as _int16").should_be(0 - 25536);
+        x = 65535; expect(x as _int16).named("65535 as _int16").should_be(0 - 1);
+        x = 70000; expect(x as _int16).named("70000 as _int16").should_be(4464);
+    }
 
     // ---- _uint16: 0 .. 65535
-    test "65535 as _uint16 fits" { x : decimal = 65535; expect(x as _uint16).should_be(65535); }
-    test "65536 as _uint16" { x : decimal = 65536; expect(x as _uint16).should_be(0); }
-    test "100000 as _uint16" { x : decimal = 100000; expect(x as _uint16).should_be(34464); }
-    test "-1 as _uint16" { x : decimal = 0 - 1; expect(x as _uint16).should_be(65535); }
+    test "casts of variables to _uint16" {
+        x : decimal = 0;
+        x = 65535; expect(x as _uint16).named("65535 as _uint16 fits").should_be(65535);
+        x = 65536; expect(x as _uint16).named("65536 as _uint16").should_be(0);
+        x = 100000; expect(x as _uint16).named("100000 as _uint16").should_be(34464);
+        x = 0 - 1; expect(x as _uint16).named("-1 as _uint16").should_be(65535);
+    }
 
     // ---- _int32: -2147483648 .. 2147483647
-    test "2^31 - 1 as _int32 fits" { x : decimal = 2147483647; expect(x as _int32).should_be(2147483647); }
-    test "2^31 as _int32" { x : decimal = 2147483648; expect(x as _int32).should_be(0 - 2147483648); }
-    test "3000000000 as _int32" { x : decimal = 3000000000; expect(x as _int32).should_be(0 - 1294967296); }
-    test "2^32 - 1 as _int32" { x : decimal = 4294967295; expect(x as _int32).should_be(0 - 1); }
-    test "2^32 + 1 as _int32" { x : decimal = 4294967297; expect(x as _int32).should_be(1); }
+    test "casts of variables to _int32" {
+        x : decimal = 0;
+        x = 2147483647; expect(x as _int32).named("2^31 - 1 as _int32 fits").should_be(2147483647);
+        x = 2147483648; expect(x as _int32).named("2^31 as _int32").should_be(0 - 2147483648);
+        x = 3000000000; expect(x as _int32).named("3000000000 as _int32").should_be(0 - 1294967296);
+        x = 4294967295; expect(x as _int32).named("2^32 - 1 as _int32").should_be(0 - 1);
+        x = 4294967297; expect(x as _int32).named("2^32 + 1 as _int32").should_be(1);
+    }
 
     // ---- _uint32: 0 .. 4294967295
     test "2^32 - 1 as _uint32 fits" { x : decimal = 4294967295; expect(x as _uint32).should_be(4294967295); }
@@ -83,15 +98,18 @@ tests "suite.language.casts" {
     test "-1 as _uint32" { x : decimal = 0 - 1; expect(x as _uint32).should_be(4294967295); }
 
     // ---- fractions are cut off towards zero
-    test "3.99 as _int32" { x : decimal = 3.99; expect(x as _int32).should_be(3); }
-    test "3.99 as _int16" { x : decimal = 3.99; expect(x as _int16).should_be(3); }
-    test "3.99 as _int8" { x : decimal = 3.99; expect(x as _int8).should_be(3); }
-    test "3.99 as _uint8" { x : decimal = 3.99; expect(x as _uint8).should_be(3); }
-    test "3.99 as _int64" { x : decimal = 3.99; expect(x as _int64).should_be(3); }
-    test "-3.99 as _int32" { x : decimal = 0 - 3.99; expect(x as _int32).should_be(0 - 3); }
-    test "-3.99 as _int64" { x : decimal = 0 - 3.99; expect(x as _int64).should_be(0 - 3); }
-    test "1000.5 as _int8: 1000 is cut to 8 bits" { x : decimal = 1000.5; expect(x as _int8).should_be(0 - 24); }
-    test "5.5 as var changes nothing" { x : decimal = 5.5; expect(x as decimal).should_be(5.5); }
+    test "casts of fractions in variables" {
+        x : decimal = 0;
+        x = 3.99; expect(x as _int32).named("3.99 as _int32").should_be(3);
+        x = 3.99; expect(x as _int16).named("3.99 as _int16").should_be(3);
+        x = 3.99; expect(x as _int8).named("3.99 as _int8").should_be(3);
+        x = 3.99; expect(x as _uint8).named("3.99 as _uint8").should_be(3);
+        x = 3.99; expect(x as _int64).named("3.99 as _int64").should_be(3);
+        x = 0 - 3.99; expect(x as _int32).named("-3.99 as _int32").should_be(0 - 3);
+        x = 0 - 3.99; expect(x as _int64).named("-3.99 as _int64").should_be(0 - 3);
+        x = 1000.5; expect(x as _int8).named("1000.5 as _int8: 1000 is cut to 8 bits").should_be(0 - 24);
+        x = 5.5; expect(x as decimal).named("5.5 as var changes nothing").should_be(5.5);
+    }
 
     // ---- _int64 holds large whole numbers
     test "2^40 as _int64 fits" { x : decimal = 1099511627776; expect(x as _int64).should_be(1099511627776); }

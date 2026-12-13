@@ -36,13 +36,15 @@ tests "suite.strings.basics" {
         b : string;
         before_each { a = "ab"; b = "cd"; }
 
-        test "variable + literal" { expect(a + "cd").should_be("abcd"); }
-        test "literal + variable" { expect("ab" + b).should_be("abcd"); }
-        test "variable + variable" { expect(a + b).should_be("abcd"); }
-        test "the other way round" { expect(b + a).should_be("cdab"); }
-        test "a variable with itself" { expect(a + a).should_be("abab"); }
-        test "three pieces" { expect(a + "-" + b).should_be("ab-cd"); }
-        test "five pieces" { expect(a + b + a + b + a).should_be("abcdabcdab"); }
+        test "joining variables" {
+            expect(a + "cd").named("variable + literal").should_be("abcd");
+            expect("ab" + b).named("literal + variable").should_be("abcd");
+            expect(a + b).named("variable + variable").should_be("abcd");
+            expect(b + a).named("the other way round").should_be("cdab");
+            expect(a + a).named("a variable with itself").should_be("abab");
+            expect(a + "-" + b).named("three pieces").should_be("ab-cd");
+            expect(a + b + a + b + a).named("five pieces").should_be("abcdabcdab");
+        }
         test "a joined string stored in a variable" {
             joined := a + b;
             expect(joined).named("stored in a variable").should_be("abcd");
@@ -165,39 +167,43 @@ tests "suite.strings.basics" {
         }
 
         // ---- "$name" puts a variable into the string
-        test "$$name" { expect("$name").should_be("world"); }
-        test "at the end" { expect("hello $name").should_be("hello world"); }
-        test "at the start" { expect("$name is big").should_be("world is big"); }
-        test "in the middle" { expect("hello $name!").should_be("hello world!"); }
-        test "twice" { expect("$name and $name").should_be("world and world"); }
-        test "two variables" { expect("$a and $b").should_be("ab and cd"); }
-        test "back to back" { expect("$a$b").should_be("abcd"); }
-        test "a dot ends the name" { expect("$a.$b").should_be("ab.cd"); }
-        test "an apostrophe ends the name" { expect("$name's").should_be("world's"); }
-        test "an int object" { expect("count is $count").should_be("count is 42"); }
-        test "a var is written the short way" { expect("number is $number").should_be("number is 2.5"); }
-        test "a bool object" { expect("$yes or $no").should_be("true or false"); }
-        test "a char object" { expect("letter $letter").should_be("letter q"); }
-        test "a global" { expect("$motto").should_be("global"); }
+        test "$$name in a string" {
+            expect("$name").named("$$name").should_be("world");
+            expect("hello $name").named("at the end").should_be("hello world");
+            expect("$name is big").named("at the start").should_be("world is big");
+            expect("hello $name!").named("in the middle").should_be("hello world!");
+            expect("$name and $name").named("twice").should_be("world and world");
+            expect("$a and $b").named("two variables").should_be("ab and cd");
+            expect("$a$b").named("back to back").should_be("abcd");
+            expect("$a.$b").named("a dot ends the name").should_be("ab.cd");
+            expect("$name's").named("an apostrophe ends the name").should_be("world's");
+            expect("count is $count").named("an int object").should_be("count is 42");
+            expect("number is $number").named("a var is written the short way").should_be("number is 2.5");
+            expect("$yes or $no").named("a bool object").should_be("true or false");
+            expect("letter $letter").named("a char object").should_be("letter q");
+            expect("$motto").named("a global").should_be("global");
+        }
 
         // ---- "${expression}" puts any expression into the string
-        test "$${name}" { expect("${name}").should_be("world"); }
-        test "text right after the brace" { expect("${name}s").should_be("worlds"); }
-        test "arithmetic on int objects" { expect("${count + 1}").should_be("43"); }
-        test "arithmetic on vars keeps the fraction" { expect("${number + 1}").should_be("3.5"); }
-        test "...when dividing" { expect("${number / 2}").should_be("1.25"); }
-        test "...when the result is whole" { expect("${number * 2}").should_be("5"); }
-        test "...and in a join" { expect("n=" + (number * 3)).should_be("n=7.5"); }
-        test "a comparison of objects" { expect("${count == 42}").should_be("true"); }
-        test "a function call" { expect("${greet(name)}").should_be("hello world"); }
-        test "a string inside the braces" { expect("${greet("you")}").should_be("hello you"); }
-        test "a method call" { expect("size ${name.size()}").should_be("size 5"); }
-        test "a number function" { expect("${double_it(4)}").should_be("8"); }
-        test "joining inside the braces" { expect("${a + b}").should_be("abcd"); }
-        test "two expressions" { expect("${a}-${b}").should_be("ab-cd"); }
-        test "$$name and $${expression} together" { expect("$a${b}$a").should_be("abcdab"); }
-        test "in a sentence" { expect("$name has ${name.size()} letters").should_be("world has 5 letters"); }
-        test "parentheses inside the braces" { expect("${(count + 8) * 2}").should_be("100"); }
+        test "$${expression} in a string" {
+            expect("${name}").named("$${name}").should_be("world");
+            expect("${name}s").named("text right after the brace").should_be("worlds");
+            expect("${count + 1}").named("arithmetic on int objects").should_be("43");
+            expect("${number + 1}").named("arithmetic on vars keeps the fraction").should_be("3.5");
+            expect("${number / 2}").named("...when dividing").should_be("1.25");
+            expect("${number * 2}").named("...when the result is whole").should_be("5");
+            expect("n=" + (number * 3)).named("...and in a join").should_be("n=7.5");
+            expect("${count == 42}").named("a comparison of objects").should_be("true");
+            expect("${greet(name)}").named("a function call").should_be("hello world");
+            expect("${greet("you")}").named("a string inside the braces").should_be("hello you");
+            expect("size ${name.size()}").named("a method call").should_be("size 5");
+            expect("${double_it(4)}").named("a number function").should_be("8");
+            expect("${a + b}").named("joining inside the braces").should_be("abcd");
+            expect("${a}-${b}").named("two expressions").should_be("ab-cd");
+            expect("$a${b}$a").named("$$name and $${expression} together").should_be("abcdab");
+            expect("$name has ${name.size()} letters").named("in a sentence").should_be("world has 5 letters");
+            expect("${(count + 8) * 2}").named("parentheses inside the braces").should_be("100");
+        }
         test "an interpolated string keeps the value it was built with" {
             message := "total: ${count + count}";
             expect(message).named("stored in a variable").should_be("total: 84");
@@ -224,20 +230,22 @@ tests "suite.strings.basics" {
             joined = a + b;
         }
 
-        test "variable == literal" { expect_true((same == "abcd")); }
-        test "variable == a different literal" { expect_false((same == "abce")); }
-        test "variable != a different literal" { expect_true((same != "abce")); }
-        test "variable != the same literal" { expect_false((same != "abcd")); }
-        test "two strings built differently, same characters" { expect_true((same == joined)); }
-        test "...are not !=" { expect_false((same != joined)); }
-        test "a string equals itself" { expect_true((same == same)); }
-        test "capitals matter" { expect_false((same == "ABCD")); }
-        test "a shorter string is different" { expect_false((same == "abc")); }
-        test "a longer string is different" { expect_false((same == "abcde")); }
-        test "a space matters" { expect_false((same == "abcd ")); }
-        test "the order matters" { expect_false((same == "dcba")); }
-        test "a joined string == literal" { expect_true((a + b == "abcd")); }
-        test "an interpolated string == literal" { expect_true(("$a$b" == "abcd")); }
+        test "comparisons of string variables" {
+            expect((same == "abcd"), "variable == literal");
+            expect_false((same == "abce"), "variable == a different literal");
+            expect((same != "abce"), "variable != a different literal");
+            expect_false((same != "abcd"), "variable != the same literal");
+            expect((same == joined), "two strings built differently, same characters");
+            expect_false((same != joined), "...are not !=");
+            expect((same == same), "a string equals itself");
+            expect_false((same == "ABCD"), "capitals matter");
+            expect_false((same == "abc"), "a shorter string is different");
+            expect_false((same == "abcde"), "a longer string is different");
+            expect_false((same == "abcd "), "a space matters");
+            expect_false((same == "dcba"), "the order matters");
+            expect((a + b == "abcd"), "a joined string == literal");
+            expect(("$a$b" == "abcd"), "an interpolated string == literal");
+        }
         test "if(same == \"abcd\")" {
             if(same == "abcd") {
             } else {
@@ -262,12 +270,14 @@ tests "suite.strings.basics" {
         empty : string;
         before_each { empty = ""; }
 
-        test "the size of \"\"" { expect(empty.size()).should_be(0); }
-        test "\"\".empty()" { expect_true(empty.is_empty()); }
-        test "\"\" == \"\"" { expect_true((empty == "")); }
-        test "\"\" == \"a\"" { expect_false((empty == "a")); }
-        test "\"\" != \"a\"" { expect_true((empty != "a")); }
-        test "\" \" is not empty" { expect_false((empty == " ")); }
+        test "the empty string" {
+            expect(empty.size()).named("the size of \"\"").should_be(0);
+            expect(empty.is_empty(), "\"\".empty()");
+            expect((empty == ""), "\"\" == \"\"");
+            expect_false((empty == "a"), "\"\" == \"a\"");
+            expect((empty != "a"), "\"\" != \"a\"");
+            expect_false((empty == " "), "\" \" is not empty");
+        }
         test "two empty strings are equal" {
             another_empty := "";
             expect_true((empty == another_empty));
@@ -284,11 +294,13 @@ tests "suite.strings.basics" {
         digits : string;
         before_each { digits = "12" + "34"; }
 
-        test "\"12\" + \"34\"" { expect(digits).should_be("1234"); }
-        test "...has 4 characters" { expect(digits.size()).should_be(4); }
-        test "the first is the character '1'" { expect(digits.at(0).value).should_be('1'); }
-        test "...which is 49, not 1" { expect(digits.at(0).value).should_be(49); }
-        test "a digit's value is the character - '0'" { expect(digits.at(3).value - '0').should_be(4); }
+        test "digits are characters" {
+            expect(digits).named("\"12\" + \"34\"").should_be("1234");
+            expect(digits.size()).named("...has 4 characters").should_be(4);
+            expect(digits.at(0).value).named("the first is the character '1'").should_be('1');
+            expect(digits.at(0).value).named("...which is 49, not 1").should_be(49);
+            expect(digits.at(3).value - '0').named("a digit's value is the character - '0'").should_be(4);
+        }
     }
     test "\"1\" is not \"1.0\"" { expect_false(("1" == "1.0")); }
     test "\"07\" is not \"7\"" { expect_false(("07" == "7")); }
@@ -308,10 +320,12 @@ tests "suite.strings.basics" {
         name := "world";
         expect(greet(name)).should_be("hello world");
     }
-    test "greet(greet(...))" { expect(greet(greet("you"))).should_be("hello hello you"); }
-    test "repeat(\"ab\", 3)" { expect(repeat("ab", 3)).should_be("ababab"); }
-    test "repeat(\"-\", 1)" { expect(repeat("-", 1)).should_be("-"); }
-    test "repeat(\"abc\", 100) size" { expect(repeat("abc", 100).size()).should_be(300); }
-    test "a call in a join" { expect(greet("a") + "!" + greet("b")).should_be("hello a!hello b"); }
+    test "calls of greet and repeat" {
+        expect(greet(greet("you"))).named("greet(greet(...))").should_be("hello hello you");
+        expect(repeat("ab", 3)).named("repeat(\"ab\", 3)").should_be("ababab");
+        expect(repeat("-", 1)).named("repeat(\"-\", 1)").should_be("-");
+        expect(repeat("abc", 100).size()).named("repeat(\"abc\", 100) size").should_be(300);
+        expect(greet("a") + "!" + greet("b")).named("a call in a join").should_be("hello a!hello b");
+    }
 
 }

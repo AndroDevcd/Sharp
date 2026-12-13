@@ -41,10 +41,12 @@ tests "suite.library.io.strings" {
         tests "filled" {
             before_each { buf.append("x = ").append_int(42).append_char('\n'); }
 
-            test "chained appends" { expect(buf.build()).should_be("x = 42\n"); }
-            test "length" { expect(buf.length()).should_be(7); }
-            test "char_at" { expect(buf.char_at(0)).should_be('x'); }
-            test "not empty" { expect_false(buf.is_empty()); }
+            test "a filled buffer" {
+                expect(buf.build()).named("chained appends").should_be("x = 42\n");
+                expect(buf.length()).named("length").should_be(7);
+                expect(buf.char_at(0)).named("char_at").should_be('x');
+                expect_false(buf.is_empty(), "not empty");
+            }
             test "set_char" {
                 buf.set_char(0, 'y');
                 expect(buf.substring(0, 1)).should_be("y");
@@ -108,81 +110,95 @@ tests "suite.library.io.strings" {
         s : string;
         before_each { s = "hello world"; }
 
-        test "length" { expect(io_strings.length(s)).should_be(11); }
-        test "length of empty" { expect(io_strings.length("")).should_be(0); }
-        test "slice" { expect(io_strings.slice(s, 0, 5)).should_be("hello"); }
-        test "slice clipped" { expect(io_strings.slice(s, 6, 99)).should_be("world"); }
-        test "slice empty range" { expect(io_strings.slice(s, 5, 5)).should_be(""); }
-        test "slice reversed" { expect(io_strings.slice(s, 7, 3)).should_be(""); }
-        test "slice negative start" { expect(io_strings.slice(s, 0 - 4, 2)).should_be("he"); }
-        test "slice_from" { expect(io_strings.slice_from(s, 6)).should_be("world"); }
-        test "slice_from at end" { expect(io_strings.slice_from(s, 11)).should_be(""); }
+        test "length, slice and slice_from" {
+            expect(io_strings.length(s)).named("length").should_be(11);
+            expect(io_strings.length("")).named("length of empty").should_be(0);
+            expect(io_strings.slice(s, 0, 5)).named("slice").should_be("hello");
+            expect(io_strings.slice(s, 6, 99)).named("slice clipped").should_be("world");
+            expect(io_strings.slice(s, 5, 5)).named("slice empty range").should_be("");
+            expect(io_strings.slice(s, 7, 3)).named("slice reversed").should_be("");
+            expect(io_strings.slice(s, 0 - 4, 2)).named("slice negative start").should_be("he");
+            expect(io_strings.slice_from(s, 6)).named("slice_from").should_be("world");
+            expect(io_strings.slice_from(s, 11)).named("slice_from at end").should_be("");
+        }
 
-        test "index_of" { expect(io_strings.index_of(s, 'o')).should_be(4); }
-        test "index_of from" { expect(io_strings.index_of(s, 'o', 5)).should_be(7); }
-        test "index_of missing" { expect(io_strings.index_of(s, 'z')).should_be(0 - 1); }
-        test "last_index_of" { expect(io_strings.last_index_of(s, 'o')).should_be(7); }
-        test "last_index_of missing" { expect(io_strings.last_index_of(s, 'z')).should_be(0 - 1); }
-        test "index_of_text" { expect(io_strings.index_of_text(s, "wor", 0)).should_be(6); }
-        test "index_of_text at end" { expect(io_strings.index_of_text(s, "ld", 0)).should_be(9); }
-        test "index_of_text missing" { expect(io_strings.index_of_text(s, "worm", 0)).should_be(0 - 1); }
-        test "index_of_text empty needle" { expect(io_strings.index_of_text(s, "", 3)).should_be(3); }
-        test "contains" { expect_true(io_strings.contains(s, "lo w")); }
-        test "contains not" { expect_false(io_strings.contains(s, "low")); }
+        test "index_of, index_of_text and contains" {
+            expect(io_strings.index_of(s, 'o')).named("index_of").should_be(4);
+            expect(io_strings.index_of(s, 'o', 5)).named("index_of from").should_be(7);
+            expect(io_strings.index_of(s, 'z')).named("index_of missing").should_be(0 - 1);
+            expect(io_strings.last_index_of(s, 'o')).named("last_index_of").should_be(7);
+            expect(io_strings.last_index_of(s, 'z')).named("last_index_of missing").should_be(0 - 1);
+            expect(io_strings.index_of_text(s, "wor", 0)).named("index_of_text").should_be(6);
+            expect(io_strings.index_of_text(s, "ld", 0)).named("index_of_text at end").should_be(9);
+            expect(io_strings.index_of_text(s, "worm", 0)).named("index_of_text missing").should_be(0 - 1);
+            expect(io_strings.index_of_text(s, "", 3)).named("index_of_text empty needle").should_be(3);
+            expect(io_strings.contains(s, "lo w"), "contains");
+            expect_false(io_strings.contains(s, "low"), "contains not");
+        }
 
-        test "starts_with" { expect_true(io_strings.starts_with(s, "hell")); }
-        test "starts_with itself" { expect_true(io_strings.starts_with(s, s)); }
-        test "starts_with empty" { expect_true(io_strings.starts_with(s, "")); }
-        test "starts_with longer" { expect_false(io_strings.starts_with("ab", "abc")); }
-        test "ends_with" { expect_true(io_strings.ends_with(s, "world")); }
-        test "ends_with itself" { expect_true(io_strings.ends_with(s, s)); }
-        test "ends_with not" { expect_false(io_strings.ends_with(s, "worl")); }
+        test "starts_with and ends_with" {
+            expect(io_strings.starts_with(s, "hell"), "starts_with");
+            expect(io_strings.starts_with(s, s), "starts_with itself");
+            expect(io_strings.starts_with(s, ""), "starts_with empty");
+            expect_false(io_strings.starts_with("ab", "abc"), "starts_with longer");
+            expect(io_strings.ends_with(s, "world"), "ends_with");
+            expect(io_strings.ends_with(s, s), "ends_with itself");
+            expect_false(io_strings.ends_with(s, "worl"), "ends_with not");
+        }
 
-        test "equals" { expect_true(io_strings.equals("abc", "abc")); }
-        test "equals different" { expect_false(io_strings.equals("abc", "abd")); }
-        test "equals different length" { expect_false(io_strings.equals("abc", "ab")); }
-        test "equals empty" { expect_true(io_strings.equals("", "")); }
-        test "equals_ignore_case" { expect_true(io_strings.equals_ignore_case("HeLLo", "hEllO")); }
-        test "equals_ignore_case not" { expect_false(io_strings.equals_ignore_case("hello", "hallo")); }
-        test "compare less" { expect(io_strings.compare("abc", "abd")).should_be(0 - 1); }
-        test "compare greater" { expect(io_strings.compare("b", "abc")).should_be(1); }
-        test "compare equal" { expect(io_strings.compare("abc", "abc")).should_be(0); }
-        test "compare prefix" { expect(io_strings.compare("ab", "abc")).should_be(0 - 1); }
-        test "compare upper before lower" { expect(io_strings.compare("Z", "a")).should_be(0 - 1); }
+        test "equals and compare" {
+            expect(io_strings.equals("abc", "abc"), "equals");
+            expect_false(io_strings.equals("abc", "abd"), "equals different");
+            expect_false(io_strings.equals("abc", "ab"), "equals different length");
+            expect(io_strings.equals("", ""), "equals empty");
+            expect(io_strings.equals_ignore_case("HeLLo", "hEllO"), "equals_ignore_case");
+            expect_false(io_strings.equals_ignore_case("hello", "hallo"), "equals_ignore_case not");
+            expect(io_strings.compare("abc", "abd")).named("compare less").should_be(0 - 1);
+            expect(io_strings.compare("b", "abc")).named("compare greater").should_be(1);
+            expect(io_strings.compare("abc", "abc")).named("compare equal").should_be(0);
+            expect(io_strings.compare("ab", "abc")).named("compare prefix").should_be(0 - 1);
+            expect(io_strings.compare("Z", "a")).named("compare upper before lower").should_be(0 - 1);
+        }
     }
 
     tests "changing" {
-        test "trim" { expect(io_strings.trim("  hi there \t\n")).should_be("hi there"); }
-        test "trim nothing" { expect(io_strings.trim("x")).should_be("x"); }
-        test "trim all space" { expect(io_strings.trim("   ")).should_be(""); }
-        test "trim empty" { expect(io_strings.trim("")).should_be(""); }
-        test "to_lower" { expect(io_strings.to_lower("Hello World 9")).should_be("hello world 9"); }
-        test "to_upper" { expect(io_strings.to_upper("Hello World 9")).should_be("HELLO WORLD 9"); }
-        test "replace_char" { expect(io_strings.replace_char("a-b-c", '-', '+')).should_be("a+b+c"); }
-        test "replace_text" { expect(io_strings.replace_text("one two one", "one", "1")).should_be("1 two 1"); }
-        test "replace_text longer" { expect(io_strings.replace_text("aaa", "a", "bb")).should_be("bbbbbb"); }
-        test "replace_text none" { expect(io_strings.replace_text("abc", "x", "y")).should_be("abc"); }
-        test "replace_text to nothing" { expect(io_strings.replace_text("a,b,c", ",", "")).should_be("abc"); }
+        test "trim, to_lower, to_upper and replace" {
+            expect(io_strings.trim("  hi there \t\n")).named("trim").should_be("hi there");
+            expect(io_strings.trim("x")).named("trim nothing").should_be("x");
+            expect(io_strings.trim("   ")).named("trim all space").should_be("");
+            expect(io_strings.trim("")).named("trim empty").should_be("");
+            expect(io_strings.to_lower("Hello World 9")).named("to_lower").should_be("hello world 9");
+            expect(io_strings.to_upper("Hello World 9")).named("to_upper").should_be("HELLO WORLD 9");
+            expect(io_strings.replace_char("a-b-c", '-', '+')).named("replace_char").should_be("a+b+c");
+            expect(io_strings.replace_text("one two one", "one", "1")).named("replace_text").should_be("1 two 1");
+            expect(io_strings.replace_text("aaa", "a", "bb")).named("replace_text longer").should_be("bbbbbb");
+            expect(io_strings.replace_text("abc", "x", "y")).named("replace_text none").should_be("abc");
+            expect(io_strings.replace_text("a,b,c", ",", "")).named("replace_text to nothing").should_be("abc");
+        }
         test "replace empty" { expect_throws<illegal_argument_exception>() { io_strings.replace_text("abc", "", "y"); }; }
-        test "repeat" { expect(io_strings.repeat("ab", 3)).should_be("ababab"); }
-        test "repeat zero" { expect(io_strings.repeat("ab", 0)).should_be(""); }
-        test "pad_left" { expect(io_strings.pad_left("7", 3, '0')).should_be("007"); }
-        test "pad_left long enough" { expect(io_strings.pad_left("1234", 3, '0')).should_be("1234"); }
-        test "pad_right" { expect(io_strings.pad_right("ab", 5, '.')).should_be("ab..."); }
-        test "from_char" { expect(io_strings.from_char('q')).should_be("q"); }
-        test "lower_char" { expect(character.to_lower('Q')).should_be('q'); }
-        test "upper_char" { expect(character.to_upper('q')).should_be('Q'); }
-        test "upper_char of digit" { expect(character.to_upper('5')).should_be('5'); }
-        test "digit_value in base 16: digit" { expect(character.digit_value('7', 16)).should_be(7); }
-        test "digit_value in base 16: lower" { expect(character.digit_value('f', 16)).should_be(15); }
-        test "digit_value in base 16: upper" { expect(character.digit_value('A', 16)).should_be(10); }
-        test "digit_value in base 16: none" { expect(character.digit_value('g', 16)).should_be(0 - 1); }
-        test "is_space tab" { expect_true(character.is_whitespace('\t')); }
-        test "is_space letter" { expect_false(character.is_whitespace('a')); }
-        test "is_digit" { expect_true(character.is_digit('0')); }
-        test "is_digit letter" { expect_false(character.is_digit('a')); }
-        test "is_letter" { expect_true(character.is_letter('Z')); }
-        test "is_letter digit" { expect_false(character.is_letter('1')); }
+        test "repeat, pad and from_char" {
+            expect(io_strings.repeat("ab", 3)).named("repeat").should_be("ababab");
+            expect(io_strings.repeat("ab", 0)).named("repeat zero").should_be("");
+            expect(io_strings.pad_left("7", 3, '0')).named("pad_left").should_be("007");
+            expect(io_strings.pad_left("1234", 3, '0')).named("pad_left long enough").should_be("1234");
+            expect(io_strings.pad_right("ab", 5, '.')).named("pad_right").should_be("ab...");
+            expect(io_strings.from_char('q')).named("from_char").should_be("q");
+        }
+        test "character" {
+            expect(character.to_lower('Q')).named("lower_char").should_be('q');
+            expect(character.to_upper('q')).named("upper_char").should_be('Q');
+            expect(character.to_upper('5')).named("upper_char of digit").should_be('5');
+            expect(character.digit_value('7', 16)).named("digit_value in base 16: digit").should_be(7);
+            expect(character.digit_value('f', 16)).named("digit_value in base 16: lower").should_be(15);
+            expect(character.digit_value('A', 16)).named("digit_value in base 16: upper").should_be(10);
+            expect(character.digit_value('g', 16)).named("digit_value in base 16: none").should_be(0 - 1);
+            expect(character.is_whitespace('\t'), "is_space tab");
+            expect_false(character.is_whitespace('a'), "is_space letter");
+            expect(character.is_digit('0'), "is_digit");
+            expect_false(character.is_digit('a'), "is_digit letter");
+            expect(character.is_letter('Z'), "is_letter");
+            expect_false(character.is_letter('1'), "is_letter digit");
+        }
     }
 
     tests "split_join_sort" {
@@ -193,11 +209,13 @@ tests "suite.library.io.strings" {
             expect(parts.at(1)).named("split 1").should_be("");
             expect(parts.at(2)).named("split 2").should_be("b");
         }
-        test "split empty string" { expect(io_strings.split("", ',').size()).should_be(1); }
-        test "split no separator" { expect(io_strings.split("abc", ',').size()).should_be(1); }
-        test "split trailing separator" { expect(io_strings.split("a,", ',').size()).should_be(2); }
-        test "join" { expect(io_strings.join(io_strings.split("a,,b", ','), "|")).should_be("a||b"); }
-        test "join empty list" { expect(io_strings.join(new list<string>(), ",")).should_be(""); }
+        test "split counts and join" {
+            expect(io_strings.split("", ',').size()).named("split empty string").should_be(1);
+            expect(io_strings.split("abc", ',').size()).named("split no separator").should_be(1);
+            expect(io_strings.split("a,", ',').size()).named("split trailing separator").should_be(2);
+            expect(io_strings.join(io_strings.split("a,,b", ','), "|")).named("join").should_be("a||b");
+            expect(io_strings.join(new list<string>(), ",")).named("join empty list").should_be("");
+        }
 
         test "split_lines: every kind of line end, and none at the end" {
             lines := io_strings.split_lines("one\ntwo\r\nthree\rfour");
@@ -236,60 +254,68 @@ tests "suite.library.io.strings" {
     }
 
     tests "numbers" {
-        test "int 0" { expect(io_strings.int_to_string(0)).should_be("0"); }
-        test "int 42" { expect(io_strings.int_to_string(42)).should_be("42"); }
-        test "int negative" { expect(io_strings.int_to_string(0 - 1234567890123)).should_be("-1234567890123"); }
-        test "int cuts fraction" { expect(io_strings.int_to_string(2.9)).should_be("2"); }
-        test "int cuts negative fraction" { expect(io_strings.int_to_string(0 - 2.9)).should_be("-2"); }
-        test "int 2^53" { expect(io_strings.int_to_string(9007199254740992)).should_be("9007199254740992"); }
-        test "hex" { expect(io_strings.int_to_hex(255, 0)).should_be("ff"); }
-        test "hex padded" { expect(io_strings.int_to_hex(255, 4)).should_be("00ff"); }
-        test "hex zero" { expect(io_strings.int_to_hex(0, 0)).should_be("0"); }
-        test "hex large" { expect(io_strings.int_to_hex(4294967295, 0)).should_be("ffffffff"); }
+        test "int_to_string and int_to_hex" {
+            expect(io_strings.int_to_string(0)).named("int 0").should_be("0");
+            expect(io_strings.int_to_string(42)).named("int 42").should_be("42");
+            expect(io_strings.int_to_string(0 - 1234567890123)).named("int negative").should_be("-1234567890123");
+            expect(io_strings.int_to_string(2.9)).named("int cuts fraction").should_be("2");
+            expect(io_strings.int_to_string(0 - 2.9)).named("int cuts negative fraction").should_be("-2");
+            expect(io_strings.int_to_string(9007199254740992)).named("int 2^53").should_be("9007199254740992");
+            expect(io_strings.int_to_hex(255, 0)).named("hex").should_be("ff");
+            expect(io_strings.int_to_hex(255, 4)).named("hex padded").should_be("00ff");
+            expect(io_strings.int_to_hex(0, 0)).named("hex zero").should_be("0");
+            expect(io_strings.int_to_hex(4294967295, 0)).named("hex large").should_be("ffffffff");
+        }
         test "hex negative" { expect_throws<illegal_argument_exception>() { io_strings.int_to_hex(0 - 1, 0); }; }
 
-        test "number whole" { expect(io_strings.number_to_string(3)).should_be("3"); }
-        test "number negative whole" { expect(io_strings.number_to_string(0 - 120)).should_be("-120"); }
-        test "number zero" { expect(io_strings.number_to_string(0)).should_be("0"); }
-        test "number 0.1" { expect(io_strings.number_to_string(0.1)).should_be("0.1"); }
-        test "number 2.5" { expect(io_strings.number_to_string(2.5)).should_be("2.5"); }
-        test "number -0.75" { expect(io_strings.number_to_string(0 - 0.75)).should_be("-0.75"); }
-        test "number pi" { expect(io_strings.number_to_string(3.141592653589793)).should_be("3.141592653589793"); }
-        test "number 1e15" { expect(io_strings.number_to_string(1000000000000000)).should_be("1000000000000000"); }
-        test "number large" { expect(io_strings.number_to_string(1.5e300)).should_be("1.5e+300"); }
-        test "number small" { expect(io_strings.number_to_string(2e-9)).should_be("2e-9"); }
-        test "number 1e21" { expect(io_strings.number_to_string(1e21)).should_be("1e+21"); }
-        test "NaN" { expect(io_strings.number_to_string(0.0 / 0.0)).should_be("NaN"); }
-        test "Infinity" { expect(io_strings.number_to_string(1.0 / 0.0)).should_be("Infinity"); }
-        test "-Infinity" { expect(io_strings.number_to_string(0 - 1.0 / 0.0)).should_be("-Infinity"); }
-        test "fixed 2" { expect(io_strings.fixed_to_string(3.14159, 2)).should_be("3.14"); }
-        test "fixed pads" { expect(io_strings.fixed_to_string(2, 1)).should_be("2.0"); }
-        test "fixed 0 rounds" { expect(io_strings.fixed_to_string(2.6, 0)).should_be("3"); }
+        test "number_to_string and fixed_to_string" {
+            expect(io_strings.number_to_string(3)).named("number whole").should_be("3");
+            expect(io_strings.number_to_string(0 - 120)).named("number negative whole").should_be("-120");
+            expect(io_strings.number_to_string(0)).named("number zero").should_be("0");
+            expect(io_strings.number_to_string(0.1)).named("number 0.1").should_be("0.1");
+            expect(io_strings.number_to_string(2.5)).named("number 2.5").should_be("2.5");
+            expect(io_strings.number_to_string(0 - 0.75)).named("number -0.75").should_be("-0.75");
+            expect(io_strings.number_to_string(3.141592653589793)).named("number pi").should_be("3.141592653589793");
+            expect(io_strings.number_to_string(1000000000000000)).named("number 1e15").should_be("1000000000000000");
+            expect(io_strings.number_to_string(1.5e300)).named("number large").should_be("1.5e+300");
+            expect(io_strings.number_to_string(2e-9)).named("number small").should_be("2e-9");
+            expect(io_strings.number_to_string(1e21)).named("number 1e21").should_be("1e+21");
+            expect(io_strings.number_to_string(0.0 / 0.0)).named("NaN").should_be("NaN");
+            expect(io_strings.number_to_string(1.0 / 0.0)).named("Infinity").should_be("Infinity");
+            expect(io_strings.number_to_string(0 - 1.0 / 0.0)).named("-Infinity").should_be("-Infinity");
+            expect(io_strings.fixed_to_string(3.14159, 2)).named("fixed 2").should_be("3.14");
+            expect(io_strings.fixed_to_string(2, 1)).named("fixed pads").should_be("2.0");
+            expect(io_strings.fixed_to_string(2.6, 0)).named("fixed 0 rounds").should_be("3");
+        }
 
-        test "is_int" { expect_true(io_strings.is_int("123")); }
-        test "is_int signed" { expect_true(io_strings.is_int("-5")); }
-        test "is_int empty" { expect_false(io_strings.is_int("")); }
-        test "is_int sign only" { expect_false(io_strings.is_int("-")); }
-        test "is_int fraction" { expect_false(io_strings.is_int("1.5")); }
-        test "is_int spaces" { expect_false(io_strings.is_int(" 1")); }
-        test "parse_int" { expect(io_strings.parse_int("12345")).should_be(12345); }
-        test "parse_int negative" { expect(io_strings.parse_int("-17")).should_be(0 - 17); }
-        test "parse_int plus" { expect(io_strings.parse_int("+8")).should_be(8); }
+        test "is_int and parse_int" {
+            expect(io_strings.is_int("123"), "is_int");
+            expect(io_strings.is_int("-5"), "is_int signed");
+            expect_false(io_strings.is_int(""), "is_int empty");
+            expect_false(io_strings.is_int("-"), "is_int sign only");
+            expect_false(io_strings.is_int("1.5"), "is_int fraction");
+            expect_false(io_strings.is_int(" 1"), "is_int spaces");
+            expect(io_strings.parse_int("12345")).named("parse_int").should_be(12345);
+            expect(io_strings.parse_int("-17")).named("parse_int negative").should_be(0 - 17);
+            expect(io_strings.parse_int("+8")).named("parse_int plus").should_be(8);
+        }
         test "parse_int bad" { expect_throws<number_format_exception>() { io_strings.parse_int("12x"); }; }
 
-        test "is_number int" { expect_true(io_strings.is_number("12")); }
-        test "is_number fraction" { expect_true(io_strings.is_number("-0.5")); }
-        test "is_number exponent" { expect_true(io_strings.is_number("2.5E-3")); }
-        test "is_number leading dot" { expect_true(io_strings.is_number(".5")); }
-        test "is_number empty" { expect_false(io_strings.is_number("")); }
-        test "is_number word" { expect_false(io_strings.is_number("abc")); }
-        test "is_number open exponent" { expect_false(io_strings.is_number("1e")); }
-        test "is_number two signs" { expect_false(io_strings.is_number("--1")); }
-        test "is_number hex" { expect_false(io_strings.is_number("0x10")); }
-        test "is_number dot only" { expect_false(io_strings.is_number(".")); }
-        test "parse_number" { expect(io_strings.parse_number("2.5")).should_be(2.5); }
-        test "parse_number exponent" { expect(io_strings.parse_number("1e3")).should_be(1000); }
-        test "parse_number negative" { expect(io_strings.parse_number("-0.25")).should_be(0 - 0.25); }
+        test "is_number and parse_number" {
+            expect(io_strings.is_number("12"), "is_number int");
+            expect(io_strings.is_number("-0.5"), "is_number fraction");
+            expect(io_strings.is_number("2.5E-3"), "is_number exponent");
+            expect(io_strings.is_number(".5"), "is_number leading dot");
+            expect_false(io_strings.is_number(""), "is_number empty");
+            expect_false(io_strings.is_number("abc"), "is_number word");
+            expect_false(io_strings.is_number("1e"), "is_number open exponent");
+            expect_false(io_strings.is_number("--1"), "is_number two signs");
+            expect_false(io_strings.is_number("0x10"), "is_number hex");
+            expect_false(io_strings.is_number("."), "is_number dot only");
+            expect(io_strings.parse_number("2.5")).named("parse_number").should_be(2.5);
+            expect(io_strings.parse_number("1e3")).named("parse_number exponent").should_be(1000);
+            expect(io_strings.parse_number("-0.25")).named("parse_number negative").should_be(0 - 0.25);
+        }
         test "parse_number bad" { expect_throws<number_format_exception>() { io_strings.parse_number("1.2.3"); }; }
 
         // number -> text -> number gives the same number

@@ -25,12 +25,14 @@ tests "suite.library.math.linear" {
             b = new vector2(1, 0 - 2);
         }
 
-        test "default constructor x" { expect(new vector2().x).should_be(0); }
-        test "copy constructor" { expect(new vector2(a).y).should_be(4); }
-        test "zero" { expect(vector2.zero().x + vector2.zero().y).should_be(0); }
-        test "one" { expect(vector2.one().x + vector2.one().y).should_be(2); }
-        test "unit_x" { expect(vector2.unit_x().x).should_be(1); }
-        test "unit_y" { expect(vector2.unit_y().y).should_be(1); }
+        test "constructors and the unit vectors" {
+            expect(new vector2().x).named("default constructor x").should_be(0);
+            expect(new vector2(a).y).named("copy constructor").should_be(4);
+            expect(vector2.zero().x + vector2.zero().y).named("zero").should_be(0);
+            expect(vector2.one().x + vector2.one().y).named("one").should_be(2);
+            expect(vector2.unit_x().x).named("unit_x").should_be(1);
+            expect(vector2.unit_y().y).named("unit_y").should_be(1);
+        }
 
         test "a + b" {
             sum := a + b;
@@ -73,12 +75,14 @@ tests "suite.library.math.linear" {
         test "a[2] throws" { expect_throws<out_of_bounds_exception>() { a[2]; }; }
         test "a / 0 throws" { expect_throws<division_by_zero_exception>() { a / 0; }; }
 
-        test "dot" { expect(a.dot(b)).should_be(0 - 5); }
-        test "cross" { expect(a.cross(b)).should_be(0 - 10); }
-        test "length" { expect(a.length()).should_be(5); }
-        test "length_squared" { expect(a.length_squared()).should_be(25); }
-        test "distance_to" { expect(a.distance_to(new vector2(0, 0))).should_be(5); }
-        test "distance_squared_to" { expect(a.distance_squared_to(b)).should_be(40); }
+        test "dot, cross, length and distance" {
+            expect(a.dot(b)).named("dot").should_be(0 - 5);
+            expect(a.cross(b)).named("cross").should_be(0 - 10);
+            expect(a.length()).named("length").should_be(5);
+            expect(a.length_squared()).named("length_squared").should_be(25);
+            expect(a.distance_to(new vector2(0, 0))).named("distance_to").should_be(5);
+            expect(a.distance_squared_to(b)).named("distance_squared_to").should_be(40);
+        }
         test "is_zero" { expect_true(vector2.zero().is_zero()); }
         test "is_zero of a" { expect_false(a.is_zero()); }
 
@@ -89,10 +93,12 @@ tests "suite.library.math.linear" {
         }
         test "normalize zero throws" { expect_throws<arithmetic_exception>() { vector2.zero().normalized(); }; }
 
-        test "angle of (0, 1)" { expect(vector2.unit_y().angle()).should_be_near(HALF_PI, 0.000000000001); }
-        test "angle of (-1, 0)" { expect(new vector2(0 - 1, 0).angle()).should_be_near(PI_VALUE, 0.000000000001); }
-        test "angle_to" { expect(vector2.unit_x().angle_to(vector2.unit_y())).should_be_near(HALF_PI, 0.000000000001); }
-        test "angle_to clockwise" { expect(vector2.unit_y().angle_to(vector2.unit_x())).should_be_near(0 - HALF_PI, 0.000000000001); }
+        test "angle and angle_to" {
+            expect(vector2.unit_y().angle()).named("angle of (0, 1)").should_be_near(HALF_PI, 0.000000000001);
+            expect(new vector2(0 - 1, 0).angle()).named("angle of (-1, 0)").should_be_near(PI_VALUE, 0.000000000001);
+            expect(vector2.unit_x().angle_to(vector2.unit_y())).named("angle_to").should_be_near(HALF_PI, 0.000000000001);
+            expect(vector2.unit_y().angle_to(vector2.unit_x())).named("angle_to clockwise").should_be_near(0 - HALF_PI, 0.000000000001);
+        }
         test "rotated" {
             turned := vector2.unit_x().rotated(HALF_PI);
             expect(turned.x).named("x").should_be_near(0, 0.000000000001);
@@ -131,11 +137,13 @@ tests "suite.library.math.linear" {
             expect(bounced.x).named("x").should_be(1);
             expect(bounced.y).named("y").should_be(1);
         }
-        test "abs" { expect(b.abs().y).should_be(2); }
-        test "component_min x" { expect(a.component_min(b).x).should_be(1); }
-        test "component_min y" { expect(a.component_min(b).y).should_be(0 - 2); }
-        test "component_max x" { expect(a.component_max(b).x).should_be(3); }
-        test "component_max y" { expect(a.component_max(b).y).should_be(4); }
+        test "abs, component_min and component_max" {
+            expect(b.abs().y).named("abs").should_be(2);
+            expect(a.component_min(b).x).named("component_min x").should_be(1);
+            expect(a.component_min(b).y).named("component_min y").should_be(0 - 2);
+            expect(a.component_max(b).x).named("component_max x").should_be(3);
+            expect(a.component_max(b).y).named("component_max y").should_be(4);
+        }
         test "approx_equals" { expect_true(a.approx_equals(new vector2(3.0000001, 3.9999999), 0.000001)); }
         test "approx_equals too far" { expect_false(a.approx_equals(new vector2(3.1, 4), 0.000001)); }
         test "to_array" {
@@ -156,12 +164,14 @@ tests "suite.library.math.linear" {
             b = new vector3(4, 0 - 5, 6);
         }
 
-        test "default constructor" { expect(new vector3().z).should_be(0); }
-        test "copy constructor" { expect(new vector3(a).z).should_be(3); }
-        test "from vector2" { expect(new vector3(new vector2(7, 8), 9).y).should_be(8); }
-        test "zero" { expect(vector3.zero().length()).should_be(0); }
-        test "one" { expect(vector3.one().z).should_be(1); }
-        test "unit_z" { expect(vector3.unit_z().z).should_be(1); }
+        test "constructors and the unit vectors" {
+            expect(new vector3().z).named("default constructor").should_be(0);
+            expect(new vector3(a).z).named("copy constructor").should_be(3);
+            expect(new vector3(new vector2(7, 8), 9).y).named("from vector2").should_be(8);
+            expect(vector3.zero().length()).named("zero").should_be(0);
+            expect(vector3.one().z).named("one").should_be(1);
+            expect(vector3.unit_z().z).named("unit_z").should_be(1);
+        }
 
         test "a + b" {
             sum := a + b;
@@ -201,11 +211,13 @@ tests "suite.library.math.linear" {
             expect(cross.dot(a)).named("to a").should_be(0);
             expect(cross.dot(b)).named("to b").should_be(0);
         }
-        test "x cross y is z" { expect(vector3.unit_x().cross(vector3.unit_y()).z).should_be(1); }
-        test "length" { expect(new vector3(2, 3, 6).length()).should_be(7); }
-        test "length_squared" { expect(a.length_squared()).should_be(14); }
-        test "distance_to" { expect(new vector3(1, 1, 1).distance_to(new vector3(3, 4, 7))).should_be(7); }
-        test "distance_squared_to" { expect(a.distance_squared_to(b)).should_be(67); }     // 9 + 49 + 9
+        test "x cross y, length and distance" {
+            expect(vector3.unit_x().cross(vector3.unit_y()).z).named("x cross y is z").should_be(1);
+            expect(new vector3(2, 3, 6).length()).named("length").should_be(7);
+            expect(a.length_squared()).named("length_squared").should_be(14);
+            expect(new vector3(1, 1, 1).distance_to(new vector3(3, 4, 7))).named("distance_to").should_be(7);
+            expect(a.distance_squared_to(b)).named("distance_squared_to").should_be(67);     // 9 + 49 + 9
+        }
         test "is_zero" { expect_true(vector3.zero().is_zero()); }
 
         test "normalized" {
@@ -253,11 +265,13 @@ tests "suite.library.math.linear" {
             b = new matrix(2, 2, new decimal[] { 5, 6, 7, 8 });
         }
 
-        test "rows" { expect(m.rows).should_be(2); }
-        test "columns" { expect(m.columns).should_be(3); }
-        test "at(0, 0)" { expect(m.at(0, 0)).should_be(1); }
-        test "at(1, 2)" { expect(m.at(1, 2)).should_be(6); }
-        test "at(1, 0)" { expect(m.at(1, 0)).should_be(4); }
+        test "rows, columns and at" {
+            expect(m.rows).named("rows").should_be(2);
+            expect(m.columns).named("columns").should_be(3);
+            expect(m.at(0, 0)).named("at(0, 0)").should_be(1);
+            expect(m.at(1, 2)).named("at(1, 2)").should_be(6);
+            expect(m.at(1, 0)).named("at(1, 0)").should_be(4);
+        }
         test "2 x 3 is not square" { expect_false(m.is_square()); }
         test "size_text" { expect(m.size_text()).should_be("2 x 3"); }
         test "to_string" { expect(m.to_string()!!).should_be("[[1, 2, 3], [4, 5, 6]]"); }
@@ -337,12 +351,14 @@ tests "suite.library.math.linear" {
             expect(wide.at(1, 1)).named("cell (1, 1)").should_be(77);
             expect(wide.at(0, 1)).named("cell (0, 1)").should_be(32);
         }
-        test "a * identity == a" { expect_true((a * matrix.identity(2) == a)); }
-        test "==" { expect_true((a == new matrix(2, 2, new decimal[] { 1, 2, 3, 4 }))); }
-        test "!=" { expect_true((a != b)); }
-        test "== with another size" { expect_false((a == m)); }
-        test "same_size" { expect_true(a.same_size(b)); }
-        test "same_size differs" { expect_false(a.same_size(m)); }
+        test "the comparisons" {
+            expect((a * matrix.identity(2) == a), "a * identity == a");
+            expect((a == new matrix(2, 2, new decimal[] { 1, 2, 3, 4 })), "==");
+            expect((a != b), "!=");
+            expect(!((a == m)), "== with another size");
+            expect(a.same_size(b), "same_size");
+            expect(!(a.same_size(m)), "same_size differs");
+        }
 
         test "multiply_vector" {
             vector := m.multiply_vector(new decimal[] { 1, 0, 2 });
@@ -350,12 +366,14 @@ tests "suite.library.math.linear" {
             expect(vector[1]).named("[1]").should_be(16);
         }
 
-        test "trace" { expect(a.trace()).should_be(5); }
-        test "determinant 2 x 2" { expect(a.determinant()).should_be(0 - 2); }
-        test "determinant 3 x 3" { expect(singular_3x3().determinant()).should_be_near(0, 0.000000000001); }
-        test "determinant 3 x 3 (b)" { expect(regular_3x3().determinant()).should_be_near(0 - 306, 0.000000001); }
-        test "determinant of identity" { expect(matrix.identity(4).determinant()).should_be(1); }
-        test "determinant needing a row swap" { expect(new matrix(2, 2, new decimal[] { 0, 1, 1, 0 }).determinant()).should_be(0 - 1); }
+        test "trace and determinant" {
+            expect(a.trace()).named("trace").should_be(5);
+            expect(a.determinant()).named("determinant 2 x 2").should_be(0 - 2);
+            expect(singular_3x3().determinant()).named("determinant 3 x 3").should_be_near(0, 0.000000000001);
+            expect(regular_3x3().determinant()).named("determinant 3 x 3 (b)").should_be_near(0 - 306, 0.000000001);
+            expect(matrix.identity(4).determinant()).named("determinant of identity").should_be(1);
+            expect(new matrix(2, 2, new decimal[] { 0, 1, 1, 0 }).determinant()).named("determinant needing a row swap").should_be(0 - 1);
+        }
 
         test "inverse" {
             e := new matrix(2, 2, new decimal[] { 4, 7, 2, 6 });

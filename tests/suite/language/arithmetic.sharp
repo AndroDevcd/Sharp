@@ -11,25 +11,29 @@ def add(a: decimal, b: decimal): decimal { return a + b; }
 
 tests "suite.language.arithmetic" {
     // ---- the basic operations
-    test "1 + 2" { expect(1 + 2).should_be(3); }
-    test "10 - 4" { expect(10 - 4).should_be(6); }
-    test "3 - 8 is negative" { expect(3 - 8).should_be(0 - 5); }
-    test "6 * 7" { expect(6 * 7).should_be(42); }
-    test "20 / 4" { expect(20 / 4).should_be(5); }
-    test "7 / 2 is a whole number" { expect(7 / 2).should_be(3); }
-    test "7 / 2.0 keeps the fraction" { expect(7 / 2.0).should_be(3.5); }
-    test "17 % 5" { expect(17 % 5).should_be(2); }
-    test "20 % 5" { expect(20 % 5).should_be(0); }
+    test "the basic operations on literals" {
+        expect(1 + 2).named("1 + 2").should_be(3);
+        expect(10 - 4).named("10 - 4").should_be(6);
+        expect(3 - 8).named("3 - 8 is negative").should_be(0 - 5);
+        expect(6 * 7).named("6 * 7").should_be(42);
+        expect(20 / 4).named("20 / 4").should_be(5);
+        expect(7 / 2).named("7 / 2 is a whole number").should_be(3);
+        expect(7 / 2.0).named("7 / 2.0 keeps the fraction").should_be(3.5);
+        expect(17 % 5).named("17 % 5").should_be(2);
+        expect(20 % 5).named("20 % 5").should_be(0);
+    }
 
     // ---- precedence and parentheses
-    test "2 + 3 * 4" { expect(2 + 3 * 4).should_be(14); }
-    test "(2 + 3) * 4" { expect((2 + 3) * 4).should_be(20); }
-    test "20 - 6 / 2" { expect(20 - 6 / 2).should_be(17); }
-    test "(20 - 6) / 2" { expect((20 - 6) / 2).should_be(7); }
-    test "2 * 3 + 4 * 5" { expect(2 * 3 + 4 * 5).should_be(26); }
-    test "100 / 10 / 5 is left to right" { expect(100 / 10 / 5).should_be(2); }
-    test "10 - 3 - 2 is left to right" { expect(10 - 3 - 2).should_be(5); }
-    test "nested parentheses" { expect(((1 + 2) * (3 + 4)) - (5 * (6 - 4))).should_be(11); }
+    test "precedence and parentheses of literals" {
+        expect(2 + 3 * 4).named("2 + 3 * 4").should_be(14);
+        expect((2 + 3) * 4).named("(2 + 3) * 4").should_be(20);
+        expect(20 - 6 / 2).named("20 - 6 / 2").should_be(17);
+        expect((20 - 6) / 2).named("(20 - 6) / 2").should_be(7);
+        expect(2 * 3 + 4 * 5).named("2 * 3 + 4 * 5").should_be(26);
+        expect(100 / 10 / 5).named("100 / 10 / 5 is left to right").should_be(2);
+        expect(10 - 3 - 2).named("10 - 3 - 2 is left to right").should_be(5);
+        expect(((1 + 2) * (3 + 4)) - (5 * (6 - 4))).named("nested parentheses").should_be(11);
+    }
 
     // ---- variables
     tests "variables" {
@@ -37,13 +41,15 @@ tests "suite.language.arithmetic" {
         b : decimal;
         before_each { a = 12; b = 5; }
 
-        test "a + b" { expect(a + b).should_be(17); }
-        test "a - b" { expect(a - b).should_be(7); }
-        test "a * b" { expect(a * b).should_be(60); }
-        test "a / b" { expect(a / b).should_be(2.4); }
-        test "a % b" { expect(a % b).should_be(2); }
-        test "unary minus" { expect(0 - a).should_be(0 - 12); }
-        test "a * (b + 1) - a / 4" { expect(a * (b + 1) - a / 4).should_be(69); }
+        test "arithmetic on variables" {
+            expect(a + b).named("a + b").should_be(17);
+            expect(a - b).named("a - b").should_be(7);
+            expect(a * b).named("a * b").should_be(60);
+            expect(a / b).named("a / b").should_be(2.4);
+            expect(a % b).named("a % b").should_be(2);
+            expect(0 - a).named("unary minus").should_be(0 - 12);
+            expect(a * (b + 1) - a / 4).named("a * (b + 1) - a / 4").should_be(69);
+        }
     }
 
     // ---- fractions

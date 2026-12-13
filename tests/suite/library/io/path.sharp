@@ -14,20 +14,22 @@ def u(p: string): string {
 
 tests "suite.library.io.path" {
     // ---- separators and roots
-    test "is_separator slash" { expect_true(path.is_separator('/')); }
-    test "is_separator back slash" { expect_true(path.is_separator(92)); }
-    test "is_separator letter" { expect_false(path.is_separator('a')); }
-    test "root of absolute" { expect(u(path.root("/usr/lib"))).should_be("/"); }
-    test "root of relative" { expect(path.root("usr/lib")).should_be(""); }
-    test "root of empty" { expect(path.root("")).should_be(""); }
-    test "root of drive" { expect(u(path.root("C:/dir"))).should_be("C:/"); }
-    test "root of drive relative" { expect(path.root("C:dir")).should_be("C:"); }
-    test "is_absolute" { expect_true(path.is_absolute("/a")); }
-    test "is_absolute back slash" { expect_true(path.is_absolute("\\a")); }
-    test "is_absolute drive" { expect_true(path.is_absolute("C:\\a")); }
-    test "is_absolute relative" { expect_false(path.is_absolute("a/b")); }
-    test "is_absolute drive relative" { expect_false(path.is_absolute("C:a")); }
-    test "is_absolute empty" { expect_false(path.is_absolute("")); }
+    test "separators and roots" {
+        expect(path.is_separator('/'), "is_separator slash");
+        expect(path.is_separator(92), "is_separator back slash");
+        expect_false(path.is_separator('a'), "is_separator letter");
+        expect(u(path.root("/usr/lib"))).named("root of absolute").should_be("/");
+        expect(path.root("usr/lib")).named("root of relative").should_be("");
+        expect(path.root("")).named("root of empty").should_be("");
+        expect(u(path.root("C:/dir"))).named("root of drive").should_be("C:/");
+        expect(path.root("C:dir")).named("root of drive relative").should_be("C:");
+        expect(path.is_absolute("/a"), "is_absolute");
+        expect(path.is_absolute("\\a"), "is_absolute back slash");
+        expect(path.is_absolute("C:\\a"), "is_absolute drive");
+        expect_false(path.is_absolute("a/b"), "is_absolute relative");
+        expect_false(path.is_absolute("C:a"), "is_absolute drive relative");
+        expect_false(path.is_absolute(""), "is_absolute empty");
+    }
 
     // ---- split
     test "split leaves out the root and the empty parts" {
@@ -37,21 +39,25 @@ tests "suite.library.io.path" {
         expect(parts.at(1)).should_be("lib");
         expect(parts.at(2)).should_be("x.so");
     }
-    test "split root only" { expect(path.split("/").size()).should_be(0); }
-    test "split empty" { expect(path.split("").size()).should_be(0); }
-    test "split mixed separators" { expect(path.split("a\\b/c").size()).should_be(3); }
-    test "split keeps dots" { expect(path.split("a/./../b").size()).should_be(4); }
+    test "split counts" {
+        expect(path.split("/").size()).named("split root only").should_be(0);
+        expect(path.split("").size()).named("split empty").should_be(0);
+        expect(path.split("a\\b/c").size()).named("split mixed separators").should_be(3);
+        expect(path.split("a/./../b").size()).named("split keeps dots").should_be(4);
+    }
 
     // ---- join
-    test "join" { expect(u(path.join("src", "main.sharp"))).should_be("src/main.sharp"); }
-    test "join trailing separator" { expect(u(path.join("src/", "main.sharp"))).should_be("src/main.sharp"); }
-    test "join absolute first" { expect(u(path.join("/usr", "lib"))).should_be("/usr/lib"); }
-    test "join absolute second replaces" { expect(u(path.join("/usr", "/etc"))).should_be("/etc"); }
-    test "join empty first" { expect(u(path.join("", "a/b"))).should_be("a/b"); }
-    test "join empty second" { expect(u(path.join("a/b", ""))).should_be("a/b"); }
-    test "join root" { expect(u(path.join("/", "a"))).should_be("/a"); }
-    test "join three" { expect(u(path.join("a", "b", "c.txt"))).should_be("a/b/c.txt"); }
-    test "join keeps dots" { expect(u(path.join("a/..", "b"))).should_be("a/../b"); }
+    test "join" {
+        expect(u(path.join("src", "main.sharp"))).named("join").should_be("src/main.sharp");
+        expect(u(path.join("src/", "main.sharp"))).named("join trailing separator").should_be("src/main.sharp");
+        expect(u(path.join("/usr", "lib"))).named("join absolute first").should_be("/usr/lib");
+        expect(u(path.join("/usr", "/etc"))).named("join absolute second replaces").should_be("/etc");
+        expect(u(path.join("", "a/b"))).named("join empty first").should_be("a/b");
+        expect(u(path.join("a/b", ""))).named("join empty second").should_be("a/b");
+        expect(u(path.join("/", "a"))).named("join root").should_be("/a");
+        expect(u(path.join("a", "b", "c.txt"))).named("join three").should_be("a/b/c.txt");
+        expect(u(path.join("a/..", "b"))).named("join keeps dots").should_be("a/../b");
+    }
     test "join_all" {
         many := new list<string>();
         many.add("/home"); many.add("joe"); many.add(""); many.add("docs/a.txt");
@@ -60,56 +66,70 @@ tests "suite.library.io.path" {
     test "join_all empty" { expect(path.join_all(new list<string>())).should_be(""); }
 
     // ---- clean and normalize
-    test "clean" { expect(u(path.clean("a//b\\c/"))).should_be("a/b/c"); }
-    test "clean root" { expect(u(path.clean("///"))).should_be("/"); }
-    test "normalize dots" { expect(u(path.normalize("a/./b/../c//d/"))).should_be("a/c/d"); }
-    test "normalize leading dotdot kept" { expect(u(path.normalize("../x"))).should_be("../x"); }
-    test "normalize climbs out" { expect(u(path.normalize("a/../../x"))).should_be("../x"); }
-    test "normalize above root dropped" { expect(u(path.normalize("/../x"))).should_be("/x"); }
-    test "normalize to nothing" { expect(path.normalize("a/..")).should_be("."); }
-    test "normalize dot" { expect(path.normalize(".")).should_be("."); }
-    test "normalize empty" { expect(path.normalize("")).should_be("."); }
-    test "normalize root" { expect(u(path.normalize("/a/.."))).should_be("/"); }
-    test "normalize plain" { expect(u(path.normalize("/usr/lib"))).should_be("/usr/lib"); }
-    test "normalize two dotdots" { expect(u(path.normalize("a/b/c/../../d"))).should_be("a/d"); }
+    test "clean and normalize" {
+        expect(u(path.clean("a//b\\c/"))).named("clean").should_be("a/b/c");
+        expect(u(path.clean("///"))).named("clean root").should_be("/");
+        expect(u(path.normalize("a/./b/../c//d/"))).named("normalize dots").should_be("a/c/d");
+        expect(u(path.normalize("../x"))).named("normalize leading dotdot kept").should_be("../x");
+        expect(u(path.normalize("a/../../x"))).named("normalize climbs out").should_be("../x");
+        expect(u(path.normalize("/../x"))).named("normalize above root dropped").should_be("/x");
+        expect(path.normalize("a/..")).named("normalize to nothing").should_be(".");
+        expect(path.normalize(".")).named("normalize dot").should_be(".");
+        expect(path.normalize("")).named("normalize empty").should_be(".");
+        expect(u(path.normalize("/a/.."))).named("normalize root").should_be("/");
+        expect(u(path.normalize("/usr/lib"))).named("normalize plain").should_be("/usr/lib");
+        expect(u(path.normalize("a/b/c/../../d"))).named("normalize two dotdots").should_be("a/d");
+    }
 
     // ---- parent, file_name, extension, stem
-    test "parent" { expect(u(path.parent("/home/joe/a.txt"))).should_be("/home/joe"); }
-    test "parent trailing separator" { expect(u(path.parent("a/b/"))).should_be("a"); }
-    test "parent of top level" { expect(u(path.parent("/a"))).should_be("/"); }
-    test "parent of single part" { expect(path.parent("a.txt")).should_be(""); }
-    test "parent of root" { expect(path.parent("/")).should_be(""); }
-    test "file_name" { expect(path.file_name("/home/joe/a.txt")).should_be("a.txt"); }
-    test "file_name trailing separator" { expect(path.file_name("a/b/")).should_be("b"); }
-    test "file_name single" { expect(path.file_name("a.txt")).should_be("a.txt"); }
-    test "file_name of root" { expect(path.file_name("/")).should_be(""); }
-    test "file_name back slash" { expect(path.file_name("dir\\file.bin")).should_be("file.bin"); }
-    test "extension" { expect(path.extension("archive.tar.gz")).should_be("gz"); }
-    test "extension none" { expect(path.extension("notes")).should_be(""); }
-    test "extension hidden file" { expect(path.extension(".profile")).should_be(""); }
-    test "extension trailing dot" { expect(path.extension("a.")).should_be(""); }
-    test "extension in directory with dot" { expect(path.extension("a.b/notes")).should_be(""); }
-    test "stem" { expect(path.stem("/x/archive.tar.gz")).should_be("archive.tar"); }
-    test "stem none" { expect(path.stem("notes")).should_be("notes"); }
-    test "stem hidden" { expect(path.stem(".profile")).should_be(".profile"); }
-    test "with_extension" { expect(u(path.with_extension("a/b.txt", "md"))).should_be("a/b.md"); }
-    test "with_extension adds" { expect(u(path.with_extension("a/b", "md"))).should_be("a/b.md"); }
-    test "with_extension removes" { expect(u(path.with_extension("a/b.txt", ""))).should_be("a/b"); }
-    test "with_extension no directory" { expect(path.with_extension("b.txt", "md")).should_be("b.md"); }
+    test "parent" {
+        expect(u(path.parent("/home/joe/a.txt"))).named("parent").should_be("/home/joe");
+        expect(u(path.parent("a/b/"))).named("parent trailing separator").should_be("a");
+        expect(u(path.parent("/a"))).named("parent of top level").should_be("/");
+        expect(path.parent("a.txt")).named("parent of single part").should_be("");
+        expect(path.parent("/")).named("parent of root").should_be("");
+    }
+    test "file_name" {
+        expect(path.file_name("/home/joe/a.txt")).named("file_name").should_be("a.txt");
+        expect(path.file_name("a/b/")).named("file_name trailing separator").should_be("b");
+        expect(path.file_name("a.txt")).named("file_name single").should_be("a.txt");
+        expect(path.file_name("/")).named("file_name of root").should_be("");
+        expect(path.file_name("dir\\file.bin")).named("file_name back slash").should_be("file.bin");
+    }
+    test "extension and stem" {
+        expect(path.extension("archive.tar.gz")).named("extension").should_be("gz");
+        expect(path.extension("notes")).named("extension none").should_be("");
+        expect(path.extension(".profile")).named("extension hidden file").should_be("");
+        expect(path.extension("a.")).named("extension trailing dot").should_be("");
+        expect(path.extension("a.b/notes")).named("extension in directory with dot").should_be("");
+        expect(path.stem("/x/archive.tar.gz")).named("stem").should_be("archive.tar");
+        expect(path.stem("notes")).named("stem none").should_be("notes");
+        expect(path.stem(".profile")).named("stem hidden").should_be(".profile");
+    }
+    test "with_extension" {
+        expect(u(path.with_extension("a/b.txt", "md"))).named("with_extension").should_be("a/b.md");
+        expect(u(path.with_extension("a/b", "md"))).named("with_extension adds").should_be("a/b.md");
+        expect(u(path.with_extension("a/b.txt", ""))).named("with_extension removes").should_be("a/b");
+        expect(path.with_extension("b.txt", "md")).named("with_extension no directory").should_be("b.md");
+    }
     test "with_extension root" { expect_throws<illegal_argument_exception>() { path.with_extension("/", "md"); }; }
 
     // ---- starts_with and relative_to
-    test "starts_with" { expect_true(path.starts_with("/a/b/c", "/a/b")); }
-    test "starts_with itself" { expect_true(path.starts_with("/a/b", "/a/b/")); }
-    test "starts_with partial name" { expect_false(path.starts_with("/a/bc", "/a/b")); }
-    test "starts_with other root" { expect_false(path.starts_with("a/b", "/a")); }
-    test "starts_with after normalize" { expect_true(path.starts_with("a/x/../b/c", "a/b")); }
-    test "starts_with dot" { expect_true(path.starts_with("a/b", ".")); }
-    test "relative_to below" { expect(u(path.relative_to("/a/b/c", "/a"))).should_be("b/c"); }
-    test "relative_to sideways" { expect(u(path.relative_to("/a/b", "/a/x/y"))).should_be("../../b"); }
-    test "relative_to same" { expect(path.relative_to("/a/b", "/a/b/")).should_be("."); }
-    test "relative_to relative paths" { expect(u(path.relative_to("src/lib/x.sharp", "src/bin"))).should_be("../lib/x.sharp"); }
-    test "relative_to from dot" { expect(u(path.relative_to("a/b", "."))).should_be("a/b"); }
+    test "starts_with" {
+        expect(path.starts_with("/a/b/c", "/a/b"), "starts_with");
+        expect(path.starts_with("/a/b", "/a/b/"), "starts_with itself");
+        expect_false(path.starts_with("/a/bc", "/a/b"), "starts_with partial name");
+        expect_false(path.starts_with("a/b", "/a"), "starts_with other root");
+        expect(path.starts_with("a/x/../b/c", "a/b"), "starts_with after normalize");
+        expect(path.starts_with("a/b", "."), "starts_with dot");
+    }
+    test "relative_to" {
+        expect(u(path.relative_to("/a/b/c", "/a"))).named("relative_to below").should_be("b/c");
+        expect(u(path.relative_to("/a/b", "/a/x/y"))).named("relative_to sideways").should_be("../../b");
+        expect(path.relative_to("/a/b", "/a/b/")).named("relative_to same").should_be(".");
+        expect(u(path.relative_to("src/lib/x.sharp", "src/bin"))).named("relative_to relative paths").should_be("../lib/x.sharp");
+        expect(u(path.relative_to("a/b", "."))).named("relative_to from dot").should_be("a/b");
+    }
     test "relative_to mixed roots" { expect_throws<illegal_argument_exception>() { path.relative_to("/a", "b"); }; }
     test "relative_to unknown way back" { expect_throws<illegal_argument_exception>() { path.relative_to("a", "../b"); }; }
 

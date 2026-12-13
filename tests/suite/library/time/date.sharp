@@ -36,82 +36,92 @@ tests "suite.library.time.date" {
     }
 
     // ---- fields
-    test "year" { expect(d.year()).should_be(2024); }
-    test "month_value" { expect(d.month_value()).should_be(2); }
-    test "day" { expect(d.day()).should_be(29); }
-    test "month_of_year name" { expect(d.month_of_year().name()).should_be("February"); }
-    test "quarter of February" { expect(d.quarter()).should_be(1); }
-    test "quarter of October" { expect(date.of(2024, 10, 1).quarter()).should_be(4); }
+    test "fields" {
+        expect(d.year()).named("year").should_be(2024);
+        expect(d.month_value()).named("month_value").should_be(2);
+        expect(d.day()).named("day").should_be(29);
+        expect(d.month_of_year().name()).named("month_of_year name").should_be("February");
+        expect(d.quarter()).named("quarter of February").should_be(1);
+        expect(date.of(2024, 10, 1).quarter()).named("quarter of October").should_be(4);
+    }
     test "of_month" { expect(text(date.of_month(2024, month.march, 5))).should_be("2024-03-05"); }
 
     // ---- leap years: divisible by 4, except centuries, unless divisible by 400
-    test "2024 is a leap year" { expect_true(date.is_leap_year(2024)); }
-    test "2000 is a leap year" { expect_true(date.is_leap_year(2000)); }
-    test "1600 is a leap year" { expect_true(date.is_leap_year(1600)); }
-    test "2400 is a leap year" { expect_true(date.is_leap_year(2400)); }
-    test "year 0 is a leap year" { expect_true(date.is_leap_year(0)); }
-    test "year -4 is a leap year" { expect_true(date.is_leap_year(0 - 4)); }
-    test "1900 is not a leap year" { expect_false(date.is_leap_year(1900)); }
-    test "2100 is not a leap year" { expect_false(date.is_leap_year(2100)); }
-    test "1700 is not a leap year" { expect_false(date.is_leap_year(1700)); }
-    test "2023 is not a leap year" { expect_false(date.is_leap_year(2023)); }
-    test "year 1 is not a leap year" { expect_false(date.is_leap_year(1)); }
-    test "year -1 is not a leap year" { expect_false(date.is_leap_year(0 - 1)); }
-    test "is_leap_year() on a date" { expect_true(d.is_leap_year()); }
-    test "is_leap_year() on a 1900 date" { expect_false(date.of(1900, 6, 1).is_leap_year()); }
+    test "leap years" {
+        expect(date.is_leap_year(2024), "2024 is a leap year");
+        expect(date.is_leap_year(2000), "2000 is a leap year");
+        expect(date.is_leap_year(1600), "1600 is a leap year");
+        expect(date.is_leap_year(2400), "2400 is a leap year");
+        expect(date.is_leap_year(0), "year 0 is a leap year");
+        expect(date.is_leap_year(0 - 4), "year -4 is a leap year");
+        expect(!(date.is_leap_year(1900)), "1900 is not a leap year");
+        expect(!(date.is_leap_year(2100)), "2100 is not a leap year");
+        expect(!(date.is_leap_year(1700)), "1700 is not a leap year");
+        expect(!(date.is_leap_year(2023)), "2023 is not a leap year");
+        expect(!(date.is_leap_year(1)), "year 1 is not a leap year");
+        expect(!(date.is_leap_year(0 - 1)), "year -1 is not a leap year");
+        expect(d.is_leap_year(), "is_leap_year() on a date");
+        expect(!(date.of(1900, 6, 1).is_leap_year()), "is_leap_year() on a 1900 date");
+    }
 
     // ---- lengths
-    test "days in February 2024" { expect(date.days_in_month(2024, 2)).should_be(29); }
-    test "days in February 2023" { expect(date.days_in_month(2023, 2)).should_be(28); }
-    test "days in February 1900" { expect(date.days_in_month(1900, 2)).should_be(28); }
-    test "days in February 2000" { expect(date.days_in_month(2000, 2)).should_be(29); }
-    test "days in January" { expect(date.days_in_month(2023, 1)).should_be(31); }
-    test "days in April" { expect(date.days_in_month(2023, 4)).should_be(30); }
-    test "days in June" { expect(date.days_in_month(2023, 6)).should_be(30); }
-    test "days in September" { expect(date.days_in_month(2023, 9)).should_be(30); }
-    test "days in November" { expect(date.days_in_month(2023, 11)).should_be(30); }
-    test "days in December" { expect(date.days_in_month(2023, 12)).should_be(31); }
+    test "days in each month" {
+        expect(date.days_in_month(2024, 2)).named("days in February 2024").should_be(29);
+        expect(date.days_in_month(2023, 2)).named("days in February 2023").should_be(28);
+        expect(date.days_in_month(1900, 2)).named("days in February 1900").should_be(28);
+        expect(date.days_in_month(2000, 2)).named("days in February 2000").should_be(29);
+        expect(date.days_in_month(2023, 1)).named("days in January").should_be(31);
+        expect(date.days_in_month(2023, 4)).named("days in April").should_be(30);
+        expect(date.days_in_month(2023, 6)).named("days in June").should_be(30);
+        expect(date.days_in_month(2023, 9)).named("days in September").should_be(30);
+        expect(date.days_in_month(2023, 11)).named("days in November").should_be(30);
+        expect(date.days_in_month(2023, 12)).named("days in December").should_be(31);
+    }
     test "length_of_month" { expect(d.length_of_month()).should_be(29); }
     test "days in 2024" { expect(date.days_in_year(2024)).should_be(366); }
     test "days in 2023" { expect(date.days_in_year(2023)).should_be(365); }
     test "length_of_year" { expect(d.length_of_year()).should_be(366); }
 
     // ---- epoch day: 1970-01-01 is day 0
-    test "1970-01-01" { expect(epoch_day_of(1970, 1, 1)).should_be(0); }
-    test "1970-01-02" { expect(epoch_day_of(1970, 1, 2)).should_be(1); }
-    test "1969-12-31" { expect(epoch_day_of(1969, 12, 31)).should_be(0 - 1); }
-    test "2000-01-01" { expect(epoch_day_of(2000, 1, 1)).should_be(10957); }
-    test "1999-12-31" { expect(epoch_day_of(1999, 12, 31)).should_be(10956); }
-    test "2024-02-29" { expect(epoch_day_of(2024, 2, 29)).should_be(19782); }
-    test "2026-11-12" { expect(epoch_day_of(2026, 11, 12)).should_be(20769); }
-    test "2038-01-19 (32-bit time_t ends)" { expect(epoch_day_of(2038, 1, 19)).should_be(24855); }
-    test "2100-03-01" { expect(epoch_day_of(2100, 3, 1)).should_be(47541); }
-    test "2400-02-29" { expect(epoch_day_of(2400, 2, 29)).should_be(157113); }
-    test "9999-12-31" { expect(epoch_day_of(9999, 12, 31)).should_be(2932896); }
-    test "1969-07-20 (moon landing)" { expect(epoch_day_of(1969, 7, 20)).should_be(0 - 165); }
-    test "1945-05-08" { expect(epoch_day_of(1945, 5, 8)).should_be(0 - 9004); }
-    test "1900-01-01" { expect(epoch_day_of(1900, 1, 1)).should_be(0 - 25567); }
-    test "1600-01-01" { expect(epoch_day_of(1600, 1, 1)).should_be(0 - 135140); }
-    test "1582-10-15 (first Gregorian day)" { expect(epoch_day_of(1582, 10, 15)).should_be(0 - 141427); }
-    test "0001-01-01" { expect(epoch_day_of(1, 1, 1)).should_be(0 - 719162); }
-    test "0000-03-01 (the algorithm's day zero)" { expect(epoch_day_of(0, 3, 1)).should_be(0 - 719468); }
+    test "epoch days of known dates" {
+        expect(epoch_day_of(1970, 1, 1)).named("1970-01-01").should_be(0);
+        expect(epoch_day_of(1970, 1, 2)).named("1970-01-02").should_be(1);
+        expect(epoch_day_of(1969, 12, 31)).named("1969-12-31").should_be(0 - 1);
+        expect(epoch_day_of(2000, 1, 1)).named("2000-01-01").should_be(10957);
+        expect(epoch_day_of(1999, 12, 31)).named("1999-12-31").should_be(10956);
+        expect(epoch_day_of(2024, 2, 29)).named("2024-02-29").should_be(19782);
+        expect(epoch_day_of(2026, 11, 12)).named("2026-11-12").should_be(20769);
+        expect(epoch_day_of(2038, 1, 19)).named("2038-01-19 (32-bit time_t ends)").should_be(24855);
+        expect(epoch_day_of(2100, 3, 1)).named("2100-03-01").should_be(47541);
+        expect(epoch_day_of(2400, 2, 29)).named("2400-02-29").should_be(157113);
+        expect(epoch_day_of(9999, 12, 31)).named("9999-12-31").should_be(2932896);
+        expect(epoch_day_of(1969, 7, 20)).named("1969-07-20 (moon landing)").should_be(0 - 165);
+        expect(epoch_day_of(1945, 5, 8)).named("1945-05-08").should_be(0 - 9004);
+        expect(epoch_day_of(1900, 1, 1)).named("1900-01-01").should_be(0 - 25567);
+        expect(epoch_day_of(1600, 1, 1)).named("1600-01-01").should_be(0 - 135140);
+        expect(epoch_day_of(1582, 10, 15)).named("1582-10-15 (first Gregorian day)").should_be(0 - 141427);
+        expect(epoch_day_of(1, 1, 1)).named("0001-01-01").should_be(0 - 719162);
+        expect(epoch_day_of(0, 3, 1)).named("0000-03-01 (the algorithm's day zero)").should_be(0 - 719468);
+    }
     test "the epoch constant" { expect(date.epoch.to_epoch_day()).should_be(0); }
 
     // ---- and back
-    test "of_epoch_day(0)" { expect(text(date.of_epoch_day(0))).should_be("1970-01-01"); }
-    test "of_epoch_day(-1)" { expect(text(date.of_epoch_day(0 - 1))).should_be("1969-12-31"); }
-    test "of_epoch_day(10957)" { expect(text(date.of_epoch_day(10957))).should_be("2000-01-01"); }
-    test "of_epoch_day(19782)" { expect(text(date.of_epoch_day(19782))).should_be("2024-02-29"); }
-    test "of_epoch_day(19783)" { expect(text(date.of_epoch_day(19783))).should_be("2024-03-01"); }
-    test "of_epoch_day(24855)" { expect(text(date.of_epoch_day(24855))).should_be("2038-01-19"); }
-    test "of_epoch_day(47541)" { expect(text(date.of_epoch_day(47541))).should_be("2100-03-01"); }
-    test "of_epoch_day(2932896)" { expect(text(date.of_epoch_day(2932896))).should_be("9999-12-31"); }
-    test "of_epoch_day(-25567)" { expect(text(date.of_epoch_day(0 - 25567))).should_be("1900-01-01"); }
-    test "of_epoch_day(-141427)" { expect(text(date.of_epoch_day(0 - 141427))).should_be("1582-10-15"); }
-    test "of_epoch_day(-719162)" { expect(text(date.of_epoch_day(0 - 719162))).should_be("0001-01-01"); }
-    test "of_epoch_day(-719163)" { expect(text(date.of_epoch_day(0 - 719163))).should_be("0000-12-31"); }
-    test "of_epoch_day(-719468)" { expect(text(date.of_epoch_day(0 - 719468))).should_be("0000-03-01"); }
-    test "of_epoch_day(-719469)" { expect(text(date.of_epoch_day(0 - 719469))).should_be("0000-02-29"); }
+    test "dates of known epoch days" {
+        expect(text(date.of_epoch_day(0))).named("of_epoch_day(0)").should_be("1970-01-01");
+        expect(text(date.of_epoch_day(0 - 1))).named("of_epoch_day(-1)").should_be("1969-12-31");
+        expect(text(date.of_epoch_day(10957))).named("of_epoch_day(10957)").should_be("2000-01-01");
+        expect(text(date.of_epoch_day(19782))).named("of_epoch_day(19782)").should_be("2024-02-29");
+        expect(text(date.of_epoch_day(19783))).named("of_epoch_day(19783)").should_be("2024-03-01");
+        expect(text(date.of_epoch_day(24855))).named("of_epoch_day(24855)").should_be("2038-01-19");
+        expect(text(date.of_epoch_day(47541))).named("of_epoch_day(47541)").should_be("2100-03-01");
+        expect(text(date.of_epoch_day(2932896))).named("of_epoch_day(2932896)").should_be("9999-12-31");
+        expect(text(date.of_epoch_day(0 - 25567))).named("of_epoch_day(-25567)").should_be("1900-01-01");
+        expect(text(date.of_epoch_day(0 - 141427))).named("of_epoch_day(-141427)").should_be("1582-10-15");
+        expect(text(date.of_epoch_day(0 - 719162))).named("of_epoch_day(-719162)").should_be("0001-01-01");
+        expect(text(date.of_epoch_day(0 - 719163))).named("of_epoch_day(-719163)").should_be("0000-12-31");
+        expect(text(date.of_epoch_day(0 - 719468))).named("of_epoch_day(-719468)").should_be("0000-03-01");
+        expect(text(date.of_epoch_day(0 - 719469))).named("of_epoch_day(-719469)").should_be("0000-02-29");
+    }
 
     // round trip over every day of four centuries around the epoch would be slow in the
     // interpreter; every 97th day from 1583 to 2400 covers all months and weekdays
@@ -130,91 +140,107 @@ tests "suite.library.time.date" {
     }
 
     // consecutive days never skip or repeat: walk across 1900 (not leap) and 2000 (leap)
-    test "1900-02-27 + 1" { expect(text(date.of(1900, 2, 27).plus_days(1))).should_be("1900-02-28"); }
-    test "1900-02-27 + 2 (no leap day in 1900)" { expect(text(date.of(1900, 2, 27).plus_days(2))).should_be("1900-03-01"); }
-    test "2000-02-27 + 2 (leap day in 2000)" { expect(text(date.of(2000, 2, 27).plus_days(2))).should_be("2000-02-29"); }
-    test "2000-02-27 + 3" { expect(text(date.of(2000, 2, 27).plus_days(3))).should_be("2000-03-01"); }
+    test "consecutive days across February 1900 and 2000" {
+        expect(text(date.of(1900, 2, 27).plus_days(1))).named("1900-02-27 + 1").should_be("1900-02-28");
+        expect(text(date.of(1900, 2, 27).plus_days(2))).named("1900-02-27 + 2 (no leap day in 1900)").should_be("1900-03-01");
+        expect(text(date.of(2000, 2, 27).plus_days(2))).named("2000-02-27 + 2 (leap day in 2000)").should_be("2000-02-29");
+        expect(text(date.of(2000, 2, 27).plus_days(3))).named("2000-02-27 + 3").should_be("2000-03-01");
+    }
 
     // ---- day of week (1 = Monday .. 7 = Sunday)
-    test "1970-01-01 was a Thursday" { expect(weekday_of(1970, 1, 1)).should_be(4); }
-    test "2000-01-01 was a Saturday" { expect(weekday_of(2000, 1, 1)).should_be(6); }
-    test "2024-02-29 was a Thursday" { expect(weekday_of(2024, 2, 29)).should_be(4); }
-    test "1969-12-31 was a Wednesday" { expect(weekday_of(1969, 12, 31)).should_be(3); }
-    test "1969-07-20 was a Sunday" { expect(weekday_of(1969, 7, 20)).should_be(7); }
-    test "2001-09-11 was a Tuesday" { expect(weekday_of(2001, 9, 11)).should_be(2); }
-    test "1945-05-08 was a Tuesday" { expect(weekday_of(1945, 5, 8)).should_be(2); }
-    test "1900-01-01 was a Monday" { expect(weekday_of(1900, 1, 1)).should_be(1); }
-    test "1600-01-01 was a Saturday" { expect(weekday_of(1600, 1, 1)).should_be(6); }
-    test "1582-10-15 was a Friday" { expect(weekday_of(1582, 10, 15)).should_be(5); }
-    test "0001-01-01 is a Monday (proleptic)" { expect(weekday_of(1, 1, 1)).should_be(1); }
-    test "2038-01-19 is a Tuesday" { expect(weekday_of(2038, 1, 19)).should_be(2); }
-    test "2100-03-01 is a Monday" { expect(weekday_of(2100, 3, 1)).should_be(1); }
-    test "9999-12-31 is a Friday" { expect(weekday_of(9999, 12, 31)).should_be(5); }
+    test "weekdays of known dates" {
+        expect(weekday_of(1970, 1, 1)).named("1970-01-01 was a Thursday").should_be(4);
+        expect(weekday_of(2000, 1, 1)).named("2000-01-01 was a Saturday").should_be(6);
+        expect(weekday_of(2024, 2, 29)).named("2024-02-29 was a Thursday").should_be(4);
+        expect(weekday_of(1969, 12, 31)).named("1969-12-31 was a Wednesday").should_be(3);
+        expect(weekday_of(1969, 7, 20)).named("1969-07-20 was a Sunday").should_be(7);
+        expect(weekday_of(2001, 9, 11)).named("2001-09-11 was a Tuesday").should_be(2);
+        expect(weekday_of(1945, 5, 8)).named("1945-05-08 was a Tuesday").should_be(2);
+        expect(weekday_of(1900, 1, 1)).named("1900-01-01 was a Monday").should_be(1);
+        expect(weekday_of(1600, 1, 1)).named("1600-01-01 was a Saturday").should_be(6);
+        expect(weekday_of(1582, 10, 15)).named("1582-10-15 was a Friday").should_be(5);
+        expect(weekday_of(1, 1, 1)).named("0001-01-01 is a Monday (proleptic)").should_be(1);
+        expect(weekday_of(2038, 1, 19)).named("2038-01-19 is a Tuesday").should_be(2);
+        expect(weekday_of(2100, 3, 1)).named("2100-03-01 is a Monday").should_be(1);
+        expect(weekday_of(9999, 12, 31)).named("9999-12-31 is a Friday").should_be(5);
+    }
     test "day_of_week() gives the shared object" { expect_true(d.day_of_week() == day_of_week.thursday); }
     test "day_of_week().name()" { expect(d.day_of_week().name()).should_be("Thursday"); }
 
     // ---- day of year
-    test "1 January" { expect(date.of(2023, 1, 1).day_of_year()).should_be(1); }
-    test "1 February" { expect(date.of(2023, 2, 1).day_of_year()).should_be(32); }
-    test "1 March 2023" { expect(date.of(2023, 3, 1).day_of_year()).should_be(60); }
-    test "1 March 2024" { expect(date.of(2024, 3, 1).day_of_year()).should_be(61); }
-    test "29 February 2024" { expect(d.day_of_year()).should_be(60); }
-    test "31 December 2023" { expect(date.of(2023, 12, 31).day_of_year()).should_be(365); }
-    test "31 December 2024" { expect(date.of(2024, 12, 31).day_of_year()).should_be(366); }
-    test "12 November 2026" { expect(date.of(2026, 11, 12).day_of_year()).should_be(316); }
-    test "of_year_day(2024, 60)" { expect(text(date.of_year_day(2024, 60))).should_be("2024-02-29"); }
-    test "of_year_day(2023, 60)" { expect(text(date.of_year_day(2023, 60))).should_be("2023-03-01"); }
-    test "of_year_day(2024, 366)" { expect(text(date.of_year_day(2024, 366))).should_be("2024-12-31"); }
-    test "of_year_day(2023, 1)" { expect(text(date.of_year_day(2023, 1))).should_be("2023-01-01"); }
+    test "day of year of known dates" {
+        expect(date.of(2023, 1, 1).day_of_year()).named("1 January").should_be(1);
+        expect(date.of(2023, 2, 1).day_of_year()).named("1 February").should_be(32);
+        expect(date.of(2023, 3, 1).day_of_year()).named("1 March 2023").should_be(60);
+        expect(date.of(2024, 3, 1).day_of_year()).named("1 March 2024").should_be(61);
+        expect(d.day_of_year()).named("29 February 2024").should_be(60);
+        expect(date.of(2023, 12, 31).day_of_year()).named("31 December 2023").should_be(365);
+        expect(date.of(2024, 12, 31).day_of_year()).named("31 December 2024").should_be(366);
+        expect(date.of(2026, 11, 12).day_of_year()).named("12 November 2026").should_be(316);
+    }
+    test "dates from a day of the year" {
+        expect(text(date.of_year_day(2024, 60))).named("of_year_day(2024, 60)").should_be("2024-02-29");
+        expect(text(date.of_year_day(2023, 60))).named("of_year_day(2023, 60)").should_be("2023-03-01");
+        expect(text(date.of_year_day(2024, 366))).named("of_year_day(2024, 366)").should_be("2024-12-31");
+        expect(text(date.of_year_day(2023, 1))).named("of_year_day(2023, 1)").should_be("2023-01-01");
+    }
 
     // ---- ISO week numbers
-    test "2024-02-29 week" { expect(d.iso_week()).should_be(9); }
-    test "2026-11-12 week" { expect(date.of(2026, 11, 12).iso_week()).should_be(46); }
-    test "2021-01-03 is in week 53" { expect(date.of(2021, 1, 3).iso_week()).should_be(53); }
-    test "...of 2020" { expect(date.of(2021, 1, 3).iso_week_year()).should_be(2020); }
-    test "2021-01-04 is in week 1" { expect(date.of(2021, 1, 4).iso_week()).should_be(1); }
-    test "...of 2021" { expect(date.of(2021, 1, 4).iso_week_year()).should_be(2021); }
-    test "2024-12-30 is in week 1" { expect(date.of(2024, 12, 30).iso_week()).should_be(1); }
-    test "...of 2025" { expect(date.of(2024, 12, 30).iso_week_year()).should_be(2025); }
-    test "2020-12-31 is in week 53" { expect(date.of(2020, 12, 31).iso_week()).should_be(53); }
-    test "2016-01-01 is in week 53" { expect(date.of(2016, 1, 1).iso_week()).should_be(53); }
-    test "...of 2015" { expect(date.of(2016, 1, 1).iso_week_year()).should_be(2015); }
-    test "2018-12-31 is in week 1" { expect(date.of(2018, 12, 31).iso_week()).should_be(1); }
-    test "...of 2019" { expect(date.of(2018, 12, 31).iso_week_year()).should_be(2019); }
-    test "2010-01-03 is in week 53" { expect(date.of(2010, 1, 3).iso_week()).should_be(53); }
-    test "2008-12-29 is in week 1" { expect(date.of(2008, 12, 29).iso_week()).should_be(1); }
-    test "2005-01-01 is in week 53" { expect(date.of(2005, 1, 1).iso_week()).should_be(53); }
-    test "...of 2004" { expect(date.of(2005, 1, 1).iso_week_year()).should_be(2004); }
-    test "2005-12-31 is in week 52" { expect(date.of(2005, 12, 31).iso_week()).should_be(52); }
-    test "2007-01-01 is in week 1" { expect(date.of(2007, 1, 1).iso_week()).should_be(1); }
-    test "2000-01-01 is in week 52" { expect(date.of(2000, 1, 1).iso_week()).should_be(52); }
-    test "...of 1999" { expect(date.of(2000, 1, 1).iso_week_year()).should_be(1999); }
-    test "1969-12-31 is in week 1 of 1970" { expect(date.of(1969, 12, 31).iso_week_year()).should_be(1970); }
-    test "2020 has 53 weeks" { expect(date.iso_weeks_in_year(2020)).should_be(53); }
-    test "2015 has 53 weeks" { expect(date.iso_weeks_in_year(2015)).should_be(53); }
-    test "2004 has 53 weeks" { expect(date.iso_weeks_in_year(2004)).should_be(53); }
-    test "2026 has 53 weeks" { expect(date.iso_weeks_in_year(2026)).should_be(53); }
-    test "2024 has 52 weeks" { expect(date.iso_weeks_in_year(2024)).should_be(52); }
-    test "2021 has 52 weeks" { expect(date.iso_weeks_in_year(2021)).should_be(52); }
+    test "ISO weeks of known dates" {
+        expect(d.iso_week()).named("2024-02-29 week").should_be(9);
+        expect(date.of(2026, 11, 12).iso_week()).named("2026-11-12 week").should_be(46);
+        expect(date.of(2021, 1, 3).iso_week()).named("2021-01-03 is in week 53").should_be(53);
+        expect(date.of(2021, 1, 3).iso_week_year()).named("...of 2020").should_be(2020);
+        expect(date.of(2021, 1, 4).iso_week()).named("2021-01-04 is in week 1").should_be(1);
+        expect(date.of(2021, 1, 4).iso_week_year()).named("...of 2021").should_be(2021);
+        expect(date.of(2024, 12, 30).iso_week()).named("2024-12-30 is in week 1").should_be(1);
+        expect(date.of(2024, 12, 30).iso_week_year()).named("...of 2025").should_be(2025);
+        expect(date.of(2020, 12, 31).iso_week()).named("2020-12-31 is in week 53").should_be(53);
+        expect(date.of(2016, 1, 1).iso_week()).named("2016-01-01 is in week 53").should_be(53);
+        expect(date.of(2016, 1, 1).iso_week_year()).named("...of 2015").should_be(2015);
+        expect(date.of(2018, 12, 31).iso_week()).named("2018-12-31 is in week 1").should_be(1);
+        expect(date.of(2018, 12, 31).iso_week_year()).named("...of 2019").should_be(2019);
+        expect(date.of(2010, 1, 3).iso_week()).named("2010-01-03 is in week 53").should_be(53);
+        expect(date.of(2008, 12, 29).iso_week()).named("2008-12-29 is in week 1").should_be(1);
+        expect(date.of(2005, 1, 1).iso_week()).named("2005-01-01 is in week 53").should_be(53);
+        expect(date.of(2005, 1, 1).iso_week_year()).named("...of 2004").should_be(2004);
+        expect(date.of(2005, 12, 31).iso_week()).named("2005-12-31 is in week 52").should_be(52);
+        expect(date.of(2007, 1, 1).iso_week()).named("2007-01-01 is in week 1").should_be(1);
+        expect(date.of(2000, 1, 1).iso_week()).named("2000-01-01 is in week 52").should_be(52);
+        expect(date.of(2000, 1, 1).iso_week_year()).named("...of 1999").should_be(1999);
+        expect(date.of(1969, 12, 31).iso_week_year()).named("1969-12-31 is in week 1 of 1970").should_be(1970);
+    }
+    test "weeks in a year" {
+        expect(date.iso_weeks_in_year(2020)).named("2020 has 53 weeks").should_be(53);
+        expect(date.iso_weeks_in_year(2015)).named("2015 has 53 weeks").should_be(53);
+        expect(date.iso_weeks_in_year(2004)).named("2004 has 53 weeks").should_be(53);
+        expect(date.iso_weeks_in_year(2026)).named("2026 has 53 weeks").should_be(53);
+        expect(date.iso_weeks_in_year(2024)).named("2024 has 52 weeks").should_be(52);
+        expect(date.iso_weeks_in_year(2021)).named("2021 has 52 weeks").should_be(52);
+    }
 
     // ---- text
-    test "to_string" { expect(text(d)).should_be("2024-02-29"); }
-    test "padding" { expect(text(date.of(33, 4, 3))).should_be("0033-04-03"); }
-    test "year 0" { expect(text(date.of(0, 1, 1))).should_be("0000-01-01"); }
-    test "negative year" { expect(text(date.of(0 - 44, 3, 15))).should_be("-0044-03-15"); }
-    test "five digit year" { expect(text(date.of(12345, 1, 1))).should_be("+12345-01-01"); }
-    test "largest date" { expect(text(date.of(999999, 12, 31))).should_be("+999999-12-31"); }
-    test "smallest date" { expect(text(date.of(0 - 999999, 1, 1))).should_be("-999999-01-01"); }
-    test "interpolation" { expect("on $d").should_be("on 2024-02-29"); }
+    test "text of dates" {
+        expect(text(d)).named("to_string").should_be("2024-02-29");
+        expect(text(date.of(33, 4, 3))).named("padding").should_be("0033-04-03");
+        expect(text(date.of(0, 1, 1))).named("year 0").should_be("0000-01-01");
+        expect(text(date.of(0 - 44, 3, 15))).named("negative year").should_be("-0044-03-15");
+        expect(text(date.of(12345, 1, 1))).named("five digit year").should_be("+12345-01-01");
+        expect(text(date.of(999999, 12, 31))).named("largest date").should_be("+999999-12-31");
+        expect(text(date.of(0 - 999999, 1, 1))).named("smallest date").should_be("-999999-01-01");
+        expect("on $d").named("interpolation").should_be("on 2024-02-29");
+    }
 
     // ---- parsing
-    test "parse" { expect(text(date.parse("2024-02-29"))).should_be("2024-02-29"); }
-    test "parse year" { expect(date.parse("1999-12-31").year()).should_be(1999); }
-    test "parse month" { expect(date.parse("1999-12-31").month_value()).should_be(12); }
-    test "parse day" { expect(date.parse("1999-12-31").day()).should_be(31); }
-    test "parse negative year" { expect(date.parse("-0044-03-15").year()).should_be(0 - 44); }
-    test "parse signed long year" { expect(date.parse("+12345-01-01").year()).should_be(12345); }
-    test "format -> parse round trip" { expect(text(date.parse(text(date.of(1582, 10, 15))))).should_be("1582-10-15"); }
+    test "parsing dates" {
+        expect(text(date.parse("2024-02-29"))).named("parse").should_be("2024-02-29");
+        expect(date.parse("1999-12-31").year()).named("parse year").should_be(1999);
+        expect(date.parse("1999-12-31").month_value()).named("parse month").should_be(12);
+        expect(date.parse("1999-12-31").day()).named("parse day").should_be(31);
+        expect(date.parse("-0044-03-15").year()).named("parse negative year").should_be(0 - 44);
+        expect(date.parse("+12345-01-01").year()).named("parse signed long year").should_be(12345);
+        expect(text(date.parse(text(date.of(1582, 10, 15))))).named("format -> parse round trip").should_be("1582-10-15");
+    }
     test "parse rejects 29 February 2023" { expect_throws<date_time_exception>() { date.parse("2023-02-29"); }; }
     test "parse rejects month 13" { expect_throws<date_time_exception>() { date.parse("2024-13-01"); }; }
     test "parse rejects day 0" { expect_throws<date_time_exception>() { date.parse("2024-01-00"); }; }
@@ -261,22 +287,24 @@ tests "suite.library.time.date" {
     test "date_time_exception is an exception" { expect_throws<exception>() { date.of(2024, 0, 1); }; }
 
     // ---- comparing
-    test "== with equal fields" { expect_true(a == d); }
-    test "== with different fields" { expect_false(a == b); }
-    test "!=" { expect_true(a != b); }
-    test "!= with equal fields" { expect_false(a != d); }
-    test "<" { expect_true(a < b); }
-    test "< the other way" { expect_false(b < a); }
-    test "<= equal" { expect_true(a <= d); }
-    test ">" { expect_true(b > a); }
-    test ">= equal" { expect_true(a >= d); }
-    test ">= smaller" { expect_false(a >= b); }
-    test "compare_to less" { expect(a.compare_to(b)).should_be(0 - 1); }
-    test "compare_to equal" { expect(a.compare_to(d)).should_be(0); }
-    test "compare_to greater" { expect(b.compare_to(a)).should_be(1); }
-    test "is_before" { expect_true(a.is_before(b)); }
-    test "is_after" { expect_true(b.is_after(a)); }
-    test "year decides before month" { expect_true(date.of(2023, 12, 31) < date.of(2024, 1, 1)); }
-    test "negative years order correctly" { expect_true(date.of(0 - 100, 1, 1) < date.of(0 - 99, 1, 1)); }
-    test "equal dates have equal hashes" { expect_true(a.hash_code() == d.hash_code()); }
+    test "comparing two dates" {
+        expect(a == d, "== with equal fields");
+        expect(!(a == b), "== with different fields");
+        expect(a != b, "!=");
+        expect(!(a != d), "!= with equal fields");
+        expect(a < b, "<");
+        expect(!(b < a), "< the other way");
+        expect(a <= d, "<= equal");
+        expect(b > a, ">");
+        expect(a >= d, ">= equal");
+        expect(!(a >= b), ">= smaller");
+        expect(a.compare_to(b)).named("compare_to less").should_be(0 - 1);
+        expect(a.compare_to(d)).named("compare_to equal").should_be(0);
+        expect(b.compare_to(a)).named("compare_to greater").should_be(1);
+        expect(a.is_before(b), "is_before");
+        expect(b.is_after(a), "is_after");
+        expect(date.of(2023, 12, 31) < date.of(2024, 1, 1), "year decides before month");
+        expect(date.of(0 - 100, 1, 1) < date.of(0 - 99, 1, 1), "negative years order correctly");
+        expect(a.hash_code() == d.hash_code(), "equal dates have equal hashes");
+    }
 }
