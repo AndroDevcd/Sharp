@@ -8,12 +8,14 @@
 # The runner is Ubuntu 24.04 on purpose: the same release, g++ 13 and Python 3.12 as the WSL the scripts are developed in.
 # The Windows half, the suite four ways, ARM under qemu and the GUI library are not run here (doc/TESTING.md: the tiers).
 # A newer push to the same branch cancels the run of the older one.
+#
+# ON PUSHES ONLY, not on pull requests too: a pull request shows (and the ruleset of master requires) the "Short tests"
+# check of its head commit, which the push already made - a pull_request trigger would run the same tests a second time.
+# (A pull request from a fork would get no run this way; there are no forks pushing here.)
 name: tests
 
 on:
   push:
-    branches: [ develop, master ]
-  pull_request:
     branches: [ develop, master ]
   workflow_dispatch:
 
