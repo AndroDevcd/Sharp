@@ -25,6 +25,9 @@ not know the language: what can be done now, or what behaves differently.
         * The site's Packages page is two screens: a front page that says what the index is, how many packages it holds and how to list
           one, with a single "Browse packages" button; and the browse screen (#browse) with the search box, the letters with an "All"
           button, and the list, where every row carries its `hone install` line with a copy button and a tag can be clicked to search for it.
+    # Compiler
+        * settings.json's `description`, `tags` and `license` (a package's line in the index) are known settings: sharpc no longer warns
+          that each is unknown and ignored when it builds a package.
 
 ##### Version 0.7.6 (December 13, 2026)
     # Tools
