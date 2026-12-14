@@ -41,6 +41,20 @@ folders; not in git).
 9. **A module-level `const` copying another class's `static const` object is null at run time** (static consts are
    initialised later; a static call or an enum member is fine). `pdf/repro_const_order/src/a_globals.sharp:8`.
 
+## Found by wave 2 (sanitize, mdns, circuit; 2026-12-14)
+
+- **std.net dns_message: a name read from the wire cannot be written back.** The reader escapes a space as `\032` (and
+  `\.`, `\\`), the writer writes labels as raw bytes, so a read name grows a backslash per round. `write_name` should
+  undo the escapes. `mdns/repro_name_roundtrip/roundtrip.sharp:17`.
+- **A package that says `"sharp": "0.7.7"` cannot be built by 0.7.6 even with `-stdlib` of the next library**: the
+  version check reads the compiler's number. A development install, or a `-stdlib`-aware check, would let an author
+  build against the next library before it is released.
+- **hone refuses a settings.json with a UTF-8 byte order mark** ("not JSON ... character with code 239"); Windows
+  editors and `Set-Content -Encoding utf8` write one. hone should skip it.
+- hone's author flow: `hone add` needs settings.json to exist first (HONE.md does not say); no `hone add` form for a
+  linked unpublished package; a package named only in settings.json builds without a lock entry.
+- Findings #2 (ternary of literals) and #19 (`expect_true(cond, why)` guessed) were hit again.
+
 ## Fix next: the word pattern the library itself uses is punished
 
 10. **W1001 "function and class share a name" fires on the trailing-block word pattern** (`event { }` and class
