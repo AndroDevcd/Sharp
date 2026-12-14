@@ -7,7 +7,6 @@
 //
 
 #include "interrupt_internal.h"
-#include "../memory/heap.h"
 
 //
 // gc_explicit(): ask the collector to run. It is only a request - it runs at the
@@ -25,6 +24,12 @@ void op_gc_sleep(Int interrupt) {
 // gc_wakeup(): let the collector run on its own again.
 void op_gc_wakeup(Int interrupt) {
     wake_gc();
+}
+
+// gc_explicit_one_thread(): gc_explicit, marked by this thread alone however large the heap
+// (gc.collect(false); memory/tracing_collector.cpp, PARALLEL MARKING).
+void op_gc_explicit_one_thread(Int interrupt) {
+    tgc_request_on_one_thread();
 }
 
 // gc_young(): ask for a minor collection, in either mode. Like gc_explicit it
@@ -59,10 +64,10 @@ void op_memory_limit(Int interrupt) {
     registers[CMT].i = gc.memoryLimit;
 }
 
-// memory(): how many managed bytes are in use now, into CMT. (Not the credit this thread has counted
-// and not handed out yet: what it made itself reads to the few KB - memory/heap.cpp, CREDIT.)
+// memory(): how many managed bytes are in use now, into CMT. (Not the credit threads have counted and
+// not handed out yet: what was made reads to the few KB, as without credit - memory/heap.cpp, CREDIT.)
 void op_memory(Int interrupt) {
-    uInt inUse = gc.managedBytes, credit = heap_unused_credit();
+    uInt inUse = gc.managedBytes, credit = tgc_unused_credit();
     registers[CMT].i = inUse > credit ? inUse - credit : 0;
 }
 

@@ -272,18 +272,14 @@ void init_struct(heap_cache *cache) {
     drop_lists(cache);
     cache->ownCount = 0;
     cache->ownTakenCount = 0;
-    cache->credit = 0;
-}
-
-size_t heap_unused_credit() {
-    sharp_thread *self = thread_self;
-    return self != nullptr ? self->heap.credit : 0;
+    cache->credit.store(0, std::memory_order_relaxed);
 }
 
 /** what is left of a thread's credit is no longer counted as in use */
 static void return_credit(heap_cache *cache) {
-    if(cache->credit != 0) release_bytes(cache->credit);
-    cache->credit = 0;
+    size_t left = cache->credit.load(std::memory_order_relaxed);
+    if(left != 0) release_bytes(left);
+    cache->credit.store(0, std::memory_order_relaxed);
 }
 
 /**
@@ -292,17 +288,19 @@ static void return_credit(heap_cache *cache) {
  * use behind the lock - from the shared counters directly. False: out of memory, nothing counted.
  */
 static bool count_as_in_use(heap_cache *cache, size_t bytes, bool unsafe) {
-    if(cache->credit >= bytes) {
-        cache->credit -= bytes;
+    // (relaxed loads and stores: plain moves - only this thread writes its credit; others only read it)
+    size_t credit = cache->credit.load(std::memory_order_relaxed);
+    if(credit >= bytes) {
+        cache->credit.store(credit - bytes, std::memory_order_relaxed);
         return true;
     }
     if(unsafe || cache == &heap.outside) return reserve_bytes_if_room(bytes, unsafe);
-    size_t wanted = bytes - cache->credit;
+    size_t wanted = bytes - credit;
     size_t more = wanted > CREDIT_BYTES ? wanted : CREDIT_BYTES;
     // (near the memory limit only what is wanted: out of memory comes exactly where it did without credit)
     if(gc.managedBytes.load(std::memory_order_relaxed) + more + CREDIT_BYTES >= gc.memoryLimit) more = wanted;
     if(!reserve_bytes_if_room(more, false)) return false;
-    cache->credit = cache->credit + more - bytes;
+    cache->credit.store(credit + more - bytes, std::memory_order_relaxed);
     return true;
 }
 

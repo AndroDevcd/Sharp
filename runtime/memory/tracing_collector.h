@@ -233,6 +233,10 @@ void tgc_unregister_thread(sharp_thread *thread);
  * full collection.
  */
 void tgc_request(bool force = false);
+/** tgc_request(true), and that full collection is marked by one thread however large the heap (gc.collect(false)) */
+void tgc_request_on_one_thread();
+/** the bytes all threads have counted as in use and not handed out yet (heap.cpp, CREDIT): what the counts a program reads leave out */
+uInt tgc_unused_credit();
 
 /** The program asks for a MINOR collection, in either mode. */
 void tgc_request_young();

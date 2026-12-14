@@ -102,6 +102,7 @@ void op_gc_wakeup(Int interrupt);
 void op_gc_kill(Int interrupt);
 void op_gc_state(Int interrupt);
 void op_gc_young(Int interrupt);
+void op_gc_explicit_one_thread(Int interrupt);
 void op_gc_fact(Int interrupt);
 void op_memory_hook(Int interrupt);
 void op_memory_limit(Int interrupt);

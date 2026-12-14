@@ -3,10 +3,29 @@ mod std.system;
 import ( std.io )
 
 mutate gc {
-    /** collect now, looking at everything */
+    /**
+     * collect now, looking at everything. A large heap (48 MB or more alive, on a machine with 4 or
+     * more hardware threads) is marked by several threads at once: the pause is shorter.
+     */
     static def collect() {
         asm {
             int 0x3
+        }
+    }
+
+    /**
+     * collect(), with a say in the threads: `parallel` false marks everything with this thread
+     * alone, however large the heap; true is the same as collect().
+     *
+     *      gc.collect(false);      // one thread, whatever the size of the heap
+     */
+    static def collect(parallel: bool) {
+        if(parallel) {
+            collect();
+            return;
+        }
+        asm {
+            int 0x82
         }
     }
 

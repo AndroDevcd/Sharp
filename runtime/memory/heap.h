@@ -46,6 +46,7 @@
 #include "../stdimports.h"
 #include <cstddef>
 #include <cstdint>
+#include <atomic>
 
 struct sharp_object;
 struct sharp_class;
@@ -114,6 +115,13 @@ struct heap_page {
         word |= bit;
         return true;
     }
+    /** mark() for several marking threads at once: exactly one of them gets true for an object */
+    bool mark_shared(const void *o) {
+        uint32_t i = index_of(o);
+        uint64_t bit = (uint64_t) 1 << (i & 63), *word = &bits[i >> 6];
+        if(__atomic_load_n(word, __ATOMIC_RELAXED) & bit) return false;     // (reached before: no locked write)
+        return !(__atomic_fetch_or(word, bit, __ATOMIC_RELAXED) & bit);
+    }
     bool is_marked(const void *o) const {
         uint32_t i = index_of(o);
         return (bits[i >> 6] >> (i & 63)) & 1;
@@ -143,7 +151,8 @@ struct heap_cache {
     uint32_t ownCount;
     heap_page *ownTaken[OWN_PAGES]; // ... the ones it took since the last collection (the collector adds them to its list)
     uint32_t ownTakenCount;
-    size_t credit;                  // bytes counted as in use for this thread already and not handed out yet (heap.cpp, CREDIT)
+    std::atomic<size_t> credit;     // bytes counted as in use for this thread already and not handed out yet (heap.cpp, CREDIT);
+                                    // written by the thread alone, read by any thread that asks for the counts (tgc_unused_credit)
 };
 
 void init_struct(heap_cache *cache);
@@ -161,8 +170,6 @@ void* heap_allocate_in_class(int sizeClass, bool unsafe = false);
 /** A thread ends: the pages it allocates from are for the others now, their free blocks with them. */
 void heap_give_back_cache(heap_cache *cache);
 
-/** the bytes the calling thread has counted as in use and not handed out yet (heap.cpp, CREDIT); 0 for a thread that runs no Sharp code */
-size_t heap_unused_credit();
 
 /** o counts as alive in its page from now on, like an old object (tgc_make_permanent) */
 void heap_keep_alive(sharp_object *o);

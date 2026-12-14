@@ -177,6 +177,26 @@ tests "suite.library.system.gc" {
             expect_true(gc.mode() == gc_mode.manual);
         }
 
+        // (collect(false) is marked by one thread whatever the heap, collect(true) as collect(): both must
+        //  free the same and keep the same - under SHARP_GC=parallel the true one is marked by several)
+        test "collect(false) and collect(true): each one full collection, the garbage gone, what is kept whole, still manual" {
+            kept := new list<string>();
+            for(i : _int64 = 0; i < 20000; i++) { kept.add("kept " + i); }
+            make_garbage(20);
+            full = gc.full_collections();
+            gc.collect(false);
+            expect(gc.full_collections() - full).named("full collections after collect(false)").should_be(1);
+            expect(megabytes(gc.memory_in_use() - in_use)).named("in use after collect(false)").should_be_at_most(4);
+            make_garbage(20);
+            full = gc.full_collections();
+            gc.collect(true);
+            expect(gc.full_collections() - full).named("full collections after collect(true)").should_be(1);
+            expect(megabytes(gc.memory_in_use() - in_use)).named("in use after collect(true)").should_be_at_most(4);
+            expect(kept.size()).named("kept").should_be(20000);
+            expect(kept.at(19999)).named("the last one kept").should_be("kept 19999");
+            expect_true(gc.mode() == gc_mode.manual);
+        }
+
         test "normal again: the collector runs on its own, and memory does not pile up" {
             gc.set_mode(gc_mode.normal);
             collections = gc.collections();
