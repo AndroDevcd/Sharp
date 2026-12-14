@@ -192,6 +192,14 @@ enum page_place : uint8_t {
 #define SPARE_LARGE_COLLECTIONS 8
 // how much of a page a thread links into its free list at a time - and counts as in use
 #define LINK_BYTES 4096
+// CREDIT: what a thread counts as in use in one go, from the counters every thread shares (the young
+// budget, gc.managedBytes), and then hands out a link at a time without touching them: counting each
+// 4 KB link there made 16 threads fight over those cache lines (a link cost 266 cycles at 16 threads,
+// 47 at one). What is left of it goes back at every collection (heap_drop_cache) and when the thread
+// ends, so gc.managedBytes is never below what is handed out. 16 KB, not more: another thread's
+// unused credit shows in what a program reads (gc.allocated_since_collection), and with 64 KB a
+// test that allows a few 4 KB pieces saw 64 KB; 16 KB was as fast (measured 2026-12-14).
+#define CREDIT_BYTES ((size_t) 16 * 1024)
 
 // an arena: its start, how much of it is pages, and which of those pages gave their memory back
 // to the system (kept here, not in the page: on Windows the header of such a page cannot be read)
@@ -200,8 +208,34 @@ struct arena { char *start; size_t used; std::vector<bool> released; };
 // an empty page whose memory goes back to the system after the collection, and the start of its arena
 struct page_to_release { heap_page *page; char *arenaStart; };
 
+/*
+ * THE HEAP'S LOCK spins a while before it gives up the processor. What it guards is short - a page
+ * taken off a list, about 250 cycles - and threads that allocate take it often: a lock that put a
+ * waiting thread to sleep made 16 such threads wait 4,000 to 5,700 cycles a page for each other
+ * (measured 2026-12-14), and a thread waiting there is not at a safe point, so collections waited
+ * too. The collector holds it for a whole collection, but only once every thread that allocates is
+ * stopped: who waits that long is a thread that runs no Sharp code, and it yields.
+ */
+class heap_lock {
+    std::atomic<bool> held{false};
+public:
+    bool try_lock() { return !held.load(std::memory_order_relaxed) && !held.exchange(true, std::memory_order_acquire); }
+    void lock() {
+        for(uint32_t spins = 0; !try_lock(); spins++) {
+            if(spins < 2000) {
+#if defined(__x86_64__) || defined(__i386__)
+                __builtin_ia32_pause();
+#elif defined(__aarch64__) || defined(__arm__)
+                __asm__ __volatile__("yield");
+#endif
+            } else std::this_thread::yield();
+        }
+    }
+    void unlock() { held.store(false, std::memory_order_release); }
+};
+
 struct heap_state {
-    std::mutex mut;                                     // every list below up to `outside`; held by the collector for a whole collection
+    heap_lock mut;                                      // every list below up to `outside`; held by the collector for a whole collection
     std::vector<arena> arenas;                          // in the order of their addresses
     std::vector<heap_page*> partial[SIZE_CLASSES];      // pages with free blocks, the emptiest last (taken first)
     std::vector<heap_page*> empty, released;            // empty pages: ready / given back to the system
@@ -226,11 +260,50 @@ struct heap_state {
 //  back. `new heap_state()` starts every list and the outside cache empty.)
 static heap_state &heap = *new heap_state();
 
-void init_struct(heap_cache *cache) {
+/** the cache allocates from no page (its own empty pages stay) */
+static void drop_lists(heap_cache *cache) {
     for(int c = 0; c < SIZE_CLASSES; c++) {
         cache->free_blocks[c] = nullptr;
         cache->pages[c] = nullptr;
     }
+}
+
+void init_struct(heap_cache *cache) {
+    drop_lists(cache);
+    cache->ownCount = 0;
+    cache->ownTakenCount = 0;
+    cache->credit = 0;
+}
+
+size_t heap_unused_credit() {
+    sharp_thread *self = thread_self;
+    return self != nullptr ? self->heap.credit : 0;
+}
+
+/** what is left of a thread's credit is no longer counted as in use */
+static void return_credit(heap_cache *cache) {
+    if(cache->credit != 0) release_bytes(cache->credit);
+    cache->credit = 0;
+}
+
+/**
+ * `bytes` handed to a cache's free list are counted as in use: from the thread's credit (CREDIT_BYTES at
+ * a time from the shared counters), or - for the heap's own cache, which threads that run no Sharp code
+ * use behind the lock - from the shared counters directly. False: out of memory, nothing counted.
+ */
+static bool count_as_in_use(heap_cache *cache, size_t bytes, bool unsafe) {
+    if(cache->credit >= bytes) {
+        cache->credit -= bytes;
+        return true;
+    }
+    if(unsafe || cache == &heap.outside) return reserve_bytes_if_room(bytes, unsafe);
+    size_t wanted = bytes - cache->credit;
+    size_t more = wanted > CREDIT_BYTES ? wanted : CREDIT_BYTES;
+    // (near the memory limit only what is wanted: out of memory comes exactly where it did without credit)
+    if(gc.managedBytes.load(std::memory_order_relaxed) + more + CREDIT_BYTES >= gc.memoryLimit) more = wanted;
+    if(!reserve_bytes_if_room(more, false)) return false;
+    cache->credit = cache->credit + more - bytes;
+    return true;
 }
 
 /** the page header written for size class c: nothing alive, nothing marked */
@@ -251,6 +324,7 @@ static void shape_page(heap_page *page, int c) {
     page->idle = 0;
     page->mapped_bytes = HEAP_PAGE_BYTES;
     page->free_list = nullptr;
+    page->owner = nullptr;
     memset(page->bits, 0, 2 * sizeof(uint64_t) * shape.words);
     if(page->touched < shape.firstBlock) page->touched = shape.firstBlock;
 }
@@ -411,7 +485,7 @@ static bool link_more(heap_cache *cache, int c, heap_page *page, bool unsafe, bo
     }
     // (out of memory: the blocks just marked free stay behind where linking stopped - free, and
     //  linked again by whoever comes next)
-    if(!reserve_bytes_if_room((size_t) count * page->block_size, unsafe)) {
+    if(!count_as_in_use(cache, (size_t) count * page->block_size, unsafe)) {
         outOfMemory = true;
         return false;
     }
@@ -445,7 +519,7 @@ static heap_page* take_page(heap_cache *cache, int c, bool unsafe) {
     }
 
     if(page->free_list != nullptr) {        // handed back half used by a thread that ended
-        if(!reserve_bytes_if_room((size_t) page->given_back * page->block_size, unsafe)) {
+        if(!count_as_in_use(cache, (size_t) page->given_back * page->block_size, unsafe)) {
             // out of memory: the page is for somebody else later, with its list
             page->place = page_partial;
             heap.partial[c].push_back(page);
@@ -462,14 +536,38 @@ static heap_page* take_page(heap_cache *cache, int c, bool unsafe) {
         page->taken = 1;
         heap.taken.push_back(page);
     }
+    page->owner = cache == &heap.outside ? nullptr : cache;
     cache->pages[c] = page;
     return page;
+}
+
+/**
+ * OWN PAGES, the way without the lock: one of the thread's own empty pages becomes its page of class
+ * c. Nobody else touches a thread's own pages - the sweep fills `own` while every thread is stopped,
+ * and moves `ownTaken` onto heap.taken then (heap_drop_cache) - so heap.mut is not needed. Taking every
+ * page behind that one lock made 16 threads that allocate wait 5,744 cycles a page for it (28 for one
+ * thread), and a thread waiting for it holds up every collection too: it is not at a safe point.
+ */
+static void take_own_page(heap_cache *cache, int c) {
+    heap_page *page = cache->own[--cache->ownCount];
+    shape_page(page, c);
+    page->taken = 1;
+    page->owner = cache;
+    cache->ownTaken[cache->ownTakenCount++] = page;
+    cache->pages[c] = page;
 }
 
 /**
  * The cache's list for class c is empty: link more of its page, or take another one. `locked`:
  * heap.mut is held already (the cache of the threads that run no Sharp code). False: out of
  * memory.
+ *
+ * NEVER WHILE A COLLECTION RUNS. A thread's own cache (`locked` false) is only safe to use while
+ * the thread is not in a safe state (gcSafe == 0, which heap_allocate_in_class checks): its own
+ * pages, its credit and the pages it is linking are touched here without any lock, and the
+ * collector touches the same things (heap_drop_cache, the sweep) only once every such thread is
+ * stopped. So nothing between here and the use of the block may be a safe point or enter a safe
+ * region - no tgc_safepoint, no gc_safe_region, no call that waits for another thread.
  */
 static bool fill(heap_cache *cache, int c, bool unsafe, bool locked) {
     for(;;) {
@@ -480,9 +578,13 @@ static bool fill(heap_cache *cache, int c, bool unsafe, bool locked) {
             if(outOfMemory) return false;
         }
         // (each time round one page fewer is left to look at, or a new one is made: this ends)
+        if(!locked && cache->ownCount != 0 && cache->ownTakenCount < OWN_PAGES) {
+            take_own_page(cache, c);
+            continue;
+        }
         if(locked) page = take_page(cache, c, unsafe);
         else {
-            std::lock_guard<std::mutex> guard(heap.mut);
+            std::lock_guard<heap_lock> guard(heap.mut);
             page = take_page(cache, c, unsafe);
         }
         if(page == nullptr) return false;
@@ -535,6 +637,7 @@ static void shape_large(heap_page *page, size_t blockBytes, size_t front, size_t
     page->idle = 0;
     page->mapped_bytes = mapped;
     page->free_list = nullptr;
+    page->owner = nullptr;
     page->bits[0] = page->bits[1] = 0;
 }
 
@@ -553,7 +656,7 @@ static void* allocate_large(size_t bytes, bool unsafe, bool &zeroed) {
         heap_page *page;
         bool fresh = false;
         {
-            std::lock_guard<std::mutex> guard(heap.mut);
+            std::lock_guard<heap_lock> guard(heap.mut);
             page = new_page(fresh);
             if(page != nullptr) {
                 shape_large(page, counted, front, HEAP_PAGE_BYTES);
@@ -575,7 +678,7 @@ static void* allocate_large(size_t bytes, bool unsafe, bool &zeroed) {
 
     heap_page *reused;
     {
-        std::lock_guard<std::mutex> guard(heap.mut);
+        std::lock_guard<heap_lock> guard(heap.mut);
         reused = spare_region_for(mapped);
         if(reused != nullptr) {
             shape_large(reused, bytes, front, reused->mapped_bytes);
@@ -597,7 +700,7 @@ static void* allocate_large(size_t bytes, bool unsafe, bool &zeroed) {
     heap_page *page = (heap_page*) region;
     shape_large(page, bytes, front, mapped);
     {
-        std::lock_guard<std::mutex> guard(heap.mut);
+        std::lock_guard<heap_lock> guard(heap.mut);
         heap.youngLarge.push_back(page);
     }
     zeroed = true;
@@ -611,7 +714,8 @@ static inline void* pop(heap_cache *cache, int c) {
 }
 
 void* heap_allocate_in_class(int c, bool unsafe) {
-    // a thread that runs Sharp code: its own pages, no lock (heap.h, ALLOCATING)
+    // a thread that runs Sharp code: its own pages, no lock (heap.h, ALLOCATING) - and only while it
+    // is not in a safe state, when no collection can be running (fill, NEVER WHILE A COLLECTION RUNS)
     sharp_thread *self = thread_self;
     if(self != nullptr && self->gcSafe == 0) {
         if(self->heap.free_blocks[c] == nullptr && !fill(&self->heap, c, unsafe, false))
@@ -621,7 +725,7 @@ void* heap_allocate_in_class(int c, bool unsafe) {
 
     // any other thread: the heap's own pages, behind the lock (a collection may be running)
     {
-        std::lock_guard<std::mutex> guard(heap.mut);
+        std::lock_guard<heap_lock> guard(heap.mut);
         if(heap.outside.free_blocks[c] != nullptr || fill(&heap.outside, c, unsafe, true))
             return pop(&heap.outside, c);
     }
@@ -660,15 +764,27 @@ static void give_back(heap_cache *cache) {
     }
 }
 
+/** the own pages a thread took since the last collection join heap.taken, where the sweep looks; heap.mut held */
+static void list_own_taken(heap_cache *cache) {
+    heap.taken.insert(heap.taken.end(), cache->ownTaken, cache->ownTaken + cache->ownTakenCount);
+    cache->ownTakenCount = 0;
+}
+
 void heap_give_back_cache(heap_cache *cache) {
-    std::lock_guard<std::mutex> guard(heap.mut);
+    std::lock_guard<heap_lock> guard(heap.mut);
+    list_own_taken(cache);
     give_back(cache);
+    return_credit(cache);
+    // its own empty pages are everybody's now, and no page names it as its owner any more
+    for(uint32_t i = 0; i < cache->ownCount; i++) heap.empty.push_back(cache->own[i]);
+    cache->ownCount = 0;
+    for(heap_page *page : heap.taken) if(page->owner == cache) page->owner = nullptr;
 }
 
 void heap_keep_alive(sharp_object *o) {
     // (a permanent object made young: a minor collection does not mark it - it is "old" - so its
     //  page has to know it is alive)
-    std::lock_guard<std::mutex> guard(heap.mut);
+    std::lock_guard<heap_lock> guard(heap.mut);
     heap_page *page = page_of(o);
     uint32_t i = page->index_of(o);
     page->live_bits()[i >> 6] |= (uint64_t) 1 << (i & 63);
@@ -702,7 +818,14 @@ void heap_collection_begins() {
 
 void heap_drop_cache(heap_cache *cache) {
     // (the blocks left on its lists are not alive: the sweep finds them free again)
-    init_struct(cache);
+    list_own_taken(cache);
+    return_credit(cache);
+    drop_lists(cache);
+    // own pages it did not take again since the last collection are everybody's: a thread keeps
+    // only what it emptied in the cycle that just ended (the sweep gives those to it next), so an
+    // idle thread holds none, and those pages can go back to the system like other empty ones
+    for(uint32_t i = 0; i < cache->ownCount; i++) heap.empty.push_back(cache->own[i]);
+    cache->ownCount = 0;
 }
 
 /** does block i of the page hold an object? */
@@ -766,9 +889,20 @@ static void sweep_page(heap_page *page, bool full, heap_sweep_result &result) {
     page->linked_up_to = page->size_class == NOT_A_SIZE_CLASS ? 1 : 0;
 }
 
+/**
+ * A page with nothing alive in it. OWN PAGES: when a thread wrote it since the last collection and
+ * keeps fewer than OWN_PAGES, it goes back to that thread - the first page it takes again. What the
+ * thread wrote is still in its own cache, and new objects there cost a fraction of new objects in
+ * pages another thread wrote, or nobody did for a while: 16 threads that each took whatever empty
+ * page came next went through 27 MB of pages, more than the processor's cache, and each 4 KB of new
+ * objects cost ten times what it costs one thread (measured 2026-12-14).
+ */
 static void to_empty_pages(heap_page *page) {
     page->place = page_empty;
-    heap.empty.push_back(page);
+    heap_cache *owner = page->owner;
+    page->owner = nullptr;
+    if(owner != nullptr && owner->ownCount < OWN_PAGES) owner->own[owner->ownCount++] = page;
+    else heap.empty.push_back(page);
 }
 
 static void sweep_large(heap_page *page, bool full, heap_sweep_result &result, std::vector<heap_page*> &dead) {
@@ -835,7 +969,7 @@ void heap_sweep(bool full, heap_sweep_result &result) {
             }
         }
     }
-    for(heap_page *page : heap.taken) page->taken = 0;
+    for(heap_page *page : heap.taken) { page->taken = 0; page->owner = nullptr; }
     heap.taken.clear();
 
     // large objects in regions: every one in a full collection, the new ones in a minor one
@@ -934,7 +1068,7 @@ void heap_give_back_memory() {
 
 void heap_visit_objects(void (*visit)(sharp_object *o, void *data), void *data) {
     // (a report only: when somebody holds the heap - the collector - it says nothing about objects)
-    std::unique_lock<std::mutex> guard(heap.mut, std::try_to_lock);
+    std::unique_lock<heap_lock> guard(heap.mut, std::try_to_lock);
     if(!guard.owns_lock()) return;
     each_page([&](heap_page *page) {
         if(page->place == page_empty) return;

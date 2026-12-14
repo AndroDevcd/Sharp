@@ -21,6 +21,14 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Virtual machine
+        * Threads that allocate a lot no longer slow each other down: allocation-heavy work on many threads is 2 to 3 times faster
+          (new 4 KB arrays on 16 threads: 1,150 -> 430 ns a 4 KB on Linux, 830 -> 405 on Windows; small objects 1.2 to 1.5 times;
+          one thread as before). Each thread takes back the pages it emptied in the last cycle without the heap's lock, that lock
+          spins briefly instead of putting threads to sleep, a thread counts what it allocates in 16 KB steps instead of touching
+          the counters every thread shares each 4 KB, and after a collection the other threads go back to work at once instead of
+          one after another. `gc.allocated_since_collection()` and `gc.memory_in_use()` still count what the asking thread made to
+          the few KB.
 
 ##### Version 0.7.7 (December 14, 2026)
     # Tools

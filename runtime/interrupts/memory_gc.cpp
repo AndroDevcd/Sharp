@@ -7,6 +7,7 @@
 //
 
 #include "interrupt_internal.h"
+#include "../memory/heap.h"
 
 //
 // gc_explicit(): ask the collector to run. It is only a request - it runs at the
@@ -58,9 +59,11 @@ void op_memory_limit(Int interrupt) {
     registers[CMT].i = gc.memoryLimit;
 }
 
-// memory(): how many managed bytes are in use now, into CMT.
+// memory(): how many managed bytes are in use now, into CMT. (Not the credit this thread has counted
+// and not handed out yet: what it made itself reads to the few KB - memory/heap.cpp, CREDIT.)
 void op_memory(Int interrupt) {
-    registers[CMT].i = gc.managedBytes;
+    uInt inUse = gc.managedBytes, credit = heap_unused_credit();
+    registers[CMT].i = inUse > credit ? inUse - credit : 0;
 }
 
 // sizeof(object): the size of an object (its slot count), into EBX.

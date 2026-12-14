@@ -130,6 +130,10 @@ void tgc_configure_from_environment() {
 // handlers, after main() has returned; see the remembered set below)
 static std::mutex &world_mut = *new std::mutex();          // held by the collector while the world is stopped
 static std::atomic<bool> collecting(false);                 // ... and true for that long (rule b, the way without the lock)
+// where the threads that did not collect wait for the collection to end (tgc_safepoint)
+static std::mutex &ended_mut = *new std::mutex();
+static std::condition_variable &ended = *new std::condition_variable();
+static std::atomic<uInt> collectionsEnded(0);              // counted with ended_mut held, read by anybody
 static std::mutex &registry_mut = *new std::mutex();       // guards `threads`
 static std::vector<sharp_thread*> &threads = *new std::vector<sharp_thread*>();
 
@@ -249,7 +253,11 @@ Int tgc_fact(Int which) {
         case 2: return (Int)lastPauseMicros.load();
         case 3: return (Int)longestPauseMicros.load();
         case 4: return (Int)totalPauseMicros.load();
-        case 5: return (Int)bytesSinceCollection.load();
+        case 5: {
+            // (not the credit this thread has counted and not handed out yet: heap.cpp, CREDIT)
+            uInt made = bytesSinceCollection.load(), credit = heap_unused_credit();
+            return (Int)(made > credit ? made - credit : 0);
+        }
         default: return -1;
     }
 }
@@ -1031,24 +1039,63 @@ void tgc_safepoint() {
     if(hookPending.load() && self != hookThread.load())
         wait_for_memory_hook(self);
 
-    // Safe first, lock second (rule b): if another thread is collecting it is
-    // waiting for exactly this flag while holding world_mut.
+    // Safe first (rule b): if another thread is collecting it is waiting for exactly this flag.
     tgc_enter_safe(self);
-    {
-        std::lock_guard<std::mutex> world(world_mut);
-        __atomic_store_n(&self->gcSafe, 0, __ATOMIC_SEQ_CST);
-        SDB_THREAD_BACK(self)           // (it left the region here, not through tgc_leave_safe)
 
-        // Somebody else may have collected while we waited for the lock.
-        if(!requested.load()) return;
+    // ONE THREAD COLLECTS: the first to get world_mut. The others wait for the end of the collection
+    // WITHOUT the lock, and go back to work the way without it (tgc_leave_safe, rule b). Taking the
+    // lock one after the other only to find the collection over made a queue: with 16 threads
+    // allocating, a collection every 100 microseconds, and two thirds of all their time was spent
+    // waiting in that queue (gdb samples, 4 KB arrays: 1,118 ns a 4 KB at 16 threads, 82 at one).
+    // (it goes back to work once A collection has ended since it came, or none is wanted: by then
+    //  the others may already have asked for the next one, which it then meets at its next safe point)
+    uInt seen = collectionsEnded.load();
+    for(uInt round = 0; ; round++) {
+        if(collectionsEnded.load() != seen || (!requested.load() && !collecting.load())) {
+            // back the way without the lock (rule b) - and when the next collection has started
+            // already, wait for that one here instead of in a queue on world_mut
+            __atomic_store_n(&self->gcSafe, 0, __ATOMIC_SEQ_CST);
+            if(!collecting.load(std::memory_order_seq_cst)) {
+                SDB_THREAD_BACK(self)
+                goto collected;
+            }
+            __atomic_store_n(&self->gcSafe, 1, __ATOMIC_SEQ_CST);
+            seen = collectionsEnded.load();
+            round = 0;
+            continue;
+        }
+        if(world_mut.try_lock()) {
+            std::lock_guard<std::mutex> world(world_mut, std::adopt_lock);
+            __atomic_store_n(&self->gcSafe, 0, __ATOMIC_SEQ_CST);
+            SDB_THREAD_BACK(self)           // (it left the region here, not through tgc_leave_safe)
 
-        collecting.store(true, std::memory_order_seq_cst);      // (before any thread's gcSafe is looked at: rule c)
-        if(stop_the_world(self))
-            collect_now();
+            // Somebody else may have collected while we were on the way.
+            if(!requested.load()) return;
 
-        requested.store(false);
-        collecting.store(false, std::memory_order_seq_cst);
+            collecting.store(true, std::memory_order_seq_cst);      // (before any thread's gcSafe is looked at: rule c)
+            if(stop_the_world(self))
+                collect_now();
+
+            requested.store(false);
+            collecting.store(false, std::memory_order_seq_cst);
+            {
+                std::lock_guard<std::mutex> waiting(ended_mut);
+                collectionsEnded++;
+            }
+            ended.notify_all();
+            goto collected;
+        }
+        // another thread collects (a minor collection is a few microseconds): look again a few
+        // times, then sleep until it says it is done (the timeout: nothing is missed for long)
+        if(round < 200) std::this_thread::yield();
+        else {
+            std::unique_lock<std::mutex> waiting(ended_mut);
+            ended.wait_for(waiting, std::chrono::milliseconds(1), [seen]{
+                return collectionsEnded.load() != seen || (!requested.load() && !collecting.load());
+            });
+        }
     }
+collected:
 
     // the world runs again: what the collection freed goes back to the system now, on this
     // thread, not inside the pause (memory/heap.h, heap_give_back_memory)
