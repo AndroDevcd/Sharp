@@ -28,6 +28,11 @@ import ( std.io, std.data )
  *      beacon.to(9001).text("who is there?");                      // a datagram to the program's socket on port 9001
  *      beacon.received()                                           // the datagrams the program sent it
  *
+ *      A MULTICAST GROUP is carried in memory: a datagram to "224.0.0.251" reaches every socket of the program that
+ *      joined that group on the port (join_multicast; the sender too, unless set_multicast_loop(false)), and a pretend
+ *      server made at the group's address - net.udp("224.0.0.251", 5353) - receives it and may answer as well. Two
+ *      sockets made with udp_socket.bind_shared share a port; beacon.to(port) then reaches both.
+ *
  * A WEB SOCKET (web_socket) is a route of a pretend HTTP server
  *
  *      hub := net.server("wss://chat.example");
@@ -267,13 +272,16 @@ class mock_udp_server {
     /** runs for each datagram the program sends here; it.respond answers the socket that sent it */
     def on_datagram(handler: (mock_socket_exchange)()) { state.handler = new mock_socket_handler(handler); }
 
-    /** a datagram from here to the program's socket on `port`, unasked: beacon.to(9001).text("who is there?") */
+    /**
+     * a datagram from here to the program's socket on `port`, unasked: beacon.to(9001).text("who is there?")
+     * (to every socket of the program on that port, when several share it: bind_shared)
+     */
     def to(port: _int64) : mock_socket_response {
-        target : mock_datagrams? = registry.bound(port);
-        if(target == null) {
+        targets : list<mock_datagrams> = registry.all_bound(port);
+        if(targets.size() == 0) {
             throw new illegal_state_exception("to(" + port + "): no socket of the program has port " + port + " (udp_socket.bind(" + port + ") was not called yet)");
         }
-        return new mock_socket_response(new mock_udp_reply(target!!, state.host, state.port) as mock_reply);
+        return new mock_socket_response(new mock_udp_reply(targets, state.host, state.port) as mock_reply);
     }
 
     /** the datagrams the program sent here, in order */
@@ -634,6 +642,13 @@ class mock_datagrams : open_datagrams {
     private waiting : list<datagram> = new list<datagram>();
     private patience : _int64 = 0;
     private live : bool = true;
+    private groups : list<string> = new list<string>();
+    /** the program may bind this port once more (udp_socket.bind_shared) */
+    shared : bool = false;
+    /** this socket hears its own multicast datagrams (set_multicast_loop; the systems' default) */
+    loop : bool = true;
+    /** the hops set with set_multicast_ttl (1 until set) */
+    multicast_ttl : _int64 = 1;
 
     mock_datagrams(registry: mock_socket_registry, number: _int64) {
         self->registry = registry;
@@ -643,6 +658,30 @@ class mock_datagrams : open_datagrams {
     override def port() : _int64 { return number; }
     override def set_timeout(milliseconds: _int64) { patience = milliseconds; }
     override def allow_broadcast() { }
+    override def allow_reuse_address() { shared = true; }
+
+    override def join_multicast(group: string) {
+        lock(self) { if(!groups.contains(group)) { groups.add(group); } }
+    }
+
+    override def leave_multicast(group: string) {
+        lock(self) { groups.remove(group); }
+    }
+
+    override def set_multicast_ttl(hops: _int64) { multicast_ttl = hops; }
+    override def set_multicast_loop(on: bool) { loop = on; }
+
+    /** has this socket joined `group`? */
+    def is_in(group: string) : bool {
+        lock(self) { return groups.contains(group); }
+    }
+
+    /** the groups this socket is in, in the order joined */
+    def memberships() : list<string> {
+        all := new list<string>();
+        lock(self) { all.add_all(groups); }
+        return all;
+    }
 
     override def send(host: string, port: _int64, data: _int8[]?) : _int64 {
         bytes : _int8[] = new _int8[0];
@@ -683,19 +722,28 @@ class mock_datagrams : open_datagrams {
     }
 }
 
-/** (plumbing) a datagram back to one socket of the program, as from a pretend server */
+/** (plumbing) a datagram back to one socket of the program (or every socket sharing a port), as from a pretend server */
 class mock_udp_reply : mock_reply {
-    private to : mock_datagrams;
+    private to : list<mock_datagrams>;
     private host : string;
     private port : _int64;
 
     mock_udp_reply(to: mock_datagrams, host: string, port: _int64) {
+        self->to = new list<mock_datagrams>();
+        self->to.add(to);
+        self->host = host;
+        self->port = port;
+    }
+
+    mock_udp_reply(to: list<mock_datagrams>, host: string, port: _int64) {
         self->to = to;
         self->host = host;
         self->port = port;
     }
 
-    override def say(data: _int8[], textual: bool) { to.deliver(new datagram(data, host, port)); }
+    override def say(data: _int8[], textual: bool) {
+        for(i : _int64 = 0; i < to.size(); i++) { to.at(i).deliver(new datagram(data, host, port)); }
+    }
     override def hang_up() { }              // (datagrams have no connection to close or break)
     override def break_off() { }
 }
@@ -797,25 +845,38 @@ class mock_socket_registry {
     }
 
     // ---- the program's datagram sockets
-    def datagrams(port: _int64, local_only: bool) : open_datagrams {
+    def datagrams(port: _int64, local_only: bool, shared: bool) : open_datagrams {
         number : _int64 = port;
         if(number == 0) {
             next_port++;
             number = next_port;
-        } else if(bound(number) != null) {
-            throw new socket_exception("could not take port " + port + ": the port is already in use");
+        } else {
+            taken : mock_datagrams? = bound(number);
+            if(taken != null && !(shared && taken!!.shared)) {
+                throw new socket_exception("could not take port " + port + ": the port is already in use");
+            }
         }
         made := new mock_datagrams(self, number);
+        made.shared = shared;
         sockets.add(made);
         return made as open_datagrams;
     }
 
-    /** the program's socket on that port; null when there is none */
+    /** the program's socket on that port (the first, when several share it); null when there is none */
     def bound(port: _int64) : mock_datagrams? {
         for(i : _int64 = 0; i < sockets.size(); i++) {
             if(sockets.at(i).port() == port) { return sockets.at(i); }
         }
         return null;
+    }
+
+    /** every socket of the program on that port (several when they share it: bind_shared) */
+    def all_bound(port: _int64) : list<mock_datagrams> {
+        found := new list<mock_datagrams>();
+        for(i : _int64 = 0; i < sockets.size(); i++) {
+            if(sockets.at(i).port() == port) { found.add(sockets.at(i)); }
+        }
+        return found;
     }
 
     def unbound(socket: mock_datagrams) {
@@ -827,6 +888,28 @@ class mock_socket_registry {
         name : string = io_strings.to_lower(host);
         said : string = host + ":" + port;
         if(down) { throw new socket_exception("the datagram to " + said + " was not sent: the network cannot be reached (the test said net.offline())"); }
+
+        // a multicast group: every socket of the program that joined it on that port hears it (the sender too, unless its
+        // loop is off), and so does a pretend server at the group's address, when the test made one
+        if(udp_socket.is_multicast(host)) {
+            for(i : _int64 = 0; i < udp_states.size(); i++) {
+                state := udp_states.at(i);
+                if(state.host != name || state.port != port) { continue; }
+                state.got.add(new datagram(data, "127.0.0.1", from.port()));
+                if(state.handler != null) {
+                    state.handler!!.call(data, new mock_udp_reply(from, state.host, state.port) as mock_reply, from.port(), null);
+                }
+            }
+            members := new list<mock_datagrams>();
+            for(i : _int64 = 0; i < sockets.size(); i++) {
+                one := sockets.at(i);
+                if(one.port() != port || !one.is_in(name)) { continue; }
+                if(one == from && !from.loop) { continue; }
+                members.add(one);
+            }
+            for(i : _int64 = 0; i < members.size(); i++) { members.at(i).deliver(new datagram(data, "127.0.0.1", from.port())); }
+            return sizeof(data);
+        }
 
         for(i : _int64 = 0; i < udp_states.size(); i++) {
             state := udp_states.at(i);

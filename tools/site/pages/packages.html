@@ -1,62 +1,139 @@
 <div class="pkgs">
-  <div class="wrap">
-    <div class="section-head">
-      <p class="eyebrow">Packages</p>
-      <h1>What exists, by name or by letter.</h1>
-      <p>The index of Sharp packages. A package is a GitHub repository; <code>hone install owner/name</code> fetches it by its tag, listed here or not. This page and <code>hone search</code> read the same index.</p>
-    </div>
+  <!-- two screens on the hash: the front page (no hash) and #browse (search, letters, the list) -->
+  <main id="pkg-front">
+    <section class="front">
+      <div class="wrap">
+        <div>
+          <p class="eyebrow">Packages</p>
+          <h1>Every Sharp package is a <em>GitHub repository.</em></h1>
+          <p class="lede">This is the index of them: the names, one sentence each, tags and the newest version. <code>hone install owner/name</code> fetches a package by its tag whether it is listed here or not, and <code>hone search</code> reads the same index from a copy on your machine.</p>
+          <div class="actions">
+            <a class="btn primary big" href="#browse">Browse packages &rarr;</a>
+          </div>
+        </div>
+        <div class="counter" aria-label="The index right now">
+          <p class="eyebrow">In the index</p>
+          <p class="big"><span id="pkg-count">&hellip;</span><small id="pkg-count-word">reading the index</small></p>
+          <div class="letters" id="pkg-front-letters" aria-label="Letters with packages"></div>
+          <p class="built" id="pkg-built"></p>
+        </div>
+      </div>
+    </section>
 
-    <div class="finder">
-      <label class="eyebrow" for="pkg-search">Search</label>
-      <input id="pkg-search" type="search" placeholder="A word of the name, the description or the tags" autocomplete="off">
-      <div class="letters" id="pkg-letters" aria-label="By the first letter of the name"></div>
-      <p class="status" id="pkg-status">Reading the index …</p>
-      <ul class="rows" id="pkg-rows"></ul>
-    </div>
+    <section class="band">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>How it works</h2>
+          <p>The index is a phone book, not a store. The code never leaves its repository.</p>
+        </div>
+        <div class="why">
+          <article>
+            <h3>Install by address</h3>
+            <p>A package is named by where it lives. hone fetches the tag you ask for straight from GitHub; the index is not involved.</p>
+            <p class="cmd">$ <b>hone install</b> github.com/androdevcd/yaml</p>
+          </article>
+          <article>
+            <h3>Search on your machine</h3>
+            <p><code>hone index update</code> copies the list down once, then only the shards whose hash changed. Searching reads that copy and never the network.</p>
+            <p class="cmd">$ <b>hone search</b> yaml files</p>
+          </article>
+          <article>
+            <h3>Listing is optional</h3>
+            <p>Being here is a courtesy to people looking. A package that is not listed installs the same way; a listed one is just findable.</p>
+            <p class="cmd">$ <b>hone info</b> androdevcd/yaml</p>
+          </article>
+        </div>
+      </div>
+    </section>
 
-    <div class="pair top">
-      <div class="col">
-        <h2>From the terminal</h2>
-        <div class="code"><pre>$ hone index update
+    <section class="plain">
+      <div class="wrap">
+        <div class="pair">
+          <div class="col">
+            <h2>From the terminal</h2>
+            <div class="code"><pre>$ hone index update
 index: 2 shards, 3 packages, built 2026-12-13 09:40 UTC
   j     1 packages        new: 202 B, applied
   y     2 packages        new: 410 B, applied
 2 shards applied; 3 packages indexed
 
 $ hone search yaml
-  androdevcd/yaml   0.1.1   YAML files read and written as Sharp values   [yaml, files, text]
+  androdevcd/yaml   0.1.3   YAML files read and written as Sharp values   [yaml, files, text, data]
 
 1 package; the index is from 2026-12-13 09:40 UTC (hone index update refreshes it)</pre></div>
-        <ul class="plainlist">
-          <li><code>hone index update</code> fetches the list onto your machine: the first time all of it, afterwards only the shards whose hash changed</li>
-          <li><code>hone search</code> reads that copy and never the network, so it is instant and works offline</li>
-          <li><code>hone info owner/name</code> shows one package and the versions there are</li>
-        </ul>
-      </div>
-      <div class="col">
-        <h2>Listing your package</h2>
-        <p>Give its <code>settings.json</code> a <code>description</code> (one sentence), <code>tags</code> and a <code>license</code>, and tag the version. Then, in a fork of <a href="https://github.com/AndroDevcd/sharp-packages">sharp-packages</a>:</p>
-        <div class="code"><pre>$ python tools/package.py add github.com/you/yaml
+            <ul class="plainlist">
+              <li><code>hone index update</code> fetches the list onto your machine: the first time all of it, afterwards only the shards whose hash changed</li>
+              <li><code>hone search</code> reads that copy and never the network, so it is instant and works offline</li>
+              <li><code>hone info owner/name</code> shows one package and the versions there are</li>
+            </ul>
+          </div>
+          <div class="col">
+            <h2>Listing your package</h2>
+            <p>Give its <code>settings.json</code> a <code>description</code> (one sentence), <code>tags</code> and a <code>license</code>, and tag the version. Then, in a fork of <a href="https://github.com/AndroDevcd/sharp-packages">sharp-packages</a>:</p>
+            <div class="code"><pre>$ python tools/package.py add github.com/you/yaml
 github.com/you/yaml v1.2.0: settings.json ok (sharp 0.7.0)
 wrote packages/you/yaml.json</pre></div>
-        <p>Commit the file and open a pull request. It is written from your <code>settings.json</code> at the tag, never by hand, and the pull request's check reads your repository again. Nothing else about your repository is looked at: how the code inside is laid out is yours.</p>
+            <p>Commit the file and open a pull request. It is written from your <code>settings.json</code> at the tag, never by hand, and the pull request's check reads your repository again. Nothing else about your repository is looked at: how the code inside is laid out is yours.</p>
+          </div>
+        </div>
       </div>
-    </div>
-  </div>
+    </section>
+  </main>
+
+  <main id="pkg-browse" class="browse" hidden>
+    <section class="finder-top">
+      <div class="wrap">
+        <div class="crumbs">
+          <a href="#">&larr; Packages</a>
+          <span class="count" id="pkg-browse-count"></span>
+        </div>
+        <form class="searchrow" id="pkg-form">
+          <label for="pkg-search">Search the index</label>
+          <input id="pkg-search" type="search" placeholder="A word of the name, the description or the tags" autocomplete="off">
+          <button type="button" class="btn" id="pkg-clear">Clear</button>
+        </form>
+        <div class="letters" id="pkg-letters" aria-label="By the first letter of the name"></div>
+      </div>
+    </section>
+    <section class="results">
+      <div class="wrap">
+        <p class="status" id="pkg-status">Reading the index &hellip;</p>
+        <ul class="rows" id="pkg-rows"></ul>
+        <div class="empty" id="pkg-empty" hidden></div>
+        <p class="foot"><span>hone search reads the same index from your machine</span><span>hone index update refreshes it</span></p>
+      </div>
+    </section>
+  </main>
 </div>
 
 <script>
 (function () {
   var SITE = "https://androdevcd.github.io/sharp-packages/";
-  var status = document.getElementById("pkg-status"), rows = document.getElementById("pkg-rows");
-  var letters = document.getElementById("pkg-letters"), box = document.getElementById("pkg-search");
+  var status = document.getElementById("pkg-status"), rows = document.getElementById("pkg-rows"), empty = document.getElementById("pkg-empty");
+  var letters = document.getElementById("pkg-letters"), box = document.getElementById("pkg-search"), clear = document.getElementById("pkg-clear");
+  var front = document.getElementById("pkg-front"), browse = document.getElementById("pkg-browse");
   if (!status || !window.fetch) { return; }
-  var manifest = null, shards = {}, loading = {}, chosen = "", asked = "", generation = 0;
+  var KEYS = "abcdefghijklmnopqrstuvwxyz".split("").concat(["0-9", "other"]);
+  var manifest = null, shards = {}, loading = {}, chosen = "all", generation = 0;
 
   function safe(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
   function short(address) { return address.replace(/^github\.com\//, ""); }
+  function nameOf(p) { return p.package.split("/").pop().toLowerCase(); }
+  function ownerOf(p) { var parts = p.package.split("/"); return parts.length > 2 ? parts[1] : ""; }
   function when(built) { return built.length >= 16 ? built.slice(0, 10) + " " + built.slice(11, 16) + " UTC" : built; }
+  function label(key) { return key === "other" ? "#" : key.toUpperCase(); }
 
+  // ---- the two screens
+  function route() {
+    var browsing = location.hash === "#browse";
+    front.hidden = browsing;
+    browse.hidden = !browsing;
+    if (browsing) { window.scrollTo(0, 0); try { box.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  window.addEventListener("hashchange", route);
+  route();
+
+  // ---- the shards: fetched once each, when first needed
   function shard(key) {
     if (shards[key]) { return Promise.resolve(shards[key]); }
     if (!loading[key]) {
@@ -65,90 +142,120 @@ wrote packages/you/yaml.json</pre></div>
     }
     return loading[key];
   }
+  function all() { return Promise.all(Object.keys(manifest.shards).map(shard)).then(function (lists) { return [].concat.apply([], lists); }); }
 
+  // ---- one package
   function row(p) {
-    var tags = (p.tags || []).map(function (t) { return '<span class="tag">' + safe(t) + "</span>"; }).join("");
+    var tags = (p.tags || []).map(function (t) { return '<button type="button" class="tag" data-tag="' + safe(t) + '">' + safe(t) + "</button>"; }).join("");
     var stars = typeof p.stars === "number" && p.stars >= 0 ? '<span class="stars" title="GitHub stars">&#9733; ' + p.stars + "</span>" : "";
-    return '<li><div class="name"><a href="https://' + safe(p.package) + '">' + safe(short(p.package)) + "</a>" + stars +
-      '<code class="version">' + safe(p.version || "") + "</code></div>" +
-      '<p>' + safe(p.description || "") + "</p>" +
+    var owner = ownerOf(p), install = "hone install " + short(p.package);
+    return '<li><div class="name"><a href="https://' + safe(p.package) + '">' + (owner ? '<span class="owner">' + safe(owner) + "/</span>" : "") + safe(nameOf(p)) + "</a>" +
+      '<code class="ver">' + safe(p.version || "") + "</code>" + stars + "</div>" +
+      '<p class="desc">' + safe(p.description || "") + "</p>" +
       (tags || p.license ? '<div class="meta">' + tags + (p.license ? '<span class="license">' + safe(p.license) + "</span>" : "") + "</div>" : "") +
-      '<code class="install">hone install ' + safe(p.package) + "</code></li>";
+      '<div class="install"><code>' + safe(install) + '</code><button type="button" data-copy="' + safe(install) + '">copy</button></div></li>';
   }
 
-  function show(list, words) {
+  function show(list, what, hint) {
     rows.innerHTML = list.map(row).join("");
     var count = list.length + (list.length === 1 ? " package" : " packages");
-    status.textContent = (words ? count + " matching " + words : count) + " · the index was built " + when(manifest.built);
+    status.innerHTML = "<span>" + safe(count + (what ? " " + what : "")) + "</span>" + (hint ? '<span class="hint">' + safe(hint) + "</span>" : "");
+    empty.hidden = list.length > 0;
+    if (!list.length) {
+      empty.innerHTML = "<b>Nothing " + safe(what || "here") + ".</b>" +
+        "<p>Every word you type has to appear in the name, the description or a tag. Try one word, or pick a letter above.</p>" +
+        "<p>A package that is not listed still installs by its address: <code>hone install owner/name</code>.</p>";
+    }
   }
 
   function rank(p, words) {
-    var name = p.package.split("/").pop().toLowerCase(), best = 2;
-    for (var i = 0; i < words.length; i++) {
-      if (name === words[i]) { return 0; }
-      if (name.indexOf(words[i]) >= 0) { best = 1; }
-    }
+    var name = nameOf(p), best = 2;
+    for (var i = 0; i < words.length; i++) { if (name === words[i]) { return 0; } if (name.indexOf(words[i]) >= 0) { best = 1; } }
     return best;
   }
-
   function matches(p, words) {
     var text = (p.package + " " + (p.description || "") + " " + (p.tags || []).join(" ")).toLowerCase();
     return words.every(function (w) { return text.indexOf(w) >= 0; });
   }
+  function byName(a, b) { return nameOf(a).localeCompare(nameOf(b)); }
 
   function search(text) {
     var words = text.toLowerCase().split(/\s+/).filter(Boolean), mine = ++generation;
-    if (!words.length) { if (chosen) { letter(chosen); } else { rows.innerHTML = ""; status.textContent = manifest.packages + " packages listed · pick a letter or type a word"; } return; }
-    var keys = Object.keys(manifest.shards), found = [];
+    if (!words.length) { letter(chosen); return; }
+    mark("");
     status.textContent = "Searching …";
-    keys.forEach(function (key) {
-      shard(key).then(function (list) {
-        if (mine !== generation) { return; }
-        list.forEach(function (p) { if (matches(p, words)) { found.push(p); } });
-        found.sort(function (a, b) {
-          var r = rank(a, words) - rank(b, words);
-          if (r) { return r; }
-          var s = (b.stars || 0) - (a.stars || 0);
-          return s || a.package.localeCompare(b.package);
-        });
-        show(found, words.join(" "));
+    all().then(function (list) {
+      if (mine !== generation) { return; }
+      var found = list.filter(function (p) { return matches(p, words); }).sort(function (a, b) {
+        var r = rank(a, words) - rank(b, words); if (r) { return r; }
+        var s = (b.stars || 0) - (a.stars || 0); return s || a.package.localeCompare(b.package);
       });
+      show(found, "matching “" + words.join(" ") + "”", "names that are the word first, then names that contain it, then by stars");
     });
   }
 
+  function mark(key) { Array.prototype.forEach.call(letters.children, function (b) { b.classList.toggle("on", b.dataset.key === key); }); }
+
   function letter(key) {
-    chosen = key;
-    Array.prototype.forEach.call(letters.children, function (b) { b.classList.toggle("on", b.dataset.key === key); });
-    if (!manifest.shards[key]) { show([], ""); status.textContent = "no package whose name starts with " + (key === "other" ? "a symbol" : key.toUpperCase()) + " · the index was built " + when(manifest.built); return; }
+    chosen = key; mark(key); var mine = ++generation;
+    var what = key === "all" ? "" : "whose name starts with " + (key === "other" ? "a symbol" : key.toUpperCase());
+    if (key !== "all" && !manifest.shards[key]) { show([], what, ""); return; }
     status.textContent = "Loading …";
-    shard(key).then(function (list) { if (chosen === key && !box.value.trim()) { show(list.slice().sort(function (a, b) { return a.package.split("/").pop().localeCompare(b.package.split("/").pop()); }), ""); } });
+    (key === "all" ? all() : shard(key)).then(function (list) {
+      if (mine !== generation) { return; }
+      show(list.slice().sort(byName), what, "by name");
+    });
   }
 
   function bar() {
-    var keys = "abcdefghijklmnopqrstuvwxyz".split("").concat(["0-9", "other"]);
-    letters.innerHTML = keys.map(function (k) {
-      var has = !!manifest.shards[k], label = k === "other" ? "#" : k.toUpperCase();
-      return '<button type="button" data-key="' + k + '"' + (has ? "" : ' disabled title="no package starts with this"') + ">" + label + "</button>";
+    letters.innerHTML = '<button type="button" class="all" data-key="all">All</button>' + KEYS.map(function (k) {
+      var has = !!manifest.shards[k];
+      return '<button type="button" data-key="' + k + '"' + (has ? "" : ' disabled title="no package starts with this"') + ">" + label(k) + "</button>";
     }).join("");
     letters.addEventListener("click", function (e) {
       var b = e.target.closest("button"); if (!b || b.disabled) { return; }
       box.value = ""; letter(b.dataset.key);
     });
+    document.getElementById("pkg-front-letters").innerHTML = KEYS.map(function (k) {
+      return '<span class="' + (manifest.shards[k] ? "has" : "") + '">' + label(k) + "</span>";
+    }).join("");
   }
+
+  function counts() {
+    var n = manifest.packages, built = when(manifest.built);
+    document.getElementById("pkg-count").textContent = n;
+    document.getElementById("pkg-count-word").textContent = n === 1 ? "package listed" : "packages listed";
+    document.getElementById("pkg-built").textContent = "index built " + built;
+    document.getElementById("pkg-browse-count").textContent = n + (n === 1 ? " package" : " packages") + " · built " + built;
+  }
+
+  // ---- clicks in the list: a tag searches for it, copy copies the install line
+  rows.addEventListener("click", function (e) {
+    var t = e.target.closest("button"); if (!t) { return; }
+    if (t.dataset.tag) { box.value = t.dataset.tag; search(box.value); box.focus(); return; }
+    if (t.dataset.copy) {
+      var done = function () { t.textContent = "copied"; t.classList.add("done"); setTimeout(function () { t.textContent = "copy"; t.classList.remove("done"); }, 1400); };
+      var select = function () { var r = document.createRange(); r.selectNodeContents(t.parentNode.querySelector("code")); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); };
+      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t.dataset.copy).then(done, select); } else { select(); }
+    }
+  });
+  box.addEventListener("input", function () { search(box.value); });
+  document.getElementById("pkg-form").addEventListener("submit", function (e) { e.preventDefault(); });
+  clear.addEventListener("click", function () { box.value = ""; letter("all"); box.focus(); });
 
   fetch(SITE + "index.json").then(function (a) { if (!a.ok) { throw new Error(a.status); } return a.json(); }).then(function (m) {
     manifest = m;
-    bar();
+    bar(); counts();
     if (!m.packages) {
-      status.textContent = "No package is listed yet. The first one could be yours: see below.";
+      status.textContent = "No package is listed yet. The first one could be yours: see the front page.";
+      document.getElementById("pkg-count-word").textContent = "packages listed yet";
       return;
     }
-    status.textContent = m.packages + " packages listed · pick a letter or type a word";
-    box.addEventListener("input", function () { search(box.value); });
-    var first = Object.keys(m.shards)[0];
-    if (first) { letter(first); }
+    letter("all");
   }).catch(function () {
     status.textContent = "The index could not be reached (" + SITE + "index.json). hone index update reads the same place.";
+    document.getElementById("pkg-count").textContent = "?";
+    document.getElementById("pkg-count-word").textContent = "the index could not be reached";
     letters.innerHTML = "";
   });
 })();

@@ -3,8 +3,9 @@ mod suite.library.data.encoding;
 import ( std.testing, std.io, std.data )
 
 /**
- * std.data encodings: base64 (standard and URL safe), hex (encode, decode,
- * numbers, hex dump) and url_codec (percent encoding, query strings).
+ * std.data encodings: base64 (standard and URL safe), base32 (base32 and
+ * base32hex), hex (encode, decode, numbers, hex dump) and url_codec (percent
+ * encoding, query strings).
  */
 
 /** a string of the given byte values */
@@ -125,6 +126,146 @@ tests "suite.library.data.encoding" {
         test "stray bits" { expect_throws<parse_exception>() { base64.decode("Zh=="); }; }
         test "is_valid" { expect_true(base64.is_valid("Zm9vYmFy")); }
         test "is_valid bad" { expect_false(base64.is_valid("Zm9v*mFy")); }
+    }
+
+    tests "base32" {
+        // the test vectors of RFC 4648, section 10
+        test "encode: the RFC 4648 vectors" {
+            expect(base32.encode("")).named("empty").should_be("");
+            expect(base32.encode("f")).named("f").should_be("MY======");
+            expect(base32.encode("fo")).named("fo").should_be("MZXQ====");
+            expect(base32.encode("foo")).named("foo").should_be("MZXW6===");
+            expect(base32.encode("foob")).named("foob").should_be("MZXW6YQ=");
+            expect(base32.encode("fooba")).named("fooba").should_be("MZXW6YTB");
+            expect(base32.encode("foobar")).named("foobar").should_be("MZXW6YTBOI======");
+        }
+        test "encode_hex: the RFC 4648 vectors" {
+            expect(base32.encode_hex("")).named("empty").should_be("");
+            expect(base32.encode_hex("f")).named("f").should_be("CO======");
+            expect(base32.encode_hex("fo")).named("fo").should_be("CPNG====");
+            expect(base32.encode_hex("foo")).named("foo").should_be("CPNMU===");
+            expect(base32.encode_hex("foob")).named("foob").should_be("CPNMUOG=");
+            expect(base32.encode_hex("fooba")).named("fooba").should_be("CPNMUOJ1");
+            expect(base32.encode_hex("foobar")).named("foobar").should_be("CPNMUOJ1E8======");
+        }
+        test "decode: the RFC 4648 vectors" {
+            expect(base32.decode("")).named("empty").should_be("");
+            expect(base32.decode("MY======")).named("f").should_be("f");
+            expect(base32.decode("MZXQ====")).named("fo").should_be("fo");
+            expect(base32.decode("MZXW6===")).named("foo").should_be("foo");
+            expect(base32.decode("MZXW6YQ=")).named("foob").should_be("foob");
+            expect(base32.decode("MZXW6YTB")).named("fooba").should_be("fooba");
+            expect(base32.decode("MZXW6YTBOI======")).named("foobar").should_be("foobar");
+        }
+        test "decode_hex: the RFC 4648 vectors" {
+            expect(base32.decode_hex("")).named("empty").should_be("");
+            expect(base32.decode_hex("CO======")).named("f").should_be("f");
+            expect(base32.decode_hex("CPNG====")).named("fo").should_be("fo");
+            expect(base32.decode_hex("CPNMU===")).named("foo").should_be("foo");
+            expect(base32.decode_hex("CPNMUOG=")).named("foob").should_be("foob");
+            expect(base32.decode_hex("CPNMUOJ1")).named("fooba").should_be("fooba");
+            expect(base32.decode_hex("CPNMUOJ1E8======")).named("foobar").should_be("foobar");
+        }
+
+        test "unpadded: every leftover length, both alphabets" {
+            expect(base32.encode_unpadded("f")).named("f").should_be("MY");
+            expect(base32.encode_unpadded("fo")).named("fo").should_be("MZXQ");
+            expect(base32.encode_unpadded("foo")).named("foo").should_be("MZXW6");
+            expect(base32.encode_unpadded("foob")).named("foob").should_be("MZXW6YQ");
+            expect(base32.encode_unpadded("fooba")).named("fooba: nothing to leave off").should_be("MZXW6YTB");
+            expect(base32.encode_unpadded("foobar")).named("foobar").should_be("MZXW6YTBOI");
+            expect(base32.encode_hex_unpadded("foobar")).named("hex foobar").should_be("CPNMUOJ1E8");
+            expect(base32.encode_hex_unpadded("")).named("hex empty").should_be("");
+        }
+        test "decode is lenient: small letters, no padding, both at once" {
+            expect(base32.decode("MZXW6YTBOI")).named("without padding").should_be("foobar");
+            expect(base32.decode("mzxw6ytboi======")).named("small letters").should_be("foobar");
+            expect(base32.decode("mzxw6ytboi")).named("small letters without padding").should_be("foobar");
+            expect(base32.decode("MzXw6YtB")).named("mixed case").should_be("fooba");
+            expect(base32.decode_hex("cpnmuoj1e8")).named("hex small letters without padding").should_be("foobar");
+            expect(base32.decode_hex("CPNMUOG")).named("hex: seven characters").should_be("foob");
+        }
+
+        // the two alphabets give the same characters different values
+        test "the alphabets" {
+            expect(base32.encode(bytes3(0, 0, 0))).named("zero bytes are A").should_be("AAAAA===");
+            expect(base32.encode_hex(bytes3(0, 0, 0))).named("zero bytes are 0 in hex").should_be("00000===");
+            expect(base32.encode(bytes3(0xff, 0xff, 0xff))).named("high bytes use the digits").should_be("77776===");
+            expect(base32.encode_hex(bytes3(0xff, 0xff, 0xff))).named("high bytes use V in hex").should_be("VVVVU===");
+            expect(io_strings.length(base32.decode("AAAAA==="))).named("decoded zero bytes length").should_be(3);
+            expect(same_bytes(base32.decode("77776==="), bytes3(0xff, 0xff, 0xff)), "decode high bytes");
+            expect(same_bytes(base32.decode_hex("VVVVU==="), bytes3(0xff, 0xff, 0xff)), "decode_hex high bytes");
+            expect_false(base32.is_valid("00000==="), "0 and 1 are not base32 characters");
+            expect_false(base32.is_valid_hex("WXYZ"), "W to Z are not base32hex characters");
+        }
+
+        test "all byte values round trip" {
+            expect(io_strings.length(base32.encode(all_bytes()))).named("256 bytes give 416 characters").should_be(416);
+            expect(io_strings.length(base32.encode_unpadded(all_bytes()))).named("256 bytes give 410 unpadded").should_be(410);
+            expect(same_bytes(base32.decode(base32.encode(all_bytes())), all_bytes()), "base32");
+            expect(same_bytes(base32.decode(base32.encode_unpadded(all_bytes())), all_bytes()), "base32 unpadded");
+            expect(same_bytes(base32.decode_hex(base32.encode_hex(all_bytes())), all_bytes()), "base32hex");
+            expect(same_bytes(base32.decode_hex(base32.encode_hex_unpadded(all_bytes())), all_bytes()), "base32hex unpadded");
+        }
+        test "every leftover length round trips" {
+            for(n : decimal = 1; n <= 11; n++) {
+                raw := new _int8[n];
+                for(i : decimal = 0; i < n; i++) { raw[i] = 250 - i * 23; }
+                piece := new string(raw);
+                expect(same_bytes(base32.decode(base32.encode(piece)), piece), "padded, " + n + " bytes");
+                expect(same_bytes(base32.decode(base32.encode_unpadded(piece)), piece), "unpadded, " + n + " bytes");
+                expect(same_bytes(base32.decode_hex(base32.encode_hex_unpadded(piece)), piece), "hex, " + n + " bytes");
+            }
+        }
+
+        test "the _bytes variants" {
+            expect(base32.encode_bytes(hi_bytes())).named("encode_bytes").should_be("NBUQ====");
+            expect(base32.encode_unpadded_bytes(hi_bytes())).named("encode_unpadded_bytes").should_be("NBUQ");
+            expect(base32.encode_hex_bytes(hi_bytes())).named("encode_hex_bytes").should_be("D1KG====");
+            expect(base32.encode_hex_unpadded_bytes(hi_bytes())).named("encode_hex_unpadded_bytes").should_be("D1KG");
+            expect(base32.encode_bytes(null)).named("encode_bytes null").should_be("");
+            expect(base32.encode_hex_unpadded_bytes(null)).named("encode_hex_unpadded_bytes null").should_be("");
+            decoded := base32.decode_bytes("NBUQ====");
+            expect(sizeof(decoded)).named("decode_bytes size").should_be(2);
+            expect(decoded[1]).named("decode_bytes content").should_be('i');
+            expect(sizeof(base32.decode_hex_bytes("D1KG"))).named("decode_hex_bytes size").should_be(2);
+            expect_null(base32.decode_bytes(""));
+            expect_null(base32.decode_hex_bytes(""));
+        }
+
+        // malformed input: is_valid says no (it asks the decoder), and the decoder throws parse_exception
+        test "malformed input is refused" {
+            expect_false(base32.is_valid("MZXW6!=="), "illegal character");
+            expect_false(base32.is_valid("MZXW 6YTB"), "a space is not skipped");
+            expect_false(base32.is_valid("MZXW\n6YTB"), "a line break is not skipped");
+            expect_false(base32.is_valid("MZ0W6YTB"), "the digits 0 and 1 are not base32");
+            expect_false(base32.is_valid_hex("CPNMUOJW"), "W to Z are not base32hex");
+            expect_false(base32.is_valid("M"), "one character");
+            expect_false(base32.is_valid("MZX"), "three characters");
+            expect_false(base32.is_valid("MZXW6Y"), "six characters");
+            expect_false(base32.is_valid_hex("CPNMUO"), "six characters in base32hex");
+            expect_false(base32.is_valid("MY======MY======"), "data after the padding");
+            expect_false(base32.is_valid("MY====="), "too little padding");
+            expect_false(base32.is_valid("MZXQ====="), "too much padding");
+            expect_false(base32.is_valid("========"), "only padding");
+            expect_false(base32.is_valid("MZ======"), "stray bits");
+            expect_false(base32.is_valid_hex("CPNMUOH="), "stray bits in base32hex");
+        }
+        test "the decoders throw parse_exception" {
+            expect_throws<parse_exception>() { base32.decode("MZXW6!=="); };
+            expect_throws<parse_exception>() { base32.decode_bytes("MZX"); };
+            expect_throws<parse_exception>() { base32.decode_hex("CPNMUOJW"); };
+            expect_throws<parse_exception>() { base32.decode_hex_bytes("CPNMUOH="); };
+        }
+        test "is_valid and is_valid_hex" {
+            expect(base32.is_valid("MZXW6YTBOI======"), "is_valid");
+            expect(base32.is_valid("mzxw6ytboi"), "is_valid: small letters, no padding");
+            expect(base32.is_valid(""), "is_valid: empty");
+            expect_false(base32.is_valid("MZXW6YTB!"), "is_valid: illegal character");
+            expect(base32.is_valid_hex("CPNMUOJ1E8======"), "is_valid_hex");
+            expect(base32.is_valid_hex("cpnmuoj1e8"), "is_valid_hex: small letters, no padding");
+            expect_false(base32.is_valid_hex("MZXW6YTB"), "is_valid_hex: Y and Z are not base32hex");
+        }
     }
 
     tests "hex" {

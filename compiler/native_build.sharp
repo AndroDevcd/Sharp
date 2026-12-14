@@ -462,12 +462,11 @@ crt_known : bool = false;
 crt_found : string = "";
 
 /**
- * A MinGW is built for one of Windows' two C libraries (the old msvcrt or the newer UCRT). The one in CLion 2026 has
- * libraries built for UCRT, but g++ links against msvcrt unless told otherwise, and then `-static` ends in
- * `undefined reference to __intrinsic_setjmpex` / `__ms_vsnprintf`. As build-scripts/steps/mingw.py does, a small
- * threaded program is linked once: when it links as it is, nothing is added; when it needs `-mcrtdll=ucrt`, that is
- * the flag every native g++ command then gets, before the project's flags (which can still override it).
- * "" on Linux and mac, and for a compiler that takes neither.
+ * A MinGW links against one of Windows' two C libraries: the old msvcrt or the newer UCRT (Windows 10 and later),
+ * which the VM uses. As build-scripts/steps/mingw.py does, UCRT is chosen whenever this MinGW can link it (the same C
+ * library as the VM, and msvcrt's math is 5 to 9 times slower): a small threaded program is linked once with
+ * `-mcrtdll=ucrt`, and when that works it is the flag every native g++ command gets, before the project's flags (which
+ * can still override it). "" on Linux and mac, and for a MinGW without UCRT.
  */
 def crt_flag(choice: cxx_choice) : string {
     if(crt_known) { return crt_found; }
@@ -479,11 +478,8 @@ def crt_flag(choice: cxx_choice) : string {
     source := new file(folder + "/probe.cpp");
     source.write_text("#include <thread>\n#include <cstdio>\nint main() { std::thread t([] { char b[8]; snprintf(b, 8, \"%d\", 1); }); t.join(); }\n");
     probe_line : string = cxx_program(choice) + " -std=c++17 -static -pthread " + process.quote(folder + "/probe.cpp") + " -o " + process.quote(folder + "/probe.exe");
-    plain := process.run_merged(probe_line);
-    if(!plain.succeeded()) {
-        with_ucrt := process.run_merged(probe_line + " -mcrtdll=ucrt");
-        if(with_ucrt.succeeded()) { crt_found = "-mcrtdll=ucrt"; }
-    }
+    with_ucrt := process.run_merged(probe_line + " -mcrtdll=ucrt");
+    if(with_ucrt.succeeded()) { crt_found = "-mcrtdll=ucrt"; }
     try { work.delete_recursively(); } catch(e: throwable) { }
     return crt_found;
 }

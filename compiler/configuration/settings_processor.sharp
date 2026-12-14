@@ -70,6 +70,8 @@ import (
  *      kind                        "package": a library - no `main`, a build checks and compiles it and writes
  *                                  no executable; any other value, or none: a program
  *      package, sharp              a package's address, and the lowest language version it works with
+ *      description, tags, license  a package's line in the package index (hone reads them; the compiler
+ *                                  only knows them, so that they are not "unknown settings")
  *      packages                    { "<address>": "<version>" }: what the project uses (packages.sharp builds
  *                                  from packages.lock, which `hone` writes)
  *
@@ -569,6 +571,8 @@ def known_settings() : list<string> {
    names.add("native");                 names.add("cxx");
    names.add("kind");                   names.add("package");
    names.add("sharp");                  names.add("packages");
+   names.add("description");            names.add("tags");
+   names.add("license");
    names.add("tests_folder");           names.add("profile");
    return names;
 }

@@ -65,7 +65,8 @@ Machine commands work in any folder. Project commands run in your project's fold
 | `hone info <package>` | what the index says about one package (description, tags, license, newest listed version), then the versions GitHub's tags give |
 | `hone login` / `hone logout` | `login` asks for a GitHub token (nothing is shown), checks it with GitHub and keeps it only if GitHub accepts it (optional: only needed if GitHub says you are asking too often); `logout` forgets it |
 | `hone config [get / set / unset] [key] [value]` | the settings of the tools (their memory), kept in the install folder's `options` file: see "Settings of the tools" below |
-| `hone -V` (`--version`), `hone help` | the version, only the number after `hone` |
+| `hone -V` (`--version`) | the version, only the number after `hone` |
+| `hone help [section \| command]` | the help in sections, as sdb's: `hone help` names the five sections (sharp, packages, project, index, config) and the facts every command needs; `hone help index` lists that section's commands with their options; `hone help search` or `hone help index update` says one command with examples |
 
 A command that changes a project refuses to run outside one (no `settings.json`: "this is not a Sharp project").
 A command that fails changes nothing: `settings.json` and `packages.lock` are written only when everything worked.

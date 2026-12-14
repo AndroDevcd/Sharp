@@ -4,11 +4,12 @@ WINDOWS: finds the MinGW g++ that builds sharp.exe, sdb.exe and sharpgui.dll.
     MINGW=<folder>   the folder with g++.exe. Given by you, or found here: the MinGW that ships with
                      CLion, in a Toolbox install or in the newest CLion under Program Files.
 
-THE C LIBRARY. A MinGW is built for one of Windows' two C libraries (the old msvcrt or the newer
-UCRT). The one in CLion 2026 has libraries built for UCRT, but g++ links against msvcrt unless told
-otherwise, and then -static ends in `undefined reference to __intrinsic_setjmpex`. So a small
-threaded program is linked here: when it works as it is nothing is added, and when it needs
--mcrtdll=ucrt that is the flag every compile and link then gets. (UCRT is part of Windows 10 and later.)
+THE C LIBRARY. A MinGW links against one of Windows' two C libraries: the old msvcrt or the newer
+UCRT (part of Windows 10 and later). UCRT is always chosen when this MinGW can link it: with msvcrt,
+MinGW's own x87 math is used, and sin, cos, log, exp and pow are 5 to 9 times slower (measured
+2026-12-14: sin 23 ns against 3.7). So a small threaded program is linked with -mcrtdll=ucrt first;
+when that works it is the flag every compile and link gets, and only a MinGW without UCRT falls back
+to msvcrt. (An MSYS2 UCRT64 MinGW already links UCRT; the flag changes nothing there.)
 
 (The bash tests of tests/cffi find the same compiler with tests/cffi/mingw.sh.)
 """
@@ -72,10 +73,10 @@ def use():
         os.environ["PATH"] = str(folder) + os.pathsep + os.environ["PATH"]
         if shutil.which("g++") is None:
             fail("g++.exe in %s cannot be started" % folder)
-        if _links([]):
-            _found = (folder, [])
-        elif _links(["-mcrtdll=ucrt"]):
+        if _links(["-mcrtdll=ucrt"]):
             _found = (folder, ["-mcrtdll=ucrt"])
+        elif _links([]):
+            _found = (folder, [])
         else:
             fail("this MinGW cannot link a static program (%s)" % folder)
     return list(_found[1])
