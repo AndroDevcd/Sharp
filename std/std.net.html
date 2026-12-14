@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=bedaae77">
+<link rel="stylesheet" href="../site.css?v=c104f752">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=bedaae77" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=bedaae77" alt="Sharp" height="40"></a>
-    <span class="version">0.7.6</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
+    <span class="version">0.7.7</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -206,17 +206,28 @@ answer := mouth.set_timeout(1000).receive();</pre></div>
 <div class="code"><pre class="sharp">udp_socket.open()                   a socket on any free port
 udp_socket.bind(port)               ... on that port, reachable from other machines
 udp_socket.bind(port, true)         ... from this machine only
+udp_socket.bind_shared(port)        ... on that port, which other programs may bind too (mDNS, SSDP: port 5353, 1900)
 send(host, port, bytes)   send_text(host, port, text)
 receive()                           the next datagram (waits; socket_timeout after set_timeout&#x27;s time)
 allow_broadcast()                   may send to &quot;255.255.255.255&quot;: everyone on the local network
 port()   close()</pre></div>
+<p>MULTICAST: a datagram to a group address (224.0.0.0 to 239.255.255.255) reaches every socket that joined the group, on every machine of the local network. Sending needs nothing; receiving needs the join:</p>
+<div class="code"><pre class="sharp">ear := udp_socket.bind_shared(5353).join_multicast(&quot;224.0.0.251&quot;);     // mDNS: every machine&#x27;s responder is here
+ear.set_multicast_ttl(255).set_multicast_loop(true);                   // how far a datagram goes; hear our own too
+ear.send(   &quot;224.0.0.251&quot;, 5353, question);                           // to everyone in the group
+ear.leave_multicast(&quot;224.0.0.251&quot;);</pre></div>
+<div class="code"><pre class="sharp">join_multicast(group)   leave_multicast(group)       IP_ADD_MEMBERSHIP / IP_DROP_MEMBERSHIP, on every interface (INADDR_ANY), version 4
+set_multicast_ttl(hops)                              how many routers a datagram may cross (1: this network; 255: the usual for mDNS)
+set_multicast_loop(on)                               whether this machine&#x27;s own sockets hear what it sends (the systems&#x27; default: on)
+allow_reuse_address()                                SO_REUSEADDR after the fact (bind_shared sets it before the port is taken, which is what matters)</pre></div>
 <div class="code"><pre class="sharp">dns.lookup(&quot;example.com&quot;)           every address (version 4) the name has, as texts
 dns.first(&quot;example.com&quot;)            the first of them</pre></div>
 <p>IN A TEST the other side is the test&#x27;s (std.testing; mock_sockets.sharp):</p>
 <div class="code"><pre class="sharp">net := test_network();
 beacon := net.udp(&quot;192.168.1.20&quot;, 9000);
 beacon.on_datagram { it.respond.text(&quot;pong&quot;); };</pre></div>
-<div class="code"><pre class="sharp">Java comparison: DatagramSocket / DatagramPacket, InetAddress.getAllByName.</pre></div>
+<p>(a multicast group is carried in memory there too: a datagram to the group reaches every socket of the program that joined it on that port, and a pretend server at the group&#x27;s address - net.udp(&quot;224.0.0.251&quot;, 5353) - sees it as well)</p>
+<div class="code"><pre class="sharp">Java comparison: DatagramSocket / DatagramPacket / MulticastSocket.joinGroup, InetAddress.getAllByName.</pre></div>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>data</code></td><td><code>_int8[]</code></td><td></td></tr><tr><td><code>host</code></td><td><code>string</code></td><td>the address it came from</td></tr><tr><td><code>port</code></td><td><code>_int64</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="datagram.datagram"><div class="sig"><b>datagram</b>(data: _int8[], host: string, port: _int64)</div></div>
@@ -229,12 +240,17 @@ beacon.on_datagram { it.respond.text(&quot;pong&quot;); };</pre></div>
 <p class="meta"><code>: open_datagrams</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/udp.sharp">source</a></p>
 <p>a datagram socket of the system: its calls, made directly (HAL: the layer over the system)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="datagram_hal.datagram_hal"><div class="sig"><b>datagram_hal</b>(port: _int64, local_only: bool)</div></div>
+<div class="fn" id="datagram_hal.datagram_hal"><div class="sig"><b>datagram_hal</b>(port: _int64, local_only: bool, shared: bool)</div></div>
 <div class="fn" id="datagram_hal.allow_broadcast"><div class="sig">override def <b>allow_broadcast</b>()</div></div>
+<div class="fn" id="datagram_hal.allow_reuse_address"><div class="sig">override def <b>allow_reuse_address</b>()</div></div>
 <div class="fn" id="datagram_hal.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="datagram_hal.join_multicast"><div class="sig">override def <b>join_multicast</b>(group: string)</div></div>
+<div class="fn" id="datagram_hal.leave_multicast"><div class="sig">override def <b>leave_multicast</b>(group: string)</div></div>
 <div class="fn" id="datagram_hal.port"><div class="sig">override def <b>port</b>() : _int64</div></div>
 <div class="fn" id="datagram_hal.receive"><div class="sig">override def <b>receive</b>() : datagram</div></div>
 <div class="fn" id="datagram_hal.send"><div class="sig">override def <b>send</b>(host: string, port: _int64, data: _int8[]?) : _int64</div></div>
+<div class="fn" id="datagram_hal.set_multicast_loop"><div class="sig">override def <b>set_multicast_loop</b>(on: bool)</div></div>
+<div class="fn" id="datagram_hal.set_multicast_ttl"><div class="sig">override def <b>set_multicast_ttl</b>(hops: _int64)</div></div>
 <div class="fn" id="datagram_hal.set_timeout"><div class="sig">override def <b>set_timeout</b>(milliseconds: _int64)</div></div>
 </div>
 </section>
@@ -1339,14 +1355,22 @@ mail_mime.check_header(name, value)               // throws on a CR or LF (heade
 <h2><span class="kind">class</span> mock_datagrams</h2>
 <p class="meta"><code>: open_datagrams</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/mock_sockets.sharp">source</a></p>
 <p>(plumbing) THE PROGRAM&#x27;S datagram socket in a test: what udp_socket gets from a test&#x27;s network</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>shared</code></td><td><code>bool</code></td><td>the program may bind this port once more (udp_socket.bind_shared)</td></tr><tr><td><code>loop</code></td><td><code>bool</code></td><td>this socket hears its own multicast datagrams (set_multicast_loop; the systems&#x27; default)</td></tr><tr><td><code>multicast_ttl</code></td><td><code>_int64</code></td><td>the hops set with set_multicast_ttl (1 until set)</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="mock_datagrams.mock_datagrams"><div class="sig"><b>mock_datagrams</b>(registry: mock_socket_registry, number: _int64)</div></div>
 <div class="fn" id="mock_datagrams.allow_broadcast"><div class="sig">override def <b>allow_broadcast</b>()</div></div>
+<div class="fn" id="mock_datagrams.allow_reuse_address"><div class="sig">override def <b>allow_reuse_address</b>()</div></div>
 <div class="fn" id="mock_datagrams.close"><div class="sig">override def <b>close</b>()</div></div>
 <div class="fn" id="mock_datagrams.deliver"><div class="sig">def <b>deliver</b>(one: datagram)</div><p>(for the network) a datagram arrives</p></div>
+<div class="fn" id="mock_datagrams.is_in"><div class="sig">def <b>is_in</b>(group: string) : bool</div><p>has this socket joined <code>group</code>?</p></div>
+<div class="fn" id="mock_datagrams.join_multicast"><div class="sig">override def <b>join_multicast</b>(group: string)</div></div>
+<div class="fn" id="mock_datagrams.leave_multicast"><div class="sig">override def <b>leave_multicast</b>(group: string)</div></div>
+<div class="fn" id="mock_datagrams.memberships"><div class="sig">def <b>memberships</b>() : list&lt;string&gt;</div><p>the groups this socket is in, in the order joined</p></div>
 <div class="fn" id="mock_datagrams.port"><div class="sig">override def <b>port</b>() : _int64</div></div>
 <div class="fn" id="mock_datagrams.receive"><div class="sig">override def <b>receive</b>() : datagram</div></div>
 <div class="fn" id="mock_datagrams.send"><div class="sig">override def <b>send</b>(host: string, port: _int64, data: _int8[]?) : _int64</div></div>
+<div class="fn" id="mock_datagrams.set_multicast_loop"><div class="sig">override def <b>set_multicast_loop</b>(on: bool)</div></div>
+<div class="fn" id="mock_datagrams.set_multicast_ttl"><div class="sig">override def <b>set_multicast_ttl</b>(hops: _int64)</div></div>
 <div class="fn" id="mock_datagrams.set_timeout"><div class="sig">override def <b>set_timeout</b>(milliseconds: _int64)</div></div>
 </div>
 </section>
@@ -1474,7 +1498,7 @@ live.on_message { it.respond.text(&quot;you said: &quot; + it.request.text()); }
 <p>These classes are for tests only. The real server (http_server, and its http_exchange) has none of their words and knows nothing of them.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="mock_network_hal.connect"><div class="sig">override def <b>connect</b>(host: string, port: _int64) : open_socket</div></div>
-<div class="fn" id="mock_network_hal.datagrams"><div class="sig">override def <b>datagrams</b>(port: _int64, local_only: bool) : open_datagrams</div></div>
+<div class="fn" id="mock_network_hal.datagrams"><div class="sig">override def <b>datagrams</b>(port: _int64, local_only: bool, shared: bool) : open_datagrams</div></div>
 <div class="fn" id="mock_network_hal.last"><div class="sig">def <b>last</b>() : mock_http_request</div><p>the request that was sent last. Throws illegal_state_exception when none was.</p></div>
 <div class="fn" id="mock_network_hal.offline"><div class="sig">def <b>offline</b>() : self</div><p>from now on nothing gets anywhere: a request throws http_exception, a connection or a datagram socket_exception</p></div>
 <div class="fn" id="mock_network_hal.online"><div class="sig">def <b>online</b>() : self</div><p>the network is back</p></div>
@@ -1547,10 +1571,11 @@ live.on_message { it.respond.text(&quot;you said: &quot; + it.request.text()); }
 <p>(plumbing) THE PRETEND SOCKET SERVERS OF ONE TEST and the program&#x27;s sockets that talk to them: mock_network_hal keeps one and hands the program&#x27;s connections and datagram sockets out of it.</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>down</code></td><td><code>bool</code></td><td>no network at all (net.offline())</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="mock_socket_registry.bound"><div class="sig">def <b>bound</b>(port: _int64) : mock_datagrams?</div><p>the program&#x27;s socket on that port; null when there is none</p></div>
+<div class="fn" id="mock_socket_registry.all_bound"><div class="sig">def <b>all_bound</b>(port: _int64) : list&lt;mock_datagrams&gt;</div><p>every socket of the program on that port (several when they share it: bind_shared)</p></div>
+<div class="fn" id="mock_socket_registry.bound"><div class="sig">def <b>bound</b>(port: _int64) : mock_datagrams?</div><p>the program&#x27;s socket on that port (the first, when several share it); null when there is none</p></div>
 <div class="fn" id="mock_socket_registry.carry"><div class="sig">def <b>carry</b>(from: mock_datagrams, host: string, port: _int64, data: _int8[]) : _int64</div><p>one datagram of the program on its way; the bytes sent</p></div>
 <div class="fn" id="mock_socket_registry.connect"><div class="sig">def <b>connect</b>(host: string, port: _int64) : open_socket</div></div>
-<div class="fn" id="mock_socket_registry.datagrams"><div class="sig">def <b>datagrams</b>(port: _int64, local_only: bool) : open_datagrams</div></div>
+<div class="fn" id="mock_socket_registry.datagrams"><div class="sig">def <b>datagrams</b>(port: _int64, local_only: bool, shared: bool) : open_datagrams</div></div>
 <div class="fn" id="mock_socket_registry.is_this_machine"><div class="sig">static def <b>is_this_machine</b>(host: string) : bool</div></div>
 <div class="fn" id="mock_socket_registry.tcp"><div class="sig">def <b>tcp</b>(host: string, port: _int64) : mock_tcp_server</div></div>
 <div class="fn" id="mock_socket_registry.udp"><div class="sig">def <b>udp</b>(host: string, port: _int64) : mock_udp_server</div></div>
@@ -1618,9 +1643,10 @@ live.on_message { it.respond.text(&quot;you said: &quot; + it.request.text()); }
 <section class="type" id="mock_udp_reply">
 <h2><span class="kind">class</span> mock_udp_reply</h2>
 <p class="meta"><code>: mock_reply</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/mock_sockets.sharp">source</a></p>
-<p>(plumbing) a datagram back to one socket of the program, as from a pretend server</p>
+<p>(plumbing) a datagram back to one socket of the program (or every socket sharing a port), as from a pretend server</p>
 <h3>Functions</h3><div>
 <div class="fn" id="mock_udp_reply.mock_udp_reply"><div class="sig"><b>mock_udp_reply</b>(to: mock_datagrams, host: string, port: _int64)</div></div>
+<div class="fn" id="mock_udp_reply.mock_udp_reply-2"><div class="sig"><b>mock_udp_reply</b>(to: list&lt;mock_datagrams&gt;, host: string, port: _int64)</div></div>
 <div class="fn" id="mock_udp_reply.break_off"><div class="sig">override def <b>break_off</b>()</div></div>
 <div class="fn" id="mock_udp_reply.hang_up"><div class="sig">override def <b>hang_up</b>()</div></div>
 <div class="fn" id="mock_udp_reply.say"><div class="sig">override def <b>say</b>(data: _int8[], textual: bool)</div></div>
@@ -1634,7 +1660,7 @@ live.on_message { it.respond.text(&quot;you said: &quot; + it.request.text()); }
 <div class="fn" id="mock_udp_server.mock_udp_server"><div class="sig"><b>mock_udp_server</b>(state: mock_udp_state, registry: mock_socket_registry)</div></div>
 <div class="fn" id="mock_udp_server.on_datagram"><div class="sig">def <b>on_datagram</b>(handler: (mock_socket_exchange)())</div><p>runs for each datagram the program sends here; it.respond answers the socket that sent it</p></div>
 <div class="fn" id="mock_udp_server.received"><div class="sig">def <b>received</b>() : list&lt;datagram&gt;</div><p>the datagrams the program sent here, in order</p></div>
-<div class="fn" id="mock_udp_server.to"><div class="sig">def <b>to</b>(port: _int64) : mock_socket_response</div><p>a datagram from here to the program&#x27;s socket on <code>port</code>, unasked: beacon.to(9001).text(&quot;who is there?&quot;)</p></div>
+<div class="fn" id="mock_udp_server.to"><div class="sig">def <b>to</b>(port: _int64) : mock_socket_response</div><p>a datagram from here to the program&#x27;s socket on <code>port</code>, unasked: beacon.to(9001).text(&quot;who is there?&quot;) (to every socket of the program on that port, when several share it: bind_shared)</p></div>
 </div>
 </section>
 <section class="type" id="mock_udp_state">
@@ -1708,7 +1734,7 @@ net_dates.parse_http(&quot;yesterday&quot;)   // -1: not a date (a header with o
 <p>In a test, test_network() (std.testing) puts a mock_network_hal here instead, and nothing leaves the program.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="network_hal.connect"><div class="sig">override def <b>connect</b>(host: string, port: _int64) : open_socket</div></div>
-<div class="fn" id="network_hal.datagrams"><div class="sig">override def <b>datagrams</b>(port: _int64, local_only: bool) : open_datagrams</div></div>
+<div class="fn" id="network_hal.datagrams"><div class="sig">override def <b>datagrams</b>(port: _int64, local_only: bool, shared: bool) : open_datagrams</div></div>
 <div class="fn" id="network_hal.send"><div class="sig">override def <b>send</b>(asked: http_request) : http_response</div></div>
 </div>
 </section>
@@ -1719,7 +1745,7 @@ net_dates.parse_http(&quot;yesterday&quot;)   // -1: not a date (a header with o
 <p>(HTTP requests are asked one level up, of an http_engine: http_response.sharp.)</p>
 <h3>Functions</h3><div>
 <div class="fn" id="network_system.connect"><div class="sig">def <b>connect</b>(host: string, port: _int64) : open_socket</div><p>a connection to <code>port</code> of <code>host</code>. Throws socket_exception when nothing accepts it.</p></div>
-<div class="fn" id="network_system.datagrams"><div class="sig">def <b>datagrams</b>(port: _int64, local_only: bool) : open_datagrams</div><p>a socket for datagrams on <code>port</code> of this machine (0: any free port)</p></div>
+<div class="fn" id="network_system.datagrams"><div class="sig">def <b>datagrams</b>(port: _int64, local_only: bool, shared: bool) : open_datagrams</div><p>a socket for datagrams on <code>port</code> of this machine (0: any free port); <code>shared</code>: other programs may bind the port too</p></div>
 </div>
 </section>
 <section class="type" id="networking">
@@ -1733,10 +1759,15 @@ net_dates.parse_http(&quot;yesterday&quot;)   // -1: not a date (a header with o
 <p>ONE OPEN DATAGRAM SOCKET, as udp_socket asks it of the network (network_hal.sharp, <code>network_system</code>). The real network gives a socket of the system (datagram_hal); a test&#x27;s network gives one whose datagrams go to the test&#x27;s pretend servers (std.testing, test_network()).</p>
 <h3>Functions</h3><div>
 <div class="fn" id="open_datagrams.allow_broadcast"><div class="sig">def <b>allow_broadcast</b>()</div></div>
+<div class="fn" id="open_datagrams.allow_reuse_address"><div class="sig">def <b>allow_reuse_address</b>()</div></div>
 <div class="fn" id="open_datagrams.close"><div class="sig">def <b>close</b>()</div></div>
+<div class="fn" id="open_datagrams.join_multicast"><div class="sig">def <b>join_multicast</b>(group: string)</div><p>receive what is sent to the multicast group on this socket&#x27;s port (the group is a checked version 4 multicast address)</p></div>
+<div class="fn" id="open_datagrams.leave_multicast"><div class="sig">def <b>leave_multicast</b>(group: string)</div></div>
 <div class="fn" id="open_datagrams.port"><div class="sig">def <b>port</b>() : _int64</div><p>the port it has</p></div>
 <div class="fn" id="open_datagrams.receive"><div class="sig">def <b>receive</b>() : datagram</div><p>wait for the next datagram</p></div>
 <div class="fn" id="open_datagrams.send"><div class="sig">def <b>send</b>(host: string, port: _int64, data: _int8[]?) : _int64</div><p>send one datagram to <code>port</code> of <code>host</code>; the bytes sent</p></div>
+<div class="fn" id="open_datagrams.set_multicast_loop"><div class="sig">def <b>set_multicast_loop</b>(on: bool)</div></div>
+<div class="fn" id="open_datagrams.set_multicast_ttl"><div class="sig">def <b>set_multicast_ttl</b>(hops: _int64)</div></div>
 <div class="fn" id="open_datagrams.set_timeout"><div class="sig">def <b>set_timeout</b>(milliseconds: _int64)</div><p>receive() gives up after this long (0: waits as long as it takes)</p></div>
 </div>
 </section>
@@ -2383,7 +2414,7 @@ tls_socket.trust_everyone(true)     do NOT check certificates (a test server of 
 <section class="type" id="udp_posix">
 <h2><span class="kind">class</span> udp_posix</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/udp.sharp">source</a></p>
-<p>the two calls tcp does not need, per system (the rest are in system_sockets.sharp)</p>
+<p>the calls tcp does not need, per system (the rest are in system_sockets.sharp); setsockopt with bytes is for <code>struct ip_mreq</code></p>
 </section>
 <section class="type" id="udp_socket">
 <h2><span class="kind">class</span> udp_socket</h2>
@@ -2391,15 +2422,22 @@ tls_socket.trust_everyone(true)     do NOT check certificates (a test server of 
 
 <h3>Functions</h3><div>
 <div class="fn" id="udp_socket.allow_broadcast"><div class="sig">def <b>allow_broadcast</b>() : udp_socket</div><p>let this socket send to a broadcast address (&quot;255.255.255.255&quot;: every machine of the local network)</p></div>
+<div class="fn" id="udp_socket.allow_reuse_address"><div class="sig">def <b>allow_reuse_address</b>() : udp_socket</div><p>SO_REUSEADDR on a socket that is already bound (a socket meant to share its port is made with bind_shared)</p></div>
 <div class="fn" id="udp_socket.bind"><div class="sig">static def <b>bind</b>(port: _int64) : udp_socket</div></div>
 <div class="fn" id="udp_socket.bind-2"><div class="sig">static def <b>bind</b>(port: _int64, local_only: bool) : udp_socket</div></div>
+<div class="fn" id="udp_socket.bind_shared"><div class="sig">static def <b>bind_shared</b>(port: _int64) : udp_socket</div><p>a socket on <code>port</code> that other programs may bind as well (SO_REUSEADDR before the port is taken): the way of the protocols where every program of a machine listens on one well-known port, such as mDNS (5353) and SSDP (1900). A multicast datagram to the port reaches all of them; a plain datagram reaches one of them (the system picks).</p></div>
 <div class="fn" id="udp_socket.close"><div class="sig">def <b>close</b>()</div></div>
+<div class="fn" id="udp_socket.is_multicast"><div class="sig">static def <b>is_multicast</b>(host: string) : bool</div><p>is <code>host</code> a version 4 multicast address? (224.0.0.0 to 239.255.255.255)</p></div>
 <div class="fn" id="udp_socket.is_open"><div class="sig">def <b>is_open</b>() : bool</div></div>
+<div class="fn" id="udp_socket.join_multicast"><div class="sig">def <b>join_multicast</b>(group: string) : udp_socket</div><p>from now on this socket receives what is sent to the multicast <code>group</code> (&quot;224.0.0.251&quot;) on its port, from any interface of this machine. Throws illegal_argument_exception when <code>group</code> is not a version 4 multicast address (224.0.0.0 to 239.255.255.255), socket_exception when the system refuses the join.</p></div>
+<div class="fn" id="udp_socket.leave_multicast"><div class="sig">def <b>leave_multicast</b>(group: string) : udp_socket</div><p>no longer receive what is sent to <code>group</code> (a socket that closes leaves every group by itself)</p></div>
 <div class="fn" id="udp_socket.open"><div class="sig">static def <b>open</b>() : udp_socket</div></div>
 <div class="fn" id="udp_socket.port"><div class="sig">def <b>port</b>() : _int64</div></div>
 <div class="fn" id="udp_socket.receive"><div class="sig">def <b>receive</b>() : datagram</div><p>wait for the next datagram. Throws socket_timeout when a timeout is set and none came.</p></div>
 <div class="fn" id="udp_socket.send"><div class="sig">def <b>send</b>(host: string, port: _int64, data: _int8[]?) : _int64</div><p>send one datagram to <code>port</code> of <code>host</code>; returns the bytes sent. Throws socket_exception when the system refuses it.</p></div>
 <div class="fn" id="udp_socket.send_text"><div class="sig">def <b>send_text</b>(host: string, port: _int64, text: string) : _int64</div></div>
+<div class="fn" id="udp_socket.set_multicast_loop"><div class="sig">def <b>set_multicast_loop</b>(on: bool) : udp_socket</div><p>whether a multicast datagram this socket sends is also delivered to the sockets of this machine that joined the group (the systems&#x27; default: yes)</p></div>
+<div class="fn" id="udp_socket.set_multicast_ttl"><div class="sig">def <b>set_multicast_ttl</b>(hops: _int64) : udp_socket</div><p>how many routers a multicast datagram of this socket may cross: 1 stays on this network (the default), 255 is what mDNS uses</p></div>
 <div class="fn" id="udp_socket.set_timeout"><div class="sig">def <b>set_timeout</b>(milliseconds: _int64) : udp_socket</div><p>receive() gives up after this long (0: waits for as long as it takes)</p></div>
 </div>
 </section>
@@ -2539,6 +2577,6 @@ close()   close(code, reason)           say goodbye and close (1000 is &quot;don
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=bedaae77"></script>
+<script src="../site.js?v=c104f752"></script>
 </body>
 </html>

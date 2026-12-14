@@ -2712,6 +2712,20 @@ std.crypto  x25519_public_key.override def to_der() : _int8[]
 std.crypto  x25519_public_key.override def to_pem() : string
 std.crypto  x25519_public_key.static def from_bytes(bytes: _int8[]?) : x25519_public_key
 std.crypto  x25519_public_key.static def from_pem(text: string) : x25519_public_key
+std.data  base32.static def decode(text: string) : string
+std.data  base32.static def decode_bytes(text: string) : _int8[]?
+std.data  base32.static def decode_hex(text: string) : string
+std.data  base32.static def decode_hex_bytes(text: string) : _int8[]?
+std.data  base32.static def encode(data: string) : string
+std.data  base32.static def encode_bytes(bytes: _int8[]?) : string
+std.data  base32.static def encode_hex(data: string) : string
+std.data  base32.static def encode_hex_bytes(bytes: _int8[]?) : string
+std.data  base32.static def encode_hex_unpadded(data: string) : string
+std.data  base32.static def encode_hex_unpadded_bytes(bytes: _int8[]?) : string
+std.data  base32.static def encode_unpadded(data: string) : string
+std.data  base32.static def encode_unpadded_bytes(bytes: _int8[]?) : string
+std.data  base32.static def is_valid(text: string) : bool
+std.data  base32.static def is_valid_hex(text: string) : bool
 std.data  base64.static def decode(text: string) : string
 std.data  base64.static def decode_bytes(text: string) : _int8[]?
 std.data  base64.static def encode(data: string) : string
@@ -2798,6 +2812,7 @@ std.data  cbor_writer.def write_uint64(bits: _int64) : cbor_writer
 std.data  cbor_writer.def write_undefined() : cbor_writer
 std.data  cbor_writer.def write_value(value: json_value) : cbor_writer
 std.data  cbor_writer.static def encode(value: json_value) : _int8[]
+std.data  class base32
 std.data  class base64
 std.data  class cbor
 std.data  class cbor_exception
@@ -8939,12 +8954,17 @@ std.net  datagram.def size() : _int64
 std.net  datagram.def text() : string
 std.net  datagram.host : string
 std.net  datagram.port : _int64
-std.net  datagram_hal.datagram_hal(port: _int64, local_only: bool)
+std.net  datagram_hal.datagram_hal(port: _int64, local_only: bool, shared: bool)
 std.net  datagram_hal.override def allow_broadcast()
+std.net  datagram_hal.override def allow_reuse_address()
 std.net  datagram_hal.override def close()
+std.net  datagram_hal.override def join_multicast(group: string)
+std.net  datagram_hal.override def leave_multicast(group: string)
 std.net  datagram_hal.override def port() : _int64
 std.net  datagram_hal.override def receive() : datagram
 std.net  datagram_hal.override def send(host: string, port: _int64, data: _int8[]?) : _int64
+std.net  datagram_hal.override def set_multicast_loop(on: bool)
+std.net  datagram_hal.override def set_multicast_ttl(hops: _int64)
 std.net  datagram_hal.override def set_timeout(milliseconds: _int64)
 std.net  dns.static def first(host: string) : string
 std.net  dns.static def lookup(host: string) : list<string>
@@ -9519,13 +9539,23 @@ std.net  memory_session_store.override def load(id: string) : session_record?
 std.net  memory_session_store.override def remove(id: string)
 std.net  memory_session_store.override def save(record: session_record, ttl_seconds: _int64)
 std.net  mock_datagrams.def deliver(one: datagram)
+std.net  mock_datagrams.def is_in(group: string) : bool
+std.net  mock_datagrams.def memberships() : list<string>
+std.net  mock_datagrams.loop : bool
 std.net  mock_datagrams.mock_datagrams(registry: mock_socket_registry, number: _int64)
+std.net  mock_datagrams.multicast_ttl : _int64
 std.net  mock_datagrams.override def allow_broadcast()
+std.net  mock_datagrams.override def allow_reuse_address()
 std.net  mock_datagrams.override def close()
+std.net  mock_datagrams.override def join_multicast(group: string)
+std.net  mock_datagrams.override def leave_multicast(group: string)
 std.net  mock_datagrams.override def port() : _int64
 std.net  mock_datagrams.override def receive() : datagram
 std.net  mock_datagrams.override def send(host: string, port: _int64, data: _int8[]?) : _int64
+std.net  mock_datagrams.override def set_multicast_loop(on: bool)
+std.net  mock_datagrams.override def set_multicast_ttl(hops: _int64)
 std.net  mock_datagrams.override def set_timeout(milliseconds: _int64)
+std.net  mock_datagrams.shared : bool
 std.net  mock_everyone.mock_everyone(links: list<mock_reply>)
 std.net  mock_everyone.override def break_off()
 std.net  mock_everyone.override def hang_up()
@@ -9583,7 +9613,7 @@ std.net  mock_network_hal.def server(address: string) : mock_http_server
 std.net  mock_network_hal.def tcp(host: string, port: _int64) : mock_tcp_server
 std.net  mock_network_hal.def udp(host: string, port: _int64) : mock_udp_server
 std.net  mock_network_hal.override def connect(host: string, port: _int64) : open_socket
-std.net  mock_network_hal.override def datagrams(port: _int64, local_only: bool) : open_datagrams
+std.net  mock_network_hal.override def datagrams(port: _int64, local_only: bool, shared: bool) : open_datagrams
 std.net  mock_network_hal.override def send(request: http_request) : http_response
 std.net  mock_reply.def break_off()
 std.net  mock_reply.def hang_up()
@@ -9606,10 +9636,11 @@ std.net  mock_socket_handler.mock_socket_handler(run: (mock_socket_exchange)())
 std.net  mock_socket_handler.run : (mock_socket_exchange)()
 std.net  mock_socket_peer.def gone(link: mock_socket)
 std.net  mock_socket_peer.def got(link: mock_socket, sent: _int8[])
+std.net  mock_socket_registry.def all_bound(port: _int64) : list<mock_datagrams>
 std.net  mock_socket_registry.def bound(port: _int64) : mock_datagrams?
 std.net  mock_socket_registry.def carry(from: mock_datagrams, host: string, port: _int64, data: _int8[]) : _int64
 std.net  mock_socket_registry.def connect(host: string, port: _int64) : open_socket
-std.net  mock_socket_registry.def datagrams(port: _int64, local_only: bool) : open_datagrams
+std.net  mock_socket_registry.def datagrams(port: _int64, local_only: bool, shared: bool) : open_datagrams
 std.net  mock_socket_registry.def tcp(host: string, port: _int64) : mock_tcp_server
 std.net  mock_socket_registry.def udp(host: string, port: _int64) : mock_udp_server
 std.net  mock_socket_registry.def unbound(socket: mock_datagrams)
@@ -9653,6 +9684,7 @@ std.net  mock_tcp_state.override def gone(link: mock_socket)
 std.net  mock_tcp_state.override def got(link: mock_socket, sent: _int8[])
 std.net  mock_tcp_state.port : _int64
 std.net  mock_tcp_state.refused : bool
+std.net  mock_udp_reply.mock_udp_reply(to: list<mock_datagrams>, host: string, port: _int64)
 std.net  mock_udp_reply.mock_udp_reply(to: mock_datagrams, host: string, port: _int64)
 std.net  mock_udp_reply.override def break_off()
 std.net  mock_udp_reply.override def hang_up()
@@ -9696,15 +9728,20 @@ std.net  net_dates.static def mail(epoch_seconds: _int64) : string
 std.net  net_dates.static def now_seconds() : _int64
 std.net  net_dates.static def parse_http(text: string) : _int64
 std.net  network_hal.override def connect(host: string, port: _int64) : open_socket
-std.net  network_hal.override def datagrams(port: _int64, local_only: bool) : open_datagrams
+std.net  network_hal.override def datagrams(port: _int64, local_only: bool, shared: bool) : open_datagrams
 std.net  network_hal.override def send(asked: http_request) : http_response
 std.net  network_system.def connect(host: string, port: _int64) : open_socket
-std.net  network_system.def datagrams(port: _int64, local_only: bool) : open_datagrams
+std.net  network_system.def datagrams(port: _int64, local_only: bool, shared: bool) : open_datagrams
 std.net  open_datagrams.def allow_broadcast()
+std.net  open_datagrams.def allow_reuse_address()
 std.net  open_datagrams.def close()
+std.net  open_datagrams.def join_multicast(group: string)
+std.net  open_datagrams.def leave_multicast(group: string)
 std.net  open_datagrams.def port() : _int64
 std.net  open_datagrams.def receive() : datagram
 std.net  open_datagrams.def send(host: string, port: _int64, data: _int8[]?) : _int64
+std.net  open_datagrams.def set_multicast_loop(on: bool)
+std.net  open_datagrams.def set_multicast_ttl(hops: _int64)
 std.net  open_datagrams.def set_timeout(milliseconds: _int64)
 std.net  open_socket.def close()
 std.net  open_socket.def read(most: _int64) : _int8[]
@@ -9988,15 +10025,22 @@ std.net  tls_socket.static def connect(host: string, port: _int64) : tls_socket
 std.net  tls_socket.static def over(wire: tcp_socket, host: string) : tls_socket
 std.net  tls_socket.static def trust_everyone(yes: bool)
 std.net  udp_socket.def allow_broadcast() : udp_socket
+std.net  udp_socket.def allow_reuse_address() : udp_socket
 std.net  udp_socket.def close()
 std.net  udp_socket.def is_open() : bool
+std.net  udp_socket.def join_multicast(group: string) : udp_socket
+std.net  udp_socket.def leave_multicast(group: string) : udp_socket
 std.net  udp_socket.def port() : _int64
 std.net  udp_socket.def receive() : datagram
 std.net  udp_socket.def send(host: string, port: _int64, data: _int8[]?) : _int64
 std.net  udp_socket.def send_text(host: string, port: _int64, text: string) : _int64
+std.net  udp_socket.def set_multicast_loop(on: bool) : udp_socket
+std.net  udp_socket.def set_multicast_ttl(hops: _int64) : udp_socket
 std.net  udp_socket.def set_timeout(milliseconds: _int64) : udp_socket
 std.net  udp_socket.static def bind(port: _int64) : udp_socket
 std.net  udp_socket.static def bind(port: _int64, local_only: bool) : udp_socket
+std.net  udp_socket.static def bind_shared(port: _int64) : udp_socket
+std.net  udp_socket.static def is_multicast(host: string) : bool
 std.net  udp_socket.static def open() : udp_socket
 std.net  upload.data : _int8[]
 std.net  upload.def safe_name() : string
@@ -14764,6 +14808,7 @@ std.util  class optional<T>
 std.util  class preconditions
 std.util  class range
 std.util  class ref<T>
+std.util  class ulid
 std.util  class uuid
 std.util  class version
 std.util  comparator.comparator(compare_function: (T, T)(decimal))
@@ -14950,6 +14995,24 @@ std.util  ref.def swap(other: ref<T>)
 std.util  ref.def update(transform: (T)(T)): T
 std.util  ref.ref(value: T)
 std.util  ref.value : T
+std.util  ulid.def compare_to(other: ulid): decimal
+std.util  ulid.def next(): ulid
+std.util  ulid.def operator!=(other: ulid): bool
+std.util  ulid.def operator<(other: ulid): bool
+std.util  ulid.def operator==(other: ulid): bool
+std.util  ulid.def operator>(other: ulid): bool
+std.util  ulid.def randomness(): _int64[]
+std.util  ulid.def time(): instant
+std.util  ulid.def to_bytes(): _int64[]
+std.util  ulid.override def hash_code() : _int64
+std.util  ulid.override def to_string(): string?
+std.util  ulid.static def from_bytes(values: _int64[]): ulid
+std.util  ulid.static def from_time(time: instant, randomness: _int64[]): ulid
+std.util  ulid.static def is_valid(text: string): bool
+std.util  ulid.static def parse(text: string): ulid
+std.util  ulid.static def parse_or_null(text: string): ulid?
+std.util  ulid.static def random(): ulid
+std.util  ulid.static def random(generator: seeded_random): ulid
 std.util  uuid.def compare_to(other: uuid): decimal
 std.util  uuid.def is_nil(): bool
 std.util  uuid.def operator!=(other: uuid): bool

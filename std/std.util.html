@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=bedaae77">
+<link rel="stylesheet" href="../site.css?v=c104f752">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=bedaae77" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=bedaae77" alt="Sharp" height="40"></a>
-    <span class="version">0.7.6</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
+    <span class="version">0.7.7</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -79,7 +79,7 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.util</p>
 <h1>std.util <small>module</small></h1>
-<p class="contents"><a href="#bit_flags">bit_flags</a> <a href="#comparator">comparator</a> <a href="#comparators">comparators</a> <a href="#counter">counter</a> <a href="#data_size">data_size</a> <a href="#either">either</a> <a href="#hashing">hashing</a> <a href="#id_generator">id_generator</a> <a href="#lazy">lazy</a> <a href="#optional">optional</a> <a href="#preconditions">preconditions</a> <a href="#range">range</a> <a href="#ref">ref</a> <a href="#uuid">uuid</a> <a href="#version">version</a></p>
+<p class="contents"><a href="#bit_flags">bit_flags</a> <a href="#comparator">comparator</a> <a href="#comparators">comparators</a> <a href="#counter">counter</a> <a href="#data_size">data_size</a> <a href="#either">either</a> <a href="#hashing">hashing</a> <a href="#id_generator">id_generator</a> <a href="#lazy">lazy</a> <a href="#optional">optional</a> <a href="#preconditions">preconditions</a> <a href="#range">range</a> <a href="#ref">ref</a> <a href="#ulid">ulid</a> <a href="#uuid">uuid</a> <a href="#version">version</a></p>
 <section class="type" id="bit_flags">
 <h2><span class="kind">class</span> bit_flags</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/bit_flags.sharp">source</a></p>
@@ -502,6 +502,48 @@ println(longest.value);</pre></div>
 <div class="fn" id="ref.update"><div class="sig">def <b>update</b>(transform: (T)(T)): T</div><p>replace the held object by <code>transform(held object)</code> and return the new one</p></div>
 </div>
 </section>
+<section class="type" id="ulid">
+<h2><span class="kind">class</span> ulid</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/ulid.sharp">source</a></p>
+<p>A universally unique, lexicographically sortable identifier (the ULID specification, github.com/ulid/spec): 128 bits written as 26 characters of Crockford&#x27;s base32, the moment it was made first and random bits after:</p>
+<div class="code"><pre class="sharp">01ARZ3NDEKTSV4RRFFQ69G5FAV
+|--------| |--------------|
+  time          randomness
+ 48 bits         80 bits
+10 chars        16 chars</pre></div>
+<div class="code"><pre class="sharp">id := ulid.random();                    // a new id for this very millisecond
+text := id.to_string();
+same := ulid.parse(text);
+(id == same).value                      // true
+id.time()                               // the instant it was made, to the millisecond</pre></div>
+<p>WHY NOT A UUID. Sorted as text, ULIDs come out in the order they were made: the time stands first, written so that a plain text comparison compares the moments. They are shorter (26 characters, no dashes), have no small letters and avoid I, L, O and U, so they can be read out loud.</p>
+<p>THE TIME is the system clock&#x27;s milliseconds since 1970 in 48 bits, good until the year 10889. time() gives it back as a std.time#instant.</p>
+<p>MONOTONIC. Two ids made in the same millisecond must still sort in the order they were made, so random() remembers the last id it made: in the same millisecond (or when the clock stepped back) the next id is the last one with its randomness one higher - next() - instead of fresh random bits. Only when the randomness is all ones does next() throw overflow_exception (after 2^80 ids in one millisecond: never in practice). The memory is shared by all threads and guarded.</p>
+<p>random() takes its bits from the operating system&#x27;s generator (std.crypto#secure_random), so nobody can guess the next id from the ones seen; random(generator) takes them from a std#seeded_random and is NOT secure: its ids must not be used as secrets.</p>
+<p>THE TEXT is case insensitive when read and written in capitals. Reading is strict otherwise: 26 characters of the alphabet 0123456789ABCDEFGHJKMNPQRSTVWXYZ, the first of them 0 .. 7 (anything higher would not fit in 48 bits). The largest ulid is 7ZZZZZZZZZZZZZZZZZZZZZZZZZ.</p>
+<p>A ulid is a VALUE and cannot be changed after it is made.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="ulid.compare_to"><div class="sig">def <b>compare_to</b>(other: ulid): decimal</div><p>Three-way comparison, byte by byte from the most significant: -1, 0 or 1. Earlier times come first; in the same millisecond the randomness decides. This is the same order as comparing the text forms.</p></div>
+<div class="fn" id="ulid.from_bytes"><div class="sig">static def <b>from_bytes</b>(values: _int64[]): ulid</div><p>A ulid from its 16 bytes, most significant first; the array is copied. Throws illegal_argument_exception when the array does not hold exactly 16 numbers in 0 .. 255.</p></div>
+<div class="fn" id="ulid.from_time"><div class="sig">static def <b>from_time</b>(time: instant, randomness: _int64[]): ulid</div><p>The ulid for the millisecond of <code>time</code> with the given randomness: an array of 10 numbers in 0 .. 255, most significant first (copied). Throws illegal_argument_exception when the time is before 1970 or past the 48 bits (the year 10889), or the randomness is not 10 bytes.</p></div>
+<div class="fn" id="ulid.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash code over all 16 bytes (equal ulids have equal hashes)</p></div>
+<div class="fn" id="ulid.is_valid"><div class="sig">static def <b>is_valid</b>(text: string): bool</div><p>true when parse(text) would succeed</p></div>
+<div class="fn" id="ulid.next"><div class="sig">def <b>next</b>(): ulid</div><p>The ulid that follows this one in the same millisecond: the same time, the randomness one higher (as one 80-bit number). This is how random() keeps its ids in order within a millisecond. Throws overflow_exception when the randomness is all ones already.</p></div>
+<div class="fn" id="ulid.operator_"><div class="sig">def <b>operator!=</b>(other: ulid): bool</div><p>true when at least one bit differs</p></div>
+<div class="fn" id="ulid.operator_-2"><div class="sig">def <b>operator&lt;</b>(other: ulid): bool</div><p>true when this ulid sorts before <code>other</code> (was made earlier, or in the same millisecond with smaller randomness)</p></div>
+<div class="fn" id="ulid.operator_-3"><div class="sig">def <b>operator==</b>(other: ulid): bool</div><p>true when all 128 bits are equal</p></div>
+<div class="fn" id="ulid.operator_-4"><div class="sig">def <b>operator&gt;</b>(other: ulid): bool</div><p>true when this ulid sorts after <code>other</code></p></div>
+<div class="fn" id="ulid.parse"><div class="sig">static def <b>parse</b>(text: string): ulid</div><p>Read a ulid from its text form: 26 characters of the alphabet 0123456789ABCDEFGHJKMNPQRSTVWXYZ, capital or small, the first one 0 .. 7.</p>
+<p>Throws parse_exception for anything else.</p></div>
+<div class="fn" id="ulid.parse_or_null"><div class="sig">static def <b>parse_or_null</b>(text: string): ulid?</div><p>like parse(), but returns null instead of throwing when the text is not a ulid</p></div>
+<div class="fn" id="ulid.random"><div class="sig">static def <b>random</b>(): ulid</div><p>A new ulid for this moment with random bits from the operating system&#x27;s generator; in the same millisecond as the last one, that one&#x27;s next(). Throws overflow_exception when the randomness cannot go any higher.</p></div>
+<div class="fn" id="ulid.random-2"><div class="sig">static def <b>random</b>(generator: seeded_random): ulid</div><p>A new ulid for this moment whose random bits come from <code>generator</code>; in the same millisecond as the last one, that one&#x27;s next(). The time still comes from the clock, so two runs differ.</p></div>
+<div class="fn" id="ulid.randomness"><div class="sig">def <b>randomness</b>(): _int64[]</div><p>a copy of the 10 bytes of randomness, most significant first</p></div>
+<div class="fn" id="ulid.time"><div class="sig">def <b>time</b>(): instant</div><p>the moment this ulid was made, to the millisecond (the first 48 bits as an instant)</p></div>
+<div class="fn" id="ulid.to_bytes"><div class="sig">def <b>to_bytes</b>(): _int64[]</div><p>a copy of the 16 bytes, most significant first</p></div>
+<div class="fn" id="ulid.to_string"><div class="sig">override def <b>to_string</b>(): string?</div><p>the text form, 26 capital letters and digits: &quot;01ARZ3NDEKTSV4RRFFQ69G5FAV&quot;</p></div>
+</div>
+</section>
 <section class="type" id="uuid">
 <h2><span class="kind">class</span> uuid</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/uuid.sharp">source</a></p>
@@ -584,6 +626,6 @@ version.parse(&quot;1.2.3&quot;).next_minor().to_string()                 // &qu
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=bedaae77"></script>
+<script src="../site.js?v=c104f752"></script>
 </body>
 </html>
