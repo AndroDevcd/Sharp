@@ -1,9 +1,9 @@
 mod suite.library.util.identity;
 
-import ( std.testing, std.util )
+import ( std.testing, std.util, std.time, std.text )
 
 /**
- * std.util - hashing (fnv1a, djb2, crc32, adler32, combine), uuid and
+ * std.util - hashing (fnv1a, djb2, crc32, adler32, combine), uuid, ulid and
  * version (semantic versions).
  *
  * The expected hash values are the published test vectors of the
@@ -23,6 +23,26 @@ def some_bytes() : _int8[] {
 
 def v(text: string): version {
     return version.parse(text);
+}
+
+/* ten bytes of ulid randomness, all the same value */
+def randomness_of(value: decimal): _int64[] {
+    data := new _int64[10];
+    for(i : _int64 = 0; i < 10; i++) { data[i] = value; }
+    return data;
+}
+
+/* the randomness of the specification's example 01ARZ3NDEKTSV4RRFFQ69G5FAV: d6764c61efb99302bd5b */
+def example_randomness(): _int64[] {
+    data := new _int64[10];
+    data[0] = 214; data[1] = 118; data[2] = 76; data[3] = 97; data[4] = 239;
+    data[5] = 185; data[6] = 147; data[7] = 2; data[8] = 189; data[9] = 91;
+    return data;
+}
+
+/* the ulid for `millis` after 1970 with every byte of randomness `fill` */
+def ulid_at(millis: decimal, fill: decimal): ulid {
+    return ulid.from_time(instant.of_epoch_milli(millis), randomness_of(fill));
 }
 
 /* -1, 0 or 1 for a pair of version texts */
@@ -227,6 +247,136 @@ tests "suite.library.util.identity" {
                 if(text.size() != 36 || text.at(14).value != '4') well_formed = 0;
                 if(!uuid.is_valid(text)) well_formed = 0;
                 if((uuid.parse(text) != made)) well_formed = 0;
+            }
+            expect_true(well_formed == 1);
+        }
+    }
+
+    tests "ulid" {
+        example : ulid;
+        before_each {
+            example = ulid.parse("01ARZ3NDEKTSV4RRFFQ69G5FAV");
+        }
+
+        // the example of the specification: 2016-07-30T23:54:10.259Z and 80 random bits
+        test "the example of the specification" {
+            expect(example.to_string()!!).named("parse and to_string").should_be("01ARZ3NDEKTSV4RRFFQ69G5FAV");
+            expect(example.time().to_epoch_milli()).named("time in milliseconds").should_be(1469922850259);
+            expect(example.time().to_string()!!).named("time as an instant").should_be("2016-07-30T23:54:10.259Z");
+            expect(example.randomness()[0]).named("randomness first byte").should_be(214);
+            expect(example.randomness()[9]).named("randomness last byte").should_be(91);
+            expect(example.to_bytes()[0]).named("to_bytes first (time)").should_be(1);
+            expect(example.to_bytes()[5]).named("to_bytes byte 5 (time)").should_be(211);
+            expect(example.to_bytes()[6]).named("to_bytes byte 6 (randomness)").should_be(214);
+            expect(ulid.parse("01arz3ndektsv4rrffq69g5fav").to_string()!!).named("small letters are accepted and printed capital").should_be("01ARZ3NDEKTSV4RRFFQ69G5FAV");
+            expect(ulid.from_time(instant.of_epoch_milli(1469922850259), example_randomness()).to_string()!!).named("from_time builds the example").should_be("01ARZ3NDEKTSV4RRFFQ69G5FAV");
+            expect((ulid.from_bytes(example.to_bytes()) == example), "from_bytes of to_bytes");
+        }
+        test "the smallest and the largest ulid" {
+            smallest := ulid.parse("00000000000000000000000000");
+            largest := ulid.parse("7ZZZZZZZZZZZZZZZZZZZZZZZZZ");
+            expect(smallest.time().to_epoch_milli()).named("the smallest is the epoch").should_be(0);
+            expect(smallest.to_bytes()[15]).named("the smallest has zero bytes").should_be(0);
+            expect(largest.time().to_epoch_milli()).named("the largest time is 2^48 - 1").should_be(281474976710655);
+            expect(largest.to_bytes()[6]).named("the largest has bytes of 255").should_be(255);
+            expect(largest.to_string()!!).named("the largest prints again").should_be("7ZZZZZZZZZZZZZZZZZZZZZZZZZ");
+            expect(ulid_at(281474976710655, 255).to_string()!!).named("from_time at the last millisecond").should_be("7ZZZZZZZZZZZZZZZZZZZZZZZZZ");
+        }
+
+        test "ulids sort by time, then by randomness" {
+            earlier := ulid_at(1000, 255);
+            later := ulid_at(2000, 0);
+            expect(earlier.compare_to(later)).named("an earlier time comes first whatever the randomness").should_be(0 - 1);
+            expect(later.compare_to(earlier)).named("a later time comes after").should_be(1);
+            expect(ulid_at(1000, 1).compare_to(ulid_at(1000, 2))).named("the same time: the randomness decides").should_be(0 - 1);
+            expect(ulid_at(1000, 7).compare_to(ulid_at(1000, 7))).named("equal").should_be(0);
+            expect((earlier < later), "<");
+            expect((later > earlier), ">");
+            expect((ulid_at(1000, 7) == ulid_at(1000, 7)), "==");
+            expect((earlier != later), "!=");
+            expect((ulid_at(1000, 7).hash_code() == ulid_at(1000, 7).hash_code()), "equal ulids have equal hashes");
+            expect(earlier.to_string()!!.compare_to(later.to_string()!!)).named("the text sorts the same way").should_be(0 - 1);
+            expect((example > earlier), "the example is later than 1970 + 2 s");
+        }
+
+        test "next: the randomness one higher, with the carry" {
+            expect(example.next().to_string()!!).named("the last character moves on").should_be("01ARZ3NDEKTSV4RRFFQ69G5FAW");
+            expect(example.next().time().to_epoch_milli()).named("the time stays").should_be(1469922850259);
+            expect((example.next() > example), "next sorts after");
+            expect(ulid.parse("00000000Z8000000000000007Z").next().to_string()!!).named("the carry runs into the next byte").should_be("00000000Z80000000000000080");
+            expect(ulid.parse("00000000Z8000000000000007Z").next().randomness()[8]).named("...byte 8 is 1").should_be(1);
+            expect(ulid.parse("00000000Z8000000000000007Z").next().randomness()[9]).named("...byte 9 is 0").should_be(0);
+            expect(example.to_string()!!).named("the original is unchanged").should_be("01ARZ3NDEKTSV4RRFFQ69G5FAV");
+        }
+        test "next overflows when the randomness is all ones" {
+            expect_throws<overflow_exception>() { ulid.parse("01ARZ3NDEKZZZZZZZZZZZZZZZZ").next(); };
+            expect_throws<overflow_exception>() { ulid.parse("7ZZZZZZZZZZZZZZZZZZZZZZZZZ").next(); };
+        }
+
+        test "is_valid" {
+            expect(ulid.is_valid("01ARZ3NDEKTSV4RRFFQ69G5FAV"), "is_valid");
+            expect(ulid.is_valid("01arz3ndektsv4rrffq69g5fav"), "is_valid: small letters");
+            expect(ulid.is_valid("00000000000000000000000000"), "is_valid: the smallest");
+            expect(ulid.is_valid("7ZZZZZZZZZZZZZZZZZZZZZZZZZ"), "is_valid: the largest");
+            expect_false(ulid.is_valid("8ZZZZZZZZZZZZZZZZZZZZZZZZZ"), "is_valid: the time does not fit (first character above 7)");
+            expect_false(ulid.is_valid("01ARZ3NDEKTSV4RRFFQ69G5FA"), "is_valid: 25 characters");
+            expect_false(ulid.is_valid("01ARZ3NDEKTSV4RRFFQ69G5FAVV"), "is_valid: 27 characters");
+            expect_false(ulid.is_valid("01ARZ3NDEKTSV4RRFFQ69G5FAI"), "is_valid: I is not in the alphabet");
+            expect_false(ulid.is_valid("01ARZ3NDEKTSV4RRFFQ69G5FAL"), "is_valid: L is not in the alphabet");
+            expect_false(ulid.is_valid("01ARZ3NDEKTSV4RRFFQ69G5FAO"), "is_valid: O is not in the alphabet");
+            expect_false(ulid.is_valid("01ARZ3NDEKTSV4RRFFQ69G5FAU"), "is_valid: U is not in the alphabet");
+            expect_false(ulid.is_valid("01ARZ3NDEK-TSV4RRFFQ69G5FA"), "is_valid: a dash");
+            expect_false(ulid.is_valid("01ARZ3NDEK TSV4RRFFQ69G5FA"), "is_valid: a space");
+            expect_false(ulid.is_valid(""), "is_valid: empty");
+        }
+        test "parse_or_null of bad text" { expect_null(ulid.parse_or_null("nope")); }
+        test "parse_or_null of good text" { expect_not_null(ulid.parse_or_null("01ARZ3NDEKTSV4RRFFQ69G5FAV")); }
+        test "bad text throws parse_exception" {
+            expect_throws<parse_exception>() { ulid.parse("nope"); };
+            expect_throws<parse_exception>() { ulid.parse("8ZZZZZZZZZZZZZZZZZZZZZZZZZ"); };
+            expect_throws<parse_exception>() { ulid.parse("01ARZ3NDEKTSV4RRFFQ69G5FAU"); };
+        }
+        test "bad bytes and times throw" {
+            expect_throws<illegal_argument_exception>() { ulid.from_bytes(new _int64[15]); };
+            wrong := new _int64[16];
+            wrong[5] = 256;
+            expect_throws<illegal_argument_exception>() { ulid.from_bytes(wrong); };
+            expect_throws<illegal_argument_exception>() { ulid.from_time(instant.epoch, new _int64[9]); };
+            expect_throws<illegal_argument_exception>() { ulid.from_time(instant.epoch, randomness_of(256)); };
+            expect_throws<illegal_argument_exception>() { ulid_at(0 - 1, 0); };
+            expect_throws<illegal_argument_exception>() { ulid_at(281474976710656, 0); };
+        }
+
+        // random ulids: only what always holds - well formed, in the order they were made, and in
+        // one millisecond each one is the next() of the one before
+        test "200 random ulids are well formed, increasing and monotonic within a millisecond" {
+            started := instant.now().truncated_to_millis();
+            previous := ulid.random();
+            well_formed : decimal = 1;
+            increasing : decimal = 1;
+            monotonic : decimal = 1;
+            for(i : decimal = 0; i < 200; i++) {
+                made := ulid.random();
+                text := made.to_string()!!;
+                if(text.size() != 26 || !ulid.is_valid(text)) well_formed = 0;
+                if((ulid.parse(text) != made)) well_formed = 0;
+                if(!(made > previous)) increasing = 0;
+                if(made.time() == previous.time() && (made != previous.next())) monotonic = 0;
+                previous = made;
+            }
+            expect(well_formed == 1, "well formed");
+            expect(increasing == 1, "each one sorts after the one before");
+            expect(monotonic == 1, "in one millisecond each one is the next() of the one before");
+            expect(!previous.time().is_before(started), "the time is not before the start");
+            expect(!previous.time().is_after(instant.now()), "the time is not after now");
+        }
+        test "seeded ulids are well formed" {
+            rng := new seeded_random(1);
+            well_formed : decimal = 1;
+            for(i : decimal = 0; i < 50; i++) {
+                made := ulid.random(rng);
+                if(!ulid.is_valid(made.to_string()!!)) well_formed = 0;
+                if((ulid.parse(made.to_string()!!) != made)) well_formed = 0;
             }
             expect_true(well_formed == 1);
         }

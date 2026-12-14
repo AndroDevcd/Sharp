@@ -1,0 +1,343 @@
+mod std.util;
+
+import ( std.crypto, std.time )
+
+/**
+ * @class ulid
+ *
+ * A universally unique, lexicographically sortable identifier (the ULID
+ * specification, github.com/ulid/spec): 128 bits written as 26 characters
+ * of Crockford's base32, the moment it was made first and random bits after:
+ *
+ *     01ARZ3NDEKTSV4RRFFQ69G5FAV
+ *     |--------| |--------------|
+ *       time          randomness
+ *      48 bits         80 bits
+ *     10 chars        16 chars
+ *
+ *     id := ulid.random();                    // a new id for this very millisecond
+ *     text := id.to_string();
+ *     same := ulid.parse(text);
+ *     (id == same).value                      // true
+ *     id.time()                               // the instant it was made, to the millisecond
+ *
+ * WHY NOT A UUID. Sorted as text, ULIDs come out in the order they were
+ * made: the time stands first, written so that a plain text comparison
+ * compares the moments. They are shorter (26 characters, no dashes), have
+ * no small letters and avoid I, L, O and U, so they can be read out loud.
+ *
+ * THE TIME is the system clock's milliseconds since 1970 in 48 bits, good
+ * until the year 10889. time() gives it back as a std.time#instant.
+ *
+ * MONOTONIC. Two ids made in the same millisecond must still sort in the
+ * order they were made, so random() remembers the last id it made: in the
+ * same millisecond (or when the clock stepped back) the next id is the last
+ * one with its randomness one higher - next() - instead of fresh random
+ * bits. Only when the randomness is all ones does next() throw
+ * overflow_exception (after 2^80 ids in one millisecond: never in
+ * practice). The memory is shared by all threads and guarded.
+ *
+ * random() takes its bits from the operating system's generator
+ * (std.crypto#secure_random), so nobody can guess the next id from the ones
+ * seen; random(generator) takes them from a std#seeded_random and is NOT
+ * secure: its ids must not be used as secrets.
+ *
+ * THE TEXT is case insensitive when read and written in capitals. Reading
+ * is strict otherwise: 26 characters of the alphabet
+ * 0123456789ABCDEFGHJKMNPQRSTVWXYZ, the first of them 0 .. 7 (anything
+ * higher would not fit in 48 bits). The largest ulid is
+ * 7ZZZZZZZZZZZZZZZZZZZZZZZZZ.
+ *
+ * A ulid is a VALUE and cannot be changed after it is made.
+ */
+class ulid {
+    private static const alphabet : string = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+    /** the 16 bytes, most significant first, each 0 .. 255: 0 .. 5 the time, 6 .. 15 the randomness */
+    private bytes : _int64[];
+
+    // the last id random() made, so that the next one in the same millisecond follows it
+    private static guard : object = new _object_();
+    private static last : ulid? = null;
+
+    private ulid(bytes: _int64[]) {
+        self->bytes = bytes;
+    }
+
+    /**
+     * A new ulid for this moment with random bits from the operating system's
+     * generator; in the same millisecond as the last one, that one's next().
+     * Throws overflow_exception when the randomness cannot go any higher.
+     */
+    static def random(): ulid {
+        raw := secure_random.bytes(10);
+        randomness := new _int64[10];
+        for(i : _int64 = 0; i < 10; i++) {
+            randomness[i] = raw[i] & 255;
+        }
+        return next_for_now(randomness);
+    }
+
+    /**
+     * A new ulid for this moment whose random bits come from `generator`;
+     * in the same millisecond as the last one, that one's next().
+     * The time still comes from the clock, so two runs differ.
+     */
+    static def random(generator: seeded_random): ulid {
+        randomness := new _int64[10];
+        for(i : _int64 = 0; i < 10; i++) {
+            randomness[i] = generator.next_int(256);
+        }
+        return next_for_now(randomness);
+    }
+
+    /** the id for now: a fresh one from `randomness`, or the last one's next() when the millisecond is the same */
+    private static def next_for_now(randomness: _int64[]): ulid {
+        now : _int64 = instant.now().to_epoch_milli();
+        lock(guard) {
+            made : ulid? = null;
+            if(last != null && now <= last!!.time_millis()) {
+                made = last!!.next();
+            } else {
+                made = make(now, randomness);
+            }
+            last = made;
+            return made!!;
+        }
+    }
+
+    /**
+     * The ulid for the millisecond of `time` with the given randomness: an
+     * array of 10 numbers in 0 .. 255, most significant first (copied).
+     * Throws illegal_argument_exception when the time is before 1970 or
+     * past the 48 bits (the year 10889), or the randomness is not 10 bytes.
+     */
+    static def from_time(time: instant, randomness: _int64[]): ulid {
+        millis : _int64 = time.to_epoch_milli();
+        if(millis < 0 || millis > 281474976710655)
+            throw new illegal_argument_exception("ulid: the time must lie between 1970 and the year 10889");
+        if(sizeof(randomness) != 10)
+            throw new illegal_argument_exception("ulid: 10 bytes of randomness are needed");
+        copy := new _int64[10];
+        for(i : _int64 = 0; i < 10; i++) {
+            value : _int64 = randomness[i];
+            if(value < 0 || value > 255)
+                throw new illegal_argument_exception("ulid: a byte must be a whole number in 0 .. 255");
+            copy[i] = value;
+        }
+        return make(millis, copy);
+    }
+
+    /** the 16 bytes from a millisecond count (already checked) and 10 bytes of randomness (already checked) */
+    private static def make(millis: _int64, randomness: _int64[]): ulid {
+        data := new _int64[16];
+        rest : _int64 = millis;
+        for(i : _int64 = 5; i >= 0; i--) {
+            data[i] = rest & 255;
+            rest = rest >> 8;
+        }
+        for(i : _int64 = 0; i < 10; i++) {
+            data[6 + i] = randomness[i];
+        }
+        return new ulid(data);
+    }
+
+    /**
+     * A ulid from its 16 bytes, most significant first; the array is copied.
+     * Throws illegal_argument_exception when the array does not hold
+     * exactly 16 numbers in 0 .. 255.
+     */
+    static def from_bytes(values: _int64[]): ulid {
+        if(sizeof(values) != 16)
+            throw new illegal_argument_exception("ulid: 16 bytes are needed");
+
+        data := new _int64[16];
+        for(i : _int64 = 0; i < 16; i++) {
+            value : _int64 = values[i];
+            if(value < 0 || value > 255)
+                throw new illegal_argument_exception("ulid: a byte must be a whole number in 0 .. 255");
+            data[i] = value;
+        }
+        return new ulid(data);
+    }
+
+    /** the 5-bit value of a character of the alphabet, either case, or -1 when it is not one */
+    private static def value_of(ch: _int64): _int64 {
+        c : _int64 = character.to_upper(ch);
+        if(c >= '0' && c <= '9') return c - '0';
+        if(c >= 'A' && c <= 'H') return c - 'A' + 10;
+        if(c == 'J' || c == 'K') return c - 'J' + 18;
+        if(c == 'M' || c == 'N') return c - 'M' + 20;
+        if(c >= 'P' && c <= 'T') return c - 'P' + 22;
+        if(c >= 'V' && c <= 'Z') return c - 'V' + 27;
+        return 0 - 1;
+    }
+
+    /**
+     * Read a ulid from its text form: 26 characters of the alphabet
+     * 0123456789ABCDEFGHJKMNPQRSTVWXYZ, capital or small, the first one
+     * 0 .. 7.
+     *
+     * Throws parse_exception for anything else.
+     */
+    static def parse(text: string): ulid {
+        if(text.size() != 26)
+            throw new parse_exception("ulid: a ulid has 26 characters: " + text);
+
+        values := new _int64[26];
+        for(i : _int64 = 0; i < 26; i++) {
+            value : _int64 = value_of(text.at(i).value);
+            if(value < 0)
+                throw new parse_exception("ulid: not a character of the alphabet at position " + snprintf('l', i, 0) + ": " + text);
+            values[i] = value;
+        }
+        if(values[0] > 7)
+            throw new parse_exception("ulid: the time does not fit in 48 bits (the first character is above 7): " + text);
+
+        // 26 characters of 5 bits are 130 bits; the two topmost are zero and
+        // the rest fall into 16 bytes
+        data := new _int64[16];
+        bits : _int64 = values[0];     // its three low bits
+        have : _int64 = 3;
+        index : _int64 = 0;
+        for(i : _int64 = 1; i < 26; i++) {
+            bits = bits * 32 + values[i];
+            have += 5;
+            if(have >= 8) {
+                data[index++] = (bits >> (have - 8)) & 255;
+                have -= 8;
+                bits = bits & ((1 << have) - 1);
+            }
+        }
+        return new ulid(data);
+    }
+
+    /** like parse(), but returns null instead of throwing when the text is not a ulid */
+    static def parse_or_null(text: string): ulid? {
+        try {
+            return parse(text);
+        } catch(e: parse_exception) {
+            return null;
+        }
+    }
+
+    /** true when parse(text) would succeed */
+    static def is_valid(text: string): bool {
+        return (parse_or_null(text) as object) != null;
+    }
+
+    /** the milliseconds since 1970 in the first 48 bits */
+    private def time_millis(): _int64 {
+        millis : _int64 = 0;
+        for(i : _int64 = 0; i < 6; i++) {
+            millis = millis * 256 + bytes[i];
+        }
+        return millis;
+    }
+
+    /** the moment this ulid was made, to the millisecond (the first 48 bits as an instant) */
+    def time(): instant {
+        return instant.of_epoch_milli(time_millis());
+    }
+
+    /** a copy of the 10 bytes of randomness, most significant first */
+    def randomness(): _int64[] {
+        result := new _int64[10];
+        for(i : _int64 = 0; i < 10; i++) {
+            result[i] = bytes[6 + i];
+        }
+        return result;
+    }
+
+    /** a copy of the 16 bytes, most significant first */
+    def to_bytes(): _int64[] {
+        result := new _int64[16];
+        for(i : _int64 = 0; i < 16; i++) {
+            result[i] = bytes[i];
+        }
+        return result;
+    }
+
+    /**
+     * The ulid that follows this one in the same millisecond: the same time,
+     * the randomness one higher (as one 80-bit number). This is how random()
+     * keeps its ids in order within a millisecond.
+     * Throws overflow_exception when the randomness is all ones already.
+     */
+    def next(): ulid {
+        data := to_bytes();
+        for(i : _int64 = 15; i >= 6; i--) {
+            if(data[i] < 255) {
+                data[i] = data[i] + 1;
+                return new ulid(data);
+            }
+            data[i] = 0;
+        }
+        throw new overflow_exception("ulid: the randomness cannot go any higher in this millisecond");
+    }
+
+    /**
+     * Three-way comparison, byte by byte from the most significant: -1, 0
+     * or 1. Earlier times come first; in the same millisecond the
+     * randomness decides. This is the same order as comparing the text forms.
+     */
+    def compare_to(other: ulid): decimal {
+        for(i : _int64 = 0; i < 16; i++) {
+            if(bytes[i] != other.bytes[i]) {
+                if(bytes[i] < other.bytes[i]) return 0 - 1;
+                return 1;
+            }
+        }
+        return 0;
+    }
+
+    /** true when all 128 bits are equal */
+    def operator==(other: ulid): bool {
+        return compare_to(other) == 0;
+    }
+
+    /** true when at least one bit differs */
+    def operator!=(other: ulid): bool {
+        return compare_to(other) != 0;
+    }
+
+    /** true when this ulid sorts before `other` (was made earlier, or in the same millisecond with smaller randomness) */
+    def operator<(other: ulid): bool {
+        return compare_to(other) < 0;
+    }
+
+    /** true when this ulid sorts after `other` */
+    def operator>(other: ulid): bool {
+        return compare_to(other) > 0;
+    }
+
+    /** the text form, 26 capital letters and digits: "01ARZ3NDEKTSV4RRFFQ69G5FAV" */
+    override def to_string(): string? {
+        letters := alphabet.data!!;
+        text := new _int8[26];
+
+        // 128 bits read from the top, two zero bits in front, five at a time
+        bits : _int64 = 0;
+        have : _int64 = 2;
+        position : _int64 = 0;
+        for(i : _int64 = 0; i < 16; i++) {
+            bits = bits * 256 + bytes[i];
+            have += 8;
+            while(have >= 5) {
+                text[position++] = letters[(bits >> (have - 5)) & 31];
+                have -= 5;
+                bits = bits & ((1 << have) - 1);
+            }
+        }
+        return new string(text);
+    }
+
+    /** a hash code over all 16 bytes (equal ulids have equal hashes) */
+    override def hash_code() : _int64 {
+        result : _int64 = 17;
+        for(i : _int64 = 0; i < 16; i++) {
+            result = (result * 31 + bytes[i]) % 2147483647;
+        }
+        return result;
+    }
+}

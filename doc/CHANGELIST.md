@@ -28,6 +28,16 @@ not know the language: what can be done now, or what behaves differently.
     # Compiler
         * settings.json's `description`, `tags` and `license` (a package's line in the index) are known settings: sharpc no longer warns
           that each is unknown and ignored when it builds a package.
+    # Library
+        * std.data has base32: `base32.encode` / `decode` write and read bytes as the 32 capital letters and digits of RFC 4648 (A-Z, 2-7)
+          with `=` padding, `encode_unpadded` leaves the padding off, and `encode_hex` / `decode_hex` use the base32hex alphabet (0-9, A-V)
+          whose texts sort like the bytes; reading accepts small letters and missing padding and refuses anything else (`is_valid`,
+          `is_valid_hex` say beforehand); the `_bytes` variants take and give byte arrays, like base64.
+        * std.util has ulid: `ulid.random()` makes a 26-character identifier that sorts in the order it was made (48 bits of the clock's
+          millisecond, 80 random bits from the operating system's generator, written in Crockford's base32 without I, L, O or U); two made
+          in the same millisecond stay in order because the second is the first with its randomness one higher (`next()`, which throws
+          overflow_exception at the end); `parse`, `is_valid`, `time()`, `from_time(instant, randomness)`, `compare_to` and the comparison
+          operators follow uuid's shape.
 
 ##### Version 0.7.6 (December 13, 2026)
     # Tools
