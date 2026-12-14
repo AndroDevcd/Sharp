@@ -48,6 +48,21 @@ The name is the module name and the word after `import`.
 Mermaid-style diagrams are NOT a port target: `markdown` gives fenced blocks a handler, and a diagram renderer
 would be its own package later, if at all.
 
+## The second wave (decided 2026-12-13)
+
+The API rule for all of them, and for a pass over the first nine: the hybrid in `.claude/skills/pythonize/SKILL.md` -
+reads like Python, never restricts the language, a beginner door and an expert door with fast paths.
+
+| name | what | port of (license) | the suite | depends on |
+|---|---|---|---|---|
+| `sanitize` | an HTML allowlist sanitizer over the html5 tree: elements, attributes, URL schemes, never emits what it did not parse | DOMPurify's vectors (Apache 2.0 side of its dual license) | DOMPurify's test vectors as data | `html5` (the first package to use `packages`) |
+| `mdns` | mDNS and DNS-SD, RFC 6762 / 6763: announce a service, find services by type, resolve names | multicast-dns (MIT) | its own, plus the RFC examples | std.net dns_message and UDP multicast (check that std's UDP can join a group; add it to std first if not) |
+| `circuit` | hardware on the kernel's frozen interfaces, pure Sharp, no C++: the pin layer (GPIO character device, i2c-dev, spidev, termios serial also on Windows/macOS, sysfs PWM), the devices (led, pwm_led, rgb_led, button, buzzer, motor, servo, relay, distance_sensor, light_sensor, motion_sensor, rotary_encoder, led_bar, traffic_lights) with events as closures, an optional `circuit` group that checks a set up front (pin twice, no PWM, bus-owned pins, silent I2C address, missing serial device) and closes it together, a mock pin layer for tests (`test_pins()`), board detection from the device tree with pin maps per Pi model, other boards by chip line | python-periphery (MIT) for the pin layer, gpiozero (BSD-3) for the devices and the mock | periphery's and gpiozero's tests against the mock; a hardware checklist run once on the Pi | std.c only. Device drivers (BME280, SSD1306, ...) come later as one small package each from Adafruit's MIT library |
+
+Into std instead of a package: base32 (RFC 4648) beside base64, ULID beside uuid. WiringPi was considered and refused:
+Pi-only, LGPL, deprecated once, broke on the Pi 5; the kernel ABI never breaks. Expert door for `circuit`: the pin layer
+is public, bulk line get/set in one ioctl, reused buffers, event file descriptors on fibers, no checks in the hot path.
+
 ## Order
 
 Markdown first (the showcase needs it, the suite is the best), then `mustache` and `html5` (a site tool is
