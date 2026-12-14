@@ -1,0 +1,267 @@
+mod hone;
+
+import ( std.io )
+
+/**
+ * THE HELP, in sections, the way sdb's is: `hone help` names the sections and the few words everyone needs,
+ * `hone help <section>` lists that section's commands with their options, `hone help <command>` says one command
+ * with its examples (`hone help index update`, `hone help search`).
+ *
+ * The sections: sharp (the Sharp versions on this machine), packages (packages on this machine), project (the
+ * packages a project uses), index (finding packages), config (the settings of the tools).
+ */
+class hone_help {
+    /** the width of the left column in a section's table */
+    static const column : _int64 = 38;
+
+    /** what `hone help` says: the sections, how to ask for more, and the two facts every command needs */
+    static def overview(version: string) : string {
+        text := new string_builder();
+        text.append("hone " + version + ": packages and Sharp versions for Sharp\n\n");
+        foreach(section in sections()) {
+            text.append("  " + pad(section.name, 12) + section.title + ": " + section.command_names() + "\n");
+        }
+        text.append("\n");
+        text.append("  hone help <section>                 the commands of one section, with their options\n");
+        text.append("  hone help <command>                 one command, with examples (hone help search, hone help index update)\n");
+        text.append("  hone -V                             the version of hone\n");
+        text.append("\n");
+        text.append("  a package is a GitHub repository: github.com/<owner>/<repo> (or just <owner>/<repo>); a version is a tag v1.2.3\n");
+        text.append("  -p <project> names the project's folder (default: this folder); --yes answers every question; --offline never uses the network");
+        return text.build();
+    }
+
+    /** what `hone help <word...>` says: a section, a command, or that there is neither. Throws hone_error for neither. */
+    static def about(words: list<string>, version: string) : string {
+        if(words.size() == 0) { return overview(version); }
+        asked : string = io_strings.join(words, " ");
+        foreach(section in sections()) {
+            if(section.name == asked) { return section.page(); }
+        }
+        foreach(section in sections()) {
+            foreach(command in section.commands) {
+                if(command.name == asked || command.also_known_as.contains(asked)) { return command.page(section); }
+            }
+        }
+        throw new hone_error("there is no section and no command `" + asked + "`")
+            .with_help("`hone help` lists the sections: " + io_strings.join(section_names(), ", "));
+    }
+
+    /** the names of the sections, in order */
+    static def section_names() : list<string> {
+        names := new list<string>();
+        foreach(section in sections()) { names.add(section.name); }
+        return names;
+    }
+
+    /** `text` followed by blanks up to `width` (one blank at least) */
+    static def pad(text: string, width: _int64) : string {
+        padded := new string_builder();
+        padded.append(text);
+        padded.append(" ");
+        for(i : _int64 = text.size() + 1; i < width; i++) { padded.append(" "); }
+        return padded.build();
+    }
+
+    /** the five sections and every command of hone */
+    static def sections() : list<help_section> {
+        all := new list<help_section>();
+
+        sharp := new help_section("sharp", "the Sharp versions on this machine, side by side",
+            "A version is installed under <install folder>/versions/<version>; the one in use owns `sharp`, `sharpc`, `sdb` and `hone`.");
+        sharp.add(new help_command("sharp list", "hone sharp list", "the versions installed here, the one in use marked, then the releases not installed")
+            .option("--offline", "only what is installed; the network is not asked")
+            .option("-v", "which machine and VM hone found")
+            .example("hone sharp list", "a table: installed versions, then `newest: 0.7.6 (hone sharp install 0.7.6)` or `up to date`"));
+        sharp.add(new help_command("sharp install", "hone sharp install [version]", "download and install one (the newest with a build for this machine when none is named); it does not switch")
+            .option("--use", "switch to it once installed")
+            .option("--platform <id>", "the build of another platform than the running VM's (linux-arm64, linux-x64, windows-x64, ...)")
+            .example("hone sharp install", "the newest release, installed beside the one in use")
+            .example("hone sharp install 0.7.6 --use", "that one, and switch to it"));
+        sharp.add(new help_command("sharp use", "hone sharp use <version>", "make an installed version the one in use")
+            .example("hone sharp use 0.7.5", "a new terminal then runs 0.7.5"));
+        sharp.add(new help_command("sharp update", "hone sharp update", "install the newest release and switch to it (`already up to date` when you have it)")
+            .option("--yes", "do not ask")
+            .example("hone sharp update", "the usual way to move to a new release"));
+        sharp.add(new help_command("sharp uninstall", "hone sharp uninstall <version>", "remove one (the version in use is refused: switch first)")
+            .option("--yes", "do not ask")
+            .example("hone sharp uninstall 0.7.4", ""));
+        sharp.add(new help_command("sharp prune", "hone sharp prune", "remove every release except the one in use: lists them and the space freed, asks first")
+            .option("--yes", "do not ask")
+            .example("hone sharp prune", ""));
+        all.add(sharp);
+
+        packages := new help_section("packages", "packages on this machine (no project needed)",
+            "A package is downloaded once, by its address and tag, into <install folder>/packages; every project on this machine then uses that copy.");
+        packages.add(new help_command("install", "hone install <package>[@version]", "download it, and what it needs (the newest version when none is named)")
+            .also("install <package>")
+            .example("hone install github.com/androdevcd/yaml", "the newest tag of yaml, onto this machine")
+            .example("hone install androdevcd/yaml@0.1.3", "that version exactly"));
+        packages.add(new help_command("uninstall", "hone uninstall <package>[@version]", "take that version off the machine (every version when none is named); says which installed packages still need it, and asks")
+            .option("--yes", "do not ask")
+            .example("hone uninstall androdevcd/yaml@0.1.2", ""));
+        packages.add(new help_command("update", "hone update [package]", "the newest version of what is installed, one package or all of them (asks before a new major version)")
+            .option("--yes", "do not ask")
+            .example("hone update", "every installed package to its newest version")
+            .example("hone update androdevcd/yaml", "one of them"));
+        packages.add(new help_command("packages", "hone packages", "everything installed on this machine, with versions and sizes")
+            .example("hone packages", ""));
+        packages.add(new help_command("login", "hone login", "keep a GitHub token (only needed when GitHub says to: rate limits, private repositories)")
+            .example("hone login", "asks for the token; `hone logout` forgets it"));
+        packages.add(new help_command("logout", "hone logout", "forget the GitHub token"));
+        all.add(packages);
+
+        project := new help_section("project", "the packages a project uses (settings.json and packages.lock)",
+            "`-p <project>` names the project's folder; without it the current folder is the project.");
+        project.add(new help_command("add", "hone add <package>[@version]", "use an installed package in this project (the newest installed with no @); writes settings.json and packages.lock")
+            .example("hone add androdevcd/yaml", "then `import ( yaml )` in the code"));
+        project.add(new help_command("remove", "hone remove <package>", "stop using it here (it stays installed on the machine)")
+            .example("hone remove androdevcd/yaml", ""));
+        project.add(new help_command("install", "hone install", "download everything this project's lock lists, at its versions and hashes (a fresh checkout, a new computer)")
+            .also("install --locked")
+            .option("--locked", "the lock is the truth: an error when settings.json disagrees, the lock is never written (a build server, after a pull)")
+            .example("hone install", "after cloning a project")
+            .example("hone install --locked", "on a build server"));
+        project.add(new help_command("list", "hone list", "the packages of this project, with what each one needed under it")
+            .example("hone list", ""));
+        project.add(new help_command("link", "hone link <package> <folder>", "use the copy in <folder> instead of the published one (you are writing the package)")
+            .example("hone link androdevcd/yaml ../yaml", "the project builds with the folder; `hone unlink` goes back"));
+        project.add(new help_command("unlink", "hone unlink <package>", "go back to the published one")
+            .example("hone unlink androdevcd/yaml", ""));
+        project.add(new help_command("check", "hone check", "in a package's folder: is it ready to publish? (settings.json, the module names, the index fields)")
+            .example("hone check", "`ready to publish: push the tag v1.2.3`, or what to fix first"));
+        all.add(project);
+
+        index := new help_section("index", "finding packages in the list of what exists, kept on this machine",
+            "Being listed is optional: `hone install` works by the address alone. The list comes from the site in shards; only the shards that changed are fetched.");
+        index.add(new help_command("index update", "hone index update", "the list of packages there are, onto this machine (the first time all of it, afterwards only what changed)")
+            .example("hone index update", "`the index is current: 11 packages`, or what was fetched"));
+        index.add(new help_command("index reset", "hone index reset", "the list thrown away and fetched again")
+            .example("hone index reset", ""));
+        index.add(new help_command("search", "hone search <word...>", "in the list on this machine, never the network: every word must match the name, the description or a tag")
+            .option("--tag <tag>", "only packages with that tag")
+            .example("hone search yaml", "`androdevcd/yaml 0.1.3 YAML files read and written as Sharp values [yaml, files, text, data]`")
+            .example("hone search files --tag text", "two conditions"));
+        index.add(new help_command("info", "hone info <package>", "what the list says about one package, and the versions there are (asked from GitHub)")
+            .example("hone info androdevcd/yaml", "the description, the tags, the license, and every tag of the repository"));
+        all.add(index);
+
+        config := new help_section("config", "the settings of the tools (<install folder>/options)",
+            "A setting is a key and a value, such as `sharpc.memory 1gb` or `hone.memory 1gb`; `sharp` and `sharpc` read them at start.");
+        config.add(new help_command("config list", "hone config list", "every setting")
+            .also("config")
+            .example("hone config list", ""));
+        config.add(new help_command("config get", "hone config get <key>", "one setting")
+            .example("hone config get sharpc.memory", ""));
+        config.add(new help_command("config set", "hone config set <key> <value>", "set one")
+            .example("hone config set sharpc.memory 1gb", "the compiler starts with a gigabyte"));
+        config.add(new help_command("config unset", "hone config unset <key>", "forget one")
+            .example("hone config unset sharpc.memory", ""));
+        all.add(config);
+
+        return all;
+    }
+}
+
+/** one section of the help: a name, a title, a line of background, and its commands */
+class help_section {
+    name : string;
+    title : string;
+    background : string;
+    commands : list<help_command> = new list<help_command>();
+
+    help_section(name: string, title: string, background: string) {
+        self->name = name;
+        self->title = title;
+        self->background = background;
+    }
+
+    def add(command: help_command) : self {
+        commands.add(command);
+        return self;
+    }
+
+    /** the names of the commands, in one line */
+    def command_names() : string {
+        names := new list<string>();
+        foreach(command in commands) { names.add(command.name); }
+        return io_strings.join(names, ", ");
+    }
+
+    /** what `hone help <section>` says: every command with its line and options */
+    def page() : string {
+        text := new string_builder();
+        text.append("hone " + name + ": " + title + "\n");
+        text.append("  " + background + "\n\n");
+        foreach(command in commands) {
+            text.append("  " + hone_help.pad(command.usage, hone_help.column) + command.line + "\n");
+            foreach(option in command.options) {
+                text.append("      " + hone_help.pad(option.name, hone_help.column - 4) + option.line + "\n");
+            }
+        }
+        text.append("\n  hone help <command> says one command with examples");
+        return text.build();
+    }
+}
+
+/** one command of the help: its name (the words after `hone`), its usage line, a line of what it does, options and examples */
+class help_command {
+    name : string;
+    usage : string;
+    line : string;
+    also_known_as : list<string> = new list<string>();
+    options : list<help_option> = new list<help_option>();
+    examples : list<help_option> = new list<help_option>();
+
+    help_command(name: string, usage: string, line: string) {
+        self->name = name;
+        self->usage = usage;
+        self->line = line;
+    }
+
+    /** another spelling `hone help` answers with this command */
+    def also(words: string) : self {
+        also_known_as.add(words);
+        return self;
+    }
+
+    def option(name: string, line: string) : self {
+        options.add(new help_option(name, line));
+        return self;
+    }
+
+    def example(command: string, line: string) : self {
+        examples.add(new help_option(command, line));
+        return self;
+    }
+
+    /** what `hone help <command>` says */
+    def page(section: help_section) : string {
+        text := new string_builder();
+        text.append(usage + "\n");
+        text.append("  " + line + "\n");
+        if(options.size() > 0) {
+            text.append("\n  options:\n");
+            foreach(option in options) { text.append("    " + hone_help.pad(option.name, hone_help.column - 2) + option.line + "\n"); }
+        }
+        if(examples.size() > 0) {
+            text.append("\n  examples:\n");
+            foreach(example in examples) {
+                text.append("    " + hone_help.pad(example.name, hone_help.column - 2) + example.line + "\n");
+            }
+        }
+        text.append("\n  section: " + section.name + " (hone help " + section.name + ")");
+        return text.build();
+    }
+}
+
+/** a name and a line: an option of a command, or an example of one */
+class help_option {
+    name : string;
+    line : string;
+
+    help_option(name: string, line: string) {
+        self->name = name;
+        self->line = line;
+    }
+}

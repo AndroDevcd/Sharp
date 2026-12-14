@@ -22,6 +22,9 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
     # Tools
+        * hone's help is in sections, as sdb's (hone 0.2.3): `hone help` names the sections (sharp, packages, project, index, config)
+          and the facts every command needs; `hone help <section>` lists that section's commands with their options; `hone help <command>`
+          (`hone help search`, `hone help index update`) says one command with examples; a word that is neither says so and lists the sections.
         * The site's Packages page is two screens: a front page that says what the index is, how many packages it holds and how to list
           one, with a single "Browse packages" button; and the browse screen (#browse) with the search box, the letters with an "All"
           button, and the list, where every row carries its `hone install` line with a copy button and a tag can be clicked to search for it.

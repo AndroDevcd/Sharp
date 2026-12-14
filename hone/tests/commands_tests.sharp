@@ -1103,10 +1103,36 @@ tests "hone.cli" {
         expect(hone_cli.run(new string[] { "link", "github.com/a/b" }, fx.context)).should_be(1);
     }
 
-    test "help and the version are said" {
+    test "help is in sections: the overview, a section, a command, and neither" {
         fx := new fixture();
         expect(hone_cli.run(new string[] { "help" }, fx.context)).should_be(0);
-        expect(fx.said()).should_contain("hone install <package>[@version]");
+        expect(fx.said()).should_contain("  sharp       the Sharp versions on this machine");
+        expect(fx.said()).should_contain("  index       finding packages");
+        expect(fx.said()).should_contain("hone help <section>");
+        expect(!fx.said().contains("hone install <package>[@version]"), "the overview names sections, not every command");
+
+        fx = new fixture();
+        expect(hone_cli.run(new string[] { "help", "index" }, fx.context)).should_be(0);
+        expect(fx.said()).should_contain("hone index: finding packages in the list");
+        expect(fx.said()).should_contain("  hone search <word...>");
+        expect(fx.said()).should_contain("      --tag <tag>");
+
+        fx = new fixture();
+        expect(hone_cli.run(new string[] { "help", "index", "update" }, fx.context)).should_be(0);
+        expect(fx.said()).should_contain("hone index update\n");
+        expect(fx.said()).should_contain("  examples:");
+        expect(fx.said()).should_contain("section: index (hone help index)");
+
+        fx = new fixture();
+        expect(hone_cli.run(new string[] { "help", "search" }, fx.context)).should_be(0);
+        expect(fx.said()).should_contain("hone search files --tag text");
+
+        fx = new fixture();
+        expect(hone_cli.run(new string[] { "help", "nope" }, fx.context)).should_be(1);
+        expect(fx.said()).should_contain("there is no section and no command `nope`");
+        expect(fx.said()).should_contain("sharp, packages, project, index, config");
+
+        fx = new fixture();
         expect(hone_cli.run(new string[] { "--version" }, fx.context)).should_be(0);
         expect(fx.said()).should_contain("hone " + hone_cli.version());
     }

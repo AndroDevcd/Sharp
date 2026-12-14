@@ -25,40 +25,12 @@ import ( std.io, platform, hone.packages, hone.versions, hone.index )
  *      hone info <package>                   what the list says about one, and its versions
  *      hone config [get|set|unset] [key] [value]   the settings of the tools (memory), in <install folder>/options
  *      hone login / hone logout              keep / forget a GitHub token
- *      hone -V (--version), hone help
+ *      hone -V (--version)
+ *      hone help [section | command]         the help in sections (help.sharp): sharp, packages, project, index, config
  *
  * `-p <project>` names the project; without it the current folder is the project.
  */
 class hone_cli {
-    static def usage() : string {
-        return "hone " + version() + ": packages for Sharp\n"
-            + "\n"
-            + "  on this machine (no project needed):\n"
-            + "  hone install <package>[@version]   download it, and what it needs (the newest version with no @)\n"
-            + "  hone uninstall <package>[@version] take that version off the machine (all of them with no @)\n"
-            + "  hone update [package]              the newest version of what is installed (asks before a new major version)\n"
-            + "  hone packages                      everything installed on this machine\n"
-            + "  in a project:\n"
-            + "  hone add <package>[@version]       use an installed package here (the newest installed with no @)\n"
-            + "  hone remove <package>              stop using it here (it stays installed)\n"
-            + "  hone install [--locked]            download everything this project's lock lists (--locked: an error when the lock disagrees; never writes it)\n"
-            + "  hone list                          the packages of this project, with what each one needed under it\n"
-            + "  hone link <package> <folder>       use the copy in <folder> instead (you are writing the package)\n"
-            + "  hone unlink <package>              go back to the published one\n"
-            + "  hone check                         in a package's folder: is it ready to publish?\n"
-            + "  the package index (what exists; a package is installed by its address, listed or not):\n"
-            + "  hone index update                  the list of packages there are, onto this machine (only what changed)\n"
-            + "  hone index reset                   the list thrown away and fetched again\n"
-            + "  hone search <word...> [--tag <t>]  in the list on this machine, offline (every word must match)\n"
-            + "  hone info <package>                what the list says about one, and the versions there are\n"
-            + "  hone login | logout                keep | forget a GitHub token (only needed when GitHub says to)\n"
-            + "  hone sharp list|install|use|update|uninstall|prune   the installed Sharp versions, side by side\n"
-            + "  hone config [get|set|unset] [key] [value]   settings of the tools, such as sharpc.memory 1gb\n"
-            + "\n"
-            + "  -p <project>                      the project's folder (default: this folder)\n"
-            + "  a package is a GitHub repository: github.com/<owner>/<repo> (or just <owner>/<repo>); a version is a tag v1.2.3";
-    }
-
     static def version() : string {
         return build.version;
     }
@@ -116,7 +88,9 @@ class hone_cli {
             }
         }
         if(words.size() == 0 || words.at(0) == "help" || words.at(0) == "--help" || words.at(0) == "-h") {
-            context.out.say(usage());
+            rest := new list<string>();
+            for(w : _int64 = 1; w < words.size(); w++) { rest.add(words.at(w)); }
+            context.out.say(hone_help.about(rest, version()));
             return;
         }
         command : string = words.at(0);
@@ -177,7 +151,7 @@ class hone_cli {
             need(command, count, 0, "");
             commands.logout();
         } else {
-            throw new hone_error("there is no command `" + command + "`").with_help("`hone help` lists them");
+            throw new hone_error("there is no command `" + command + "`").with_help("`hone help` lists the sections, `hone help <section>` their commands");
         }
     }
 

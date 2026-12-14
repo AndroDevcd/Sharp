@@ -88,7 +88,7 @@ folders; not in git).
 ## Reserved words that are ordinary domain names
 
 `get`, `set`, `single`, `mod`, `inline`, `base` (even as a parameter), `object`, `is`, `component`, `local`, `when`,
-`decimal` (as a function name). Every port renamed something; `get`/`set`/`single`/`component`/`local`/`base` were
+`decimal` (as a function name), `alias` (hit while writing hone's help). Every port renamed something; `get`/`set`/`single`/`component`/`local`/`base` were
 the surprises. The errors (E0100/E0101) are clear and suggest a name.
 
 ## Facts, not faults, that cost time
