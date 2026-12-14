@@ -306,10 +306,16 @@ tests "sdb" {
         }
 
         two := answers("two_threads.dbg", "break app#spin\ncontinue\ncontinue\nthreads\nquit\n");
-        test "two threads at one breakpoint are both reported, and both are running" {
+        // A stop is whole when every thread is held or in a safe region (control.cpp, above sdb_is_held). The first
+        // thread is held ("running": at an instruction, waiting for `continue`) - or, when the stop found it in a safe
+        // region (a collection's safe point, a C++ call), "extern c++": it runs no Sharp code and is held the moment it
+        // comes back. Only "extern c++ (busy)" would mean it was not stopped. (On a busy 4-core machine the second
+        // happened: GitHub's release run of 0.7.8.)
+        test "two threads at one breakpoint are both reported, and both are stopped" {
             expect(two).should_contain("(thread 3, fiber 1)");
             expect(two).should_contain("(thread 4, fiber 2)");
-            expect(two).should_contain("first         running");
+            expect_true(two.contains("first         running") || two.contains("first         extern c++  "));
+            expect_false(two.contains("first         extern c++ (busy)"));
         }
 
         // main returns while the worker is stopped at a breakpoint it reaches over and over: each
