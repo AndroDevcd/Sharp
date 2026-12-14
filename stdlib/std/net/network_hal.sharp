@@ -16,8 +16,8 @@ interface network_system {
     /** a connection to `port` of `host`. Throws socket_exception when nothing accepts it. */
     def connect(host: string, port: _int64) : open_socket;
 
-    /** a socket for datagrams on `port` of this machine (0: any free port) */
-    def datagrams(port: _int64, local_only: bool) : open_datagrams;
+    /** a socket for datagrams on `port` of this machine (0: any free port); `shared`: other programs may bind the port too */
+    def datagrams(port: _int64, local_only: bool, shared: bool) : open_datagrams;
 }
 
 /**
@@ -37,8 +37,8 @@ class network_hal : http_engine, network_system {
         return socket_hal.connect(host, port);
     }
 
-    override def datagrams(port: _int64, local_only: bool) : open_datagrams {
-        return new datagram_hal(port, local_only) as open_datagrams;
+    override def datagrams(port: _int64, local_only: bool, shared: bool) : open_datagrams {
+        return new datagram_hal(port, local_only, shared) as open_datagrams;
     }
 }
 

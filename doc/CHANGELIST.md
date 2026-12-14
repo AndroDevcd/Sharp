@@ -38,6 +38,12 @@ not know the language: what can be done now, or what behaves differently.
           in the same millisecond stay in order because the second is the first with its randomness one higher (`next()`, which throws
           overflow_exception at the end); `parse`, `is_valid`, `time()`, `from_time(instant, randomness)`, `compare_to` and the comparison
           operators follow uuid's shape.
+        * udp_socket can join a multicast group: `bind_shared(port)` binds a port other programs may bind too (SO_REUSEADDR before the
+          bind, as mDNS's 5353 and SSDP's 1900 want), `join_multicast(group)` / `leave_multicast(group)` (IPv4, on every interface),
+          `set_multicast_ttl(hops)`, `set_multicast_loop(on)`, `allow_reuse_address()`, and `udp_socket.is_multicast(host)`; in a test,
+          `test_network()` carries a multicast group in memory: every socket of the program that joined it on the port hears the datagram
+          (the sender too, unless its loop is off), a pretend server at the group's address sees it as well, and two sockets made with
+          `bind_shared` share a port.
 
 ##### Version 0.7.6 (December 13, 2026)
     # Tools

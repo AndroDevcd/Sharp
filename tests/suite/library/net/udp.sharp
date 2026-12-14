@@ -4,9 +4,120 @@ import ( std.testing, std.io, std.net )
 
 /**
  * std.net: udp_socket and dns - two sockets of this program sending
- * datagrams to each other over this machine's own address.
+ * datagrams to each other over this machine's own address; multicast
+ * groups on the test's network and, when this machine allows it, for real.
  */
+
+/** the message of the exception the block throws; "" when it throws none */
+def multicast_problem_in(body: ()()) : string {
+    try { body(); } catch(thrown: throwable) { return thrown.get_message() ?: ""; }
+    return "";
+}
+
 tests "suite.library.net.udp" {
+    // ---------------------------------------------------------------- multicast groups
+    tests "multicast" {
+        test "is_multicast: the group range and nothing else" {
+            expect_true(udp_socket.is_multicast("224.0.0.251"));
+            expect_true(udp_socket.is_multicast("239.255.255.250"));
+            expect_false(udp_socket.is_multicast("223.255.255.255"));
+            expect_false(udp_socket.is_multicast("240.0.0.1"));
+            expect_false(udp_socket.is_multicast("192.168.1.20"));
+            expect_false(udp_socket.is_multicast("not an address"));
+        }
+
+        test "on the test's network: a joined socket hears the group, one that left or never joined does not" {
+            net := test_network();
+            member := udp_socket.bind_shared(5353).join_multicast("224.0.0.251").set_timeout(200);
+            other := udp_socket.bind_shared(5353).set_timeout(200);
+            mouth := udp_socket.open();
+            mouth.send_text("224.0.0.251", 5353, "anyone?");
+            expect(member.receive().text()).named("the member").should_be("anyone?");
+            expect_throws<socket_timeout>() { other.receive(); };
+
+            member.leave_multicast("224.0.0.251");
+            mouth.send_text("224.0.0.251", 5353, "again?");
+            expect_throws<socket_timeout>() { member.receive(); };
+        }
+
+        test "on the test's network: the sender hears itself, unless its loop is off" {
+            net := test_network();
+            talker := udp_socket.bind_shared(5353).join_multicast("224.0.0.251").set_timeout(200);
+            talker.send_text("224.0.0.251", 5353, "me");
+            expect(talker.receive().text()).should_be("me");
+            talker.set_multicast_loop(false);
+            talker.send_text("224.0.0.251", 5353, "me again");
+            expect_throws<socket_timeout>() { talker.receive(); };
+        }
+
+        test "on the test's network: a pretend server at the group's address sees the datagram and reaches every socket sharing the port" {
+            net := test_network();
+            everyone := net.udp("224.0.0.251", 5353);
+            first := udp_socket.bind_shared(5353).join_multicast("224.0.0.251").set_timeout(200);
+            second := udp_socket.bind_shared(5353).join_multicast("224.0.0.251").set_timeout(200);
+            first.send_text("224.0.0.251", 5353, "hello group");
+            expect(everyone.received().at(0).text()).should_be("hello group");
+            expect(everyone.received().at(0).port).should_be(5353);
+            everyone.to(5353).text("to all of you");
+            expect(first.receive().text()).named("the first (its own, then the server's)").should_be("hello group");
+            expect(first.receive().text()).should_be("to all of you");
+            expect(second.receive().text()).named("the second (the first's, then the server's)").should_be("hello group");
+            expect(second.receive().text()).should_be("to all of you");
+        }
+
+        test "on the test's network: a shared port is shared, an unshared one is not" {
+            net := test_network();
+            one := udp_socket.bind_shared(5353);
+            expect_true(udp_socket.bind_shared(5353).is_open());
+            expect_throws<socket_exception>() { udp_socket.bind(5353); };
+            plain := udp_socket.bind(6000);
+            expect_throws<socket_exception>() { udp_socket.bind_shared(6000); };
+        }
+
+        test "a group that is none is refused before the system is asked" {
+            net := test_network();
+            ear := udp_socket.open();
+            expect_throws<illegal_argument_exception>() { ear.join_multicast("192.168.1.20"); };
+            expect_throws<illegal_argument_exception>() { ear.leave_multicast("hello"); };
+            expect_throws<illegal_argument_exception>() { ear.set_multicast_ttl(256); };
+        }
+
+        test "for real: the options are accepted by this machine's sockets" {
+            ear := udp_socket.bind_shared(0);
+            expect_true(ear.allow_reuse_address().set_multicast_ttl(255).set_multicast_loop(true).is_open());
+            joined : string = multicast_problem_in() { ear.join_multicast("224.0.0.251"); };
+            if(joined != "") { note("this machine refused the join", joined); }
+            else {
+                ear.leave_multicast("224.0.0.251");
+                expect_true(ear.is_open());
+            }
+            ear.close();
+        }
+
+        test "for real: two shared sockets on one port, a datagram to the group reaches the one that joined" {
+            ear := udp_socket.bind_shared(0).set_timeout(1500);
+            port : _int64 = ear.port();
+            twin := udp_socket.bind_shared(port).set_timeout(300);
+            joined : string = multicast_problem_in() { ear.join_multicast("224.0.0.251"); };
+            if(joined != "") {
+                ear.close();
+                twin.close();
+                skip_test("this machine does not let a socket join 224.0.0.251: " + joined);
+            }
+            mouth := udp_socket.open().set_multicast_ttl(1).set_multicast_loop(true);
+            mouth.send_text("224.0.0.251", port, "over the wire");
+            heard : string = "";
+            try { heard = ear.receive().text(); } catch(timeout: socket_timeout) { heard = "(nothing came)"; }
+            ear.leave_multicast("224.0.0.251");
+            ear.close();
+            twin.close();
+            mouth.close();
+            if(heard == "(nothing came)") { skip_test("a multicast datagram did not come back on this machine (no interface routes 224.0.0.0/4, or a firewall)"); }
+            expect(heard).should_be("over the wire");
+        }
+    }
+
+
     tests "datagrams" {
         // each test: a socket bound to a free port (the ear), one that only sends (the mouth)
         ear : udp_socket?;

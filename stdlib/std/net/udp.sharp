@@ -27,10 +27,24 @@ import ( std.c, std.io, std.di, platform )
  *      udp_socket.open()                   a socket on any free port
  *      udp_socket.bind(port)               ... on that port, reachable from other machines
  *      udp_socket.bind(port, true)         ... from this machine only
+ *      udp_socket.bind_shared(port)        ... on that port, which other programs may bind too (mDNS, SSDP: port 5353, 1900)
  *      send(host, port, bytes)   send_text(host, port, text)
  *      receive()                           the next datagram (waits; socket_timeout after set_timeout's time)
  *      allow_broadcast()                   may send to "255.255.255.255": everyone on the local network
  *      port()   close()
+ *
+ * MULTICAST: a datagram to a group address (224.0.0.0 to 239.255.255.255) reaches every socket that joined the group,
+ * on every machine of the local network. Sending needs nothing; receiving needs the join:
+ *
+ *      ear := udp_socket.bind_shared(5353).join_multicast("224.0.0.251");     // mDNS: every machine's responder is here
+ *      ear.set_multicast_ttl(255).set_multicast_loop(true);                   // how far a datagram goes; hear our own too
+ *      ear.send(   "224.0.0.251", 5353, question);                           // to everyone in the group
+ *      ear.leave_multicast("224.0.0.251");
+ *
+ *      join_multicast(group)   leave_multicast(group)       IP_ADD_MEMBERSHIP / IP_DROP_MEMBERSHIP, on every interface (INADDR_ANY), version 4
+ *      set_multicast_ttl(hops)                              how many routers a datagram may cross (1: this network; 255: the usual for mDNS)
+ *      set_multicast_loop(on)                               whether this machine's own sockets hear what it sends (the systems' default: on)
+ *      allow_reuse_address()                                SO_REUSEADDR after the fact (bind_shared sets it before the port is taken, which is what matters)
  *
  *      dns.lookup("example.com")           every address (version 4) the name has, as texts
  *      dns.first("example.com")            the first of them
@@ -41,7 +55,10 @@ import ( std.c, std.io, std.di, platform )
  *      beacon := net.udp("192.168.1.20", 9000);
  *      beacon.on_datagram { it.respond.text("pong"); };
  *
- *      Java comparison: DatagramSocket / DatagramPacket, InetAddress.getAllByName.
+ * (a multicast group is carried in memory there too: a datagram to the group reaches every socket of the program that
+ * joined it on that port, and a pretend server at the group's address - net.udp("224.0.0.251", 5353) - sees it as well)
+ *
+ *      Java comparison: DatagramSocket / DatagramPacket / MulticastSocket.joinGroup, InetAddress.getAllByName.
  */
 class datagram {
     data : _int8[];
@@ -63,11 +80,12 @@ class datagram {
     def size() : _int64 { return sizeof(data); }
 }
 
-/** the two calls tcp does not need, per system (the rest are in system_sockets.sharp) */
+/** the calls tcp does not need, per system (the rest are in system_sockets.sharp); setsockopt with bytes is for `struct ip_mreq` */
 class udp_posix {
     extern "unix:c" {
         static def sendto(s: c_int, data: _int8[], count: c_size, flags: c_int, to: socket_address?, length: c_uint) : c_ssize;
         static def recvfrom(s: c_int, into: _int8[], count: c_size, flags: c_int, from: socket_address?, length: _int32[]) : c_ssize;
+        static def setsockopt(s: c_int, level: c_int, name: c_int, value: _int8[], length: c_uint) : c_int;
     }
 }
 
@@ -75,6 +93,7 @@ class udp_windows {
     extern "windows:ws2_32" {
         static def sendto(s: pointer, data: _int8[], count: c_int, flags: c_int, to: socket_address?, length: c_int) : c_int;
         static def recvfrom(s: pointer, into: _int8[], count: c_int, flags: c_int, from: socket_address?, length: _int32[]) : c_int;
+        static def setsockopt(s: pointer, level: c_int, name: c_int, value: _int8[], length: c_int) : c_int;
     }
 }
 
@@ -82,15 +101,22 @@ class udp_socket {
     private wire : open_datagrams;
     private live : bool = false;
 
-    private udp_socket(port: _int64, local_only: bool) {
+    private udp_socket(port: _int64, local_only: bool, shared: bool) {
         if(port < 0 || port > 65535) { throw new illegal_argument_exception("udp_socket: a port is 0 to 65535, not " + port); }
-        wire = get<network_system>().datagrams(port, local_only);
+        wire = get<network_system>().datagrams(port, local_only, shared);
         live = true;
     }
 
-    static def open() : udp_socket { return new udp_socket(0, false); }
-    static def bind(port: _int64) : udp_socket { return new udp_socket(port, false); }
-    static def bind(port: _int64, local_only: bool) : udp_socket { return new udp_socket(port, local_only); }
+    static def open() : udp_socket { return new udp_socket(0, false, false); }
+    static def bind(port: _int64) : udp_socket { return new udp_socket(port, false, false); }
+    static def bind(port: _int64, local_only: bool) : udp_socket { return new udp_socket(port, local_only, false); }
+
+    /**
+     * a socket on `port` that other programs may bind as well (SO_REUSEADDR before the port is taken): the way of the
+     * protocols where every program of a machine listens on one well-known port, such as mDNS (5353) and SSDP (1900).
+     * A multicast datagram to the port reaches all of them; a plain datagram reaches one of them (the system picks).
+     */
+    static def bind_shared(port: _int64) : udp_socket { return new udp_socket(port, false, true); }
 
     def is_open() : bool { return live; }
     def port() : _int64 { return wire.port(); }
@@ -112,6 +138,59 @@ class udp_socket {
         usable();
         wire.allow_broadcast();
         return self;
+    }
+
+    /** SO_REUSEADDR on a socket that is already bound (a socket meant to share its port is made with bind_shared) */
+    def allow_reuse_address() : udp_socket {
+        usable();
+        wire.allow_reuse_address();
+        return self;
+    }
+
+    /**
+     * from now on this socket receives what is sent to the multicast `group` ("224.0.0.251") on its port, from any interface
+     * of this machine. Throws illegal_argument_exception when `group` is not a version 4 multicast address (224.0.0.0 to
+     * 239.255.255.255), socket_exception when the system refuses the join.
+     */
+    def join_multicast(group: string) : udp_socket {
+        usable();
+        check_group(group);
+        wire.join_multicast(group);
+        return self;
+    }
+
+    /** no longer receive what is sent to `group` (a socket that closes leaves every group by itself) */
+    def leave_multicast(group: string) : udp_socket {
+        usable();
+        check_group(group);
+        wire.leave_multicast(group);
+        return self;
+    }
+
+    /** how many routers a multicast datagram of this socket may cross: 1 stays on this network (the default), 255 is what mDNS uses */
+    def set_multicast_ttl(hops: _int64) : udp_socket {
+        usable();
+        if(hops < 0 || hops > 255) { throw new illegal_argument_exception("set_multicast_ttl: hops are 0 to 255, not " + hops); }
+        wire.set_multicast_ttl(hops);
+        return self;
+    }
+
+    /** whether a multicast datagram this socket sends is also delivered to the sockets of this machine that joined the group (the systems' default: yes) */
+    def set_multicast_loop(on: bool) : udp_socket {
+        usable();
+        wire.set_multicast_loop(on);
+        return self;
+    }
+
+    /** is `host` a version 4 multicast address? (224.0.0.0 to 239.255.255.255) */
+    static def is_multicast(host: string) : bool {
+        address : ip_address? = ip_address.try_parse(host);
+        if(address == null) { return false; }
+        return address!!.is_v4() && address!!.is_multicast();
+    }
+
+    private static def check_group(group: string) {
+        if(!is_multicast(group)) { throw new illegal_argument_exception("`" + group + "` is not a multicast group: one is 224.0.0.0 to 239.255.255.255"); }
     }
 
     /** send one datagram to `port` of `host`; returns the bytes sent. Throws socket_exception when the system refuses it. */
@@ -152,6 +231,13 @@ interface open_datagrams {
     def set_timeout(milliseconds: _int64);
 
     def allow_broadcast();
+    def allow_reuse_address();
+
+    /** receive what is sent to the multicast group on this socket's port (the group is a checked version 4 multicast address) */
+    def join_multicast(group: string);
+    def leave_multicast(group: string);
+    def set_multicast_ttl(hops: _int64);
+    def set_multicast_loop(on: bool);
 
     /** send one datagram to `port` of `host`; the bytes sent */
     def send(host: string, port: _int64, data: _int8[]?) : _int64;
@@ -169,12 +255,13 @@ class datagram_hal : open_datagrams {
     private bound_port : _int64 = 0;
     private chunk := new _int8[65536];
 
-    datagram_hal(port: _int64, local_only: bool) {
+    datagram_hal(port: _int64, local_only: bool, shared: bool) {
         socket_system.start();
         // 2: the internet (version 4), 2: datagrams, 17: UDP
         if(socket_system.is_windows()) { handle = windows_sockets.socket(2, 2, 17); }
         else { handle = posix_sockets.socket(2, 2, 17); }
         if(handle == socket_system.NONE || handle < 0) { throw new socket_exception("no socket could be made: " + socket_system.last_error()); }
+        if(shared) { set_reuse_address(); }
 
         host_address : _int64 = 0;
         if(local_only) { host_address = socket_system.address_of("127.0.0.1"); }
@@ -217,6 +304,72 @@ class datagram_hal : open_datagrams {
         if(socket_system.is_windows()) { windows_sockets.setsockopt(handle, 0xFFFF, 0x0020, yes, 4); }
         else { posix_sockets.setsockopt(handle, 1, 6, yes, 4); }
     }
+
+    override def allow_reuse_address() { set_reuse_address(); }
+
+    /**
+     * The systems differ in their numbers. SOL_SOCKET is 0xFFFF on Windows and macOS, 1 on Linux; SO_REUSEADDR 4 there, 2 on
+     * Linux. IPPROTO_IP is 0 everywhere; IP_ADD_MEMBERSHIP / IP_DROP_MEMBERSHIP / IP_MULTICAST_TTL / IP_MULTICAST_LOOP are
+     * 12 / 13 / 10 / 11 on Windows and macOS, 35 / 36 / 33 / 34 on Linux. (macOS: the VM's platform_id says so; untested.)
+     */
+    private static def is_mac() : bool {
+        id : string = build.platform_id();
+        return io_strings.contains(id, "darwin") || io_strings.contains(id, "mac");
+    }
+
+    private def set_reuse_address() {
+        yes := new _int32[1];
+        yes[0] = 1;
+        result : _int64 = 0;
+        if(socket_system.is_windows()) { result = windows_sockets.setsockopt(handle, 0xFFFF, 4, yes, 4); }
+        else if(is_mac()) {
+            result = posix_sockets.setsockopt(handle, 0xFFFF, 4, yes, 4);
+            posix_sockets.setsockopt(handle, 0xFFFF, 0x0200, yes, 4);           // SO_REUSEPORT: macOS wants it too for two binders
+        }
+        else { result = posix_sockets.setsockopt(handle, 1, 2, yes, 4); }
+        if(result != 0) { throw new socket_exception("the socket could not be made shareable: " + socket_system.last_error()); }
+    }
+
+    /** struct ip_mreq: the group and the interface (INADDR_ANY), both as the network carries them */
+    private def membership(group: string, add: bool) {
+        request := new _int8[8];
+        bytes : _int8[] = ip_address.parse(group).bytes();
+        for(i : _int64 = 0; i < 4; i++) { request[i] = bytes[i]; }
+        name : _int64 = 35;
+        if(!add) { name = 36; }
+        if(socket_system.is_windows() || is_mac()) { name = add ? 12 : 13; }
+        result : _int64 = 0;
+        if(socket_system.is_windows()) { result = udp_windows.setsockopt(handle, 0, name, request, 8); }
+        else { result = udp_posix.setsockopt(handle, 0, name, request, 8); }
+        if(result != 0) {
+            doing : string = "joining";
+            if(!add) { doing = "leaving"; }
+            throw new socket_exception(doing + " the multicast group " + group + " failed: " + socket_system.last_error());
+        }
+    }
+
+    override def join_multicast(group: string) { membership(group, true); }
+    override def leave_multicast(group: string) { membership(group, false); }
+
+    private def ip_option(name_windows: _int64, name_linux: _int64, value: _int64, what: string) {
+        number := new _int32[1];
+        number[0] = value;
+        name : _int64 = name_linux;
+        if(socket_system.is_windows() || is_mac()) { name = name_windows; }
+        result : _int64 = 0;
+        if(socket_system.is_windows()) { result = windows_sockets.setsockopt(handle, 0, name, number, 4); }
+        else if(is_mac()) {
+            // (macOS takes these two as one byte)
+            one := new _int8[1];
+            one[0] = value;
+            result = udp_posix.setsockopt(handle, 0, name, one, 1);
+        }
+        else { result = posix_sockets.setsockopt(handle, 0, name, number, 4); }
+        if(result != 0) { throw new socket_exception(what + " was refused: " + socket_system.last_error()); }
+    }
+
+    override def set_multicast_ttl(hops: _int64) { ip_option(10, 33, hops, "set_multicast_ttl(" + hops + ")"); }
+    override def set_multicast_loop(on: bool) { ip_option(11, 34, on ? 1 : 0, "set_multicast_loop"); }
 
     override def send(host: string, port: _int64, data: _int8[]?) : _int64 {
         to := socket_system.address(socket_system.address_of(host), port);
