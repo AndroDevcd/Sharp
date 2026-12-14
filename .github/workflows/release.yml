@@ -8,7 +8,7 @@
 #   linux    Ubuntu 24.04: the Linux VM and the compiler from the pinned snapshot, the short tests, the three release compilers,
 #            the Linux GUI library (and the C++ bridge the Windows one needs), sdb, the ARM VMs by cross compilers (their GUI
 #            libraries when SDL2 for ARM installs through multiarch; else the zip says `gui library: not included`), linux-x86
-#   windows  the Windows VM, GUI library (SDL2's MinGW files, linked in) and sdb with MSYS2's MinGW g++; the CLion plugin with Gradle
+#   windows  the Windows VM, GUI library (SDL2's MinGW files, linked in) and sdb with MSYS2's UCRT64 MinGW g++; the CLion plugin with Gradle
 #   pack     the archives, one per platform (build.py pack-release: it links every Linux program again from its objects)
 #   smoke    EVERY ARCHIVE UNPACKED AND RUN ON A MACHINE OF ITS PLATFORM: its own installer into a folder, which compiles and
 #            runs examples/hello.sharp through the installed starters (windows-x64 on Windows, linux-x64 on Ubuntu, linux-arm64
@@ -157,9 +157,9 @@ jobs:
         id: msys2
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64          # the UCRT C library (Windows 10+): its math is 5-9x faster than msvcrt's (build-scripts/steps/mingw.py)
           update: false
-          install: mingw-w64-x86_64-gcc
+          install: mingw-w64-ucrt-x86_64-gcc
       - name: Java 17 for Gradle (the CLion plugin)
         uses: actions/setup-java@v4
         with:
@@ -179,15 +179,15 @@ jobs:
           if (-not (Test-Path "build/deps/SDL2-$env:SDL2_VERSION/x86_64-w64-mingw32/lib/libSDL2.a")) { throw "SDL2 did not unpack as expected" }
       - name: "7  the Windows VM, and the starter"
         env:
-          MINGW: ${{ steps.msys2.outputs.msys2-location }}\mingw64\bin
+          MINGW: ${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin
         run: python build-scripts\build.py vm
       - name: "8  the Windows GUI library"
         env:
-          MINGW: ${{ steps.msys2.outputs.msys2-location }}\mingw64\bin
+          MINGW: ${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin
         run: python build-scripts\build.py gui
       - name: "9  sdb, the debugger"
         env:
-          MINGW: ${{ steps.msys2.outputs.msys2-location }}\mingw64\bin
+          MINGW: ${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin
         run: python build-scripts\build.py sdb
       - name: "10  the CLion plugin"
         run: python build-scripts\build.py plugin

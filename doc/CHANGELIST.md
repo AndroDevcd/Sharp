@@ -21,6 +21,8 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+
+##### Version 0.7.7 (December 14, 2026)
     # Tools
         * hone's help is in sections, as sdb's (hone 0.2.3): `hone help` names the sections (sharp, packages, project, index, config)
           and the facts every command needs; `hone help <section>` lists that section's commands with their options; `hone help <command>`
@@ -28,9 +30,16 @@ not know the language: what can be done now, or what behaves differently.
         * The site's Packages page is two screens: a front page that says what the index is, how many packages it holds and how to list
           one, with a single "Browse packages" button; and the browse screen (#browse) with the search box, the letters with an "All"
           button, and the list, where every row carries its `hone install` line with a copy button and a tag can be clicked to search for it.
+    # Virtual machine
+        * On Windows the VM, sdb and the GUI library are linked against UCRT, Windows' current C library, instead of the old msvcrt:
+          math is 5 to 9 times faster (sin, cos, log, exp, pow, atan2; measured in C, sin 23 ns a call against 3.7). The build chooses
+          UCRT whenever the MinGW can link it, and the release is built with MSYS2's UCRT64 MinGW. Windows 10 or later is needed
+          (Windows 7 and 8.1 need Microsoft's UCRT update). VM 4.1.3r20.
     # Compiler
         * settings.json's `description`, `tags` and `license` (a package's line in the index) are known settings: sharpc no longer warns
           that each is unknown and ignored when it builds a package.
+        * A package's C++ on Windows is built against UCRT whenever the MinGW can link it, the same C library as the VM (before, only
+          when the MinGW could not link msvcrt).
     # Library
         * std.data has base32: `base32.encode` / `decode` write and read bytes as the 32 capital letters and digits of RFC 4648 (A-Z, 2-7)
           with `=` padding, `encode_unpadded` leaves the padding off, and `encode_hex` / `decode_hex` use the base32hex alphabet (0-9, A-V)
@@ -47,6 +56,10 @@ not know the language: what can be done now, or what behaves differently.
           `test_network()` carries a multicast group in memory: every socket of the program that joined it on the port hears the datagram
           (the sender too, unless its loop is off), a pretend server at the group's address sees it as well, and two sockets made with
           `bind_shared` share a port.
+
+    runtime version: 4.1.3r20
+    compiler version: 0.7.7
+    debugger (sdb) version: 0.3.3
 
 ##### Version 0.7.6 (December 13, 2026)
     # Tools
