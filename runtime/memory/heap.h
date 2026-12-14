@@ -46,6 +46,7 @@
 #include "../stdimports.h"
 #include <cstddef>
 #include <cstdint>
+#include <atomic>
 
 struct sharp_object;
 struct sharp_class;
@@ -93,6 +94,7 @@ struct heap_page {
     uint32_t touched;           // the bytes from the page's start written since the system gave it memory (what an empty page holds on to)
     size_t   mapped_bytes;      // a large object: the bytes of its region, this header included
     void    *free_list;         // a page handed back half used by a thread that ended; otherwise null
+    struct heap_cache *owner;   // the thread cache that took it since the last collection (null: none, or the thread ended)
     uint64_t bits[1];           // the mark bits (`words` of them), then the live bits
 
     /** the number of the block `address` is in (the address must be in a block of this page) */
@@ -113,6 +115,13 @@ struct heap_page {
         word |= bit;
         return true;
     }
+    /** mark() for several marking threads at once: exactly one of them gets true for an object */
+    bool mark_shared(const void *o) {
+        uint32_t i = index_of(o);
+        uint64_t bit = (uint64_t) 1 << (i & 63), *word = &bits[i >> 6];
+        if(__atomic_load_n(word, __ATOMIC_RELAXED) & bit) return false;     // (reached before: no locked write)
+        return !(__atomic_fetch_or(word, bit, __ATOMIC_RELAXED) & bit);
+    }
     bool is_marked(const void *o) const {
         uint32_t i = index_of(o);
         return (bits[i >> 6] >> (i & 63)) & 1;
@@ -131,9 +140,19 @@ inline heap_page* page_of(const void *o) {
  * thread that runs Sharp code - compiled code pops free_blocks[c] itself - and one more, behind a
  * lock, for every other thread (heap.cpp).
  */
+#define OWN_PAGES 32                // a thread's own empty pages, kept for it: 2 MB (heap.cpp, OWN PAGES)
+
 struct heap_cache {
     void *free_blocks[SIZE_CLASSES];
     heap_page *pages[SIZE_CLASSES];
+    // (the fields below have no lock: only the thread itself, outside any safe state, and the collector
+    //  while that thread is stopped touch them - heap.cpp, fill)
+    heap_page *own[OWN_PAGES];      // pages this thread wrote that came back empty: the first it takes again, without a lock
+    uint32_t ownCount;
+    heap_page *ownTaken[OWN_PAGES]; // ... the ones it took since the last collection (the collector adds them to its list)
+    uint32_t ownTakenCount;
+    std::atomic<size_t> credit;     // bytes counted as in use for this thread already and not handed out yet (heap.cpp, CREDIT);
+                                    // written by the thread alone, read by any thread that asks for the counts (tgc_unused_credit)
 };
 
 void init_struct(heap_cache *cache);
@@ -150,6 +169,7 @@ void* heap_allocate_in_class(int sizeClass, bool unsafe = false);
 
 /** A thread ends: the pages it allocates from are for the others now, their free blocks with them. */
 void heap_give_back_cache(heap_cache *cache);
+
 
 /** o counts as alive in its page from now on, like an old object (tgc_make_permanent) */
 void heap_keep_alive(sharp_object *o);

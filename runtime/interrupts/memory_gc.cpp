@@ -26,6 +26,12 @@ void op_gc_wakeup(Int interrupt) {
     wake_gc();
 }
 
+// gc_explicit_one_thread(): gc_explicit, marked by this thread alone however large the heap
+// (gc.collect(false); memory/tracing_collector.cpp, PARALLEL MARKING).
+void op_gc_explicit_one_thread(Int interrupt) {
+    tgc_request_on_one_thread();
+}
+
 // gc_young(): ask for a minor collection, in either mode. Like gc_explicit it
 // runs at the next safe point, right after this instruction.
 void op_gc_young(Int interrupt) {
@@ -58,9 +64,11 @@ void op_memory_limit(Int interrupt) {
     registers[CMT].i = gc.memoryLimit;
 }
 
-// memory(): how many managed bytes are in use now, into CMT.
+// memory(): how many managed bytes are in use now, into CMT. (Not the credit threads have counted and
+// not handed out yet: what was made reads to the few KB, as without credit - memory/heap.cpp, CREDIT.)
 void op_memory(Int interrupt) {
-    registers[CMT].i = gc.managedBytes;
+    uInt inUse = gc.managedBytes, credit = tgc_unused_credit();
+    registers[CMT].i = inUse > credit ? inUse - credit : 0;
 }
 
 // sizeof(object): the size of an object (its slot count), into EBX.

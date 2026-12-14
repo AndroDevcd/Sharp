@@ -48,6 +48,7 @@ static bool logging = false;        // one line per collection on stderr
 // The two numbers that decide WHEN (tracing_collector.h, GENERATIONS). Bytes, not objects:
 // a count would treat a 32 byte object and a 10 MB array as the same thing.
 static uInt youngBudget = MB_TO_BYTES(8);   // new objects between two collections
+static bool forceParallelMarking = false;   // SHARP_GC=parallel: every full collection marks with several threads (for the tests)
 static uInt fullPercent = 300;              // full collection: old bytes >= this much of what the last full one left
 static const uInt FULL_MIN_GROWTH = MB_TO_BYTES(16);    // ... and at least this much more than it left
 
@@ -59,7 +60,9 @@ void tgc_set_stress(Int everyNAllocations) {
 }
 
 /**
- * SHARP_GC is a comma separated list:  stress=<n>   log   young=<mb>   full=<percent>
+ * SHARP_GC is a comma separated list:  stress=<n>   log   young=<mb>   full=<percent>   parallel
+ * (parallel: every full collection marks with several threads, however small the heap - so that
+ * the tests, collector stress above all, go through that path; PARALLEL MARKING below)
  * It exists so a whole test run can be switched over without touching the
  * command line of every test:   SHARP_GC=stress=1 bash suite.sh
  */
@@ -71,6 +74,7 @@ void tgc_configure_from_environment() {
     stringstream words(text);
     while(std::getline(words, word, ',')) {
         if(word == "log") tgc_set_logging(true);
+        else if(word == "parallel") forceParallelMarking = true;
         else if(word.rfind("young=", 0) == 0) {
             Int mb = (Int)atoll(word.c_str() + 6);
             if(mb >= 1) youngBudget = MB_TO_BYTES(mb);
@@ -130,6 +134,10 @@ void tgc_configure_from_environment() {
 // handlers, after main() has returned; see the remembered set below)
 static std::mutex &world_mut = *new std::mutex();          // held by the collector while the world is stopped
 static std::atomic<bool> collecting(false);                 // ... and true for that long (rule b, the way without the lock)
+// where the threads that did not collect wait for the collection to end (tgc_safepoint)
+static std::mutex &ended_mut = *new std::mutex();
+static std::condition_variable &ended = *new std::condition_variable();
+static std::atomic<uInt> collectionsEnded(0);              // counted with ended_mut held, read by anybody
 static std::mutex &registry_mut = *new std::mutex();       // guards `threads`
 static std::vector<sharp_thread*> &threads = *new std::vector<sharp_thread*>();
 
@@ -137,6 +145,15 @@ void tgc_register_thread(sharp_thread *thread) {
     std::lock_guard<std::mutex> guard(registry_mut);
     thread->gcSafe = 1;             // a thread that has not started touches nothing
     threads.push_back(thread);
+}
+
+uInt tgc_unused_credit() {
+    // (every thread's credit, as it is now: a reading of the counts while threads allocate is one
+    //  moment of them anyway; a thread that ends gives its credit back before it leaves this list)
+    std::lock_guard<std::mutex> guard(registry_mut);
+    uInt sum = 0;
+    for(sharp_thread *thread : threads) sum += (uInt) thread->heap.credit.load(std::memory_order_relaxed);
+    return sum;
 }
 
 void tgc_unregister_thread(sharp_thread *thread) {
@@ -233,6 +250,16 @@ void tgc_request(bool force) {
     notice_request_soon();
 }
 
+// the program asked for a full collection marked by one thread (gc.collect(false)): the next
+// full collection is, however large the heap - also under SHARP_GC=parallel
+static std::atomic<bool> oneThreadRequested(false);
+
+void tgc_request_on_one_thread() {
+    if(gc.state == SHUTDOWN) return;
+    oneThreadRequested.store(true);
+    tgc_request(true);
+}
+
 void tgc_request_young() {
     if(gc.state == SHUTDOWN)
         return;
@@ -249,7 +276,11 @@ Int tgc_fact(Int which) {
         case 2: return (Int)lastPauseMicros.load();
         case 3: return (Int)longestPauseMicros.load();
         case 4: return (Int)totalPauseMicros.load();
-        case 5: return (Int)bytesSinceCollection.load();
+        case 5: {
+            // (not the credit threads have counted and not handed out yet: heap.cpp, CREDIT)
+            uInt made = bytesSinceCollection.load(), credit = tgc_unused_credit();
+            return (Int)(made > credit ? made - credit : 0);
+        }
         default: return -1;
     }
 }
@@ -612,6 +643,218 @@ static void mark_everything_reachable() {
     } while(mark_the_reached() || !pending.empty());
 }
 
+/*
+ * PARALLEL MARKING (full collections of a large heap). Nearly all of a full collection is marking
+ * - 33 of 34 ms with 290 MB alive, the sweep reads bitmaps only - and marking is mostly waiting for
+ * memory, one object at a time. So the objects are shared out among several threads, each waiting
+ * for its own: the collecting thread and helpers that never run Sharp code.
+ *
+ * Nothing about stopping the world changes: every thread that runs Sharp code is stopped, as for
+ * any collection; only the collector's own work is done by more threads. What they share:
+ *
+ *   - the mark bits: an object is CLAIMED by setting its bit with one atomic operation
+ *     (heap_page::mark_shared), so exactly one thread looks at it - and that thread alone writes
+ *     its header (young -> old);
+ *   - `shared`: objects still to be looked at that a busy thread handed over (half of its list,
+ *     while another thread has nothing to do), behind shared_mut;
+ *   - the end: every thread has nothing left and `shared` is empty - counted behind shared_mut,
+ *     so no thread can be handing work over at that moment.
+ *
+ * Roots are marked first by the collecting thread alone, as before; the threads take over from
+ * what that left. A small full collection, and every minor one, stays on one thread: starting the
+ * helpers costs more than it saves there (parallel_marking_wanted).
+ */
+struct mark_worker {
+    std::vector<sharp_object*> pending;         // claimed, slots not followed yet: from `start` on (what is in
+    size_t start = 0;                           // front of it was handed over, hand_over)
+    sharp_object *reached[MARK_AHEAD] = {};     // claimed, header on the way (WAITING FOR MEMORY above)
+    unsigned reachedAt = 0;
+};
+
+static std::mutex &shared_mut = *new std::mutex();
+static std::vector<sharp_object*> &shared = *new std::vector<sharp_object*>();      // guarded by shared_mut
+static std::atomic<int> idleWorkers(0);
+static int markWorkers = 0;                                 // threads marking in this collection
+
+static inline void claimed(mark_worker &w, sharp_object *o) {
+    if(o->is_young()) o->make_old();
+    if(!o->holds_numbers() && o->length() > 0)
+        w.pending.push_back(o);
+}
+
+static inline void mark_shared(mark_worker &w, sharp_object *o) {
+    if(o == nullptr) return;
+    if(!page_of(o)->mark_shared(o)) return;     // another thread has it, or had it
+    __builtin_prefetch(o);
+    sharp_object *due = w.reached[w.reachedAt];
+    w.reached[w.reachedAt] = o;
+    w.reachedAt = (w.reachedAt + 1) % MARK_AHEAD;
+    if(due != nullptr) claimed(w, due);
+}
+
+static bool claimed_the_reached(mark_worker &w) {
+    bool any = false;
+    for(unsigned i = 0; i < MARK_AHEAD; i++) {
+        sharp_object *o = w.reached[i];
+        if(o == nullptr) continue;
+        w.reached[i] = nullptr;
+        claimed(w, o);
+        any = true;
+    }
+    return any;
+}
+
+static inline void mark_slots_shared(mark_worker &w, sharp_object *o) {
+    const bool *numbers = number_slots_of(o);
+    object *slot = o->slots();
+    uInt count = o->length();
+    if(numbers == nullptr) {
+        for(uInt i = 0; i < count; i++, slot++) mark_shared(w, slot->o);
+    } else {
+        for(uInt i = 0; i < count; i++, slot++) if(!numbers[i]) mark_shared(w, slot->o);
+    }
+}
+
+/** half of what `w` still has to look at (the oldest: the largest parts of a tree) goes to `shared` */
+static void hand_over(mark_worker &w) {
+    size_t half = (w.pending.size() - w.start) / 2;
+    if(half > 4096) half = 4096;
+    std::lock_guard<std::mutex> guard(shared_mut);
+    shared.insert(shared.end(), w.pending.begin() + (long) w.start, w.pending.begin() + (long)(w.start + half));
+    w.start += half;
+}
+
+/** up to 256 objects from `shared`; false when it is empty. shared_mut held. */
+static bool take_shared(mark_worker &w) {
+    if(shared.empty()) return false;
+    size_t take = shared.size() < 256 ? shared.size() : 256;
+    w.pending.insert(w.pending.end(), shared.end() - (long) take, shared.end());
+    shared.resize(shared.size() - take);
+    return true;
+}
+
+/** one marking thread, until no thread has anything left */
+static void mark_as_worker(mark_worker &w) {
+    for(;;) {
+        do {
+            while(w.pending.size() > w.start) {
+                sharp_object *o = w.pending.back();
+                w.pending.pop_back();
+                mark_slots_shared(w, o);
+                if(w.pending.size() > w.start + 1 && idleWorkers.load(std::memory_order_relaxed) > 0) hand_over(w);
+            }
+            w.pending.clear();
+            w.start = 0;
+        } while(claimed_the_reached(w) || !w.pending.empty());
+
+        // nothing left here: some of somebody else's, or the end
+        {
+            std::lock_guard<std::mutex> guard(shared_mut);
+            if(take_shared(w)) continue;
+            idleWorkers++;
+        }
+        for(uInt round = 0; ; round++) {
+            {
+                std::lock_guard<std::mutex> guard(shared_mut);
+                if(take_shared(w)) { idleWorkers--; break; }
+                if(idleWorkers.load() == markWorkers) return;      // nobody has anything: done
+            }
+            if(round < 64) {
+#if defined(__x86_64__) || defined(__i386__)
+                __builtin_ia32_pause();
+#endif
+            } else std::this_thread::yield();
+        }
+    }
+}
+
+// the helpers: threads that wait for a parallel marking, mark, and wait again (made the first time)
+static std::mutex &helpers_mut = *new std::mutex();
+static std::condition_variable &helpersStart = *new std::condition_variable();
+static std::condition_variable &helpersDone = *new std::condition_variable();
+static std::vector<mark_worker> &workers = *new std::vector<mark_worker>();
+static uInt markingRound = 0;           // guarded by helpers_mut
+static int helpersFinished = 0;         // guarded by helpers_mut
+static int helpersMade = 0;
+
+static void helper_main(int index, uInt seen) {
+    for(;;) {
+        {
+            std::unique_lock<std::mutex> waiting(helpers_mut);
+            helpersStart.wait(waiting, [&]{ return markingRound != seen; });
+            seen = markingRound;
+            if(index >= markWorkers) continue;     // (fewer threads wanted this time)
+        }
+        mark_as_worker(workers[index]);
+        {
+            std::lock_guard<std::mutex> guard(helpers_mut);
+            helpersFinished++;
+        }
+        helpersDone.notify_one();
+    }
+}
+
+//
+// HOW MANY THREADS MARK a full collection. Measured 2026-12-14 (a tree with an array in each node, a full collection, ms; 16 hardware threads):
+//
+//      alive     1 thread   4 threads   8 threads   16 threads
+//      14 MB       0.6        1.1         1.1         1.1
+//      36 MB       2.5        3.8         2.8         2.9
+//      72 MB       7.3        5.5         4.6         5.1
+//     145 MB      16.9       11.1         8.8         8.3
+//     290 MB      34.3       26.0        16.5        12.7
+//
+// So: several threads only when what was alive after the last collection - what marking has to
+// look at - is PARALLEL_MARK_LIVE or more, every hardware thread up to 16, and never 2 or 3 (two
+// threads were slower than one: claiming an object by an atomic write costs about 12%).
+#define PARALLEL_MARK_LIVE MB_TO_BYTES(48)
+/** how many threads mark this collection: 1 for a small heap and for every minor collection */
+static int parallel_marking_wanted(bool full, uInt liveBefore) {
+    if(!full) return 1;
+    unsigned cores = std::thread::hardware_concurrency();
+    int n = (int)(cores < 16 ? cores : 16);
+    if(forceParallelMarking) return n < 2 ? 2 : n;          // (the tests: every full collection, whatever its size)
+    if(liveBefore < PARALLEL_MARK_LIVE || n < 4) return 1;
+    return n;
+}
+
+/** mark_everything_reachable() with `n` threads, this one among them */
+static void mark_everything_reachable_in_parallel(int n) {
+    // what the roots left: the queue looked at, then everything handed to thread 0 (this one)
+    mark_the_reached();
+    if((int) workers.size() < n) workers.resize(n);
+    for(int i = 0; i < n; i++) { workers[i].pending.clear(); workers[i].start = 0; }
+    workers[0].pending.insert(workers[0].pending.end(), pending.begin(), pending.end());
+    pending.clear();
+    shared.clear();
+    idleWorkers.store(0);
+
+    // (helpers are made once and live as long as the program: never joined, so detached. Each is
+    //  told the round before this one, so it takes part from this one on - not before it starts.
+    //  A system that will not make another thread leaves fewer helpers: the marking is the same.)
+    while(helpersMade < n - 1) {
+        try {
+            std::thread(helper_main, helpersMade + 1, markingRound).detach();
+            helpersMade++;
+        } catch(const std::exception &) {
+            break;
+        }
+    }
+    if(n > helpersMade + 1) n = helpersMade + 1;
+    markWorkers = n;
+    {
+        std::lock_guard<std::mutex> guard(helpers_mut);
+        helpersFinished = 0;
+        markingRound++;
+    }
+    helpersStart.notify_all();
+    mark_as_worker(workers[0]);
+    {
+        std::unique_lock<std::mutex> waiting(helpers_mut);
+        helpersDone.wait(waiting, [n]{ return helpersFinished == n - 1; });
+    }
+}
+
 // ---------------------------------------------------------------------------------
 // The remembered set (the write barrier's side of a minor collection)
 // ---------------------------------------------------------------------------------
@@ -930,7 +1173,10 @@ static void collect(bool full) {
             mark_from_remembered_set();
         }
 
-        mark_everything_reachable();
+        int markers = parallel_marking_wanted(full, liveAfterLast);
+        if(full && oneThreadRequested.exchange(false)) markers = 1;     // gc.collect(false)
+        if(markers > 1) mark_everything_reachable_in_parallel(markers);
+        else mark_everything_reachable();
 
         forget_locks_of_dead_objects(survives);
         heap_sweep(full, swept);
@@ -1031,24 +1277,63 @@ void tgc_safepoint() {
     if(hookPending.load() && self != hookThread.load())
         wait_for_memory_hook(self);
 
-    // Safe first, lock second (rule b): if another thread is collecting it is
-    // waiting for exactly this flag while holding world_mut.
+    // Safe first (rule b): if another thread is collecting it is waiting for exactly this flag.
     tgc_enter_safe(self);
-    {
-        std::lock_guard<std::mutex> world(world_mut);
-        __atomic_store_n(&self->gcSafe, 0, __ATOMIC_SEQ_CST);
-        SDB_THREAD_BACK(self)           // (it left the region here, not through tgc_leave_safe)
 
-        // Somebody else may have collected while we waited for the lock.
-        if(!requested.load()) return;
+    // ONE THREAD COLLECTS: the first to get world_mut. The others wait for the end of the collection
+    // WITHOUT the lock, and go back to work the way without it (tgc_leave_safe, rule b). Taking the
+    // lock one after the other only to find the collection over made a queue: with 16 threads
+    // allocating, a collection every 100 microseconds, and two thirds of all their time was spent
+    // waiting in that queue (gdb samples, 4 KB arrays: 1,118 ns a 4 KB at 16 threads, 82 at one).
+    // (it goes back to work once A collection has ended since it came, or none is wanted: by then
+    //  the others may already have asked for the next one, which it then meets at its next safe point)
+    uInt seen = collectionsEnded.load();
+    for(uInt round = 0; ; round++) {
+        if(collectionsEnded.load() != seen || (!requested.load() && !collecting.load())) {
+            // back the way without the lock (rule b) - and when the next collection has started
+            // already, wait for that one here instead of in a queue on world_mut
+            __atomic_store_n(&self->gcSafe, 0, __ATOMIC_SEQ_CST);
+            if(!collecting.load(std::memory_order_seq_cst)) {
+                SDB_THREAD_BACK(self)
+                goto collected;
+            }
+            __atomic_store_n(&self->gcSafe, 1, __ATOMIC_SEQ_CST);
+            seen = collectionsEnded.load();
+            round = 0;
+            continue;
+        }
+        if(world_mut.try_lock()) {
+            std::lock_guard<std::mutex> world(world_mut, std::adopt_lock);
+            __atomic_store_n(&self->gcSafe, 0, __ATOMIC_SEQ_CST);
+            SDB_THREAD_BACK(self)           // (it left the region here, not through tgc_leave_safe)
 
-        collecting.store(true, std::memory_order_seq_cst);      // (before any thread's gcSafe is looked at: rule c)
-        if(stop_the_world(self))
-            collect_now();
+            // Somebody else may have collected while we were on the way.
+            if(!requested.load()) return;
 
-        requested.store(false);
-        collecting.store(false, std::memory_order_seq_cst);
+            collecting.store(true, std::memory_order_seq_cst);      // (before any thread's gcSafe is looked at: rule c)
+            if(stop_the_world(self))
+                collect_now();
+
+            requested.store(false);
+            collecting.store(false, std::memory_order_seq_cst);
+            {
+                std::lock_guard<std::mutex> waiting(ended_mut);
+                collectionsEnded++;
+            }
+            ended.notify_all();
+            goto collected;
+        }
+        // another thread collects (a minor collection is a few microseconds): look again a few
+        // times, then sleep until it says it is done (the timeout: nothing is missed for long)
+        if(round < 200) std::this_thread::yield();
+        else {
+            std::unique_lock<std::mutex> waiting(ended_mut);
+            ended.wait_for(waiting, std::chrono::milliseconds(1), [seen]{
+                return collectionsEnded.load() != seen || (!requested.load() && !collecting.load());
+            });
+        }
     }
+collected:
 
     // the world runs again: what the collection freed goes back to the system now, on this
     // thread, not inside the pause (memory/heap.h, heap_give_back_memory)

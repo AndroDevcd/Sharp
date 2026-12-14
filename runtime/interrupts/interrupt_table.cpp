@@ -74,6 +74,7 @@ static const interrupt_row interrupt_rows[] = {
     { OP_GC_KILL,               "gc_kill",              op_gc_kill },
     { OP_GC_STATE,              "gc_state",             op_gc_state },
     { OP_GC_YOUNG,              "gc_young",             op_gc_young },
+    { OP_GC_EXPLICIT_ONE_THREAD, "gc_explicit_one_thread", op_gc_explicit_one_thread },
     { OP_GC_FACT,               "gc_fact",              op_gc_fact },
     { OP_MEMORY_HOOK,           "memory_hook",          op_memory_hook },
     { OP_MEMORY_LIMIT,          "memory_limit",         op_memory_limit },

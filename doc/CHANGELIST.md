@@ -22,6 +22,28 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
 
+##### Version 0.7.8 (December 14, 2026)
+    # Virtual machine
+        * Threads that allocate a lot no longer slow each other down: allocation-heavy work on many threads is 2 to 3 times faster
+          (new 4 KB arrays on 16 threads: 1,150 -> 430 ns a 4 KB on Linux, 830 -> 405 on Windows; small objects 1.2 to 1.5 times;
+          one thread as before). Each thread takes back the pages it emptied in the last cycle without the heap's lock, that lock
+          spins briefly instead of putting threads to sleep, a thread counts what it allocates in 16 KB steps instead of touching
+          the counters every thread shares each 4 KB, and after a collection the other threads go back to work at once instead of
+          one after another. `gc.allocated_since_collection()` and `gc.memory_in_use()` count what was made to the few KB, as
+          before.
+        * Full collections of a large heap are marked by several threads at once, so the program stops for less than half as long
+          (290 MB alive: 33 -> 13 ms; 145 MB: 16 -> 8 ms; 72 MB: 7.5 -> 5 ms), automatic ones and `gc.collect()` alike. Only when 48 MB
+          or more was alive after the last collection and the machine has 4 or more hardware threads (below that one thread is
+          faster), with up to 16; minor collections and smaller heaps are collected as before. Every thread that runs Sharp code is
+          still stopped for the whole collection. `SHARP_GC=parallel` marks every full collection with several threads, for testing.
+    # Library
+        * `gc.collect(false)` collects everything like `gc.collect()`, marked by the calling thread alone however large the heap;
+          `gc.collect(true)` is `gc.collect()`.
+
+    runtime version: 4.1.4r20
+    compiler version: 0.7.8
+    debugger (sdb) version: 0.3.3
+
 ##### Version 0.7.7 (December 14, 2026)
     # Tools
         * hone's help is in sections, as sdb's (hone 0.2.3): `hone help` names the sections (sharp, packages, project, index, config)
