@@ -54,6 +54,10 @@ folders; not in git).
 - hone's author flow: `hone add` needs settings.json to exist first (HONE.md does not say); no `hone add` form for a
   linked unpublished package; a package named only in settings.json builds without a lock entry.
 - Findings #2 (ternary of literals) and #19 (`expect_true(cond, why)` guessed) were hit again.
+- **`hone install` exits 1 after a successful install** when the current folder holds a settings.json that is not
+  JSON: it installs, then reads the folder to suggest `hone add`, and that read fails the command. The suggestion
+  should never fail an install. Run from `C:\Users`, `hone packages` also prints "Access is denied." seven times.
+- `when` is reserved as a lambda parameter name too (circuit).
 
 ## Fix next: the word pattern the library itself uses is punished
 
