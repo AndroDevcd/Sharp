@@ -56,6 +56,11 @@ not know the language: what can be done now, or what behaves differently.
           outside. Two packages asking for different exact versions of one package in the same major get the higher one, with
           a warning; ranges that do not overlap, or different majors, are an error naming who asked for which. The project's
           own exact version is always exact.
+        * Every example the documentation shows (the README, Getting Started, the site's pages) is a whole program in
+          `examples/docs`, with what it prints beside it; the pages hold copies of those files. `python test.py examples`
+          checks that every copy is the same as its file and runs each one as its page says (run, tests, compile only,
+          or refused); `test.py examples sync` writes the copies again after a file changed. It is test 25, and
+          `test.py check` runs it when a page or an example changes.
         * hone's help says `hone login` is for GitHub's rate limit only (public repositories only, for now), and that the
           options file is read by `sharpc`, `sdb` and `hone`, not by `sharp`.
         * `hone uninstall` of one version warns only about packages that would be left without a version they can use: one

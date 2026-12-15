@@ -1,0 +1,32 @@
+mod app;
+
+import ( std.testing, std.di )
+
+class engine {
+    def start() : string { return "vroom"; }
+}
+
+class car {
+    inject motor : engine;                  // the car asks for an engine; it never builds one
+
+    def drive() : string { return "driving: " + motor.start(); }
+}
+
+component garage {
+    single { new engine() }                 // the one place that says how an engine is made
+}
+
+def main() {
+    println(car().drive());                 // driving: vroom
+}
+
+tests "car" {
+    test "driving starts the engine" {
+        my_car := subject<car>();           // a car whose engine is a mock
+
+        given { my_car.motor.start(); }.returns("purr");
+
+        expect(my_car.drive()).should_be("driving: purr");
+        verify { my_car.motor.start(); }.once();
+    }
+}

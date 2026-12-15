@@ -36,6 +36,8 @@ WHICH COMMAND WHEN - four tiers (doc/TESTING.md has the page, with the measured 
                                  skips itself offline). Run it every time hone changes
     test.py hone hone.install    ... one group of it and the groups inside (several may be named)
                                  (hone is also a part like the others: in test.py, test.py full and test.py changed)
+    test.py examples             every example the documentation shows (examples/docs): the pages' copies are the files,
+                                 and each one is run as its page says (`examples sync` writes the copies, `examples list`)
     test.py try app/main.sharp   any one file - or a project folder - compiled with what is in the repository
                                  now, and run   (a folder: try shop -tests  builds its tests)
                                  (what follows the file goes to the program: try a.sharp --port 80)
@@ -88,7 +90,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "build-scripts"))
 
-from steps import checking, places, testing                         # noqa: E402  (after the path is set)
+from steps import checking, doc_examples, places, testing           # noqa: E402  (after the path is set)
 from steps.shell import need_wsl, run, say, wsl_command             # noqa: E402
 
 
@@ -108,6 +110,10 @@ def main(words):
         return 0
     if words[:1] == ["try"]:            # everything after `try` belongs to the compiler and the program
         return _on_linux(words) if places.ON_WINDOWS else testing.try_program(words[1:])
+    if words[:1] == ["examples"]:       # the documentation's examples (steps/doc_examples.py): sync and list here, runs on Linux
+        if places.ON_WINDOWS and words[1:2] not in (["sync"], ["list"]):
+            return _on_linux(words)
+        return 0 if doc_examples.run_examples(words[1:]) else 1
     if words[:1] == ["only"] or words[:1] == ["from"] or words == ["short"] or (words[:1] == ["numbers"] and len(words) > 1):
         return _by_number(words)
     # `test.py hone [group ...]` alone: hone's own suite, fast (a word that is a part or a level makes it an ordinary run: `hone full`)

@@ -58,6 +58,7 @@ python3 build-scripts/install_from_source.py
 
 Save this as `hello.sharp`:
 
+<!-- example: hello -->
 ```javascript
 mod app;
 
@@ -74,6 +75,7 @@ sharpc hello.sharp -o hello
 sharp hello
 ```
 
+<!-- output: hello -->
 ```
 hello, world!
 ```
@@ -83,6 +85,7 @@ hello, world!
 A car needs an engine. The car asks for one with `inject`; one `component` says how an engine is made. In a test,
 `subject<car>()` makes a car whose engine is a mock - no interface to extract, no mock to declare.
 
+<!-- example: car_engine tests -->
 ```javascript
 mod app;
 
@@ -121,6 +124,7 @@ tests "car" {
 `sharpc car.sharp -o car` builds the program, with a real engine. `sharpc -tests car.sharp -o car_tests` builds the
 tests instead, and the compiler writes the program that runs them:
 
+<!-- output: car_engine -->
 ```
 car
   ok    driving starts the engine
