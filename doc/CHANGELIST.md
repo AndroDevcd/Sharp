@@ -21,6 +21,36 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Language
+        * `\$` in a plain string literal is a dollar sign, as `$` already is in a backtick text block: `"cost: \$5"`.
+        * A string literal handed to a function with both a `string` and another overload (a `_int8[]`, an `object`) calls the
+          `string` one, as Java, C# and Kotlin do; before, the call was ambiguous.
+    # Compiler
+        * The build cache notices a changed `@embed` file: editing the embedded file rebuilds the program, where before the old
+          contents stayed until something else changed. A generator can say which files it read (`depends_on`).
+    # Library
+        * `std.util.version_range`: Sharp's version ranges - `1.2.3` exactly, `1.2.x` any patch of 1.2, `1.x` anything in 1,
+          `^1.2` npm's caret (1.2.0 up to, not including, 2.0.0), and `[1.0, 2.1]` a window with both ends included, missing
+          numbers zero, an `x` opening the end it is on (`[1.0, 2.1.x]` takes every 2.1 patch). `matches(version)`,
+          `newest(versions)`, `parse` / `parse_or_null` / `is_valid`; pre-releases only where the range names one.
+        * `std.json`: `@pattern("regex")` on a string field refuses a value that does not match; every `@json` class has
+          `json_schema()`, a JSON Schema (draft 2020-12) made from its fields and their rules; `@json(strict: true)` refuses
+          keys the class does not have and `null` in a field that is not `?`. A value of the wrong type (`5.5` for a whole
+          number, text for a number) is now an error for every class, where before it was quietly changed.
+        * `std.math.big_decimal`: decimal numbers of any size and exact arithmetic (a port of decimal.js), next to
+          `big_integer`; one precision and rounding mode for the program, `round_to_places(n)` and `round_to_digits(n)`.
+        * Server-sent events: a `@server` route or an http_server handler answers with `it.events()`, an `event_stream`
+          that sends events (`send`, `json`, `id`, `retry`, `comment`) until the client goes; the client side is
+          `event_source.connect(address)` with `on(name, handler)` / `run()` or `next()`, reconnecting with the last event id.
+          The first connection failing throws.
+        * Lists, maps, sets and the other collections print their items (`[1, 2, 3]`, `{a: 1}`), and so do arrays, the same
+          way.
+    # Tools
+        * hone: a package may ask for a version range (`1.2.x`, `1.x`, `^1.2`, `[1.0, 2.1]`); install and add take the newest
+          version inside it and the lock records it; `hone update` moves each package to the newest inside its range, never
+          outside. Two packages asking for different exact versions of one package in the same major get the higher one, with
+          a warning; ranges that do not overlap, or different majors, are an error naming who asked for which. The project's
+          own exact version is always exact.
 
 ##### Version 0.7.8 (December 14, 2026)
     # Virtual machine

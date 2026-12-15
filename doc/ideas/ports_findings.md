@@ -103,3 +103,35 @@ the surprises. The errors (E0100/E0101) are clear and suggest a name.
   build).
 - A number on the left of `+ " text"` is E0511; an enum too.
 - A field and a function cannot share a name (W1001 then E0504).
+
+## Wave 3 (2026-12-14)
+
+From jsonpath (reproductions under the session scratchpad wave3/jsonpath/repro):
+- `"$$"` in a plain string literal is ONE dollar sign and `"\$"` is refused (E0114), while text blocks take `\$`;
+  `"xa$y"` interpolates `y`. GETTING_STARTED does not say so (only doc/IO_AND_RESILIENCE.md:73 in passing).
+  `jsonpath.of("$$")` silently became `"$"`.
+- `println(list<json_value>)` prints `null`: list has no useful to_string.
+- A regex whose pattern starts with `(*UTF)` goes through std regex's own compiler first, which throws a
+  parse_exception before PCRE2 takes it: one exception (~2 us) per new regex.
+- `single` reserved (known).
+
+From barcode (reproductions under the session scratchpad wave3/barcode/repro):
+- `f(path: string)` beside `f(target: file)`: `f("x")` is E0503 "2 functions fit (a text literal) equally well", so a
+  library cannot offer both a path and a file form (barcode takes a path; qrcode takes a file: inconsistent).
+- A literal `$` followed by a letter: `"$A"` interpolates (E0400), `"\$A"` was E0114 (`"$$A"` did give `$A`).
+  FIXED 2026-12-14: `\$` is an escape in every string.
+- Known again: `single` reserved; `"" + an _int8` appends a character; a lambda inside call parentheses.
+
+From big_decimal (reproductions under the session scratchpad wave3/big_decimal):
+- THE BUILD CACHE IGNORES A CHANGED @embed FILE: change the embedded file, rebuild, the program still holds the old
+  content until build/ is deleted (repro_embed_cache). The suite's own cache may do the same with embedded data.
+- A bare enum value loses to a module-level function of the same name (E0501) even where the parameter's type is that
+  enum: a rounding mode cannot be called `floor` (probe/p2.sharp).
+- Known again: `*/`-like globs inside `/** */` swallow the rest of the file ("no tests were run" the only sign).
+- A library error is reported only in code the program uses: unused library code is unchecked until the full suite.
+
+From sse:
+- The comment at stdlib/std/net/http/http_server.sharp:1203 (assigning a quoted text "changes the string it shares")
+  does not reproduce on 0.7.8 (locals, fields, method results, split parts; -O and not): stale since immutable strings.
+- `new string(_int8[]?, _int64, _int64)` refused (E0506) in test code but accepted in unused library code (same cause
+  as above).
