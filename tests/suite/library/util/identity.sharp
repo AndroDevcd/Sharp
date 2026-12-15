@@ -4,7 +4,7 @@ import ( std.testing, std.util, std.time, std.text )
 
 /**
  * std.util - hashing (fnv1a, djb2, crc32, adler32, combine), uuid, ulid and
- * version (semantic versions).
+ * version (semantic versions) and version_range (Sharp's five range forms).
  *
  * The expected hash values are the published test vectors of the
  * algorithms (e.g. crc32("123456789") == 0xCBF43926) or were computed with
@@ -48,6 +48,29 @@ def ulid_at(millis: decimal, fill: decimal): ulid {
 /* -1, 0 or 1 for a pair of version texts */
 def order(a: string, b: string): decimal {
     return v(a).compare_to(v(b));
+}
+
+/*
+ * The rows of a version range table, in threes: range, version, "yes" when the version is in the range, "no" when not.
+ * Returns every row that came out otherwise, one per line ("" when all hold).
+ */
+def range_failures(rows: string[]): string {
+    failures : string = "";
+    for(i : _int64 = 0; i + 2 < sizeof(rows); i = i + 3) {
+        wanted : bool = rows[i + 2] == "yes";
+        got : bool = version_range.parse(rows[i]).matches(v(rows[i + 1]));
+        if(got != wanted) {
+            failures = failures + "\n  " + rows[i] + " with " + rows[i + 1] + ": wanted " + rows[i + 2];
+        }
+    }
+    return failures;
+}
+
+/* a list of versions from texts */
+def versions_of(texts: string[]): list<version> {
+    made := new list<version>();
+    foreach(text in texts) { made.add(v(text)); }
+    return made;
 }
 
 tests "suite.library.util.identity" {
@@ -532,6 +555,182 @@ tests "suite.library.util.identity" {
         }
         test "a fractional part is cut to a whole number" {
             expect(new version(1, 2.5, 0).to_string()!!).should_be("1.2.0");
+        }
+    }
+
+    tests "version_range" {
+        test "the five forms" {
+            rows : string[] = {
+                "1.2.3", "1.2.3", "yes",                  "1.2.3", "1.2.3+build.5", "yes",
+                "1.2.3", "1.2.4", "no",                   "1.2.3", "1.2.2", "no",
+                "1.2.x", "1.2.0", "yes",                  "1.2.x", "1.2.199", "yes",
+                "1.2.x", "1.3.0", "no",                   "1.2.x", "1.1.9", "no",
+                "1.x", "1.0.0", "yes",                    "1.x", "1.99.4", "yes",
+                "1.x", "2.0.0", "no",                     "1.x", "0.9.0", "no",
+                "^1.2", "1.2.0", "yes",                   "^1.2", "1.9.3", "yes",
+                "^1.2", "1.1.9", "no",                    "^1.2", "2.0.0", "no",
+                "^1.2.3", "1.2.3", "yes",                 "^1.2.3", "1.2.2", "no",
+                "[1.0, 2.1]", "1.0.0", "yes",             "[1.0, 2.1]", "1.2.3", "yes",
+                "[1.0, 2.1]", "2.1.0", "yes",             "[1.0, 2.1]", "2.1.7", "no",
+                "[1.0, 2.1]", "0.9.9", "no"
+            };
+            expect(range_failures(rows)).named("rows that failed").should_be("");
+        }
+
+        // node-semver's test/fixtures/range-include.js and range-exclude.js (ISC, Isaac Z. Schlueter and
+        // Contributors): the rows of the forms Sharp shares with npm, written in Sharp's forms
+        // (2.x.x -> 2.x, =0.7.x -> 0.7.x, =1.2.3 -> 1.2.3, 1.0.0 - 2.0.0 -> [1.0.0, 2.0.0])
+        test "node-semver's rows of the caret and the x forms" {
+            rows : string[] = {
+                "[1.0.0, 2.0.0]", "1.2.3", "yes",         "^1.2.3+build", "1.2.3", "yes",
+                "^1.2.3+build", "1.3.0", "yes",           "2.x", "2.1.3", "yes",
+                "1.2.x", "1.2.3", "yes",                  "0.7.x", "0.7.2", "yes",
+                "^1.2.3", "1.8.1", "yes",                 "^0.1.2", "0.1.2", "yes",
+                "^0.1", "0.1.2", "yes",                   "^0.0.1", "0.0.1", "yes",
+                "^1.2", "1.4.2", "yes",                   "^1.2.3-alpha", "1.2.3-pre", "yes",
+                "^1.2.0-alpha", "1.2.0-pre", "yes",       "^0.0.1-alpha", "0.0.1-beta", "yes",
+                "^0.0.1-alpha", "0.0.1", "yes",           "^0.1.1-alpha", "0.1.1-beta", "yes",
+
+                "[1.0.0, 2.0.0]", "2.2.3", "no",          "^1.2.3+build", "2.0.0", "no",
+                "^1.2.3+build", "1.2.0", "no",            "^1.2.3", "1.2.3-pre", "no",
+                "^1.2", "1.2.0-pre", "no",                "^1.2.3", "1.2.3-beta", "no",
+                "0.7.x", "0.7.0-asdf", "no",              "1.0.0", "1.0.1", "no",
+                "2.x", "1.1.3", "no",                     "2.x", "3.1.3", "no",
+                "1.2.x", "1.3.3", "no",                   "0.7.x", "0.8.2", "no",
+                "1.2.3", "1.2.3-beta", "no",              "^0.0.1", "0.0.2-alpha", "no",
+                "^0.0.1", "0.0.2", "no",                  "^1.2.3", "2.0.0-alpha", "no",
+                "^1.2.3", "1.2.2", "no",                  "^1.2", "1.1.9", "no",
+                "^1.0.0", "2.0.0-rc1", "no",              "1.1.x", "1.0.0-a", "no",
+                "1.1.x", "1.1.0-a", "no",                 "1.1.x", "1.2.0-a", "no",
+                "1.x", "1.0.0-a", "no",                   "1.x", "1.1.0-a", "no",
+                "1.x", "1.2.0-a", "no"
+            };
+            expect(range_failures(rows)).named("rows that failed").should_be("");
+        }
+
+        // node-semver's test/fixtures/range-parse.js: what each caret means, as the ends it gives
+        test "the caret below 1.0.0 follows npm" {
+            rows : string[] = {
+                "^0", "0.0.0", "yes",          "^0", "0.9.9", "yes",          "^0", "1.0.0", "no",
+                "^0.0", "0.0.9", "yes",        "^0.0", "0.1.0", "no",
+                "^0.0.0", "0.0.0", "yes",      "^0.0.0", "0.0.1", "no",
+                "^0.0.1", "0.0.1", "yes",      "^0.0.1", "0.0.2", "no",
+                "^0.0.3", "0.0.3", "yes",      "^0.0.3", "0.0.4", "no",       "^0.0.3", "0.0.2", "no",
+                "^0.1", "0.1.0", "yes",        "^0.1", "0.1.9", "yes",        "^0.1", "0.2.0", "no",
+                "^0.1.2", "0.1.2", "yes",      "^0.1.2", "0.1.1", "no",       "^0.1.2", "0.2.0", "no",
+                "^0.2.3", "0.2.9", "yes",      "^0.2.3", "0.3.0", "no",
+                "^0.1.2-beta.1", "0.1.2-beta.1", "yes",                        "^0.1.2-beta.1", "0.1.9", "yes",
+                "^0.1.2-beta.1", "0.2.0", "no",
+                "^1", "1.0.0", "yes",          "^1", "1.99.0", "yes",         "^1", "2.0.0", "no",
+                "^1.0", "1.9.0", "yes",        "^1.0", "2.0.0", "no",
+                "^1.2.3-beta.4", "1.2.3-beta.4", "yes",                        "^1.2.3-beta.4", "1.2.3-beta.3", "no",
+                "^1.2.3-beta.4", "1.9.0", "yes",                               "^1.2.3-beta.4", "2.0.0", "no"
+            };
+            expect(range_failures(rows)).named("rows that failed").should_be("");
+        }
+
+        test "the window: both ends included, missing numbers are zero, an x opens its end" {
+            rows : string[] = {
+                "[1.0, 2.1]", "2.1.0", "yes",             "[1.0, 2.1]", "2.1.7", "no",
+                "[1.0, 2.1]", "1.0.0", "yes",             "[1.0, 2.1]", "0.99.0", "no",
+                "[1.0, 2.1.x]", "2.1.7", "yes",           "[1.0, 2.1.x]", "2.2.0", "no",
+                "[1.0, 2.x]", "2.4.0", "yes",             "[1.0, 2.x]", "2.99.0", "yes",
+                "[1.0, 2.x]", "2.5.199", "yes",           "[1.0, 2.x]", "3.0.0", "no",
+                "[1.x, 2.2]", "1.0.0", "yes",             "[1.x, 2.2]", "1.2.0", "yes",
+                "[1.x, 2.2]", "1.8.4", "yes",             "[1.x, 2.2]", "0.9.0", "no",
+                "[1, 2]", "2.0.0", "yes",                 "[1, 2]", "2.0.1", "no",
+                "[1.2.3, 1.2.3]", "1.2.3", "yes",         "[1.2.3, 1.2.3]", "1.2.4", "no",
+                "[1.0,2.1]", "2.1.0", "yes",              "[ 1.0 ,2.1 ]", "1.5.0", "yes",
+                "[1.0.0-rc.1, 2.0]", "1.0.0-rc.2", "yes", "[1.0.0-rc.1, 2.0]", "1.0.0-beta", "no",
+                "[1.0, 2.0.0-rc.1]", "2.0.0-beta", "yes", "[1.0, 2.0.0-rc.1]", "2.0.0", "no"
+            };
+            expect(range_failures(rows)).named("rows that failed").should_be("");
+        }
+
+        test "a pre-release matches only a range that names one of the same version" {
+            rows : string[] = {
+                "1.x", "1.3.0-beta", "no",                "^1.2", "1.3.0-beta", "no",
+                "[1.0, 2.0]", "1.3.0-beta", "no",         "1.3.x", "1.3.0-beta", "no",
+                "1.3.0-beta", "1.3.0-beta", "yes",        "1.3.0-beta", "1.3.0-beta+build.7", "yes",
+                "1.3.0-beta", "1.3.0-beta.2", "no",       "1.3.0-beta", "1.3.0", "no",
+                "^1.3.0-beta", "1.3.0-beta.2", "yes",     "^1.3.0-beta", "1.3.0", "yes",
+                "^1.3.0-beta", "1.4.0", "yes",            "^1.3.0-beta", "1.4.0-beta", "no",
+                "^1.3.0-beta", "1.3.0-alpha", "no"
+            };
+            expect(range_failures(rows)).named("rows that failed").should_be("");
+        }
+
+        test "newest takes the highest version in the range" {
+            texts : string[] = { "1.0.0", "1.2.0", "1.2.7", "1.10.1", "1.11.0-beta", "2.0.0", "0.9.0" };
+            known := versions_of(texts);
+            expect(version_range.parse("1.x").newest(known)!!.to_string()!!).named("1.x").should_be("1.10.1");
+            expect(version_range.parse("1.2.x").newest(known)!!.to_string()!!).named("1.2.x").should_be("1.2.7");
+            expect(version_range.parse("^1.2").newest(known)!!.to_string()!!).named("^1.2").should_be("1.10.1");
+            expect(version_range.parse("[1.0, 1.2]").newest(known)!!.to_string()!!).named("[1.0, 1.2]").should_be("1.2.0");
+            expect(version_range.parse("[0.9, 2.x]").newest(known)!!.to_string()!!).named("[0.9, 2.x]").should_be("2.0.0");
+            expect(version_range.parse("1.2.0").newest(known)!!.to_string()!!).named("1.2.0").should_be("1.2.0");
+            expect_null(version_range.parse("3.x").newest(known));
+            expect_null(version_range.parse("1.0.0").newest(new list<version>()));
+        }
+
+        test "to_string gives back the text, and is_exact says the first form" {
+            expect(version_range.parse("^1.2").to_string()!!).named("^1.2").should_be("^1.2");
+            expect(version_range.parse(" [1.0,2.1.x] ").to_string()!!).named("a window, spaces around it").should_be("[1.0,2.1.x]");
+            expect(version_range.parse("1.2.3").is_exact(), "1.2.3 is exact");
+            expect(version_range.parse("1.2.3-rc.1").is_exact(), "1.2.3-rc.1 is exact");
+            expect_false(version_range.parse("1.2.x").is_exact(), "1.2.x is not exact");
+            expect_false(version_range.parse("[1.2.3, 1.2.3]").is_exact(), "a window is not the first form");
+        }
+
+        test "anything else is refused, and the message says why and which forms there are" {
+            rows : string[] = {
+                "", "an empty text",
+                "1.x.3", "nothing may follow it (write 1.x)",
+                "1.x.x", "one x is enough",
+                "x", "an x alone is not a range",
+                "1.2", "write 1.2.x for any patch of 1.2, or 1.2.0",
+                "1", "write 1.x for anything in 1",
+                "^1.x", "a caret takes numbers only",
+                "[2.0, 1.0]", "the first end is above the second",
+                "[2.2, 2.1.x]", "the first end is above the second",
+                "[1.0 2.0]", "separated by a comma",
+                "[1.0, 2.0, 3.0]", "separated by one comma",
+                "[1.0, 2.0", "ends with ]",
+                "[, 2.0]", "an end of the window is empty",
+                "[x, 2.0]", "starts with a number",
+                ">=1.2.0", "not a version range",
+                "~1.2.0", "not a version range",
+                "*", "not a version range",
+                "v1.2.3", "not a version range",
+                "1.2.x || 2.x", "nothing may follow it",
+                "1.2.3 - 2.0.0", "not a version range",
+                "01.2.3", "a leading zero",
+                "1.2.3.4", "at most three numbers",
+                "1.2-beta", "needs all three numbers",
+                "1.2.3-", "a malformed pre-release",
+                "1.2.", "a dot is the last character"
+            };
+            failures : string = "";
+            for(i : _int64 = 0; i + 1 < sizeof(rows); i = i + 2) {
+                message : string = "";
+                try {
+                    version_range.parse(rows[i]);
+                    message = "(accepted)";
+                } catch(e: parse_exception) {
+                    message = e.get_message()!!;
+                }
+                if(!message.contains(rows[i + 1]) || !message.contains("[1.0, 2.1] (a window, both ends included)")) {
+                    failures = failures + "\n  `" + rows[i] + "`: " + message;
+                }
+            }
+            expect(failures).named("texts not refused as they should be").should_be("");
+        }
+
+        test "parse_or_null and is_valid" {
+            expect_null(version_range.parse_or_null("~1.2"));
+            expect_not_null(version_range.parse_or_null("^1.2"));
+            expect(version_range.is_valid("[1.0, 2.x]"), "a window is valid");
+            expect_false(version_range.is_valid("1.2"), "two numbers are not");
         }
     }
 }

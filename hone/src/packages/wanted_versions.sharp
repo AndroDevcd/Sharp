@@ -1,0 +1,79 @@
+mod hone.packages;
+
+import ( std.util, hone )
+
+/**
+ * WHAT A REQUEST ACCEPTS: the text of a package's line in settings.json `packages`, read with std.util's
+ * version_range, in one of Sharp's five forms:
+ *
+ *      1.2.3         exactly this version
+ *      1.2.x         any patch of 1.2
+ *      1.x           anything in 1
+ *      ^1.2          at least 1.2.0, below 2.0.0 (npm's caret: ^0.2.3 stays below 0.3.0)
+ *      [1.0, 2.1]    a window, both ends included (an x opens an end: [1.0, 2.x])
+ *
+ *      wanted := wanted_versions.read("^1.2", "github.com/a/b", "this project");
+ *      wanted.matches(semver.parse("1.4.0")!!)        // true
+ *      wanted.newest(versions)                        // the highest of them inside, or null
+ *
+ * A package's versions are git tags `v1.2.3` without a pre-release part, so a range here never meets a beta.
+ */
+class wanted_versions {
+    private range : version_range;
+    private written : string;
+
+    private wanted_versions(range: version_range, written: string) {
+        self->range = range;
+        self->written = written;
+    }
+
+    /** the request `text`; a hone_error that says the forms when it is none of them (`address` and `who` say whose it is) */
+    static def read(text: string, address: string, who: string) : wanted_versions {
+        try {
+            return new wanted_versions(version_range.parse(text), text.trim());
+        } catch(bad: parse_exception) {
+            throw new hone_error("`" + text + "` is not a version or a range (asked for " + address + " by " + who + ")")
+                .with_help(forms());
+        }
+    }
+
+    /** true when `text` is one of the five forms */
+    static def is_valid(text: string) : bool {
+        return version_range.is_valid(text);
+    }
+
+    /** the five forms, for a help line */
+    static def forms() : string {
+        return "a version is written 1.2.3 (exactly), 1.2.x (any patch of 1.2), 1.x (anything in 1), ^1.2 (at least 1.2.0, below 2.0.0) or [1.0, 2.1] (a window, both ends included)";
+    }
+
+    /** the text as written: "^1.2" */
+    def text() : string {
+        return written;
+    }
+
+    /** the form `1.2.3`: one version only */
+    def is_exact() : bool {
+        return range.is_exact();
+    }
+
+    /** the one version of an exact request (`1.2.3`); null for the other forms */
+    def exact() : semver? {
+        if(!range.is_exact()) { return null; }
+        return semver.parse(written);
+    }
+
+    def matches(candidate: semver) : bool {
+        return range.matches(new version(candidate.major, candidate.minor, candidate.patch));
+    }
+
+    /** the highest of `versions` inside the range; null when none is */
+    def newest(versions: list<semver>) : semver? {
+        best : semver? = null;
+        foreach(candidate in versions) {
+            if(!matches(candidate)) { continue; }
+            if(best == null || candidate.is_newer_than(best!!)) { best = candidate; }
+        }
+        return best;
+    }
+}

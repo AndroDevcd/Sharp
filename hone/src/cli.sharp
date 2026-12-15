@@ -115,14 +115,13 @@ class hone_cli {
         if(command == "install") {
             if(count == 0) { commands.install_all(locked); }
             else if(locked) { throw new hone_error("--locked is for `hone install` with no package: it installs what packages.lock says"); }
-            else if(count == 1) { commands.install_package(words.at(1)); }
-            else { throw new hone_error("install takes one package: hone install <package>[@version]"); }
+            else { commands.install_package(with_version(words)); }
         } else if(command == "uninstall") {
             need(command, count, 1, "<package>[@version]");
             commands.uninstall(words.at(1));
         } else if(command == "add") {
-            need(command, count, 1, "<package>[@version]");
-            commands.add(words.at(1));
+            if(count == 0) { need(command, count, 1, "<package>[@version]"); }
+            commands.add(with_version(words));
         } else if(command == "remove") {
             need(command, count, 1, "<package>");
             commands.remove(words.at(1));
@@ -240,6 +239,21 @@ class hone_cli {
         } else {
             throw new hone_error("there is no command `sharp " + sub + "`").with_help("list, install, use, update, uninstall, prune");
         }
+    }
+
+    /**
+     * `install` and `add` take the version after an @ or as the words after the package: `hone add a/b 1.2.x`,
+     * `hone add a/b [1.0, 2.1]` (the shell splits a window at its space: the words are joined again) -> "a/b@1.2.x"
+     */
+    private static def with_version(words: list<string>) : string {
+        if(words.size() <= 2) { return words.at(1); }
+        if(words.at(1).contains("@")) {
+            throw new hone_error("the version is given twice: after the @ and as a word of its own")
+                .with_help("hone " + words.at(0) + " <package>@1.2.x  or  hone " + words.at(0) + " <package> 1.2.x");
+        }
+        rest := new list<string>();
+        for(i : _int64 = 2; i < words.size(); i++) { rest.add(words.at(i)); }
+        return words.at(1) + "@" + io_strings.join(rest, " ");
     }
 
     private static def need(command: string, count: _int64, wanted: _int64, shape: string) {

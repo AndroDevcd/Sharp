@@ -12,6 +12,7 @@ hone install androdevcd/postgres                     # on this machine: the newe
 hone install androdevcd/telemetry@0.4.1              # or one you choose
 cd myapp
 hone add androdevcd/postgres                          # in the project: the newest installed version
+hone add androdevcd/telemetry 0.4.x                   # or a range: any 0.4 patch (see "Versions and ranges")
 ```
 
 ```
@@ -37,16 +38,16 @@ Machine commands work in any folder. Project commands run in your project's fold
 
 | Command | What it does |
 |---|---|
-| `hone install <package>[@version]` | download it, and everything it needs, onto this machine (the newest version when none is named). Changes no project; inside one it says how to add the package |
+| `hone install <package>[@version]` | download it, and everything it needs, onto this machine (the newest version when none is named; with a range, the newest version inside it: `@1.2.x`). Changes no project; inside one it says how to add the package |
 | `hone uninstall <package>[@version]` | take that version off the machine; with no version, every version of it. It says what it removes (and which installed packages still need it), and asks first (`--yes` skips the question). A project that used it runs `hone install` again to get it back |
-| `hone update [package]` | install the NEWEST version of what is installed (old versions stay: a project locked to one keeps building). A new major version is shown with a warning and asked about; `hone update` with no name shows everything it would do and asks once. Inside a project it also says which of its packages could move: `hone add <package>` |
+| `hone update [package]` | outside a project: install the NEWEST version of what is installed (old versions stay: a project locked to one keeps building). A new major version is shown with a warning and asked about; `hone update` with no name shows everything it would do and asks once. **Inside a project** it is a project command: each package (or the one named) moves to the newest version inside the range `settings.json` asks for, never outside it; what is needed is downloaded and `packages.lock` is written. A newer version outside the range is only told about (`hone add <package> <version>` moves there) |
 | `hone packages` | every package installed on this machine (the cache), one line per version, in a table; asks first above 50 |
 
 **In a project**
 
 | Command | What it does |
 |---|---|
-| `hone add <package>[@version]` | use an INSTALLED package in this project (`settings.json` and `packages.lock`); with no version the newest installed one. A package already in the project moves to the version you name; a different major version is warned about and asked |
+| `hone add <package> [version]` | use an INSTALLED package in this project (`settings.json` and `packages.lock`). The version or range is written into `settings.json` as you give it (`hone add a/b 1.2.x`, or `a/b@1.2.x`; a window in quotes: `"[1.0, 2.1]"`) and the lock gets the newest installed version inside it; with no version, the newest installed version is written, exactly (`"1.4.0"`). A package already in the project moves to what you name; a different major version is warned about and asked |
 | `hone remove <package>` | stop using it here (what only it needed goes too); it stays installed on the machine |
 | `hone install` | in a project, with no name: download everything the lock lists, at its versions and hashes (a fresh checkout, a new computer). If `settings.json` and the lock disagree it fixes the lock |
 | `hone install --locked` | the same, for a build server or after a pull: the lock is the truth and is never written. It stops with an error that says where when `settings.json` wants another version than the lock, the lock is missing a package (also one that came in through another), or lists one nothing needs |
@@ -72,8 +73,8 @@ A command that changes a project refuses to run outside one (no `settings.json`:
 A command that fails changes nothing: `settings.json` and `packages.lock` are written only when everything worked.
 
 A package's address is `github.com/<owner>/<repo>`, written in lower case everywhere (`hone` lowercases what you type).
-A version is a git tag `v1.2.3`; `@1.2.3` picks one, no `@` takes the newest. Everything is GitHub, public
-repositories only, for now.
+A version is a git tag `v1.2.3`; `@1.2.3` picks one, a range picks the newest inside it (`@1.2.x`, `@^1.2`), no `@`
+takes the newest. Everything is GitHub, public repositories only, for now.
 
 ## settings.json
 
@@ -86,7 +87,7 @@ repositories only, for now.
 }
 ```
 
-`hone add` writes it. It changes only the `packages` part of the file: every other byte stays as you wrote it (your spacing, your arrays, your line ends), and the new text uses the file's own indentation. You can also write it yourself and run
+The version may be a range (`"^1.2"`, `"1.2.x"`, `"[1.0, 2.1]"`: see "Versions and ranges" below). `hone add` writes it. It changes only the `packages` part of the file: every other byte stays as you wrote it (your spacing, your arrays, your line ends), and the new text uses the file's own indentation. You can also write it yourself and run
 `hone install`.
 
 **A project that IS a package: these settings.**
@@ -108,7 +109,7 @@ repositories only, for now.
 | `package` | its address; must be the repository it lives in |
 | `version` | must be the tag it is published at (`v1.4.0`) |
 | `sharp` | the lowest language version; older ones are refused |
-| `packages` | the packages it needs itself (same line as a project's) |
+| `packages` | the packages it needs itself (same line as a project's; a range lets the projects that use it share one version with their other packages) |
 | `native` | its C++ and libraries (sharpc builds them; `hone` only reads `required`, below) |
 | `description` | one sentence, at most 200 characters: what `hone search` and the site show. Needed to be LISTED in the index, not to be installed |
 | `tags` | up to 10 words of `a-z`, `0-9` and `-`: `["yaml", "files"]`; what `hone search --tag` finds |
@@ -140,15 +141,63 @@ Written by `hone`, read by `sharpc`. Never edited by hand; always committed.
 }
 ```
 
-- It lists everything the build uses, also what came in through other packages.
-- **One rule picks versions:** you get the version you asked for; if two packages need different versions of a
-  third, the higher one wins; you never get something newer unless you run `hone update` and then `hone add`. (Two different major
-  versions of one package, `1.x` and `2.x`, is an error that says who asked for which.)
+- It lists everything the build uses, also what came in through other packages, each at one exact version.
+- **A build uses the lock; nothing moves by itself.** The version the lock holds is kept while it is inside every
+  range asked for (see "Versions and ranges" below); only `hone update`, `hone add`, or a change of `settings.json`
+  that leaves the locked version outside its range moves it.
 - **The hash** is of the downloaded files: the same package version is always the same code. If a tag was moved or
   the download changed, `hone install` stops and says "is not the code this project was locked to"; nothing is built
   from different code than you locked.
 - At build time `sharpc` reads the lock and uses each package from the cache folder. If one is missing: run
   `hone install`. The compiler never uses the network, so builds work offline.
+
+## Versions and ranges
+
+A line of `packages` (a project's or a package's) asks for a version or a range, in one of five forms:
+
+| Form | Means | Matches | Does not match |
+|---|---|---|---|
+| `1.2.3` | exactly this version | 1.2.3 | 1.2.4 |
+| `1.2.x` | any patch of 1.2 | 1.2.0, 1.2.99 | 1.3.0 |
+| `1.x` | anything in 1 | 1.0.0, 1.99.4 | 2.0.0 |
+| `^1.2` | npm's caret: at least 1.2.0, below the next major 2.0.0 (`^1.2.3`: at least 1.2.3). Below 1.0.0 it is narrower, as in npm: `^0.2.3` stays below 0.3.0, `^0.0.3` is exactly 0.0.3 | 1.2.0, 1.9.3 | 1.1.9, 2.0.0 |
+| `[1.0, 2.1]` | a window, both ends hard and included; a number left out is zero, an `x` opens its end: `[1.0, 2.1.x]` takes every 2.1 patch, `[1.0, 2.x]` everything in 2 | 1.0.0, 1.2.3, 2.1.0 | 2.1.7 |
+
+Nothing else is accepted (`>=1.2`, `~1.2`, `1.2`, `*`): the error says which forms exist. An `x` stands for every
+number after it (`1.x.3` is an error). The forms are the standard library's `std.util#version_range`.
+
+How each command treats a range:
+
+- **`hone install`** (in a project, the first time) and **`hone add`** pick the NEWEST version inside the range:
+  `install` of the tags the repository has, `add` of the versions installed on this machine (`add` never downloads).
+  `packages.lock` records that exact version; `settings.json` keeps the range.
+- **A build** uses the lock. **`hone install`** on a project that has a lock keeps the locked version while it is
+  inside the range, so a new release changes nothing by itself.
+- **`hone update`** in a project moves each package to the newest version inside its range, never outside it, and
+  writes the lock. A newer version outside the range is only told about.
+- **Two requests for one package** (the project and a package, or two packages): one version is used, the newest
+  inside every range. Exact versions are read by who wrote them:
+  - an exact version in the PROJECT's own `settings.json` is exact: that version, or an error;
+  - an exact version in a PACKAGE's `settings.json` is "this one or a higher one of the same major" when it meets
+    other requests. Two packages that pin `1.2.3` and `1.2.4` of a third share `1.2.4`, the higher pin (never newer than
+    anybody pinned, as Go does), and hone says so with a warning that names every asker. The warning stops nothing:
+    the command goes on and ends as it would have.
+
+```
+warning: github.com/a/json 1.2.4 is used: github.com/a/web 1.0.0 asked for 1.2.3, github.com/a/db 2.0.0 asked for 1.2.4 (the higher one wins within a major)
+```
+
+  `install`, `add`, `remove` and `update` print it; a build does not (the lock settled it, and the compiler only reads the lock).
+- **No version inside every range** - pins of two majors (`1.0.0` and `2.0.0`), `1.x` and `2.x`, the project's exact
+  `1.2.0` and a package's pin of `1.3.0` - is an error that names who asked for which, and nothing is changed:
+
+```
+hone: github.com/androdevcd/json-extras has no version inside every range asked for: github.com/a/one 1.0.0 wants 1.x; github.com/a/two 1.0.0 wants 2.0.0
+help: one version of a package is used in a build: change what one of them asks for (a range such as ^1.2 or [1.0, 2.x] lets more versions fit), or leave it out
+```
+
+A package author who writes a range (`"^1.3"`) instead of an exact version lets the projects that use the package
+share one version of what it needs with their other packages.
 
 ## Finding packages: the index
 

@@ -146,6 +146,42 @@ tests "hone.install" {
         expect(fx.locked_version(app, "github.com/a/b")).should_be("1.0.0");
     }
 
+    test "install name@range installs the newest version inside it" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        fx.publish("github.com/a/b", "1.2.0", "");
+        fx.publish("github.com/a/b", "1.2.4", "");
+        fx.publish("github.com/a/b", "1.3.0", "");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/b@1.2.x");
+        expect(fx.said()).named("what was installed").should_contain("installed github.com/a/b 1.2.4");
+        expect(fx.said()).named("how to add it").should_contain("hone add github.com/a/b@1.2.x");
+        expect_false(fx.context.cache.has(package_address.parse("github.com/a/b"), "1.3.0"), "1.3.0 is outside");
+    }
+
+    test "add with a range writes the range and locks the newest installed version inside it" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.2.0", "");
+        fx.publish("github.com/a/b", "1.2.4", "");
+        fx.publish("github.com/a/b", "1.3.0", "");
+        fx.publish("github.com/a/b", "1.9.0", "");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/b@1.2.0");
+        fx.commands(app).install_package("github.com/a/b@1.2.4");
+        fx.commands(app).install_package("github.com/a/b@1.3.0");
+        fx.commands(app).add("github.com/a/b@1.2.x");
+        expect(fx.wanted_version(app, "github.com/a/b")).named("@1.2.x: settings.json").should_be("1.2.x");
+        expect(fx.locked_version(app, "github.com/a/b")).named("@1.2.x: the lock").should_be("1.2.4");
+
+        // the command line takes the range as a word of its own, and a window split by the shell
+        expect(hone_cli.run(new string[] { "add", "github.com/a/b", "^1.2", "-p", app }, fx.context)).named("add b ^1.2").should_be(0);
+        expect(fx.wanted_version(app, "github.com/a/b")).named("^1.2: settings.json").should_be("^1.2");
+        expect(fx.locked_version(app, "github.com/a/b")).named("^1.2: the newest installed, not 1.9.0").should_be("1.3.0");
+        expect(hone_cli.run(new string[] { "add", "github.com/a/b", "[1.0,", "1.2]", "-p", app }, fx.context)).named("add b [1.0, 1.2]").should_be(0);
+        expect(fx.wanted_version(app, "github.com/a/b")).named("a window: settings.json").should_be("[1.0, 1.2]");
+        expect(fx.locked_version(app, "github.com/a/b")).named("a window: 1.2.0 is its end").should_be("1.2.0");
+    }
+
     test "add needs what the package needs to be installed too" {
         fx := new fixture();
         fx.publish("github.com/a/base", "1.3.0", "");
@@ -315,17 +351,71 @@ tests "hone.install" {
 tests "hone.versions" {
     after_each { temp_files.cleanup(); }
 
-    test "two packages that want different versions of a third: the higher wins" {
+    test "a range takes the newest version the host has inside it, and the lock records that version" {
+        fx := new fixture();
+        fx.publish("github.com/a/lib", "1.1.0", "");
+        fx.publish("github.com/a/lib", "1.2.0", "");
+        fx.publish("github.com/a/lib", "1.4.2", "");
+        fx.publish("github.com/a/lib", "2.0.0", "");
+        fx.publish("github.com/a/pin", "0.3.1", "");
+        fx.publish("github.com/a/pin", "0.3.9", "");
+        fx.publish("github.com/a/pin", "0.4.0", "");
+        fx.publish("github.com/a/win", "1.0.0", "");
+        fx.publish("github.com/a/win", "2.1.0", "");
+        fx.publish("github.com/a/win", "2.1.7", "");
+        fx.publish("github.com/a/win", "1.9.0", "");
+        app := fx.project("\"github.com/a/lib\": \"^1.2\", \"github.com/a/pin\": \"0.3.x\", \"github.com/a/win\": \"[1.0, 2.1]\"");
+        fx.commands(app).install_all(false);
+        expect(fx.locked_version(app, "github.com/a/lib")).named("^1.2").should_be("1.4.2");
+        expect(fx.locked_version(app, "github.com/a/pin")).named("0.3.x").should_be("0.3.9");
+        expect(fx.locked_version(app, "github.com/a/win")).named("[1.0, 2.1]: 2.1.0 is the end, 2.1.7 is past it").should_be("2.1.0");
+        expect(fx.wanted_version(app, "github.com/a/lib")).named("settings.json keeps the range").should_be("^1.2");
+    }
+
+    test "the locked version is kept while it is inside the range: nothing moves by itself" {
+        fx := new fixture();
+        fx.publish("github.com/a/lib", "1.2.0", "");
+        app := fx.project("\"github.com/a/lib\": \"1.x\"");
+        fx.commands(app).install_all(false);
+        fx.publish("github.com/a/lib", "1.5.0", "");
+        fx.forget_downloads();
+        fx.commands(app).install_all(false);
+        expect(fx.locked_version(app, "github.com/a/lib")).named("install keeps the lock").should_be("1.2.0");
+
+        // a range the locked version is not inside any more moves it to the newest inside the new range
+        wanted := new dictionary<string, string>();
+        wanted.put("github.com/a/lib", "1.5.x");
+        fx.files(app).write_packages(wanted);
+        fx.commands(app).install_all(false);
+        expect(fx.locked_version(app, "github.com/a/lib")).named("a new range moves it").should_be("1.5.0");
+    }
+
+    test "a package's own ranges are resolved too" {
+        fx := new fixture();
+        fx.publish("github.com/a/base", "1.3.0", "");
+        fx.publish("github.com/a/base", "1.6.1", "");
+        fx.publish("github.com/a/base", "2.0.0", "");
+        fx.publish("github.com/a/top", "1.0.0", "\"github.com/a/base\": \"^1.3\"");
+        app := fx.project("\"github.com/a/top\": \"1.0.0\"");
+        fx.commands(app).install_all(false);
+        expect(fx.locked_version(app, "github.com/a/base")).should_be("1.6.1");
+    }
+
+    test "two packages that pin different versions of a third: the higher wins, with a warning that names both" {
         fx := new fixture();
         fx.publish("github.com/a/lib", "1.1.0", "");
         fx.publish("github.com/a/lib", "1.4.0", "");
+        fx.publish("github.com/a/lib", "1.9.0", "");
         fx.publish("github.com/a/one", "1.0.0", "\"github.com/a/lib\": \"1.1.0\"");
         fx.publish("github.com/a/two", "1.0.0", "\"github.com/a/lib\": \"1.4.0\"");
         app := fx.project("");
         fx.adopt(app, "github.com/a/one");
-        expect(fx.locked_version(app, "github.com/a/lib")).should_be("1.1.0");
+        expect(fx.locked_version(app, "github.com/a/lib")).named("one alone: its pin, not the newest").should_be("1.1.0");
+        expect_false(fx.said().contains("warning:"), "no warning while they agree");
+        fx.context.out.lines().clear();
         fx.adopt(app, "github.com/a/two");
-        expect(fx.locked_version(app, "github.com/a/lib")).should_be("1.4.0");
+        expect(fx.locked_version(app, "github.com/a/lib")).named("the higher pin").should_be("1.4.0");
+        expect(fx.said()).named("the warning").should_contain("warning: github.com/a/lib 1.4.0 is used: github.com/a/one 1.0.0 asked for 1.1.0, github.com/a/two 1.0.0 asked for 1.4.0 (the higher one wins within a major)");
     }
 
     test "the higher one wins whichever package comes first" {
@@ -337,15 +427,7 @@ tests "hone.versions" {
         app := fx.project("\"github.com/a/one\": \"1.0.0\", \"github.com/a/two\": \"1.0.0\"");
         fx.commands(app).install_all(false);
         expect(fx.locked_version(app, "github.com/a/lib")).should_be("1.4.0");
-    }
-
-    test "what the project asks for itself is what it gets, unless a package needs more" {
-        fx := new fixture();
-        fx.publish("github.com/a/lib", "1.1.0", "");
-        fx.publish("github.com/a/lib", "1.9.0", "");
-        app := fx.project("\"github.com/a/lib\": \"1.1.0\"");
-        fx.commands(app).install_all(false);
-        expect(fx.locked_version(app, "github.com/a/lib")).should_be("1.1.0");
+        expect(fx.said()).should_contain("warning: github.com/a/lib 1.4.0 is used");
     }
 
     test "the needs of a version that lost are not asked for" {
@@ -361,32 +443,95 @@ tests "hone.versions" {
         expect(fx.locked_version(app, "github.com/a/old_need")).should_be("");
     }
 
-    test "two different major versions of one package are an error that says who asked for which" {
+    test "the project's exact version is honoured; a package that pins a higher one is an error naming both" {
         fx := new fixture();
         fx.publish("github.com/a/lib", "1.0.0", "");
+        fx.publish("github.com/a/lib", "1.4.0", "");
+        fx.publish("github.com/a/lib", "3.0.0", "");
+        fx.publish("github.com/a/low", "1.0.0", "\"github.com/a/lib\": \"1.0.0\"");
+        fx.publish("github.com/a/high", "1.0.0", "\"github.com/a/lib\": \"1.4.0\"");
+        fx.publish("github.com/a/other", "1.0.0", "\"github.com/a/lib\": \"3.0.0\"");
+        honoured := fx.project("\"github.com/a/lib\": \"1.4.0\", \"github.com/a/low\": \"1.0.0\"");
+        fx.commands(honoured).install_all(false);
+        expect(fx.locked_version(honoured, "github.com/a/lib")).named("the project's 1.4.0 over a pin of 1.0.0").should_be("1.4.0");
+        refused := fx.project("\"github.com/a/lib\": \"1.0.0\", \"github.com/a/high\": \"1.0.0\"");
+        said := fixture.error_of() { fx.commands(refused).install_all(false); };
+        expect(said).named("a pin above the project's").should_contain("github.com/a/lib has no version inside every range asked for: this project wants 1.0.0; github.com/a/high 1.0.0 wants 1.4.0");
+        majors := fx.project("\"github.com/a/lib\": \"1.0.0\", \"github.com/a/other\": \"1.0.0\"");
+        said = fixture.error_of() { fx.commands(majors).install_all(false); };
+        expect(said).named("another major").should_contain("this project wants 1.0.0; github.com/a/other 1.0.0 wants 3.0.0");
+    }
+
+    test "two requests for one package: the newest version inside both, whichever comes first" {
+        fx := new fixture();
+        fx.publish("github.com/a/lib", "1.1.0", "");
+        fx.publish("github.com/a/lib", "1.1.5", "");
+        fx.publish("github.com/a/lib", "1.4.0", "");
+        fx.publish("github.com/a/one", "1.0.0", "\"github.com/a/lib\": \"^1.1\"");
+        fx.publish("github.com/a/two", "1.0.0", "\"github.com/a/lib\": \"1.1.x\"");
+        first := fx.project("\"github.com/a/one\": \"1.0.0\", \"github.com/a/two\": \"1.0.0\"");
+        fx.commands(first).install_all(false);
+        expect(fx.locked_version(first, "github.com/a/lib")).named("^1.1 first, then 1.1.x").should_be("1.1.5");
+        second := fx.project("\"github.com/a/two\": \"1.0.0\", \"github.com/a/one\": \"1.0.0\"");
+        fx.commands(second).install_all(false);
+        expect(fx.locked_version(second, "github.com/a/lib")).named("1.1.x first, then ^1.1").should_be("1.1.5");
+        third := fx.project("\"github.com/a/lib\": \"1.1.0\", \"github.com/a/one\": \"1.0.0\"");
+        fx.commands(third).install_all(false);
+        expect(fx.locked_version(third, "github.com/a/lib")).named("an exact version is a range of one").should_be("1.1.0");
+    }
+
+    test "the needs of a version that lost to a range are not asked for" {
+        fx := new fixture();
+        fx.publish("github.com/a/old_need", "1.0.0", "");
+        fx.publish("github.com/a/lib", "1.1.0", "\"github.com/a/old_need\": \"1.0.0\"");
+        fx.publish("github.com/a/one", "1.0.0", "\"github.com/a/lib\": \"^1.1\"");
+        fx.publish("github.com/a/two", "1.0.0", "\"github.com/a/lib\": \"1.2.x\"");
+        app := fx.project("");
+        fx.adopt(app, "github.com/a/one");
+        expect(fx.locked_version(app, "github.com/a/old_need")).named("1.1.0 needs it").should_be("1.0.0");
+        fx.publish("github.com/a/lib", "1.2.0", "");
+        fx.adopt(app, "github.com/a/two");
+        expect(fx.locked_version(app, "github.com/a/lib")).named("inside ^1.1 and 1.2.x").should_be("1.2.0");
+        expect(fx.locked_version(app, "github.com/a/old_need")).named("what 1.1.0 needed is gone").should_be("");
+    }
+
+    test "no version inside every range is an error that says who asked for which, and nothing changes" {
+        fx := new fixture();
+        fx.publish("github.com/a/lib", "1.0.0", "");
+        fx.publish("github.com/a/lib", "1.4.0", "");
         fx.publish("github.com/a/lib", "2.0.0", "");
-        fx.publish("github.com/a/one", "1.0.0", "\"github.com/a/lib\": \"1.0.0\"");
+        fx.publish("github.com/a/one", "1.0.0", "\"github.com/a/lib\": \"1.x\"");
         fx.publish("github.com/a/two", "1.0.0", "\"github.com/a/lib\": \"2.0.0\"");
         app := fx.project("\"github.com/a/one\": \"1.0.0\"");
         fx.commands(app).install_all(false);
         said := fixture.error_of() { fx.adopt(app, "github.com/a/two"); };
-        expect(said).should_contain("github.com/a/lib is asked for at two different major versions");
-        expect(said).should_contain("github.com/a/one 1.0.0 wants 1.0.0");
-        expect(said).should_contain("github.com/a/two 1.0.0 wants 2.0.0");
-        // nothing changed
-        expect(fx.files(app).packages().size()).should_be(1);
-        expect(fx.locked_version(app, "github.com/a/lib")).should_be("1.0.0");
+        expect(said).named("two majors").should_contain("github.com/a/lib has no version inside every range asked for");
+        expect(said).named("who asked for 1.x").should_contain("github.com/a/one 1.0.0 wants 1.x");
+        expect(said).named("who asked for 2.0.0").should_contain("github.com/a/two 1.0.0 wants 2.0.0");
+        expect(said).named("the help").should_contain("change what one of them asks for");
+        expect(fx.files(app).packages().size()).named("settings.json is unchanged").should_be(1);
+        expect(fx.locked_version(app, "github.com/a/lib")).named("the lock is unchanged").should_be("1.4.0");
     }
 
-    test "the project and a package asking for different majors is an error too" {
+    test "a range no version is inside is an error that says which versions there are" {
         fx := new fixture();
         fx.publish("github.com/a/lib", "1.0.0", "");
-        fx.publish("github.com/a/lib", "3.0.0", "");
-        fx.publish("github.com/a/one", "1.0.0", "\"github.com/a/lib\": \"3.0.0\"");
-        app := fx.project("\"github.com/a/lib\": \"1.0.0\", \"github.com/a/one\": \"1.0.0\"");
+        fx.publish("github.com/a/lib", "1.2.0", "");
+        app := fx.project("\"github.com/a/lib\": \"1.5.x\"");
         said := fixture.error_of() { fx.commands(app).install_all(false); };
-        expect(said).should_contain("this project wants 1.0.0");
-        expect(said).should_contain("github.com/a/one 1.0.0 wants 3.0.0");
+        expect(said).named("install").should_contain("github.com/a/lib has no version inside 1.5.x (asked for by this project)");
+        expect(said).named("install: the versions").should_contain("the versions there are: 1.0.0, 1.2.0");
+        fx.commands(app).install_package("github.com/a/lib@1.0.0");
+        said = fixture.error_of() { fx.commands(app).add("github.com/a/lib@^1.2"); };
+        expect(said).named("add").should_contain("no installed version of github.com/a/lib is inside ^1.2");
+        expect(said).named("add: what to install").should_contain("hone install github.com/a/lib@^1.2");
+    }
+
+    test "settings.json with something that is not a version or a range is refused with the forms" {
+        fx := new fixture();
+        app := fx.project("\"github.com/a/lib\": \">=1.2\"");
+        said := fixture.error_of() { fx.commands(app).install_all(false); };
+        expect(said).should_contain("the version of github.com/a/lib must be a version or a range: \"1.2.0\", \"1.2.x\", \"1.x\", \"^1.2\" or \"[1.0, 2.1]\"");
     }
 }
 
@@ -484,15 +629,44 @@ tests "hone.update" {
         expect(said).should_contain("github.com/a/b is not installed");
     }
 
-    test "inside a project, update says which of its packages could move to the newer one" {
+    test "inside a project, update moves each package to the newest version inside its range, never outside" {
         fx := new fixture();
         fx.publish("github.com/a/b", "1.0.0", "");
-        app := fx.project("");
-        fx.adopt(app, "github.com/a/b");
+        fx.publish("github.com/a/c", "1.0.0", "");
+        app := fx.project("\"github.com/a/b\": \"1.x\", \"github.com/a/c\": \"1.0.0\"");
+        fx.commands(app).install_all(false);
         fx.publish("github.com/a/b", "1.3.0", "");
+        fx.publish("github.com/a/b", "2.0.0", "");
+        fx.publish("github.com/a/c", "1.1.0", "");
+        fx.context.out.lines().clear();
+
+        fx.commands(app).update(null);
+
+        expect(fx.locked_version(app, "github.com/a/b")).named("1.x moves to 1.3.0").should_be("1.3.0");
+        expect(fx.locked_version(app, "github.com/a/c")).named("an exact version stays").should_be("1.0.0");
+        expect(fx.wanted_version(app, "github.com/a/b")).named("settings.json is unchanged").should_be("1.x");
+        expect(fx.said()).named("what moved").should_contain("updated github.com/a/b 1.0.0 -> 1.3.0");
+        expect(fx.said()).named("what is outside").should_contain("github.com/a/b 2.0.0 is published, outside 1.x:  hone add github.com/a/b 2.0.0 to move to it");
+        expect(fx.said()).named("what is outside an exact version").should_contain("github.com/a/c 1.1.0 is published, outside 1.0.0");
+        expect_false(fx.said().contains("[y/N]"), "a project's update asks nothing");
+    }
+
+    test "inside a project, update of one package moves only that one" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        fx.publish("github.com/a/c", "1.0.0", "");
+        app := fx.project("\"github.com/a/b\": \"^1.0\", \"github.com/a/c\": \"^1.0\"");
+        fx.commands(app).install_all(false);
+        fx.publish("github.com/a/b", "1.2.0", "");
+        fx.publish("github.com/a/c", "1.2.0", "");
+        fx.commands(app).update("github.com/a/b");
+        expect(fx.locked_version(app, "github.com/a/b")).named("the one named").should_be("1.2.0");
+        expect(fx.locked_version(app, "github.com/a/c")).named("the other").should_be("1.0.0");
         fx.context.out.lines().clear();
         fx.commands(app).update("github.com/a/b");
-        expect(fx.said()).should_contain("this project uses github.com/a/b 1.0.0; 1.3.0 is installed:  hone add github.com/a/b");
+        expect(fx.said()).named("nothing newer").should_contain("github.com/a/b 1.2.0 is the newest version inside what is asked for");
+        said := fixture.error_of() { fx.commands(app).update("github.com/a/zzz"); };
+        expect(said).named("not in the project").should_contain("github.com/a/zzz is not used by this project");
     }
 
     test "add moves a project to the installed newer version; a major change asks first" {
@@ -1335,6 +1509,26 @@ tests "hone.locked" {
         expect(said).should_contain("settings.json wants github.com/a/b 1.1.0 but the lock has 1.0.0");
         expect(said).should_contain("hone install");
         expect(file_utils.read_text(app + "/packages.lock")).should_be(before);
+    }
+
+    test "--locked accepts a lock whose version is inside the range settings.json asks for" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        app := fx.project("\"github.com/a/b\": \"^1.0\"");
+        fx.commands(app).install_all(false);
+        fx.publish("github.com/a/b", "1.1.0", "");
+        before := file_utils.read_text(app + "/packages.lock");
+        fx.forget_downloads();
+        fx.commands(app).install_all(true);
+        expect(fx.locked_version(app, "github.com/a/b")).should_be("1.0.0");
+        expect(file_utils.read_text(app + "/packages.lock")).should_be(before);
+        said := fixture.error_of() {
+            wanted := new dictionary<string, string>();
+            wanted.put("github.com/a/b", "1.1.x");
+            fx.files(app).write_packages(wanted);
+            fx.commands(app).install_all(true);
+        };
+        expect(said).should_contain("settings.json wants github.com/a/b 1.1.x but the lock has 1.0.0");
     }
 
     test "--locked without a lock, or with a package the lock does not list, is refused" {
