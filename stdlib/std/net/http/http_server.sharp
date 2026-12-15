@@ -42,6 +42,7 @@ import ( std.io, std.data, std.reflect, std.time, platform.kernel )
  *      it.body_json()   a json_value            it.status(201)          (before the body; 200 without it)
  *      it.body<t>()     an object of t          it.header("X-Name", "value")
  *      it.remote()      who is asking           (nothing at all answers 204, "done, no content")
+ *                                               it.events()             a stream of server-sent events (event_stream.sharp)
  *
  * WHEN A HANDLER THROWS: http_error(status, message) is answered with that
  * status and {"error": message}; anything else is a 500, printed with
@@ -102,6 +103,10 @@ class http_exchange {
     private code : _int64 = 0;                          // 0: nothing was answered yet
     private out_headers : http_headers = new http_headers();
     private out_body : _int8[] = new _int8[0];
+
+    private streamed : event_stream? = null;            // events() was called: the answer is a stream of events
+    private server : http_server? = null;               // the server and connection of the request, for a stream (null: made by hand)
+    private visitor : http_guest? = null;
 
     http_exchange(verb: string, where: string, asked: string, headers: http_headers, body: _int8[], from: string) {
         self->verb = verb;
@@ -242,10 +247,55 @@ class http_exchange {
         out_headers.put("Location", to);
     }
 
+    /**
+     * Answer with a stream of events (server-sent events, text/event-stream): the head goes out now, and each
+     * send() of what this returns reaches the client at once, until the route's block returns. Called again: the
+     * same stream. event_stream.sharp says all of it.
+     */
+    def events() : event_stream {
+        if(streamed != null) { return streamed!!; }
+        code = 200;
+        out_headers.put("Content-Type", "text/event-stream");
+        if(!out_headers.has("Cache-Control")) { out_headers.put("Cache-Control", "no-cache"); }
+        if(server != null) { server!!.before_stream(self); }        // the after hooks: their headers go out with the head
+        code = 200;
+        out_headers.put("Content-Type", "text/event-stream");
+        if(server == null || visitor == null) {
+            streamed = new event_stream(null, 0 - 1, header("Last-Event-ID"));
+            return streamed!!;
+        }
+        made := new event_stream(visitor!!.line, visitor!!.socket.system_handle(), header("Last-Event-ID"));
+        head := new char_buffer();
+        head.append("HTTP/1.1 200 OK\r\n");
+        for(i : _int64 = 0; i < out_headers.size(); i++) {
+            name : string = out_headers.name_at(i);
+            if(io_strings.equals_ignore_case(name, "Content-Length") || io_strings.equals_ignore_case(name, "Connection")
+                || io_strings.equals_ignore_case(name, "Transfer-Encoding")) { continue; }
+            head.append(name).append(": ").append(out_headers.value_at(i)).append("\r\n");
+        }
+        head.append("Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n");
+        visitor!!.line.set_timeout(server!!.limits.write_wait);
+        streamed = made;
+        made.begin(head.to_array()!!);
+        return made;
+    }
+
+    /** has the answer become a stream of events (events())? */
+    def is_streaming() : bool { return streamed != null; }
+
+    /** (for the server: where a stream of events would be written) */
+    def stream_to(server: http_server, visitor: http_guest) {
+        self->server = server;
+        self->visitor = visitor;
+    }
+
     def is_answered() : bool { return code != 0; }
     def answered_status() : _int64 { return code; }
     def answered_headers() : http_headers { return out_headers; }
-    def answered_body() : _int8[] { return out_body; }
+    def answered_body() : _int8[] {
+        if(streamed != null && visitor == null) { return streamed!!.written(); }
+        return out_body;
+    }
 }
 
 /** what a file is, by the ending of its name */
@@ -1069,7 +1119,13 @@ class http_server {
             return false;
         }
 
+        exchange.stream_to(self, visitor);
         dispatch(exchange);
+        if(exchange.is_streaming()) {
+            // a stream of events: the route has returned, the stream ends, and so does the connection
+            exchange.events().finish();
+            return false;
+        }
         status : _int64 = exchange.answered_status();
         if(status == 0) { status = 204; }
         if(draining) { stays = false; }                 // (a shutdown that began while this was answered: the connection ends with it)
@@ -1108,19 +1164,30 @@ class http_server {
             }
             if(!exchange.is_answered()) { route(exchange); }
             after_started = true;
+            if(exchange.is_streaming()) { return; }         // (its after hooks ran before its head went out)
             for(i : _int64 = 0; i < after_hooks.size(); i++) {
                 run := after_hooks.at(i).run;
                 run(exchange);
             }
         } catch(refused: http_error) {
+            if(exchange.is_streaming()) { return; }         // (a stream that is out cannot be answered again: it ends)
             exchange.status(refused.status);
             exchange.bytes(error_body(refused.get_message()), "application/json");
             if(!after_started) { run_after_hooks_after_error(exchange); }
         } catch(problem: throwable) {
             report(exchange, problem);
+            if(exchange.is_streaming()) { return; }
             exchange.status(500);
             exchange.bytes(error_body("the server failed to answer"), "application/json");
             if(!after_started) { run_after_hooks_after_error(exchange); }
+        }
+    }
+
+    /** (for http_exchange.events(): the after hooks, run once just before a stream's head goes out) */
+    def before_stream(exchange: http_exchange) {
+        for(i : _int64 = 0; i < after_hooks.size(); i++) {
+            run := after_hooks.at(i).run;
+            run(exchange);
         }
     }
 

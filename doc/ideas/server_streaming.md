@@ -2,6 +2,11 @@
 
 Set aside on 2026-12-08: "no streaming, at least right now. File it away as a future update."
 
+Server-sent events were built on 2026-12-14 (`it.events()`, std.net#event_stream; the client std.net#event_source):
+the answer is chunked and written as each event is sent; the after hooks run once before the head goes out; a
+client that goes away is noticed by a write that fails and by `is_open()` / `wait()`. Large downloads and
+reading a request in pieces are still not built.
+
 ## What it is
 
 A route of `std.net#http_server` (and so of `@server`, std.net.api) builds its whole answer in

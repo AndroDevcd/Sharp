@@ -1,0 +1,292 @@
+mod std.net;
+
+import ( std.io, std.data )
+
+/**
+ * SERVER-SENT EVENTS, WRITTEN: a route that keeps its answer open and sends events (`text/event-stream`)
+ *
+ *      server.GET("/progress") {
+ *          events := it.events();
+ *          for(done : _int64 = 0; done <= 100 && events.is_open(); done += 10) {
+ *              events.send("progress", "" + done);
+ *              events.wait(500);                               // half a second; false when the client has gone
+ *          }
+ *      };
+ *
+ * it.events() turns a request's answer into a stream: the head goes out at
+ * once (200, Content-Type: text/event-stream), and every send() reaches the
+ * client as it is called. A browser reads it with `new EventSource(url)`; a
+ * program with std.net#event_source. The stream ends when the route's
+ * block returns (or close() is called).
+ *
+ *      send(data)                  an event without a name (the client's "message"); text of several lines is fine
+ *      send(name, data)            a named event
+ *      json(value)                 an event whose data is an object of yours, a list, a json_value - as json
+ *      json(name, value)
+ *      id("17").send(...)          the id the next event carries; a client that reconnects asks for what came after it
+ *      retry(2000)                 the client waits this many milliseconds before reconnecting
+ *      comment("still here")       a line the client ignores: keeps a quiet connection alive through proxies
+ *      wait(15000)                 wait (milliseconds) - and notice at once when the client goes away
+ *      is_open()                   is the client still there?
+ *      last_id()                   the Last-Event-ID the client reconnected with (null: a first connection)
+ *      close()                     end the stream now
+ *
+ * send(), json(), comment() and retry() answer is_open() after writing: a
+ * loop can stop on them. A client that went away is noticed when a write
+ * fails, and by is_open() and wait() as soon as its connection closes.
+ *
+ * WHERE IT RUNS. The route's block runs on one of the server's workers, and
+ * holds it for as long as the stream is open - the server sees a request
+ * that takes long and hands that worker's other connections to the others,
+ * as for any handler that waits (http_server.sharp), so the server goes on
+ * answering. Open streams are therefore at most the server's `most_workers`
+ * (16 times `workers` unless said). Any thread may send on a stream - a
+ * stream kept in a list and written to when something happens - while the
+ * route's block waits: `while(events.wait(15000)) { events.comment(""); }`.
+ *
+ * WITH @server (std.net.api): a parameter of the type event_stream makes the
+ * route a stream:
+ *
+ *      @GET("/ticks")
+ *      def ticks(events: event_stream) { events.send("tick", "1"); }
+ *
+ * The before hooks run as for any route; the after hooks run once, just
+ * before the head goes out (a CORS header they add reaches the client). The
+ * connection is closed when the stream ends: a client that reconnects asks
+ * anew, with Last-Event-ID. To tell a client not to come back, answer it 204
+ * (`it.status(204)` and no events()).
+ *
+ * WITHOUT A CONNECTION - an http_exchange made by hand, in a test - the
+ * events are kept, and are the answer's body when the block returns.
+ *
+ *      Java comparison: Spring's SseEmitter; JavaScript: an Express route writing
+ *      `text/event-stream`; Python: sse-starlette's EventSourceResponse.
+ */
+class event_stream {
+    private line : http_line?;                  // the connection; null: kept in `kept`
+    private handle : _int64;                    // its socket, to ask the system whether the client has gone
+    private client_id : string?;
+    private open : bool = true;
+    private ended : bool = false;
+    private next_id : string? = null;
+    private kept : byte_buffer = new byte_buffer();
+    private writing : object = new _object_();
+    private watching : socket_readiness = new socket_readiness();
+
+    /** (made by http_exchange.events(): the connection - null for none - its socket, and the Last-Event-ID the client sent) */
+    event_stream(line: http_line?, handle: _int64, client_id: string?) {
+        self->line = line;
+        self->handle = handle;
+        self->client_id = client_id;
+    }
+
+    /** the Last-Event-ID the client sent - the id of the last event it read before it reconnected; null when it sent none */
+    def last_id() : string? { return client_id; }
+
+    /** an event without a name: the client's "message". Text of several lines arrives as it was. */
+    def send(data: string) : bool {
+        return write(event_text(null, data));
+    }
+
+    /** an event named `name` ("progress", "price" ...) */
+    def send(name: string, data: string) : bool {
+        return write(event_text(name, data));
+    }
+
+    /** an event without a name whose data is `value` as json: an object of yours, a list, an array or a json_value */
+    def json(value: object?) : bool {
+        return send(json_objects.value_of(value, 0).to_string()!!);
+    }
+
+    /** a named event whose data is `value` as json */
+    def json(name: string, value: object?) : bool {
+        return send(name, json_objects.value_of(value, 0).to_string()!!);
+    }
+
+    /**
+     * The id the next event carries ("" clears the client's). A client that reconnects sends the last one it read
+     * as Last-Event-ID, and last_id() gives it. Throws illegal_argument_exception for an id with a line end or a NUL.
+     */
+    def id(value: string) : self {
+        refuse_line_ends(value, "an id");
+        for(i : _int64 = 0; i < sizeof(value.data); i++) {
+            if(value.data!![i] == 0) { throw new illegal_argument_exception("an id cannot have a NUL in it"); }
+        }
+        next_id = value;
+        return self;
+    }
+
+    /** tell the client to wait this many milliseconds before it reconnects, when the connection drops */
+    def retry(milliseconds: _int64) : bool {
+        return write("retry: " + milliseconds + "\n\n");
+    }
+
+    /** a comment: the client ignores it. A quiet stream sends one now and then so that proxies keep the connection. */
+    def comment(text: string) : bool {
+        made := new char_buffer();
+        each_line(text) { made.append(":"); if(sizeof(it.data) > 0) { made.append(" ").append(it); } made.append("\n"); };
+        made.append("\n");
+        return write(made.build());
+    }
+
+    /**
+     * Wait `milliseconds` - and return at once when the client goes away. True: the client is still there (so a
+     * loop `while(events.wait(1000)) { ... }` ends when it leaves, or when close() is called from another thread).
+     */
+    def wait(milliseconds: _int64) : bool {
+        if(line == null) {
+            if(open && milliseconds > 0) { thread.sleep(milliseconds); }
+            return open;
+        }
+        until : _int64 = nano_time().value as _int64 + milliseconds * 1000000;
+        while(open) {
+            left : _int64 = (until - nano_time().value as _int64) / 1000000;
+            if(left <= 0) { break; }
+            if(left > 100) { left = 100; }          // (close() from another thread is seen within a tenth of a second)
+            if(!is_open_after(left)) { return false; }
+        }
+        return is_open();
+    }
+
+    /** is the client still there? (asks the system whether its connection has closed; waits for nothing) */
+    def is_open() : bool {
+        return is_open_after(0);
+    }
+
+    /** end the stream: nothing more is sent, and the server closes the connection. The route's block may go on, unheard. */
+    def close() {
+        open = false;
+        finish();
+    }
+
+    /** (for the server: the route's block has returned - the end of the answer goes out) */
+    def finish() {
+        lock(writing) {
+            if(ended) { return; }
+            ended = true;
+            if(line != null) {
+                try {
+                    end_mark : string = "0\r\n\r\n";
+                    line!!.wire.write(end_mark.data!!, sizeof(end_mark.data));
+                } catch(gone: throwable) { }
+            }
+        }
+        open = false;
+    }
+
+    /** (for the server: the head of the answer, written once before any event) */
+    def begin(head: _int8[]) {
+        lock(writing) {
+            try {
+                line!!.flush();
+                line!!.wire.write(head, sizeof(head));
+            } catch(gone: throwable) {
+                open = false;
+            }
+        }
+    }
+
+    /** what was sent, when there is no connection (an exchange made by hand): the body of the answer */
+    def written() : _int8[] {
+        lock(writing) { return kept.to_array() ?: new _int8[0]; }
+        return new _int8[0];
+    }
+
+    // ================================================================ inside
+
+    private def is_open_after(milliseconds: _int64) : bool {
+        if(!open || line == null || handle < 0) { return open; }
+        lock(watching) {
+            try {
+                if(watching.one(handle, milliseconds)) {
+                    // something to read: the client closed (a read of nothing), or sent bytes no one asked for (dropped)
+                    came : _int8[] = line!!.wire.read(4096);
+                    if(sizeof(came) == 0) { open = false; }
+                }
+            } catch(gone: throwable) {
+                open = false;
+            }
+        }
+        return open;
+    }
+
+    /** an event as the stream writes it: its id, its name, a `data:` line for each line of its data, an empty line */
+    private def event_text(name: string?, data: string) : string {
+        made := new char_buffer();
+        if(next_id != null) {
+            made.append("id: ").append(next_id!!).append("\n");
+            next_id = null;
+        }
+        if(name != null) {
+            refuse_line_ends(name!!, "an event's name");
+            made.append("event: ").append(name!!).append("\n");
+        }
+        each_line(data) { made.append("data: ").append(it).append("\n"); };
+        made.append("\n");
+        return made.build();
+    }
+
+    /** run `each` for every line of `text`, whatever ends them (LF, CR LF, CR); one empty line for an empty text */
+    private static def each_line(text: string, each: (string)()) {
+        bytes : _int8[]? = text.data;
+        n : _int64 = sizeof(bytes);
+        start : _int64 = 0;
+        i : _int64 = 0;
+        while(i < n) {
+            b : _int64 = bytes!![i];
+            if(b == 10 || b == 13) {
+                each(new string(bytes!!, start, i));
+                if(b == 13 && i + 1 < n && bytes!![i + 1] == 10) { i++; }
+                start = i + 1;
+            }
+            i++;
+        }
+        if(start < n) { each(new string(bytes!!, start, n)); } else { each(new string()); }
+    }
+
+    private static def refuse_line_ends(text: string, what: string) {
+        for(i : _int64 = 0; i < sizeof(text.data); i++) {
+            b : _int64 = text.data!![i];
+            if(b == 10 || b == 13) { throw new illegal_argument_exception(what + " cannot have a line end in it: `" + text + "`"); }
+        }
+    }
+
+    /** one piece of the answer (chunked: its size in hex, the bytes, a line end); false when the client has gone */
+    private def write(text: string) : bool {
+        bytes : _int8[]? = text.data;
+        n : _int64 = sizeof(bytes);
+        lock(writing) {
+            if(!open || ended) { return false; }
+            if(line == null) {
+                kept.put_bytes(bytes);
+                return true;
+            }
+            piece := new byte_buffer();
+            piece.put_bytes(hex(n).data);
+            piece.put_int8(13).put_int8(10);
+            piece.put_bytes(bytes);
+            piece.put_int8(13).put_int8(10);
+            whole : _int8[] = piece.to_array()!!;
+            try {
+                line!!.wire.write(whole, sizeof(whole));
+            } catch(gone: throwable) {
+                open = false;
+            }
+        }
+        return open;
+    }
+
+    private static def hex(n: _int64) : string {
+        if(n == 0) { return "0"; }
+        made := new char_buffer();
+        digits := new _int64[16];
+        count : _int64 = 0;
+        rest : _int64 = n;
+        while(rest > 0) { digits[count] = rest % 16; rest = rest / 16; count++; }
+        for(i : _int64 = count - 1; i >= 0; i--) {
+            d : _int64 = digits[i];
+            if(d < 10) { made.append_char('0' + d); } else { made.append_char('a' + d - 10); }
+        }
+        return made.build();
+    }
+}

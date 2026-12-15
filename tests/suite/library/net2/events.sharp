@@ -1,0 +1,412 @@
+mod suite.library.net2.events;
+
+import ( std.testing, std.io, std.net, std.net.api, std.data )
+
+/**
+ * std.net: server-sent events (text/event-stream) - sse_parser on the format's rules, event_stream written by an
+ * http_server route and an @server function, event_source reading it over this machine's own address.
+ *
+ * The parser's rows are the format tests of the web-platform-tests (eventsource/format-*.any.js, event-data.any.js,
+ * resources/message.py, last-event-id.py, last-event-id2.py), Copyright (c) web-platform-tests contributors,
+ * 3-Clause BSD License; and cases of the eventsource package's client tests (test/client.test.ts),
+ * Copyright (c) EventSource GitHub organisation, MIT License. A row's input is the body the test's server
+ * sends, percent-encoded as the test writes it; `<cut>` is where the stream arrives in two pieces.
+ */
+
+/** one case: its name, the stream (percent-encoded, `<cut>` between pieces) and what is read of it */
+class sse_row {
+    name : string;
+    stream : string;
+    expected : string;
+    sse_row(name: string, stream: string, expected: string) {
+        self->name = name;
+        self->stream = stream;
+        self->expected = expected;
+    }
+}
+
+/** "%0A" and the like as bytes; every other character as it is */
+def bytes_of(encoded: string) : _int8[] {
+    out := new byte_buffer();
+    raw : _int8[]? = encoded.data;
+    n : _int64 = sizeof(raw);
+    i : _int64 = 0;
+    while(i < n) {
+        c : _int64 = raw!![i];
+        if(c == '%' && i + 2 < n) {
+            out.put_int8(character.digit_value(raw!![i + 1], 16) * 16 + character.digit_value(raw!![i + 2], 16));
+            i = i + 3;
+        } else {
+            out.put_int8(c);
+            i++;
+        }
+    }
+    return out.to_array() ?: new _int8[0];
+}
+
+/** text with every byte below 32 or from 127 shown as %XX, so that a row can be written on one line */
+def shown(text: string) : string {
+    out := new char_buffer();
+    hex : string = "0123456789ABCDEF";
+    for(i : _int64 = 0; i < sizeof(text.data); i++) {
+        c : _int64 = text.data!![i] & 0xFF;
+        if(c < 32 || c >= 127 || c == '%') {
+            out.append("%").append_char(hex.data!![c / 16]).append_char(hex.data!![c % 16]);
+        } else {
+            out.append_char(c);
+        }
+    }
+    return out.build();
+}
+
+/** a stream read whole: each event as `name:data#id` (the data shown), " | " between, and "; retry N" when it said one */
+def read_stream(stream: string) : string {
+    parser := new sse_parser();
+    events := new list<server_event>();
+    pieces := pieces_of(stream);
+    for(i : _int64 = 0; i < pieces.size(); i++) {
+        piece : _int8[] = bytes_of(pieces.at(i));
+        if(sizeof(piece) > 0) { parser.feed(piece, events); }
+    }
+    parser.restart();               // the end of the stream: an event not finished is dropped
+    out := new char_buffer();
+    for(i : _int64 = 0; i < events.size(); i++) {
+        if(i > 0) { out.append(" | "); }
+        one := events.at(i);
+        out.append(one.name).append(":").append(shown(one.data)).append("#").append(shown(one.id));
+    }
+    if(parser.retry() >= 0) { out.append(" ; retry ").append("" + parser.retry()); }
+    return out.build();
+}
+
+/** the rows whose stream does not read as expected, each with what it read; "" when all do */
+def failing(rows: list<sse_row>) : string {
+    wrong := new char_buffer();
+    for(i : _int64 = 0; i < rows.size(); i++) {
+        row := rows.at(i);
+        got : string = read_stream(row.stream);
+        if(got != row.expected) { wrong.append("\n  ").append(row.name).append(": read `").append(got).append("`, expected `").append(row.expected).append("`"); }
+    }
+    return wrong.build();
+}
+
+def rows(entries: sse_row[]) : list<sse_row> {
+    made := new list<sse_row>();
+    for(i : _int64 = 0; i < sizeof(entries); i++) { made.add(entries[i]); }
+    return made;
+}
+
+// ================================================================ the server of the loopback tests
+
+class point { x : _int64 = 1; y : _int64 = 2; }
+
+class seen {
+    static resumed_with : list<string> = new list<string>();
+    static client_gone : bool = false;
+    static opened : _int64 = 0;
+}
+
+def events_server() : http_server {
+    server := new http_server();
+    server.show_errors = false;
+    server.workers = 2;
+    server.after { it.header("X-Server", "events"); };
+    // n events named count with the ids 1 .. n, then the stream ends
+    server.GET("/count") {
+        events := it.events();
+        n : _int64 = io_strings.parse_int(it.query_or("n", "5")) as _int64;
+        for(i : _int64 = 1; i <= n; i++) { events.id("" + i).send("count", "" + i); }
+    };
+    // three events a connection, from after the client's Last-Event-ID, up to 8; then 204: no more
+    server.GET("/resume") {
+        from : _int64 = 0;
+        said : string? = it.header("Last-Event-ID");
+        if(said != null) {
+            from = io_strings.parse_int(said!!) as _int64;
+            lock(seen.resumed_with) { seen.resumed_with.add(said!!); }
+        }
+        if(from >= 8) { it.status(204); return; }
+        events := it.events();
+        events.retry(20);
+        for(i : _int64 = from + 1; i <= from + 3 && i <= 8; i++) { events.id("" + i).send("tick", "" + i); }
+    };
+    // a stream that stays open until the client goes
+    server.GET("/forever") {
+        events := it.events();
+        seen.opened++;
+        events.send("hello");
+        while(events.wait(20)) { }
+        seen.client_gone = true;
+    };
+    // every kind of thing a stream sends
+    server.GET("/kinds") {
+        events := it.events();
+        events.send("two\nlines");
+        events.comment("ping");
+        events.json("point", new point());
+        events.send(" leading space");
+        events.send("");
+    };
+    server.GET("/plain") { it.text("not a stream"); };
+    server.GET("/gone") { it.status(204); };
+    return server;
+}
+
+@server
+class ticker_server {
+    @GET("/ticks/{count}")
+    def ticks(count: _int64, events: event_stream) {
+        for(i : _int64 = 1; i <= count; i++) { events.send("tick", "" + i); }
+    }
+}
+
+/** wait up to two seconds for the server's route to see that its client has gone */
+def client_gone_in_time() : bool {
+    for(i : _int64 = 0; i < 200 && !seen.client_gone; i++) { thread.sleep(10); }
+    return seen.client_gone;
+}
+
+/** the stream's text cut at each `<cut>` */
+def pieces_of(stream: string) : list<string> {
+    made := new list<string>();
+    raw : _int8[]? = stream.data;
+    n : _int64 = sizeof(raw);
+    start : _int64 = 0;
+    i : _int64 = 0;
+    while(i < n) {
+        if(i + 5 <= n && raw!![i] == '<' && raw!![i + 1] == 'c' && raw!![i + 2] == 'u' && raw!![i + 3] == 't' && raw!![i + 4] == '>') {
+            made.add(new string(raw!!, start, i));
+            i = i + 5;
+            start = i;
+        } else {
+            i++;
+        }
+    }
+    if(start < n) { made.add(new string(raw!!, start, n)); } else { made.add(new string()); }
+    return made;
+}
+
+tests "suite.library.net2.events" {
+    // ---------------------------------------------------------------- the format (sse_parser), one test per rule
+    tests "format" {
+        test "a byte order mark at the start is dropped, once, and in pieces too" {
+            expect(failing(rows(new sse_row[] {
+                new sse_row("format-bom: one at the start, one before the second event",
+                    "%EF%BB%BFdata%3A1%0A%0A%EF%BB%BFdata%3A2%0A%0Adata%3A3%0A%0A%0A", "message:1# | message:3#"),
+                new sse_row("format-bom-2: two at the start",
+                    "%EF%BB%BF%EF%BB%BFdata%3A1%0A%0Adata%3A2%0A%0Adata%3A3%0A%0A%0A", "message:2# | message:3#"),
+                new sse_row("format-bom-split: cut after its first byte",
+                    "%EF<cut>%BB%BFdata%3A1%0A%0Adata%3A2%0A%0A", "message:1# | message:2#"),
+                new sse_row("format-bom-utf-16 (UTF-16LE): not one",
+                    "%FF%FEdata%3A1%0A%0Adata%3A2%0A%0A%0A", "message:2#"),
+                new sse_row("format-bom-utf-16 (UTF-16BE): not one",
+                    "%FE%FFdata%3A1%0A%0Adata%3A2%0A%0A%0A", "message:2#"),
+                new sse_row("eventsource: strips only one leading byte order mark",
+                    "%EF%BB%BF%EF%BB%BFdata: first%0A%0Adata: second%0A%0A", "message:second#")
+            }))).should_be("");
+        }
+
+        test "lines end with CR LF, LF or CR, also cut between pieces" {
+            expect(failing(rows(new sse_row[] {
+                new sse_row("format-newlines", "data%3Atest%0D%0Adata%0Adata%3Atest%0D%0A%0D%0A", "message:test%0A%0Atest#"),
+                new sse_row("format-leading-space (a CR as a line end)",
+                    "data%3A%09test%0Ddata%3A%20%0Adata%3Atest%0A%0A%0A", "message:%09test%0A%0Atest#"),
+                new sse_row("CR LF cut between the CR and the LF", "data:a%0D<cut>%0Adata:b%0D%0A%0D%0A", "message:a%0Ab#"),
+                new sse_row("CR at the end of a piece, a field after it", "data:a%0D<cut>data:b%0D<cut>%0D", "message:a%0Ab#"),
+                new sse_row("a line cut in the middle", "da<cut>ta: he<cut>llo%0A<cut>%0A", "message:hello#")
+            }))).should_be("");
+        }
+
+        test "comments and lines that are no field are passed over" {
+            filler : string = "";
+            buffer := new char_buffer();
+            for(i : _int64 = 0; i < 2048; i++) { buffer.append("x"); }
+            filler = buffer.build();
+            expect(failing(rows(new sse_row[] {
+                new sse_row("format-comments",
+                    "data:1%0D:%00%0A:%0D%0Adata:2%0A:" + filler + "%0Ddata:3%0A:data:fail%0D:" + filler + "%0Adata:4%0A%0A", "message:1%0A2%0A3%0A4#"),
+                new sse_row("event-data (message2.py)",
+                    "data:msg%0Adata: msg%0A%0A:%0Afalsefield:msg%0A%0Afalsefield:msg%0AData:data%0A%0Adata%0A%0Adata:end%0A%0A",
+                    "message:msg%0Amsg# | message:# | message:end#"),
+                new sse_row("format-field-unknown",
+                    "data%3Atest%0A%20data%0Adata%0Afoobar%3Axxx%0Ajustsometext%0A%3Athisisacommentyay%0Adata%3Atest%0A%0A%0A", "message:test%0A%0Atest#")
+            }))).should_be("");
+        }
+
+        test "data: lines joined with LF, an event without data not sent, an event not finished dropped" {
+            expect(failing(rows(new sse_row[] {
+                new sse_row("format-field-data", "data%3A%0A%0Adata%0Adata%0A%0Adata%3Atest%0A%0A%0A", "message:# | message:%0A# | message:test#"),
+                new sse_row("format-data-before-final-empty-line",
+                    "retry:1000%0Adata:test1%0A%0Aid:test%0Adata:test2%0A", "message:test1# ; retry 1000"),
+                new sse_row("format-null-character", "data%3A%00%0A%0A%0A%0A%0A", "message:%00#"),
+                new sse_row("the stream ends without a line end", "data: a%0A%0Adata: b", "message:a#")
+            }))).should_be("");
+        }
+
+        test "a field is split at the first colon, and one space after it dropped" {
+            expect(failing(rows(new sse_row[] {
+                new sse_row("format-field-parsing",
+                    "data:%00%0Adata:  2%0DData:1%0Adata%00:2%0Adata:1%0D%00data:4%0Ada-ta:3%0Ddata_5%0Adata:3%0Ddata:%0D%0A data:32%0Adata:4%0A%0A",
+                    "message:%00%0A 2%0A1%0A3%0A%0A4#"),
+                new sse_row("a colon in the value stays", "data: a: b%0A%0A", "message:a: b#")
+            }))).should_be("");
+        }
+
+        test "event names the event; empty, it is a message" {
+            expect(failing(rows(new sse_row[] {
+                new sse_row("format-field-event", "event%3Atest%0Adata%3Ax%0A%0Adata%3Ax%0A%0A%0A", "test:x# | message:x#"),
+                new sse_row("format-field-event-empty", "event%3A%20%0Adata%3Adata%0A%0A%0A", "message:data#")
+            }))).should_be("");
+        }
+
+        test "id is kept for the events after it, an empty one clears it, one with NUL is ignored" {
+            expect(failing(rows(new sse_row[] {
+                new sse_row("format-field-id (last-event-id.py)", "id: %E2%80%A6%0Aretry: 200%0Adata: hello%0A%0A", "message:hello#%E2%80%A6 ; retry 200"),
+                new sse_row("format-field-id-3: lastEventId persists",
+                    "id: 1%0Adata: 1%0A%0Adata: 2%0A%0Aid: 2%0Adata:3%0A%0Adata:4%0A%0A", "message:1#1 | message:2#1 | message:3#2 | message:4#2"),
+                new sse_row("format-field-id-3: lastEventId resets", "id: 1%0Adata: 1%0A%0Aid:%0Adata:2%0A%0Adata:3%0A%0A", "message:1#1 | message:2# | message:3#"),
+                new sse_row("format-field-id-3: lastEventId resets (id without colon)", "id: 1%0Adata: 1%0A%0Aid%0Adata:2%0A%0Adata:3%0A%0A", "message:1#1 | message:2# | message:3#"),
+                new sse_row("format-field-id-null: %00%00", "id: %00%00%0Adata: hello%0A%0A", "message:hello#"),
+                new sse_row("format-field-id-null: x%00", "id: x%00%0Adata: hello%0A%0A", "message:hello#"),
+                new sse_row("format-field-id-null: %00x", "id: %00x%0Adata: hello%0A%0A", "message:hello#"),
+                new sse_row("format-field-id-null: x%00x", "id: x%00x%0Adata: hello%0A%0A", "message:hello#"),
+                new sse_row("format-field-id-null: space %00", "id:  %00%0Adata: hello%0A%0A", "message:hello#"),
+                new sse_row("eventsource: an ID-only block sets the id of a later message", "id: 42%0A%0Adata: Message without ID%0A%0A", "message:Message without ID#42")
+            }))).should_be("");
+        }
+
+        test "retry takes digits only" {
+            expect(failing(rows(new sse_row[] {
+                new sse_row("format-field-retry: 03000 is 3000", "retry%3A03000%0Adata%3Ax%0A%0A%0A", "message:x# ; retry 3000"),
+                new sse_row("format-field-retry-bogus", "retry%3A3000%0Aretry%3A1000x%0Adata%3Ax%0A%0A%0A", "message:x# ; retry 3000"),
+                new sse_row("format-field-retry-bogus-2", "retry%3A1000%0Aretry%3A5000x%0Adata%3Ax%0A%0A%0A", "message:x# ; retry 1000"),
+                new sse_row("format-field-retry-empty", "retry%0Adata%3Atest%0A%0A%0A", "message:test#"),
+                new sse_row("a space before the digits is the one dropped; two are not", "retry:  10%0Aretry: 20%0A", " ; retry 20")
+            }))).should_be("");
+        }
+
+        test "UTF-8: characters whole across pieces, what is not UTF-8 replaced" {
+            expect(failing(rows(new sse_row[] {
+                new sse_row("format-utf-8", "data%3Aok%E2%80%A6%0A%0A%0A", "message:ok%E2%80%A6#"),
+                new sse_row("a character cut between pieces", "data: %E2%80<cut>%A6%0A%0A", "message:%E2%80%A6#"),
+                new sse_row("a byte that is not UTF-8", "data: a%FFb%0A%0A", "message:a%EF%BF%BDb#")
+            }))).should_be("");
+        }
+
+        test "the expert door: a block per event, the events of each piece, the data as json" {
+            parser := new sse_parser();
+            names := new char_buffer();
+            parser.feed("event: a\ndata: 1\n\nevent: b\ndata: 2\n\n".data!!) { names.append(it.name).append(it.data); };
+            expect(names.build()).named("a block per event").should_be("a1b2");
+            expect(parser.feed("data: {\"x\":").size()).named("a piece that finishes nothing").should_be(0);
+            finished := parser.feed(" 7}\n\n");
+            expect(finished.at(0).json().number_or("x", 0)).named("the event it finishes, as json").should_be(7);
+            expect_true(event_source.is_event_stream("Text/Event-Stream; charset=utf-8"));
+            expect(event_source.is_event_stream("text/event-stream;"), "format-mime-trailing-semicolon");
+            expect(!(event_source.is_event_stream("text/x-bogus")), "format-mime-valid-bogus");
+            expect(!(event_source.is_event_stream("x bogus")), "format-mime-bogus");
+        }
+    }
+
+    // ---------------------------------------------------------------- a server on this machine, and the client
+    tests "loopback" {
+        server : http_server?;
+        root : string = "";
+        before_each {
+            seen.resumed_with = new list<string>();
+            seen.client_gone = false;
+            seen.opened = 0;
+            server = events_server();
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+        }
+        after_each { server!!.stop(); }
+
+        test "a stream of events read one at a time, with their names, data and ids" {
+            feed := event_source.connect(root + "/count?n=20") { it.header("X-Ask", "1"); };
+            feed.most_retries = 1;
+            got := new char_buffer();
+            for(i : _int64 = 0; i < 20; i++) {
+                event := feed.next();
+                if(event == null) { break; }
+                got.append(event!!.name).append(event!!.data).append("#").append(event!!.id).append(" ");
+            }
+            feed.close();
+            expected := new char_buffer();
+            for(i : _int64 = 1; i <= 20; i++) { expected.append("count" + i + "#" + i + " "); }
+            expect(got.build()).should_be(expected.build());
+            expect(feed.last_id()).named("the last id").should_be("20");
+            expect(feed.next() == null, "after close(), nothing");
+        }
+
+        test "every kind of thing the server sends arrives as sent" {
+            feed := event_source.connect(root + "/kinds");
+            got := new list<string>();
+            for(i : _int64 = 0; i < 4; i++) { got.add(shown(feed.next()!!.to_string()!!)); }
+            feed.close();
+            expect(got.at(0)).named("text of two lines").should_be("message: two%0Alines");
+            expect(got.at(1)).named("json, named; the comment not seen").should_be("point: {\"x\":1,\"y\":2}");
+            expect(got.at(2)).named("a leading space kept").should_be("message:  leading space");
+            expect(got.at(3)).named("empty data").should_be("message: ");
+        }
+
+        test "the connection dropped: made again after retry, with Last-Event-ID, until the server answers 204" {
+            feed := event_source.connect(root + "/resume");
+            ids := new char_buffer();
+            feed.on("tick") { ids.append(it.id).append(" "); };
+            feed.run();                     // returns at the 204
+            expect(ids.build()).named("every event once, in order").should_be("1 2 3 4 5 6 7 8 ");
+            expect(seen.resumed_with.size()).named("reconnections").should_be(3);
+            expect(seen.resumed_with.at(0) + " " + seen.resumed_with.at(1) + " " + seen.resumed_with.at(2)).named("the Last-Event-ID of each").should_be("3 6 8");
+            expect(feed.retry).named("the server's retry").should_be(20);
+            expect(!(feed.is_open()), "the stream is over");
+        }
+
+        test "the client goes: the server's loop notices and ends" {
+            feed := event_source.connect(root + "/forever");
+            expect(feed.next()!!.data).should_be("hello");
+            feed.close();
+            expect(client_gone_in_time(), "the route's wait() said the client has gone");
+        }
+
+        test "what is not an event stream: 204 is the end, another answer an http_exception" {
+            done := event_source.connect(root + "/gone");
+            expect(done.next() == null, "204: no events");
+            plain_refused : bool = false;
+            try { event_source.connect(root + "/plain"); } catch(refused: http_exception) { plain_refused = true; }
+            expect(plain_refused, "text/plain is refused");
+            missing_refused : bool = false;
+            try { event_source.connect(root + "/nowhere"); } catch(refused: http_exception) { missing_refused = true; }
+            expect(missing_refused, "404 is refused");
+        }
+
+        test "the after hooks' headers go out with the stream's head" {
+            raw := tcp_socket.connect("127.0.0.1", server!!.port());
+            raw.set_timeout(5000);
+            raw.write_text("GET /count?n=1 HTTP/1.1\r\nHost: here\r\n\r\n");
+            text : string = raw.read_all_text();
+            raw.close();
+            expect(text.contains("Content-Type: text/event-stream"), "the type");
+            expect(text.contains("X-Server: events"), "the after hook's header");
+            expect(text.contains("Transfer-Encoding: chunked"), "in pieces");
+            expect(text.contains("id: 1\nevent: count\ndata: 1\n\n"), "the event as written");
+        }
+
+        test "@server: a parameter of the type event_stream makes the route a stream" {
+            served := new ticker_server();
+            at : string = "http://127.0.0.1:" + served.host().start(0, true);
+            feed := event_source.connect(at + "/ticks/3");
+            got := new char_buffer();
+            feed.on("tick") { got.append(it.data); if(it.data == "3") { feed.close(); } };
+            feed.run();
+            served.stop();
+            expect(got.build()).should_be("123");
+        }
+
+        test "an exchange made by hand keeps the events as its body" {
+            made := new http_exchange("GET", "/", "", new http_headers(), new _int8[0], "test");
+            made.events().id("1").send("a", "b");
+            expect(new string(made.answered_body())).should_be("id: 1\nevent: a\ndata: b\n\n");
+            expect(made.answered_headers().find_or("Content-Type", "")).should_be("text/event-stream");
+        }
+    }
+}
