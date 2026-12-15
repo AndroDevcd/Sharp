@@ -1,155 +1,128 @@
 ---
 name: sharp-release
-description: Build, version-bump, package and install the latest Sharp (VM, compiler, standard library) so the user's machine runs what is in the repository. Use when the user asks to "release", "build and install", "package it", "ship the latest", "update my install", "get me the latest changes", or after a batch of edits to runtime, compiler or stdlib that they want to use. The release builds the CLion plugin zip and ships it; installing the plugin in the IDE is done by hand.
+description: Build, version-bump, package and install the latest Sharp (VM, compiler, standard library) so the user's machine runs what is in the repository, or prepare a published release (the tag on GitHub). Use when the user asks to "release", "build and install", "package it", "ship the latest", "update my install", "get me the latest changes", or after a batch of edits to runtime, compiler or stdlib that they want to use. The release builds the CLion plugin zip and ships it; installing the plugin in the IDE is done by hand.
 ---
 
 # Sharp release: build, bump, package, install
 
-Turns the repository's current state into `releases/<version>/sharp-<version>-<platform>.zip` and puts it on the user's
-machine, so `sharp` and `sharpc` in any terminal are the latest.
+Three things go by the name "release"; find out which one the user means:
 
-**Use ONLY the scripts in `build-scripts/`** (`build-scripts/README.md` is the map). The user runs
-the same scripts: if one breaks or is missing a step, fix the script - never work around it with a
-private helper.
+| the user wants | what to do |
+|---|---|
+| what is in the repository on their machine ("update my install", "get me the latest") | the development install (step 1, "Not a release") |
+| a release built and installed on this PC | `release.py` (steps 1-5) |
+| a published release on GitHub | the tag (doc/RELEASE_CHECKLIST.md, "How a release is made now: the tag"); `release.py` is its local twin |
 
-**The CLion plugin** (`tools/clion-plugin`) is built by the release (`build.py plugin`, on Windows) and shipped in the zip's
-`clion-plugin/` folder. It has its own version, `pluginVersion` in `tools/clion-plugin/gradle.properties`: bump it by hand
-when the plugin changed. It is NOT installed by the release: the user installs the zip in the IDE (Install Plugin from Disk).
+**Use ONLY the scripts in `build-scripts/`** (`build-scripts/README.md` is the map; the top comment of
+`build-scripts/release.py` lists its steps and pieces). The user runs the same scripts: if one breaks or is missing a
+step, fix the script - never work around it with a private helper. Where this skill and a script disagree, the script
+is right: read it, and fix this skill.
+
+**The CLion plugin** (`tools/clion-plugin`) is built by the release and shipped in the Windows archive. It has its own
+version, `pluginVersion` in `tools/clion-plugin/gradle.properties`: bump it by hand when the plugin changed. It is NOT
+installed by the release: the user installs it in the IDE (Install Plugin from Disk).
 
 ## Ground rules
 
 - **The change list first.** `doc/CHANGELIST.md` is a running list with a "Current development" section at its top.
-  The moment the user speaks of releasing, tell them the change list has to be updated for that version, and do it
-  before anything else: rename "Current development" to `##### Version <version> (<date>)`, add the
-  `runtime version:` / `compiler version:` lines at its end, check it against `git log <last tag>..HEAD` for
-  anything missing, and put a new, empty "Current development" above it. Show the user the section. NEVER build,
-  pack or help publish a release whose section is not written (`release.py` refuses too - do not work around it).
-- Do the work yourself, in the main session. Never push. Do not commit unless the user asks.
-- The release takes about 25 minutes: run it in the background; do not poll it.
-- Do NOT run the full tests (`test.py full`: 14 minutes on Linux, 8 more for the Windows half) unless asked. Say what was not covered.
+  The moment the user speaks of releasing, say the change list has to be written for that version, and do it before
+  anything else: rename "Current development" to `##### Version <version> (<date>)`, add the version lines at its end
+  (the newest released section shows which), check it against `git log <last tag>..HEAD`, and put a new, empty
+  "Current development" above it. Show the user the section. `release.py` refuses without it - never work around that.
+- Do the work yourself, in the main session. Never push, never tag, never publish a GitHub release. Do not commit
+  unless the user asks.
+- A release run takes a while (tens of minutes): run it in the background; do not poll it.
+- Do NOT run the nightly tests (`python test.py nightly`, HOURS) unless asked. Say that they were not run.
 - If a step fails, stop, show the output, and fix the cause. Never package or install a build whose checks failed.
+- A release never moves the pin (`build-scripts/seed.txt`); only `build.py snapshot` does, and a snapshot is committed
+  only on the user's word, each time.
 - Report faithfully: which numbers moved and why, what passed, what was not run.
 
 ## Where the scripts run (this machine)
 
-The scripts are Python (`build-scripts/README.md`): `python` on Windows, `python3` inside WSL.
+The scripts are Python: on Windows `& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"` (PowerShell; Git Bash
+has no working `python`), `python3` inside WSL.
 
-| where | used for | how |
-|---|---|---|
-| Windows | `release.py`, `build.py install`, `test.py` with its Windows half | `python build-scripts/release.py`, from the repository's top |
-| WSL | `build.py`, `test.py`, when only the Linux half is wanted | `MSYS_NO_PATHCONV=1 wsl bash -lc 'cd "/mnt/c/Users/Braxton Nunnally/Documents/Github/Sharp" && python3 build-scripts/build.py'` |
+| where | used for |
+|---|---|
+| Windows | `release.py`, `build.py install`, `build.py snapshot`, `test.py` (it runs the Linux half in WSL and the Windows half here) |
+| WSL | `build.py` and `test.py` when only the Linux half is wanted: `MSYS_NO_PATHCONV=1 wsl bash -lc 'cd "/mnt/c/Users/Braxton Nunnally/Documents/Github/Sharp" && python3 build-scripts/build.py'` |
 
 Pitfalls that have bitten before:
 - Without `MSYS_NO_PATHCONV=1`, Git Bash rewrites `/mnt/c/...` paths handed to `wsl`.
-- Piping a script into `tail` hides its exit code: read the last line it prints (`TESTS: PASS`, `release compilers: OK`, `RELEASE DONE`).
-- Heredocs in Git Bash halve backslashes and break on quotes: write files with the Write tool instead.
-- Never set `debug_compiler` to false in the repository: the release script does that in its own copy.
-- The compiler is built by its own last good build (the seed, see `build-scripts/steps/compiler.py`). A change that
-  uses a NEW language feature inside `compiler` needs two builds: the feature first, then its use.
+- Piping a script into `tail` hides its exit code: read the last line it prints (`TESTS: PASS`, `RELEASE DONE`).
+- Never set `debug_compiler` to false in the repository: the release does that in its own copy.
+- Every build starts from the pinned snapshot. A change that uses a NEW language feature inside `compiler/` or
+  `stdlib/` needs a snapshot first (the feature, `build.py snapshot <next>`, then its use); the build says so.
 
 ## Steps
 
 ### 1. See what changed
 
-`git status --short` and `git diff --stat` (against the last release commit if unsure). Decide:
+`git status --short` and `git log <last tag>..HEAD --stat`. Decide:
 
 | changed | number that moves |
 |---|---|
-| `runtime/**` | the VM's patch number: `4.0.1` -> `4.0.2` (`progvers`). The revision `rN` is only for major VM changes |
-| `compiler/**` or `stdlib/**` | the language version: patch + 1 (`0.4.3` -> `0.4.4`) |
+| `runtime/**` | the VM's patch number (`progvers` in `runtime/main.h`); the revision `rN` only for a major VM change |
+| `compiler/**` or `stdlib/**` | the language version: patch + 1 |
 | only docs, tests, build scripts, the plugin | nothing: tell the user there is nothing to release |
 
-**The last number never rolls over.** It counts releases and goes as high as it needs to: after
-`0.5.9` comes `0.5.10`, then `0.5.11` ... `0.5.38` is a fine version. Do NOT go to `0.6.0` because
-the last number reached 9. The same holds for the VM's patch number (`4.0.9` -> `4.0.10`).
+**The last number never rolls over**: after `0.5.9` comes `0.5.10`. The middle number means a BREAKING CHANGE and,
+like the first, moves only when the user asks. If the version in the sources was never released or handed to the user
+(a snapshot or `build.py install <version>` already moved it), keep it - do not bump twice.
 
-The middle number means a BREAKING CHANGE, and it (like the first number: `1.0.0`) moves only when
-the user asks for it - never on your own judgment, also when a change does break programs.
-If the current version was never installed or handed to the user (it was bumped earlier in this same
-piece of work), keep it - do not bump twice for one release.
-
-**Not a release: the development install.** When the user wants what is in the repository on their
-machine ("update my install", "get me the latest changes") and did not ask for a release, do not
-release: `build-scripts/build.py install` (`python3` in WSL for Linux AND `python` on Windows for Windows)
-installs the branch as `<version>-dev`, with no zip. Give it the next number when the compiler or the
-library changed (`build.py install 0.7.1`); the VM's number is changed by hand (step 2).
-
-**Library-only shortcut.** When ONLY `stdlib/**` changed and the user wants it quickly, skip the
-build: `python build-scripts/build.py install library` puts the repository's library in place of the
-installed one (it refuses when the VM or the compiler changed, and proves itself with the hello
-example). Say that the installed
-version number did not move. Do the full release when they ask for a release or a version.
+**Not a release: the development install.** When the user wants the repository on their machine and did not ask for a
+release: `build.py install` (on Windows; in WSL as well for the Linux side) installs the branch as `<version>-dev`, with
+no archive. `build.py install library` puts only the repository's library in place when nothing else changed (it
+refuses otherwise). Say that the installed version number did not move.
 
 ### 2. Bump the versions
 
-- VM: `runtime/main.h`, the patch number in `#define progvers "4.0.N" rev`. Leave `#define rev "rN"`
-  alone unless the user calls the change major.
-- Language: do NOT edit by hand - pass the new number to `release.py` in step 3 (`release.py 0.7.1 install`); it writes
-  `program_vers` (configuration.sharp), `library_version` and `supported_versions` (options.sharp).
-- The standard library is the folder `stdlib`: it has no version in its name and ships with each release.
+- VM: the patch number of `#define progvers` in `runtime/main.h`, by hand.
+- Language: not by hand - give the number to `release.py` (`release.py <version> install`) or
+  `release.py set-version <version>`; they write every place that holds it.
 - If `runtime/sni/sni.h` changed: `python build-scripts/embed_sni_header.py` (the compiler carries a copy).
 
-### 3. Build, test, pack and install: one command (background, about 25 minutes)
+### 3. Build, test, pack and install: one command (background)
 
 On Windows, at the repository root:
 
 ```
-python build-scripts/release.py <new version> install 2>&1 | cut -c1-200 | tail -70
+python build-scripts/release.py <version> install
 ```
 
-Leave the number out when the sources already say the version to release (the usual case: the numbers
-move during development, with `build.py <version>`). `notests` after the number leaves the tests out:
-only for a release that changed nothing but the standard library, and only when the user says so.
+Leave the number out when the sources already say the version. `notests` leaves the short tests out: only for a release
+that changed nothing but the standard library, and only when the user says so.
 
-`release.py` stops before building when `doc/CHANGELIST.md` has no `##### Version <version> (` section or
-still has lines under "Current development": update the change list first.
+It builds both halves (Linux in WSL, Windows here, the ARM VMs by cross compilers) and packs one archive per platform
+into `releases/<version>/`: `.zip` for Windows, `.tar.gz` for Linux. A platform whose programs could not be built is
+skipped, loudly. It stops at the first failing step with `RELEASE STOPPED at step N`; fix the cause and run it again
+(each step only redoes what changed). A good run passes the short tests (`TESTS: PASS ...`), says it built and packed
+each platform, installs, and ends with `RELEASE DONE` - read the whole tail for any `WARNING` or skipped platform.
 
-**The overwrite question.** When `releases/<version>/sharp-<version>-<platform>.zip` already exists the script asks
-`Replace it? [Y/n]` and stops without a typed Y - so a background run stops right there
-(`no answer: nothing was built or changed`). That question is THE USER'S: ask them in the chat
-whether to replace that zip, and only after their yes in that turn run it as
-`echo Y | python build-scripts/release.py ...`. Never pipe the Y on your own judgment.
+**The overwrite question.** When the archives of that version already exist the script asks `Replace it? [Y/n]` and a
+background run stops there with nothing changed. That question is THE USER'S: ask them in the chat, and only after
+their yes in that turn run it as `echo Y | python build-scripts/release.py ...`. Never pipe the Y on your own judgment.
 
-Ten steps, each a word of `build.py` that also runs alone (the top of `release.py` lists them): the Linux VM
-and the compiler, the short tests (which build and test the Linux sdb), the three release compilers,
-the Linux GUI library, the Linux sdb, the Windows VM, the Windows GUI library, the Windows sdb, the CLion plugin, the zip. It stops at the first failure with
-`RELEASE STOPPED at step N (<step>)`; fix the cause and run it again.
-
-It must show, in order: `built: Sharp X (VM Y)`, `TESTS: PASS (tests 1 2 4 5 12 14 15 16 20 21)`,
-`release compilers: OK`, both `built: ...sharpgui...` lines, `built: ...sharp-clion-plugin-<version>.zip`,
-`release: .../sharp-X.zip`, `installed: sharp <VM version> ..., Sharp X`, `the GUI library is installed`, `the debugger is installed: sdb ...`,
-`RELEASE DONE`, and no `WARNING: no ...` line.
-
-Extra tests by what changed: ALWAYS through the repository's own `test.py` (at the root; on Windows it runs both halves), never a private helper -
-`python test.py changed` (the parts the changed files need), `python test.py <part> full`, `python test.py suite <group>` (a part of the suite's one program, e.g. `suite.library.collections`), `python3 test.py only <numbers>` (numbered tests of the Linux half).
-If it cannot run something, add that to `test.py` (`build-scripts/steps/testing.py`). Say when `full` was not run.
+Extra tests by what changed, ALWAYS through `test.py` at the root: `python test.py check` (what the changed files can
+affect), `python test.py suite <group>`, `python test.py only <numbers>`. Say that `nightly` was not run.
 
 ### 4. Install
 
-**Windows.** `release.py install` already did it. Alone:
+**Windows.** `release.py install` already did it; alone: `python build-scripts/build.py install release`. The release's
+own installer proves itself by compiling and running the hello example.
 
-```
-python build-scripts/build.py install release
-```
-
-It unpacks the zip of the version the sources say (the newest when that one is missing) and runs the release's own installer, which proves itself by compiling and
-running the hello example. It must end `installed: sharp <VM version> ..., Sharp <version>` and
-`the GUI library is installed`.
-
-**Linux / WSL (when the user asks for Linux, or `~/.sharp` already exists in WSL).** In WSL: extract the zip
-(`python3 -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall('.')" <zip>`),
-`chmod +x sharp-<version>/linux/*`, then `bash sharp-<version>/linux/unix-install.sh`.
-Check with `~/.sharp/bin/sharp -V` and `~/.sharp/bin/sharpc -V`.
+**Linux / WSL (when asked, or `~/.sharp` already exists in WSL).** In WSL: `tar xzf` the `linux-x64` archive, then run
+`linux/unix-install.sh` from the folder it unpacked (`sharp-<version>-linux-x64/`). Check with `~/.sharp/bin/sharp -V`
+and `~/.sharp/bin/sharpc -V`.
 
 ### 5. Record and report
 
-- `doc/CHANGELIST.md` now has the released version's section and an empty "Current development" above it: say so,
-  and give the user the section's text for the GitHub release notes.
+- Give the user the change list's section (the GitHub release text; `release.py notes <version>` prints it as Markdown).
 - Update the memory file `sharp-versioning.md` (and its line in `MEMORY.md`) with the new numbers.
-- Tell the user, in a few lines:
-  - the versions before and after, and what change moved each;
-  - the zip: `releases/<version>/sharp-<version>-<platform>.zip`;
-  - what is installed now, and "open a new terminal";
-  - what was tested (the short tests, the release compilers, the installer's own test) and that the full tests were not run;
-  - that nothing was committed, unless they asked for a commit.
-- Older zips stay in `releases/` unless the user says to remove them.
+- Tell the user, in a few lines: the versions before and after and what moved each; the archives in
+  `releases/<version>/`; what is installed now, and "open a new terminal"; what was tested and that nightly was not
+  run; that nothing was committed, unless they asked.
+- For a published release, point to doc/RELEASE_CHECKLIST.md: merge to master, push the tag `v<version>`, read the
+  draft the workflow makes, Publish (the site follows). Those steps are the user's.
+- Older archives stay in `releases/` unless the user says to remove them.
