@@ -1,4 +1,4 @@
-// expect: E0501 E0503 E0504 E0505 E0505 E0506 E0507 E0507 E0704 E0515 E0516 E0517 E0400 E0500 E0700 E0402 E0508 E0518 E0501 E0501 E0704 E0509 E0509 E0509
+// expect: E0501 E0503 E0503 E0504 E0505 E0505 E0506 E0507 E0507 E0704 E0515 E0516 E0517 E0400 E0500 E0700 E0402 E0508 E0518 E0501 E0501 E0704 E0509 E0509 E0509
 mod call_mistakes;
 
 import ( std.io )
@@ -19,6 +19,10 @@ enum color { red, green }
 def add(a: _int64, b: _int64) : _int64 { return a + b; }
 def three(c: cat) : _int64 { return 1; }
 def three(d: dog) : _int64 { return 2; }
+class tag_a { tag_a(text: _int8[]) { } }
+class tag_b { tag_b(text: _int8[]) { } }
+def label(a: tag_a) : _int64 { return 1; }
+def label(b: tag_b) : _int64 { return 2; }
 def identity<T>(x: T) : T { return x; }
 def empty<T>() : list<T> { return new list<T>(); }
 def only_animals<T base animal>(x: T) : T { return x; }
@@ -27,6 +31,7 @@ alias _int64 as num;
 def mistakes(an_animal: animal, handler: (_int64)(nil)) {
     a : _int64 = add("x", 1);                   // E0501: no `add` takes (_int8[], _int32)
     b : _int64 = three(an_animal);              // E0503: cat and dog fit equally (both base to derived)
+    b2 : _int64 = label("x");                   // E0503: two classes built from the text, no string among them
     count : _int64 = 3;
     c := count(3);                              // E0504: a number is not a function
     handler(1, 2);                              // E0505: the function value takes 1 argument

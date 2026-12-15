@@ -101,6 +101,30 @@ def kind_of(a: decimal, s: string): decimal { return 40; }
 def kind_of(numbers: decimal[]): decimal { return 50; }
 def kind_of(p: pair_of_numbers, q: pair_of_numbers): decimal { return 60; }
 
+// ---- a text literal beside a class built from text: the string is the exact match, the class a conversion
+class path_like {
+    text : string;
+    path_like(text: _int8[]) { self->text = new string(text); }
+    path_like(text: string) { self->text = text; }
+}
+/** the rows of one test: every row that called the wrong function, by name */
+class overload_rows {
+    wrong : string = "";
+    def check(row: string, called: string, wanted: string) {
+        if(called != wanted) { wrong = wrong + "[" + row + ": called " + called + ", not " + wanted + "] "; }
+    }
+}
+class saver {
+    def save(path: string) : string { return "string"; }
+    def save(target: path_like) : string { return "path_like"; }
+    def keep(path: string) : string { return "string"; }
+    def keep(anything: object) : string { return "object"; }
+    def raw(path: string) : string { return "string"; }
+    def raw(characters: _int8[]) : string { return "_int8[]"; }
+    def two(path: string, times: _int64) : string { return "string"; }
+    def two(target: path_like, times: _int64) : string { return "path_like"; }
+}
+
 // ---- early return
 def sign(a: decimal): decimal {
     if(a < 0) {
@@ -285,6 +309,20 @@ tests "suite.functions.basics" {
             second := new pair_of_numbers(3, 4);
             expect(kind_of(first, second)).should_be(60);
         }
+    }
+
+    // ---- a text literal: `string` (exact) before a class built from the text (a conversion), as in C#, Java and Kotlin
+    test "a text literal picks the string overload" {
+        one := new saver();
+        word : string = "out.txt";
+        rows := new overload_rows();
+        rows.check("a literal: string over a class built from text", one.save("out.txt"), "string");
+        rows.check("a value of the class: the class", one.save(new path_like("out.txt")), "path_like");
+        rows.check("a string variable: string", one.save(word), "string");
+        rows.check("a literal: string over object", one.keep("out.txt"), "string");
+        rows.check("a literal: _int8[] as it is, over string", one.raw("out.txt"), "_int8[]");
+        rows.check("a literal and a number: string", one.two("out.txt", 2), "string");
+        expect(rows.wrong).should_be("");
     }
 
     // ---- early return

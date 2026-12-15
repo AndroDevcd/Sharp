@@ -10,4 +10,14 @@ tests "suite.strings.dollar_sign" {
         expect("a $name b").should_be("a x b");
     }
     test "dollar at the end" { expect("5$").should_be("5" + "$$"); }
+    test "a backslash before a dollar sign writes the dollar sign itself" {
+        x := "X";
+        expect("\$").named("\$ alone").should_be("$$");
+        expect("\$".size()).named("\$ is one character").should_be(1);
+        expect("\$A").named("\$ before a letter: never a value").should_be("$$" + "A");
+        expect("\${x}").named("\$ before {: never a value").should_be("$${x}");
+        expect("a\$b$x").named("\$ beside a value").should_be("a" + "$$" + "bX");
+        expect("price: \$x for $x, total \$${x}!").named("inside a longer text").should_be("price: $$x for X, total $$X!");
+        expect('\$').named("the character '\$'").should_be('$');
+    }
 }

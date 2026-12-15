@@ -81,6 +81,10 @@
 #  24. A COMPONENT WRITTEN IN ANOTHER FILE: a mistake in it is said once, there, and a `get` of what
 #      it would provide is not the internal error E0991; a definition of ANOTHER type with the name
 #      asked for (two modules each declare a `clock`) is E0903 with both types' modules
+#  25. EMBEDDED FILES AND THE GENERATORS' CACHE (backend/written/generators, code.depends_on): a project keeps what
+#      its generators wrote from one build to the next; an @embed file that changed (also keeping its size), a file
+#      below an @embed_dir that changed or was added, are carried by the next build; one where nothing changed runs
+#      no generator
 #
 # Prints one line per failure and a summary; exits 1 when anything failed.
 SHARP=${SHARP:-${SHARP_WORK:-$HOME/sharp_work}/sharp_dev/sharp}
@@ -1100,6 +1104,45 @@ compile checked.txt src/checked.sharp -j 1 -stdlib "$LIBRARY" -o checked.exe
 printf 'mod main;\ndef main() { println(not_there); }\n' > src/checked.sharp
 compile checked_again.txt src/checked.sharp -j 1 -stdlib "$LIBRARY" -c -o checked.exe
 [ -e checked.exe ] && ! grep -q "was removed" checked_again.txt && pass || fail "check_only_removes_nothing" "-c removed an executable:" "$(tail -3 checked_again.txt)"
+
+# ---- 25. EMBEDDED FILES AND THE GENERATORS' CACHE: one test, a row for each change
+mkdir -p embedded/src/web
+printf '{ "name": "embedded", "output": "embedded" }
+' > embedded/settings.json
+printf 'mod main;
+import ( std.io )
+@embed("note.txt")
+class note { }
+@embed_dir("web")
+class web { }
+def main() { println(note.text() + "|" + fs_utils.read_text(web.files(), "page.txt") + "|" + fs_utils.all_files(web.files(), "").size()); }
+' > embedded/src/main.sharp
+# embedded_prints <row> <expected>: build the project, run it, compare its line
+embedded_wrong=""
+embedded_prints() {
+    compile "embedded_$1.txt" -P embedded -j 1 -stdlib "$LIBRARY"
+    local got; got=$("$SHARP" embedded/build/outputs/embedded 2>&1 | head -1)
+    [ "$got" = "$2" ] || embedded_wrong="$embedded_wrong [$1: printed \`$got\`, not \`$2\`]"
+}
+printf 'one' > embedded/src/note.txt; printf 'aaa' > embedded/src/web/page.txt
+embedded_prints first "one|aaa|1"
+printf 'two' > embedded/src/note.txt
+embedded_prints file_changed_same_size "two|aaa|1"
+printf 'bbb' > embedded/src/web/page.txt
+embedded_prints file_in_folder_changed "two|bbb|1"
+printf 'more' > embedded/src/web/more.txt
+embedded_prints file_added_to_folder "two|bbb|2"
+rm embedded/src/web/more.txt
+embedded_prints file_taken_from_folder "two|bbb|1"
+# nothing changed: the second of two builds does not write the generators' output again (the times set back, so
+# that no file was changed in the second the generators saved: such a file is always looked at again)
+touch -d '-1 minute' embedded/src/note.txt embedded/src/web/page.txt embedded/src/web
+embedded_prints before_unchanged "two|bbb|1"
+saved_before=$(stat -c %y embedded/build/generators/generators_out.txt 2>/dev/null)
+embedded_prints unchanged "two|bbb|1"
+saved_after=$(stat -c %y embedded/build/generators/generators_out.txt 2>/dev/null)
+[ -n "$saved_before" ] && [ "$saved_before" = "$saved_after" ] || embedded_wrong="$embedded_wrong [unchanged: the generators ran again]"
+if [ -z "$embedded_wrong" ]; then pass; else fail "embedded_files_rebuilt" "a changed embedded file was not carried, or an unchanged build ran the generators:$embedded_wrong"; fi
 
 # exit(n) ends the program with n, plain and with -O (the VM read the start function's first slot as the program's result,
 # and under -O that slot can hold another variable: runtime/multitasking/thread/thread_controller.cpp, shutdown_thread)

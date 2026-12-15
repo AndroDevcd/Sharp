@@ -77,6 +77,12 @@ class call_candidate {
     distance : _int64 = 0;              // how many classes above the object's class it is declared (0: in that class)
     request_unsure : _int64 = 0;        // a `get()` argument was let through only because a definition could not be asked yet
     waits_for_lambda : _int64 = 0;      // a lambda argument was taken by its written form only: its body is analysed once this one is chosen
+    text_as_string : list<_int64>?;     // the arguments that are text literals made a `string` (ranking.sharp: rank 0.5); null when none
+
+    /** is argument `position` a text literal this candidate takes as a `string`? */
+    def takes_text_as_string(position: _int64) : bool {
+        return text_as_string != null && text_as_string!!.contains(position);
+    }
 
     call_candidate(function: sharp_function) {
         self->function = function;

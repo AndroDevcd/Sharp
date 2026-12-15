@@ -233,6 +233,7 @@ What that used:
 |---|---|
 | `x := value` | the type is worked out for you |
 | `"$name"`, `"${a + b}"` | values inside text |
+| `"\$5"`, `"\n"`, `"\t"`, `"\""`, `"\\"` | escapes: a dollar sign itself (`"\$name"` is the text `$name`, not a value), a new line, a tab, a quote, a backslash (also `$$` for one dollar sign) |
 | `class circle : shape` | a class that implements an interface (`class dog base animal` inherits) |
 | `override def` | the class's own version of a function the interface declares |
 | `def largest<T>(...)` | generic functions, next to generic classes like `list<T>` |

@@ -29,15 +29,16 @@ import (
  *
  *      \n  new line        \t  tab             \r  carriage return     \0  the character 0
  *      \b  backspace       \v  vertical tab    \f  form feed           \a  bell
- *      \\  a backslash     \"  a double quote  \'  a single quote
+ *      \\  a backslash     \"  a double quote  \'  a single quote    \$  a dollar sign
  *
- * In a string, `$$` is one dollar sign (a single `$` starts an interpolation).
+ * In a string a single `$` starts an interpolation ($name, ${...}); `\$` is a
+ * dollar sign itself, so "\$name" is the text $name. `$$` is one dollar sign too.
  *
  * A TEXT BLOCK - a string between backticks, which may run over lines - has
  * none of those escapes: a backslash is a backslash and a `"` is a quote, so
  * that text which is itself code needs nothing done to it. What it has:
  *
- *      \$  a dollar sign (and `$$`, as in every string)        \`  a backtick
+ *      \$  a dollar sign (as in every string, and `$$`)      \`  a backtick
  *
  * and its indentation is taken off (block_value, at the end of this file).
  */
@@ -52,7 +53,7 @@ def escape_value(letter: _int64) : _int64 {
     if(letter == 'v') { return 11; }
     if(letter == 'f') { return 12; }
     if(letter == 'a') { return 7; }
-    if(letter == '\\' || letter == '"' || letter == '\'') { return letter; }
+    if(letter == '\\' || letter == '"' || letter == '\'' || letter == '$') { return letter; }
     return 0 - 1;
 }
 
@@ -185,7 +186,7 @@ def check_escapes(p: parse_state, from: _int64, to: _int64) {
             p.report_at(p.position, "E0114", "`\\" + new string(p.source, i, i + 1) + "` is not an escape",
                         i - 1, i + 1)
              .with_label("unknown escape")
-             .with_note("the escapes are  \\n \\t \\r \\0 \\b \\v \\f \\a  and  \\\\  \\\"  \\'")
+             .with_note("the escapes are  \\n \\t \\r \\0 \\b \\v \\f \\a  and  \\\\  \\\"  \\'  \\$")
              .with_help("to have a backslash in the text itself, write two: \\\\");
         }
     }

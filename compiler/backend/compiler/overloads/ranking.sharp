@@ -36,6 +36,17 @@ import (
  *          0 identical, t to t?        1 number to number, null     2 to a base class / interface
  *          3 to object                 4 base to derived (W1017)     5 through a constructor
  *
+ *      and between 0 and 1: a TEXT LITERAL made a `string`. A literal is an
+ *      `_int8[]` and becomes a string through string's constructor, but text
+ *      in quotes is written for a string: `save("out.txt")` with save(path:
+ *      string) and save(target: file) takes the string - it is the exact
+ *      match, and building a file from the text a conversion (as in C#, Java
+ *      and Kotlin, where the literal IS a string and an exact match beats a
+ *      user-defined conversion). The same over save(o: object): the literal
+ *      arrives as a string, not as an array of characters. An `_int8[]`
+ *      parameter still takes the literal as it is (step 3), and a `string`
+ *      value is identity anyway.
+ *
  *   7. TIES among the candidates no other candidate beats:
  *      a. the GRADES of number conversions: keeping the kind of number and
  *         losing nothing (an _int32 to an _int64), before a whole number to a
@@ -48,6 +59,7 @@ import (
  *      dd(2)    with dd(_int64) and dd(decimal): both rank 1; 7a picks dd(_int64)
  *      obj(d)   with obj(object) and obj(animal), d a dog: rank 2 beats rank 3
  *      bx('c')  with bx(int) and bx(string): both rank 5, no grade - ambiguous
+ *      sv("a")  with sv(string) and sv(file): rank 0.5 beats rank 5
  *
  *      C++ comparison: `resolve_function` in dependency/dependency.cpp and
  *      `prefer_plain_number_overload` in dependency/overload_preference.cpp.
@@ -187,6 +199,8 @@ def is_better(a: call_candidate, b: call_candidate, by_grade: _int64) : _int64 {
     for(i : _int64 = 0; i < a.conversions.size(); i++) {
         score_a : _int64 = score_of(a.conversions.at(i), by_grade);
         score_b : _int64 = score_of(b.conversions.at(i), by_grade);
+        if(a.takes_text_as_string(i)) { score_a = 50; }         // (rank 0.5: a text literal made a string)
+        if(b.takes_text_as_string(i)) { score_b = 50; }
         if(score_a > score_b) { return 0; }
         if(score_a < score_b) { better_somewhere = 1; }
     }

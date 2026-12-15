@@ -593,17 +593,22 @@ class library_generators : code_generator {
             main_file := new file(main_path);
             saved_file := new file(saved_path);
 
-            // the same program as last time, built from files that have not changed since: what it saved still holds
+            // the same program as last time, built from files that have not changed since, and the files the
+            // generators read (code.depends_on) as they were: what it saved still holds
+            reads_path : string = saved_path + ".reads";
             if(main_file.exists() && saved_file.exists() && main_file.read_text() == main_text) {
                 since : _int64 = saved_file.last_modified();
                 fresh : _int64 = 1;
                 for(i : _int64 = 0; i < depends.size(); i++) {
                     if(new file(depends.at(i)).last_modified() > since) { fresh = 0; }
                 }
+                if(fresh == 1 && !files_read_unchanged(reads_path)) { fresh = 0; }
                 if(fresh == 1) { return saved_file.read_text(); }
             }
 
             if(saved_file.exists()) { saved_file.remove(); }
+            reads_file := new file(reads_path);
+            if(reads_file.exists()) { reads_file.remove(); }
             main_file.write_text(main_text);
             // The files go in a LIST FILE (`-files`), not on the command line: an editor hands the whole
             // standard library over as plain files, and a few hundred paths pass the length a command
@@ -628,11 +633,104 @@ class library_generators : code_generator {
                 if(last_failure == "") { last_failure = "the generators ran and saved nothing"; }
                 return null;
             }
+            note_files_read(reads_path, saved_file.last_modified());
             return saved_file.read_text();
         } catch(problem: exception) {
             last_failure = problem.get_message();
         }
         return null;
+    }
+}
+
+// ------------------------------------------------------------------ the files the generators read
+
+/*
+ * A generator that reads a file of the disk (std.io's @embed, @embed_dir) names it with
+ * `code.depends_on(path)`; the program around the generators writes those paths beside what it saved
+ * (generators_out<tag>.txt.reads, one on each line). Right after the run the compiler writes that file
+ * again with what each path looked like, `<look><tab><path>`, and the next build runs the generators
+ * again when any of them looks different.
+ *
+ * A LOOK IS SIZE AND TIME, NOT A HASH OF THE BYTES. An unchanged build has to stay as fast as it was:
+ * hashing every embedded file would read megabytes at every build, where a size and a time are one look
+ * at the disk each (make, ninja, cargo and the go build cache judge files the same way). A folder's look
+ * is a number made from the path, size and time of everything below it, and how many there are: a file
+ * changed, added, taken away or renamed below it changes the look.
+ *
+ * A TIME IS ONLY GOOD TO THE SECOND (std.io file.last_modified): a file changed in the second the
+ * generators saved, or later, could change again within that second and keep its size, and look the
+ * same. Such a look is written `changing` and never counts as unchanged - the next build runs them
+ * again, and looks again (git treats its "racily clean" files the same way).
+ */
+
+/** do the files the last run read (the `.reads` file next to what it saved) look as they did? true when it read none */
+def files_read_unchanged(reads_path: string) : bool {
+    reads := new file(reads_path);
+    if(!reads.exists()) { return true; }         // (a library from before depends_on: nothing known)
+    lines : list<string> = lines_of(reads.read_text());
+    for(i : _int64 = 0; i < lines.size(); i++) {
+        line : string = lines.at(i);
+        if(line == "") { continue; }
+        tab : _int64 = index_of(line, "\t");
+        if(tab < 0) { return false; }           // (a path the compiler never looked at: the run before was cut short)
+        look : string = line.substring(0, tab);
+        if(look == "changing") { return false; }
+        if(look_of(line.substring(tab + 1, line.size()), 0) != look) { return false; }
+    }
+    return true;
+}
+
+/** after a run: the paths the generators named, written again with their looks (`saved_time`: when they saved) */
+def note_files_read(reads_path: string, saved_time: _int64) {
+    reads := new file(reads_path);
+    if(!reads.exists()) { return; }
+    lines : list<string> = lines_of(reads.read_text());
+    noted := new string_builder("");
+    seen := new list<string>();
+    for(i : _int64 = 0; i < lines.size(); i++) {
+        path : string = lines.at(i);
+        if(path == "" || index_of(path, "\t") >= 0 || seen.contains(path)) { continue; }
+        seen.add(path);
+        noted.append(look_of(path, saved_time) + "\t" + path + "\n");
+    }
+    reads.write_text(noted.build());
+}
+
+/**
+ * What a path looks like: `none` (not there), `file <size> <time>`, `folder <count> <number>` - or
+ * `changing` when something of it was changed at `saved_time` or later (0: not asked).
+ */
+def look_of(path: string, saved_time: _int64) : string {
+    try {
+        place := new file(path);
+        if(!place.exists()) { return "none"; }
+        if(!place.is_directory()) {
+            time : _int64 = place.last_modified();
+            if(saved_time > 0 && time >= saved_time) { return "changing"; }
+            return "file " + place.size() + " " + time;
+        }
+        sum : _int64[] = new _int64[] { 17, 0, 0 };     // the number, how many, 1 when something is changing
+        add_folder_look(new dir_fs(path), "", saved_time, sum);
+        if(sum[2] == 1) { return "changing"; }
+        return "folder " + sum[1] + " " + sum[0];
+    } catch(problem: exception) {
+        return "changing";                      // (what cannot be looked at is never taken as unchanged)
+    }
+    return "changing";
+}
+
+/** the look of everything below `dir` of `folder`, added into `sum` (see look_of) */
+def add_folder_look(folder: dir_fs, dir: string, saved_time: _int64, sum: _int64[]) {
+    entries : list<fs_entry> = folder.list(dir);
+    for(i : _int64 = 0; i < entries.size(); i++) {
+        entry : fs_entry = entries.at(i);
+        if(saved_time > 0 && entry.modified >= saved_time) { sum[2] = 1; }
+        kind : string = "f";
+        if(entry.is_directory) { kind = "d"; }
+        said : string = entry.path + "|" + kind + "|" + entry.size + "|" + entry.modified + "\n";
+        for(k : _int64 = 0; k < said.size(); k++) { sum[0] = sum[0] * 31 + said.at(k).value; }
+        sum[1] = sum[1] + 1;
+        if(entry.is_directory) { add_folder_look(folder, entry.path, saved_time, sum); }
     }
 }
 
