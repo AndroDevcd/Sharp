@@ -1,0 +1,977 @@
+mod std.math;
+
+import ( platform.kernel )
+
+/*
+ * big_decimal is a port of decimal.js v10.6.0 (https://github.com/MikeMcl/decimal.js): its arithmetic, rounding and text
+ * follow decimal.js one to one, and its tests are carried in tests/suite/library/math/big_decimal_data.
+ *
+ * decimal.js: The MIT Licence. Copyright (c) 2025 Michael Mclaughlin
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+ * documentation files (the 'Software'), to deal in the Software without restriction, including without limitation
+ * the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+ * permit persons to whom the Software is furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all copies or substantial portions of
+ * the Software.
+ *
+ * THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+ * WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS
+ * OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+ * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ */
+
+/**
+ * How a big_decimal is rounded when digits must go (big_decimal.rounding, and the `mode` of divide, round_to_places, round_to_digits,
+ * to_fixed ...). The same nine rules as decimal.js (ROUND_UP .. ROUND_HALF_FLOOR), Python's decimal and Java's
+ * RoundingMode. Written bare where a mode is expected: `a.divide(b, 10, half_even)`.
+ *
+ *     value           up     down   toward_ceiling  toward_floor  half_up  half_down  half_even  half_ceiling  half_floor
+ *      2.5             3      2       3               2              3        2          2          3             2
+ *      2.6             3      2       3               2              3        3          3          3             3
+ *      3.5             4      3       4               3              4        3          4          4             3
+ *     -2.5            -3     -2      -2              -3             -3       -2         -2         -2            -3
+ *     -2.4            -3     -2      -2              -3             -2       -2         -2         -2            -2
+ *
+ * up / down: away from zero / toward zero (truncation). toward_ceiling / toward_floor: toward +infinity / -infinity
+ * (decimal.js's ROUND_CEIL and ROUND_FLOOR; not `floor`, which is std.math's floor function). The half_ rules round to
+ * the nearer neighbour and differ only for an exact half: half_up away from zero (what school teaches, decimal.js's
+ * default), half_down toward zero, half_even to the even neighbour (banker's rounding, Python's default),
+ * half_ceiling toward +infinity, half_floor toward -infinity.
+ */
+enum rounding_mode {
+    up = 0,
+    down = 1,
+    toward_ceiling = 2,
+    toward_floor = 3,
+    half_up = 4,
+    half_down = 5,
+    half_even = 6,
+    half_ceiling = 7,
+    half_floor = 8
+};
+
+/**
+ * @class big_decimal
+ *
+ * An exact decimal number of any size: 0.1 + 0.2 is 0.3, not 0.30000000000000004. For money and anything that must
+ * add up to the cent. A port of decimal.js (JavaScript): the arithmetic, the rounding and the text are the same, and
+ * decimal.js's own tests run against it.
+ *
+ *     price := big_decimal.of("19.99");
+ *     total := price * 3;                                 // 59.97
+ *     println(total.to_string());
+ *     println((big_decimal.of(0.1) + 0.2).to_string());   // 0.3
+ *     share := total.divide(7, 10, half_even);            // 8.567142857 (10 significant digits)
+ *     println(share.to_fixed(2));                         // "8.57"
+ *
+ * (Python: decimal.Decimal. Java: java.math.BigDecimal. Go: shopspring/decimal or math/big's Float. JavaScript:
+ * decimal.js.)
+ *
+ * MAKING ONE
+ *     big_decimal.of("19.99")        from text: [+ or -] digits [. digits] [e or E [+ or -] digits]; ".5", "5." and
+ *                                    "1_000.5" (an _ between digits) are read too. Exact: never rounded.
+ *     big_decimal.of(19.99)          from a native number (decimal), by its SHORTEST text - the digits you wrote and
+ *                                    see printed: of(0.1) is 0.1. This is what decimal.js does with a number.
+ *     big_decimal.exactly(0.1)       from a native number, EVERY binary digit it holds:
+ *                                    0.1000000000000000055511151231257827021181583404541015625 (Python's Decimal(0.1))
+ *     big_decimal.of(42)             from a whole number (_int64), exact
+ *     big_decimal.of(big)            from a big_integer, exact
+ *
+ * PRECISION: HOW MANY DIGITS A RESULT KEEPS
+ * As in decimal.js (and Python), every + - * / sqrt and pow result is rounded to `big_decimal.precision` SIGNIFICANT
+ * digits (default 20) by `big_decimal.rounding` (default half_up). Sums and products of money amounts stay far below
+ * 20 digits, so they are exact; a division like 1 / 3 needs the limit. Two ways to choose:
+ *
+ *     big_decimal.precision = 50;  big_decimal.rounding = half_even;     // for the whole program (set once, at the start)
+ *     a.divide(b, 10, half_even)                                        // for this one result
+ *
+ * The two settings are plain static fields shared by every thread, as decimal.js's Decimal.precision is: the
+ * simplest honest design - one place, no hidden state per thread, and code that needs another precision says it in
+ * the call (add, subtract, multiply, divide, sqrt and pow all take `digits, mode`). Change the settings only while no
+ * other thread is calculating.
+ *
+ * Operators: + - * / with a big_decimal, a whole number (_int64) or a native number (decimal, by its shortest text) on
+ * the right; unary -; == != < > <= >= (by value: 1.50 == 1.5). Big decimals are VALUES: no method changes the object
+ * it is called on.
+ *
+ * ROUNDING AND TEXT
+ *     x.round_to_places(2)                      rounded to 2 places after the point: a big_decimal
+ *     x.round_to_places(2, half_even)           the same, rounded by another mode than big_decimal.rounding
+ *     x.round_to_digits(5)                      rounded to 5 significant digits: a big_decimal
+ *     x.round_to_digits(5, down)                the same, rounded by another mode
+ *     x.to_fixed(2)                             "1234.50": exactly 2 places, never an exponent; to_fixed() all digits
+ *     x.to_exponential(3)                       "1.235e+3"; to_exponential() all digits
+ *     x.to_string()                             "1234.5" - an exponent only below 1e-7 or from 1e+21 on (decimal.js)
+ *     x.to_decimal()  x.to_big_integer()        the nearest native number; the whole part (toward zero)
+ *
+ * A big_decimal has no trailing zeros of its own (as in decimal.js, unlike Python and Java): 1.50 is 1.5, and
+ * to_fixed(2) writes it with two places.
+ *
+ * REPRESENTATION: a big_integer coefficient (with its sign) and a power of ten: value = coefficient * 10^exponent.
+ * The arithmetic is big_integer's, so long numbers use the VM's fast routines (see big_integer). The exponent of the
+ * leading digit is limited to -9e15 .. 9e15 as in decimal.js: a result beyond the top throws overflow_exception, one
+ * below the bottom becomes 0.
+ *
+ * DIFFERENCES FROM decimal.js: there is no NaN, no Infinity and no negative zero. Where decimal.js would give NaN or
+ * Infinity the call throws (division_by_zero_exception for x / 0, arithmetic_exception for the square root of a
+ * negative number, overflow_exception past the exponent limit, number_format_exception for text that is not a number
+ * such as "NaN"), and -0 is 0. decimal.js's toExpNeg / toExpPos are fixed at -7 / 21 (to_string), with to_fixed() and
+ * to_exponential() for the other two forms.
+ *
+ * LEFT OUT (decimal.js has them): pow with an exponent that is not whole, exp, ln, log, log2, log10, cbrt, the
+ * trigonometric and hyperbolic functions, hypot, mod (%), divToInt, toFraction, toNearest, toPrecision, toBinary /
+ * toHex / toOctal and reading hexadecimal, binary or octal text, random, sum / min / max / clamp, Decimal.clone and
+ * the minE / maxE / modulo / crypto settings.
+ */
+class big_decimal {
+    /** the largest exponent of a leading digit (decimal.js's EXP_LIMIT and default maxE); one below the negative is 0 */
+    private static const EXPONENT_LIMIT : _int64 = 9000000000000000;
+
+    /** the most digits a precision, a number of places or of significant digits may ask for (decimal.js's MAX_DIGITS) */
+    private static const MAX_DIGITS : _int64 = 1000000000;
+
+    /** decimal.js keeps 7 decimal digits per word; pow (whole exponent) cuts its products at word borders */
+    private static const WORD_DIGITS : _int64 = 7;
+
+    /** powers of ten 10^0 .. 10^(TENS_KEPT - 1), made once */
+    private static const TENS_KEPT : _int64 = 64;
+    private static tens : big_integer[] = make_tens();
+
+    /**
+     * The significant digits every + - * / sqrt and pow result is rounded to (default 20, as in decimal.js; Python's
+     * is 28). 1 .. 1 000 000 000: outside that the operators throw illegal_argument_exception. Shared by all
+     * threads: set it at the start; a single call can pass its own digits.
+     */
+    static precision : _int64 = 20;
+
+    /** how those results are rounded (default half_up, as in decimal.js). Shared by all threads like precision. */
+    static rounding : rounding_mode = half_up;
+
+    /** value = coefficient * 10^exponent; the coefficient carries the sign and may end in zeros */
+    private coefficient : big_integer;
+    private exponent : _int64;
+
+    /** internal: from a coefficient and a power of ten (0 always has exponent 0) */
+    private big_decimal(c: big_integer, e: _int64) {
+        coefficient = c;
+        exponent = e;
+        if(c.is_zero()) exponent = 0;
+    }
+
+    private static def make_tens(): big_integer[] {
+        found := new big_integer[TENS_KEPT];
+        found[0] = big_integer.of(1);
+        ten := big_integer.of(10);
+        for(i : _int64 = 1; i < TENS_KEPT; i++) {
+            found[i] = found[i - 1] * ten;
+        }
+        return found;
+    }
+
+    /** 10^n as a big_integer (n >= 0) */
+    private static def ten_to(n: _int64): big_integer {
+        if(n < TENS_KEPT) return tens[n];
+        return tens[TENS_KEPT - 1] * ten_to(n - (TENS_KEPT - 1));
+    }
+
+    // ------------------------------------------------------------------
+    // making one
+    // ------------------------------------------------------------------
+
+    /**
+     * Read a number from text, exactly (never rounded): an optional + or -, digits with an optional decimal point
+     * ("12", "12.5", ".5", "5."), and an optional exponent ("1.5e-3", "2E+10"). An _ may stand between two digits
+     * ("1_000_000"). Throws number_format_exception for anything else - spaces, "NaN", "Infinity", "0x1f", "" - and
+     * overflow_exception when the exponent of the leading digit is above 9e15 (one below -9e15 gives 0).
+     */
+    static def of(text: string): big_decimal {
+        length : _int64 = text.size();
+        if(length == 0)
+            throw new number_format_exception("big_decimal: not a number: (empty text)");
+        chars := text.get_elements()!!;
+        i : _int64 = 0;
+        negative := false;
+        if(length > 0 && (chars[0] == '-' || chars[0] == '+')) {
+            negative = chars[0] == '-';
+            i = 1;
+        }
+
+        digits := new _int8[length];
+        count : _int64 = 0;              // digits kept
+        point : _int64 = 0 - 1;          // digits before the point, -1 while none was seen
+        seen : _int64 = 0;               // digits read (before the exponent)
+        previous_digit := false;
+        while(i < length) {
+            ch : _int64 = chars[i];
+            if(ch >= '0' && ch <= '9') {
+                digits[count++] = ch;
+                seen++;
+                previous_digit = true;
+            } else if(ch == '.' && point < 0) {
+                point = count;
+                previous_digit = false;
+            } else if(ch == '_' && previous_digit && i + 1 < length && chars[i + 1] >= '0' && chars[i + 1] <= '9') {
+                previous_digit = false;
+            } else {
+                break;
+            }
+            i++;
+        }
+        if(seen == 0)
+            throw new number_format_exception("big_decimal: not a number: " + text);
+        if(point < 0) point = count;
+
+        // the exponent: e or E, an optional sign, digits (kept below 10^17: anything larger is past every limit)
+        shift : _int64 = 0;
+        if(i < length) {
+            if(chars[i] != 'e' && chars[i] != 'E')
+                throw new number_format_exception("big_decimal: not a number: " + text);
+            i++;
+            exponent_negative := false;
+            if(i < length && (chars[i] == '-' || chars[i] == '+')) {
+                exponent_negative = chars[i] == '-';
+                i++;
+            }
+            if(i >= length)
+                throw new number_format_exception("big_decimal: not a number: " + text);
+            while(i < length) {
+                ch : _int64 = chars[i];
+                if(ch < '0' || ch > '9')
+                    throw new number_format_exception("big_decimal: not a number: " + text);
+                if(shift < 100000000000000000) shift = shift * 10 + (ch - '0');
+                i++;
+            }
+            if(exponent_negative) shift = 0 - shift;
+        }
+
+        // leading zeros do not count; the value is digits * 10^(shift - digits after the point)
+        first : _int64 = 0;
+        while(first < count && digits[first] == '0') first++;
+        if(first == count) return new big_decimal(big_integer.of(0), 0);
+
+        sign_width : _int64 = 0;
+        if(negative) sign_width = 1;
+        kept := new _int8[count - first + sign_width];
+        size : _int64 = 0;
+        if(negative) kept[size++] = '-';
+        for(k : _int64 = first; k < count; k++) {
+            kept[size++] = digits[k];
+        }
+        return checked(new big_integer(new string(kept)), shift - (count - point));
+    }
+
+    /** the whole number `value`, exactly: big_decimal.of(42) */
+    static def of(value: _int64): big_decimal {
+        if(value >= 0 - 9007199254740992 && value <= 9007199254740992) {
+            return new big_decimal(big_integer.of(value), 0);
+        }
+        return new big_decimal(new big_integer("" + value), 0);
+    }
+
+    /** the whole number `value`, exactly */
+    static def of(value: big_integer): big_decimal {
+        return new big_decimal(value, 0);
+    }
+
+    /**
+     * A native number by its SHORTEST text - the digits that print for it and read back as it: of(0.1) is 0.1,
+     * of(19.99) is 19.99, of(1e21) is 1e+21. (decimal.js does this with a JavaScript number.) For every binary digit
+     * the number holds use exactly(). Throws illegal_argument_exception for NaN and the infinities.
+     */
+    static def of(value: decimal): big_decimal {
+        if(value != value || value - value != 0)
+            throw new illegal_argument_exception("big_decimal: NaN and infinity are not numbers");
+        return of(number_to_string(value));
+    }
+
+    /**
+     * A native number EXACTLY, with every digit its binary value has: exactly(0.1) is
+     * 0.1000000000000000055511151231257827021181583404541015625, exactly(0.5) is 0.5. (Python's Decimal(0.1), Java's
+     * new BigDecimal(0.1).) Throws illegal_argument_exception for NaN and the infinities.
+     *
+     * How: a native number is m * 2^k with a whole m below 2^53. A whole number is doubled down to such an m; a
+     * fraction is doubled until it is whole (k steps, each exact), and m / 2^k = m * 5^k / 10^k.
+     */
+    static def exactly(value: decimal): big_decimal {
+        if(value != value || value - value != 0)
+            throw new illegal_argument_exception("big_decimal: NaN and infinity are not numbers");
+        if(value == 0) return of(0);
+
+        magnitude : decimal = value;
+        if(magnitude < 0) magnitude = 0 - magnitude;
+        result : big_integer;
+
+        if(floor(magnitude) == magnitude) {
+            twos : _int64 = 0;
+            while(magnitude > 9007199254740992) {
+                magnitude = magnitude / 2;          // exact: a whole number this large is even many times
+                twos++;
+            }
+            whole : _int64 = magnitude;
+            result = big_integer.of(whole) * big_integer.of(2).pow(twos);
+            if(value < 0) result = result.negate();
+            return new big_decimal(result, 0);
+        }
+
+        halvings : _int64 = 0;
+        while(floor(magnitude) != magnitude) {
+            magnitude = magnitude * 2;
+            halvings++;
+        }
+        whole : _int64 = magnitude;
+        result = big_integer.of(whole) * big_integer.of(5).pow(halvings);
+        if(value < 0) result = result.negate();
+        return new big_decimal(result, 0 - halvings);
+    }
+
+    /** decimal.js's limits on the exponent of the leading digit: above throws, below is 0 */
+    private static def checked(c: big_integer, e: _int64): big_decimal {
+        if(c.is_zero()) return new big_decimal(c, 0);
+        digits : _int64 = c.digit_count();
+        top : _int64 = e + digits - 1;
+        if(top > EXPONENT_LIMIT)
+            throw new overflow_exception("big_decimal: the exponent is beyond 9e15");
+        if(top < 0 - EXPONENT_LIMIT) return new big_decimal(big_integer.of(0), 0);
+        return new big_decimal(c, e);
+    }
+
+    // ------------------------------------------------------------------
+    // rounding (decimal.js's finalise)
+    // ------------------------------------------------------------------
+
+    /**
+     * c * 10^e without its last `drop` digits (drop >= 1), rounded by `mode`. `sticky` says that the exact value has
+     * more non-zero digits below c (a division or a square root that did not come out even).
+     */
+    private static def round_off(c: big_integer, e: _int64, drop: _int64, mode: rounding_mode, sticky: bool): big_decimal {
+        negative := c.is_negative();
+        magnitude := c.abs();
+        digits : _int64 = magnitude.digit_count();
+
+        kept : big_integer;
+        order : _int64 = 0;              // the dropped part against half a unit: -1 below, 0 exactly half, 1 above
+        nonzero := sticky;               // anything dropped at all
+        if(drop > digits) {
+            // all digits go, and they are below a tenth of the unit: less than half
+            kept = big_integer.of(0);
+            if(!magnitude.is_zero()) nonzero = true;
+            order = 0 - 1;
+        } else {
+            unit := ten_to(drop);
+            parts := magnitude.divide_and_remainder(unit);
+            kept = parts[0];
+            rest := parts[1];
+            if(!rest.is_zero()) nonzero = true;
+            order = (rest * 2).compare_to(unit);
+            if(order == 0 && sticky) order = 1;
+            if(rest.is_zero() && !sticky) order = 0 - 1;
+        }
+
+        away := false;
+        if(nonzero) {
+            if(mode == up) {
+                away = true;
+            } else if(mode == down) {
+                away = false;
+            } else if(mode == toward_ceiling) {
+                away = !negative;
+            } else if(mode == toward_floor) {
+                away = negative;
+            } else if(order > 0) {
+                away = true;
+            } else if(order == 0) {
+                if(mode == half_up) away = true;
+                else if(mode == half_down) away = false;
+                else if(mode == half_even) away = kept.is_odd();
+                else if(mode == half_ceiling) away = !negative;
+                else away = negative;     // half_floor
+            }
+        }
+
+        if(away) kept = kept + 1;
+        if(negative) kept = kept.negate();
+        return checked(kept, e + drop);
+    }
+
+    /** c * 10^e rounded to `digits` significant digits (decimal.js's finalise(x, sd, rm)) */
+    private static def finish(c: big_integer, e: _int64, digits: _int64, mode: rounding_mode, sticky: bool): big_decimal {
+        drop : _int64 = c.digit_count() - digits;
+        if(drop > 0 || sticky) {
+            if(drop < 1) drop = 1;      // (callers that pass sticky give more digits than asked for)
+            return round_off(c, e, drop, mode, sticky);
+        }
+        return checked(c, e);
+    }
+
+    private static def check_digits(digits: _int64, what: string) {
+        if(digits < 1 || digits > MAX_DIGITS)
+            throw new illegal_argument_exception("big_decimal: " + what + " must be 1 to 1000000000, not " + digits);
+    }
+
+    private static def check_places(places: _int64, what: string) {
+        if(places < 0 || places > MAX_DIGITS)
+            throw new illegal_argument_exception("big_decimal: " + what + " must be 0 to 1000000000, not " + places);
+    }
+
+    // ------------------------------------------------------------------
+    // arithmetic
+    // ------------------------------------------------------------------
+
+    /** the exponent of the leading digit (0 for zero): 123.4 -> 2, 0.05 -> -2 */
+    private def top(): _int64 {
+        if(coefficient.is_zero()) return 0;
+        digits : _int64 = coefficient.digit_count();
+        return exponent + digits - 1;
+    }
+
+    /**
+     * This + other rounded to `digits` significant digits by `mode`. The operators use big_decimal.precision and
+     * big_decimal.rounding; this form says them for one call.
+     */
+    def add(other: big_decimal, digits: _int64, mode: rounding_mode): big_decimal {
+        check_digits(digits, "digits");
+        if(other.coefficient.is_zero()) return finish(coefficient, exponent, digits, mode, false);
+        if(coefficient.is_zero()) return finish(other.coefficient, other.exponent, digits, mode, false);
+
+        a := coefficient;
+        ea : _int64 = exponent;
+        b := other.coefficient;
+        eb : _int64 = other.exponent;
+
+        // An operand that lies entirely below the rounding digit of the other only decides the rounding direction:
+        // it is replaced by a single 1 just below, which rounds the same (and saves lining up, say, 10^2000000000
+        // with 10^-5). decimal.js does the same with the first word of such an operand.
+        top_a : _int64 = ea + a.digit_count() - 1;
+        top_b : _int64 = eb + b.digit_count() - 1;
+        if(top_a > top_b) {
+            floor_a : _int64 = ea;
+            if(top_a - digits < floor_a) floor_a = top_a - digits;
+            if(top_b < floor_a - 3) {
+                if(b.is_negative()) b = big_integer.of(0 - 1);
+                else b = big_integer.of(1);
+                eb = floor_a - 3;
+            }
+        } else if(top_b > top_a) {
+            floor_b : _int64 = eb;
+            if(top_b - digits < floor_b) floor_b = top_b - digits;
+            if(top_a < floor_b - 3) {
+                if(a.is_negative()) a = big_integer.of(0 - 1);
+                else a = big_integer.of(1);
+                ea = floor_b - 3;
+            }
+        }
+
+        // line up the coefficients at the lower exponent
+        if(ea > eb) {
+            a = a * ten_to(ea - eb);
+            ea = eb;
+        } else if(eb > ea) {
+            b = b * ten_to(eb - ea);
+        }
+        return finish(a + b, ea, digits, mode, false);
+    }
+
+    /** this - other rounded to `digits` significant digits by `mode` */
+    def subtract(other: big_decimal, digits: _int64, mode: rounding_mode): big_decimal {
+        return add(other.negate(), digits, mode);
+    }
+
+    /** this * other rounded to `digits` significant digits by `mode` */
+    def multiply(other: big_decimal, digits: _int64, mode: rounding_mode): big_decimal {
+        check_digits(digits, "digits");
+        return finish(coefficient * other.coefficient, exponent + other.exponent, digits, mode, false);
+    }
+
+    /**
+     * this / other rounded to `digits` significant digits by `mode`: big_decimal.of(1).divide(big_decimal.of(3), 5,
+     * half_even) is 0.33333. Correctly rounded: the quotient is worked out to one digit more than asked, and the
+     * remainder tells whether anything follows. Throws division_by_zero_exception when other is 0.
+     */
+    def divide(other: big_decimal, digits: _int64, mode: rounding_mode): big_decimal {
+        check_digits(digits, "digits");
+        if(other.coefficient.is_zero())
+            throw new division_by_zero_exception("big_decimal: division by zero");
+        if(coefficient.is_zero()) return of(0);
+
+        a := coefficient.abs();
+        b := other.coefficient.abs();
+        // enough digits in a that the quotient has at least digits + 1 of them
+        a_digits : _int64 = a.digit_count();
+        b_digits : _int64 = b.digit_count();
+        shift : _int64 = digits + 1 + b_digits - a_digits;
+        if(shift < 0) shift = 0;
+        if(shift > 0) a = a * ten_to(shift);
+
+        parts := a.divide_and_remainder(b);
+        quotient := parts[0];
+        if(coefficient.is_negative() != other.coefficient.is_negative()) quotient = quotient.negate();
+        return finish(quotient, exponent - other.exponent - shift, digits, mode, !parts[1].is_zero());
+    }
+
+    /** divide(other, digits, mode) by a whole number: total.divide(7, 10, half_even) */
+    def divide(other: _int64, digits: _int64, mode: rounding_mode): big_decimal {
+        return divide(of(other), digits, mode);
+    }
+
+    /**
+     * The square root, rounded to big_decimal.precision significant digits by big_decimal.rounding (correctly
+     * rounded, as in decimal.js). Throws arithmetic_exception for a negative number.
+     */
+    def sqrt(): big_decimal {
+        return sqrt(precision, rounding);
+    }
+
+    /** the square root rounded to `digits` significant digits by `mode` */
+    def sqrt(digits: _int64, mode: rounding_mode): big_decimal {
+        check_digits(digits, "digits");
+        if(coefficient.is_negative())
+            throw new arithmetic_exception("big_decimal: square root of a negative number");
+        if(coefficient.is_zero()) return of(0);
+
+        // value = c * 10^e with e even and c long enough for a root of at least digits + 1 digits
+        c := coefficient;
+        e : _int64 = exponent;
+        if(e % 2 != 0) {
+            c = c * 10;
+            e--;
+        }
+        c_digits : _int64 = c.digit_count();
+        shift : _int64 = 2 * (digits + 1) - c_digits;
+        if(shift < 0) shift = 0;
+        if(shift % 2 != 0) shift++;
+        if(shift > 0) {
+            c = c * ten_to(shift);
+            e -= shift;
+        }
+
+        root := c.sqrt();
+        return finish(root, e / 2, digits, mode, root * root != c);
+    }
+
+    /**
+     * This number to a whole power, rounded to big_decimal.precision digits by big_decimal.rounding:
+     * big_decimal.of("1.1").pow(2) is 1.21; pow(0) is 1; a negative power is 1 / this^-n. Throws
+     * division_by_zero_exception for 0 to a negative power.
+     */
+    def pow(power: _int64): big_decimal {
+        return pow(power, precision, rounding);
+    }
+
+    /**
+     * This number to a whole power, rounded to `digits` significant digits by `mode`.
+     *
+     * The same as decimal.js, digit for digit: exponentiation by squaring in which every product is cut to
+     * digits + 28 or so digits (decimal.js's ceil(digits / 7 + 4) words of 7 digits), so a power of thousands of
+     * digits costs no more than one of the digits asked for. When something was cut and the last word kept is all
+     * zeros, that word gets a 1, so the final rounding still sees that digits were lost.
+     */
+    def pow(power: _int64, digits: _int64, mode: rounding_mode): big_decimal {
+        check_digits(digits, "digits");
+        if(power == 0) return of(1);
+        if(coefficient.is_zero()) {
+            if(power < 0)
+                throw new division_by_zero_exception("big_decimal: 0 to a negative power");
+            return of(0);
+        }
+        if(coefficient == big_integer.of(1) && exponent == 0) return self;
+        if(power == 1) return finish(coefficient, exponent, digits, mode, false);
+
+        remaining : _int64 = power;
+        if(remaining < 0) remaining = 0 - remaining;
+        words : _int64 = (digits + 4 * WORD_DIGITS + WORD_DIGITS - 1) / WORD_DIGITS;      // ceil(digits / 7 + 4)
+
+        rc := big_integer.of(1);
+        re : _int64 = 0;
+        xc := coefficient;
+        xe : _int64 = exponent;
+        truncated := false;
+        last_cut := false;
+        while(true) {
+            if((remaining & 1) == 1) {
+                rc = rc * xc;
+                re = re + xe;
+                cut := cut_to_words(rc, re, words);
+                last_cut = cut.truncated;
+                if(last_cut) truncated = true;
+                rc = cut.c;
+                re = cut.e;
+            }
+            remaining = remaining >> 1;
+            if(remaining == 0) {
+                if(truncated && last_cut && (rc.abs() % ten_to(WORD_DIGITS)).is_zero()) {
+                    if(rc.is_negative()) rc = rc - 1;
+                    else rc = rc + 1;
+                }
+                break;
+            }
+            xc = xc * xc;
+            xe = xe + xe;
+            squared := cut_to_words(xc, xe, words);
+            xc = squared.c;
+            xe = squared.e;
+        }
+
+        if(power < 0) return of(1).divide(new big_decimal(rc, re), digits, mode);
+        return finish(rc, re, digits, mode, false);
+    }
+
+    /** c * 10^e cut (toward zero) to `words` of decimal.js's 7-digit words, which start at multiples of 10^7 */
+    private static def cut_to_words(c: big_integer, e: _int64, words: _int64): big_decimal_cut {
+        digits : _int64 = c.digit_count();
+        top : _int64 = e + digits - 1;
+        first : _int64 = ((top % WORD_DIGITS) + WORD_DIGITS) % WORD_DIGITS + 1;     // digits in the first word
+        keep : _int64 = first + (words - 1) * WORD_DIGITS;
+        if(digits <= keep) return new big_decimal_cut(c, e, false);
+
+        drop : _int64 = digits - keep;
+        parts := c.abs().divide_and_remainder(ten_to(drop));
+        kept := parts[0];
+        if(c.is_negative()) kept = kept.negate();
+        return new big_decimal_cut(kept, e + drop, !parts[1].is_zero());
+    }
+
+    /** the number with the opposite sign (not rounded) */
+    def negate(): big_decimal {
+        return new big_decimal(coefficient.negate(), exponent);
+    }
+
+    /** the number without its sign (not rounded) */
+    def abs(): big_decimal {
+        return new big_decimal(coefficient.abs(), exponent);
+    }
+
+    /** this + other, to big_decimal.precision significant digits by big_decimal.rounding */
+    def operator+(other: big_decimal): big_decimal { return add(other, precision, rounding); }
+
+    /** this + a whole number */
+    def operator+(value: _int64): big_decimal { return add(of(value), precision, rounding); }
+
+    /** this + a native number, taken by its shortest text (+ 0.1 adds exactly 0.1) */
+    def operator+(value: decimal): big_decimal { return add(of(value), precision, rounding); }
+
+    /** this - other, to big_decimal.precision significant digits by big_decimal.rounding */
+    def operator-(other: big_decimal): big_decimal { return add(other.negate(), precision, rounding); }
+
+    /** this - a whole number */
+    def operator-(value: _int64): big_decimal { return add(of(value).negate(), precision, rounding); }
+
+    /** this - a native number, taken by its shortest text */
+    def operator-(value: decimal): big_decimal { return add(of(value).negate(), precision, rounding); }
+
+    /** the number with the opposite sign */
+    def operator-(): big_decimal { return negate(); }
+
+    /** this * other, to big_decimal.precision significant digits by big_decimal.rounding */
+    def operator*(other: big_decimal): big_decimal { return multiply(other, precision, rounding); }
+
+    /** this * a whole number: price * 3 */
+    def operator*(value: _int64): big_decimal { return multiply(of(value), precision, rounding); }
+
+    /** this * a native number, taken by its shortest text: price * 1.2 multiplies by exactly 1.2 */
+    def operator*(value: decimal): big_decimal { return multiply(of(value), precision, rounding); }
+
+    /** this / other, to big_decimal.precision significant digits by big_decimal.rounding; / 0 throws division_by_zero_exception */
+    def operator/(other: big_decimal): big_decimal { return divide(other, precision, rounding); }
+
+    /** this / a whole number */
+    def operator/(value: _int64): big_decimal { return divide(of(value), precision, rounding); }
+
+    /** this / a native number, taken by its shortest text */
+    def operator/(value: decimal): big_decimal { return divide(of(value), precision, rounding); }
+
+    // ------------------------------------------------------------------
+    // rounding to places and digits
+    // ------------------------------------------------------------------
+
+    /** rounded to `places` digits after the decimal point by big_decimal.rounding: of("2.345").round_to_places(2) is 2.35 */
+    def round_to_places(places: _int64): big_decimal {
+        return round_to_places(places, rounding);
+    }
+
+    /**
+     * Rounded to `places` digits after the decimal point by `mode`: of("2.345").round_to_places(2, half_even) is 2.34,
+     * of("-2.5").round_to_places(0, toward_floor) is -3. (decimal.js: toDecimalPlaces / toDP; round, ceil, floor and trunc
+     * are round_to_places(0, mode).) Throws illegal_argument_exception unless 0 <= places <= 1000000000.
+     */
+    def round_to_places(places: _int64, mode: rounding_mode): big_decimal {
+        check_places(places, "places");
+        drop : _int64 = (0 - places) - exponent;
+        if(drop <= 0 || coefficient.is_zero()) return self;
+        return round_off(coefficient, exponent, drop, mode, false);
+    }
+
+    /** rounded to `digits` significant digits by big_decimal.rounding: of("123.456").round_to_digits(4) is 123.5 */
+    def round_to_digits(digits: _int64): big_decimal {
+        return round_to_digits(digits, rounding);
+    }
+
+    /**
+     * Rounded to `digits` significant digits by `mode`: of("123.456").round_to_digits(2, down) is 120 (1.2e+2).
+     * Throws illegal_argument_exception unless 1 <= digits <= 1000000000.
+     */
+    def round_to_digits(digits: _int64, mode: rounding_mode): big_decimal {
+        check_digits(digits, "digits");
+        return finish(coefficient, exponent, digits, mode, false);
+    }
+
+    // ------------------------------------------------------------------
+    // text
+    // ------------------------------------------------------------------
+
+    private static def zero_text(): _int8[] {
+        text := new _int8[1];
+        text[0] = '0';
+        return text;
+    }
+
+    /** the digits of |coefficient| without trailing zeros, and the exponent of the leading digit */
+    private def plain_digits(): big_decimal_digits {
+        if(coefficient.is_zero()) return new big_decimal_digits(zero_text(), 1, 0);
+        text := coefficient.abs().to_string()!!.get_elements()!!;
+        length : _int64 = sizeof(text);
+        used : _int64 = length;
+        while(used > 1 && text[used - 1] == '0') used--;
+        return new big_decimal_digits(text, used, exponent + length - 1);
+    }
+
+    /** `count` zeros */
+    private static def zeros_into(out: _int8[], at: _int64, count: _int64): _int64 {
+        for(i : _int64 = 0; i < count; i++) {
+            out[at + i] = '0';
+        }
+        return at + count;
+    }
+
+    /**
+     * digits d (d.used of them, the first at 10^d.top) in normal notation, with at least `places` digits after the
+     * point (decimal.js's finiteToString(x, false, sd)); no sign
+     */
+    private static def write_plain(d: big_decimal_digits, places: _int64): string {
+        top : _int64 = d.top;
+        used : _int64 = d.used;
+        // digits after the point that the number has, and that are wanted
+        after : _int64 = used - 1 - top;
+        if(after < 0) after = 0;
+        if(places > after) after = places;
+        before : _int64 = top + 1;                  // digits before the point
+        if(before < 1) before = 1;
+
+        size : _int64 = before + after;
+        if(after > 0) size++;
+        out := new _int8[size];
+        at : _int64 = 0;
+        // the digit at the power p (top down to -after)
+        for(p : _int64 = before - 1; p >= 0 - after; p--) {
+            index : _int64 = top - p;
+            digit : _int64 = '0';
+            if(index >= 0 && index < used) digit = d.text[index];
+            out[at++] = digit;
+            if(p == 0 && after > 0) out[at++] = '.';
+        }
+        return new string(out);
+    }
+
+    /** decimal.js's finiteToString(x, true, sd): d[.ddd]e+n with at least `significant` digits; no sign */
+    private static def write_exponential(d: big_decimal_digits, significant: _int64): string {
+        shown : _int64 = d.used;
+        if(significant > shown) shown = significant;
+        power := "" + d.top;
+        if(d.top >= 0) power = "+" + power;
+        size : _int64 = shown + 1 + power.size();
+        if(shown > 1) size++;
+        out := new _int8[size];
+        at : _int64 = 0;
+        out[at++] = d.text[0];
+        if(shown > 1) {
+            out[at++] = '.';
+            for(i : _int64 = 1; i < shown; i++) {
+                if(i < d.used) out[at++] = d.text[i];
+                else out[at++] = '0';
+            }
+        }
+        out[at++] = 'e';
+        power_text := power.get_elements()!!;
+        for(i : _int64 = 0; i < sizeof(power_text); i++) {
+            out[at++] = power_text[i];
+        }
+        return new string(out);
+    }
+
+    private def signed(text: string, negative: bool): string {
+        if(negative) return "-" + text;
+        return text;
+    }
+
+    /**
+     * The number as text, the way decimal.js writes it: normal notation ("1234.5", "0.000123") unless the leading
+     * digit is at 10^-7 or below or at 10^21 or above, then exponential ("1.5e-7", "1e+21"). No trailing zeros, no
+     * negative zero.
+     */
+    override def to_string(): string? {
+        d := plain_digits();
+        if(d.top <= 0 - 7 || d.top >= 21) return signed(write_exponential(d, 0), coefficient.is_negative());
+        return signed(write_plain(d, 0), coefficient.is_negative());
+    }
+
+    /** every digit in normal notation, never an exponent: of("1e+25").to_fixed() is "10000000000000000000000000" */
+    def to_fixed(): string {
+        return signed(write_plain(plain_digits(), 0), coefficient.is_negative());
+    }
+
+    /** exactly `places` digits after the point, rounded by big_decimal.rounding: of("2.5").to_fixed(2) is "2.50" */
+    def to_fixed(places: _int64): string {
+        return to_fixed(places, rounding);
+    }
+
+    /**
+     * Exactly `places` digits after the point, rounded by `mode`, never an exponent: of("1.005").to_fixed(2, down) is
+     * "1.00". A negative number that rounds to zero keeps its sign, as in decimal.js and JavaScript:
+     * of("-0.001").to_fixed(2) is "-0.00".
+     */
+    def to_fixed(places: _int64, mode: rounding_mode): string {
+        rounded := round_to_places(places, mode);
+        return signed(write_plain(rounded.plain_digits(), places), coefficient.is_negative());
+    }
+
+    /** every digit in exponential notation: of("1234.5").to_exponential() is "1.2345e+3" */
+    def to_exponential(): string {
+        return signed(write_exponential(plain_digits(), 0), coefficient.is_negative());
+    }
+
+    /** `places` digits after the point of the exponential form, rounded by big_decimal.rounding */
+    def to_exponential(places: _int64): string {
+        return to_exponential(places, rounding);
+    }
+
+    /** `places` digits after the point of the exponential form, rounded by `mode`: of("1234.5").to_exponential(1, down) is "1.2e+3" */
+    def to_exponential(places: _int64, mode: rounding_mode): string {
+        check_places(places, "places");
+        rounded := finish(coefficient, exponent, places + 1, mode, false);
+        return signed(write_exponential(rounded.plain_digits(), places + 1), rounded.coefficient.is_negative());
+    }
+
+    /**
+     * The nearest native number (correctly rounded from all the digits). Beyond about 1.8e308 it is an infinity,
+     * below about 5e-324 it is 0, as in decimal.js's toNumber.
+     */
+    def to_decimal(): decimal {
+        return strtod(to_exponential()).value;
+    }
+
+    /** the whole part, rounded toward zero: of("-7.9").to_big_integer() is -7 (round_to_places(0, mode) first for another rounding) */
+    def to_big_integer(): big_integer {
+        if(exponent >= 0) return coefficient * ten_to(exponent);
+        if(0 - exponent > coefficient.digit_count()) return big_integer.of(0);
+        return coefficient / ten_to(0 - exponent);
+    }
+
+    // ------------------------------------------------------------------
+    // comparison and questions
+    // ------------------------------------------------------------------
+
+    /** -1 when this < other, 0 when they are equal in value (1.50 and 1.5 are), 1 when this > other */
+    def compare_to(other: big_decimal): _int64 {
+        sign_a : _int64 = sign();
+        sign_b : _int64 = other.sign();
+        if(sign_a != sign_b) {
+            if(sign_a < sign_b) return 0 - 1;
+            return 1;
+        }
+        if(sign_a == 0) return 0;
+
+        // same sign: the leading digits' places first, then the digits lined up
+        top_a : _int64 = top();
+        top_b : _int64 = other.top();
+        order : _int64 = 0;
+        if(top_a != top_b) {
+            if(top_a < top_b) order = 0 - 1;
+            else order = 1;
+        } else {
+            a := coefficient.abs();
+            b := other.coefficient.abs();
+            if(exponent > other.exponent) a = a * ten_to(exponent - other.exponent);
+            else if(other.exponent > exponent) b = b * ten_to(other.exponent - exponent);
+            order = a.compare_to(b);
+        }
+        if(sign_a < 0) return 0 - order;
+        return order;
+    }
+
+    /** true when both have the same value (1.50 == 1.5) */
+    def operator==(other: big_decimal): bool { return compare_to(other) == 0; }
+
+    /** true when the values differ */
+    def operator!=(other: big_decimal): bool { return compare_to(other) != 0; }
+
+    /** true when this is smaller than other */
+    def operator<(other: big_decimal): bool { return compare_to(other) < 0; }
+
+    /** true when this is larger than other */
+    def operator>(other: big_decimal): bool { return compare_to(other) > 0; }
+
+    /** true when this is smaller than or equal to other */
+    def operator<=(other: big_decimal): bool { return compare_to(other) <= 0; }
+
+    /** true when this is larger than or equal to other */
+    def operator>=(other: big_decimal): bool { return compare_to(other) >= 0; }
+
+    /** -1, 0 or 1: the sign of the number */
+    def sign(): _int64 {
+        if(coefficient.is_zero()) return 0;
+        if(coefficient.is_negative()) return 0 - 1;
+        return 1;
+    }
+
+    /** true when the number is 0 */
+    def is_zero(): bool { return coefficient.is_zero(); }
+
+    /** true when the number is below 0 */
+    def is_negative(): bool { return coefficient.is_negative(); }
+
+    /** true when the number has no fraction: 4e4 and 12.000 are whole, 0.5 is not */
+    def is_whole(): bool {
+        if(exponent >= 0 || coefficient.is_zero()) return true;
+        if(0 - exponent > coefficient.digit_count()) return false;
+        return (coefficient % ten_to(0 - exponent)).is_zero();
+    }
+
+    /** equal numbers (1.50 and 1.5 too) have equal hash codes: made from the digits without trailing zeros and the place of the first */
+    override def hash_code(): _int64 {
+        d := plain_digits();
+        result : _int64 = 17;
+        if(coefficient.is_negative()) result = 18;
+        for(i : _int64 = 0; i < d.used; i++) {
+            result = (result * 31 + d.text[i]) % 2147483647;
+        }
+        place : _int64 = ((d.top % 2147483647) + 2147483647) % 2147483647;
+        return (result * 31 + place) % 2147483647;
+    }
+}
+
+/** internal to big_decimal: a coefficient and exponent after pow's cutting, and whether digits were lost */
+class big_decimal_cut {
+    c : big_integer;
+    e : _int64;
+    truncated : bool;
+
+    big_decimal_cut(c: big_integer, e: _int64, truncated: bool) {
+        self->c = c;
+        self->e = e;
+        self->truncated = truncated;
+    }
+}
+
+/** internal to big_decimal: the digits of a number (the first `used` of `text`), the leading one at 10^top */
+class big_decimal_digits {
+    text : _int8[];
+    used : _int64;
+    top : _int64;
+
+    big_decimal_digits(text: _int8[], used: _int64, top: _int64) {
+        self->text = text;
+        self->used = used;
+        self->top = top;
+    }
+}
