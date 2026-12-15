@@ -7,7 +7,7 @@ import ( std.io, std.io.coroutines )
  * `fibers`. The pool is pinned to 4 workers (each has an idle fiber the listing counts), so the tests see 30 fibers on
  * every machine. LINE NUMBERS ARE IN THE TESTS: sdb_tests.sharp names lines 13, 26, 37 and 40 - do not shift them.
  */
-counter : _int64 = 0;
+counter : _int64 = 0; napping : atomic_int = new atomic_int();     // (napping: the sleepers that started; main waits for all 25)
 
 def work(n: _int64) : _int64 {
     doubled : _int64 = n * 2;
@@ -22,7 +22,7 @@ def worker(args: object[]) : int {
     return 0;
 }
 
-def nap(time: _int64) {
+def nap(time: _int64) { napping.increment();
     delay(time);
 }
 
@@ -36,7 +36,7 @@ def main() {
     helper.start();
     helper.join();
 
-    yield();
+    while(napping.read() < 25) { yield(); }     // (every sleeper inside nap at line 40, however slow the machine: one yield was not always enough)
     println("counter " + counter);
     for(i : _int64 = 0; i < sleepers.size(); i++) { sleepers.at(i).join(); }
     println("all awake");
