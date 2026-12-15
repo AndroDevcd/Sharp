@@ -1,0 +1,33 @@
+mod app;
+
+import ( std.testing )
+
+class printer {
+    printer() { println("warming up the printer"); }
+
+    def print(page: string) : bool {
+        println("printing $page");
+        return true;
+    }
+}
+
+def report(out: printer) : string {
+    if(out.print("sales")) { return "printed"; }
+    return "out of paper";
+}
+
+tests "report" {
+    test "the page is printed" {
+        out := mock<printer>();
+        given { out.print("sales"); }.returns(true);
+
+        expect(report(out)).should_be("printed");
+    }
+
+    test "the printer is out of paper" {
+        out := mock<printer>();             // print(...) answers false until told otherwise
+
+        expect(report(out)).should_be("out of paper");
+        verify { out.print("sales"); }.once();
+    }
+}

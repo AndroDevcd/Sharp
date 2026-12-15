@@ -1,0 +1,28 @@
+mod app;
+
+class basket {
+    private items : list<string> = new list<string>();
+
+    def add(item: string) { items.add(item); }
+    def count() : _int64 { return items.size(); }
+
+    def describe() : string {
+        line := "";
+        foreach(item in items) {
+            if(line != "") { line = line + ", "; }
+            line = line + item;
+        }
+        return line;
+    }
+}
+
+def main(args: string[]) {
+    b := basket();
+    b.add("milk");
+    b.add("bread");
+    foreach(extra in args) {
+        b.add(extra);
+    }
+
+    println("${b.count()} items: ${b.describe()}");
+}

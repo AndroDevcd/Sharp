@@ -1,0 +1,46 @@
+mod app;
+
+class car {
+    plate : string = "";
+    wheels : _int64 = 4;
+
+    def describe() : string { return "$plate on $wheels wheels"; }
+}
+
+def find_car(cars: dictionary<string, car>, plate: string) : car? {
+    if(cars.contains_key(plate)) { return cars[plate]; }
+    return null;
+}
+
+def main() {
+    // a dictionary: keys and values in braces, read and written with [ ]
+    prices := { "wash": 12, "polish": 30 };
+    prices["wax"] = 18;
+    foreach(service in prices.keys()) {
+        println(service + " costs " + prices[service]);
+    }
+
+    // apply: the block runs inside the object, so its fields need nothing in front
+    van := apply(new car()) {
+        plate = "VAN 1";
+        wheels = 6;
+    };
+
+    cars := new dictionary<string, car>();
+    cars[van.plate] = van;
+
+    // with: the block runs when the value is there, the else block when it is null
+    with(find_car(cars, "VAN 1")) as found {
+        println("found: " + found.describe());
+    } else {
+        println("no such car");
+    }
+    with(find_car(cars, "BIKE 9")) as found {
+        println("found: " + found.describe());
+    } else {
+        println("no such car");
+    }
+
+    // two whole numbers divide to a whole number; a fraction needs a decimal
+    println("7 / 2 is " + (7 / 2) + ", 7 / 2.0 is " + (7 / 2.0));
+}

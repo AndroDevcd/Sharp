@@ -1,0 +1,30 @@
+mod bakery;
+
+def knead(turns: _int64) : _int64 {
+    sum : _int64 = 0;
+    for(i : _int64 = 0; i < turns; i++) {
+        sum += i;
+    }
+    return sum;
+}
+
+def label(loaf: _int64) : string {
+    return "loaf " + loaf;
+}
+
+def bake(loaves: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < loaves; i++) {
+        total += knead(250);
+        total += label(i).size();
+    }
+    return total;
+}
+
+def main() {
+    total : _int64 = 0;
+    for(day : _int64 = 0; day < 3; day++) {
+        total += bake(100);
+    }
+    println("baked $total");
+}

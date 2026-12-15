@@ -44,11 +44,10 @@ sdb [options]                                       the program that sdb.json na
 
 The VM's own options (`-mem`, `-stack`, `-istack`, `-maxlmt`, `-gclog`, `-gcstress`) may be given too.
 
-Two runs have no prompt at all: [code coverage](#code-coverage-which-lines-ran) and
-[where the time goes](#where-the-time-goes-the-profile). They are started with `sharpc -coverage` and
-`sharpc -profile`, and `sharpc --h` is where their options are listed; `sdb -h` is about debugging.
+Two runs have no prompt at all: [code coverage](#code-coverage-which-lines-ran), which `sharpc -coverage` starts, and
+[the instruction profile](#where-the-time-goes-the-profile), `sdb -profile`. `sdb -h` is about debugging.
 
-`sdb -V` says which VM it is: `sdb 0.3.3 (sharp 4.0.21r19)`. A program is loaded by the VM inside
+`sdb -V` says its version and which VM it is. A program is loaded by the VM inside
 sdb, so sdb and the compiler that built the program must be of the same release.
 
 ## The two views
@@ -387,75 +386,33 @@ The code is `debugger/coverage`; `debugger/tests/run.sh` (step 4) tests it on
 
 ## Where the time goes: the profile
 
-A profile run has no prompt either: the program runs from start to end, and at the end sdb says
-which functions and lines it spent its time and its instructions in.
+For where a program spends its time, use the compiler: `sharpc -profile` builds a program that times itself at full
+speed, with the machine-code compiler, and prints a table when it ends ([Getting Started](../../GETTING_STARTED.md),
+"Coverage and the profiler"). That is the profile to look at first.
+
+sdb has a second one, for a closer look: `sdb -profile program` runs a program that is already built (no special
+build) under the interpreter, from start to end, and says which functions and lines it spent its time and its
+**instructions** in.
 
 ```
-sharpc -P shop -profile                               build, run, report
-sharpc -P shop -tests -profile                        the same for the project's tests
-sharpc shop.sharp -o shop -profile                    the same for single files
-sharpc ... -profile -profile-out <folder>             where the report goes
-sharpc ... -profile -args "orders.json 100000"        the program's own arguments, in one text
+sdb -profile shop                                     run, then report
+sdb -profile -profile-out <folder> shop               where the report goes
 ```
 
-`sharpc -profile` builds as always and then starts `sdb -profile [-profile-out <folder>]
-[-profile-root <folder>] program`, which also works alone on a program that is already built. No
-special build is needed.
+- **Calls** are counted with who made them: the report holds the whole call tree.
+- **Own time** is the time a function ran itself; **with calls** adds everything it called.
+- **Waiting** is kept apart from running: a coroutine on no thread, a thread asleep or waiting. It goes to the
+  function that waited. C and C++ the program calls is not waiting: that time is the caller's.
+- **Instructions** are exact, for each function and each line. They are what the program does on any VM; the
+  times are the interpreter's, with the measuring in them, so compare rows of one report with each other, not with
+  a run under `sharp`.
 
-What it prints, after the program's own output:
+The report folder holds `index.html` (a table of the functions to sort and search, the call tree, a flame graph,
+the busiest lines), `callgrind.out` (KCachegrind / QCachegrind, `callgrind_annotate`) and `stacks.folded`
+(speedscope, `flamegraph.pl`, inferno). The exit code is the program's own.
 
-```
-profile: ran 3.28 ms, waited 436.67 ms (the run lasted 108.69 ms); 135,023 instructions, 2,321 calls
-      own time           with calls     waiting         calls     instructions   function
-     649.18 us  19.7%     649.18 us        0 ns           300          100,800   bakery#knead
-     513.66 us  15.6%     634.59 us    90.29 ms             3               96   std.io.coroutines#delay
-     ...
-report: build/profile/index.html   (for other tools: callgrind.out, stacks.folded)
-```
-
-- **Calls** are counted when a function is entered, with who called it: the report holds the whole
-  call tree, and a function called from two places is two places in it.
-- **Own time** is the time a function ran itself; **with calls** adds everything it called. A
-  function that calls itself is not counted once per level.
-- **Waiting** is kept apart from running: the time a coroutine was on no thread (a `delay`, waiting
-  for a channel or a lock, ready with no thread free) and the time a thread slept or waited (a
-  thread's sleep, a join, a key, a stop for the collector). It goes to the function that waited.
-  Waiting is added up over everything that waits: a thousand coroutines that each wait a second
-  waited a thousand seconds. C and C++ the program calls is not waiting: that time is the caller's.
-- **Instructions** are exact, for each function and each line, without counting each one. sdb looks
-  only where a function is entered or left and where a jump is taken; between two such places the
-  program runs straight on, so every instruction from the last place to this one ran once.
-- **The time is the interpreter's**, with the measuring in it: a function called a million times
-  carries a million readings of the clock. Compare the rows of one report with each other, not with
-  a run under `sharp`. Calls and instructions are what the program does on any VM.
-
-The report folder (`profile`, in a project `build/profile`):
-
-- `index.html`: one page with everything in it.
-  - **Functions**: a table to sort by any column and to search. A click on a function shows who
-    calls it, what it calls, and its source with the instructions run on each line.
-  - **Call tree**: who called whom, the heaviest path opened.
-  - **Flame graph**: every function as a box as wide as its share, what it called under it. A
-    click looks closer.
-  - **Lines**: the lines that ran the most instructions.
-  - The tree and the flame graph show time running, time waiting or instructions.
-  - Every function that ran is there, the library's and the C and C++ ones the program calls
-    too: time in a library function is often about how it is used. "Fold library functions into
-    their callers" puts their time on the function of the program that called them instead.
-- `callgrind.out`: the Callgrind format, with three costs (instructions, nanoseconds running,
-  nanoseconds waiting). KCachegrind / QCachegrind and `callgrind_annotate` read it.
-- `stacks.folded`: collapsed stacks (`main;load;parse 81234`, weighed in nanoseconds running).
-  A function that calls itself is one frame however deep it goes, and a stack ends at 500 frames.
-  [speedscope.app](https://www.speedscope.app), `flamegraph.pl` and inferno read it.
-
-The exit code is the program's own.
-
-Not there yet: time per line (it is measured per function), the time of the machine-code compiler's
-code (sdb has none), and a view in the CLion plugin.
-
-The code is `debugger/profile`; `debugger/tests/run.sh` (step 5) tests it on
-`debugger/tests/programs/profile`. In that test sdb also counts every instruction one by one
-(`sdb -profile-check`) and the two counts must be the same.
+The code is `debugger/profile`; sdb's own tests check it, including that the instructions it counts are the ones
+that ran.
 
 ## Driving sdb from an editor: the machine mode
 

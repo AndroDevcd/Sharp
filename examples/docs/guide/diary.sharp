@@ -1,0 +1,26 @@
+mod app;
+
+import ( std.testing, std.io, std.time )
+
+// the program: it reads the clock and writes a file
+def write_diary(words: string) {
+    new file("diary.txt").append_line("${date_time.now().year()}: $words");
+}
+
+tests "diary" {
+    test "a line starts with the year" {
+        files := test_files();                  // every file lives in memory
+        test_time(1764547200000);               // the time stands still: 1 December 2025
+
+        write_diary("first snow");
+
+        expect(files.text("diary.txt")).should_be("2025: first snow\n");
+    }
+
+    test "a full disk" {
+        files := test_files();
+        files.fail_writes();
+
+        expect_throws<io_exception>() { write_diary("lost"); };
+    }
+}

@@ -1,0 +1,44 @@
+mod app;
+
+import ( std.reflect )
+
+annotation ignore on field
+annotation column(name: string = "", optional: bool = false) on field
+
+class user {
+    @column("user_name")
+    name : string = "ann";
+
+    @column(optional: true)
+    nickname : string = "";
+
+    @ignore
+    session : string = "s-1";
+
+    @deprecated("use the field `name`")
+    def display_name() : string { return name; }
+}
+
+def main() {
+    someone := new user();
+    shape := reflect.of<user>();
+
+    // read them back: what to call each field, and what to leave out
+    foreach(field in shape.fields()) {
+        if(field.has<ignore>()) { continue; }
+        label := field.name;
+        with(field.find<column>()) as how {
+            if(how.name != "") { label = how.name; }
+            if(how.optional) { label = label + " (optional)"; }
+        }
+        println(label + " = \"" + field.text(someone) + "\"");
+    }
+
+    // change them while the program runs
+    session := shape.field("session")!!;
+    session.remove<ignore>();
+    session.annotate(new column("sid", false));
+    println("session is now written as " + session.find<column>()?.name);
+
+    println(someone.display_name());
+}
