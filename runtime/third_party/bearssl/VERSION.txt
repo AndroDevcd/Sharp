@@ -9,8 +9,8 @@ What is here: the headers of inc/ (bearssl*.h), src/inner.h and src/config.h, an
 (the closure of what runtime/interrupts/native/area_tls.cpp calls), all in ONE folder: the build compiles the .c files of a folder
 of runtime/third_party with `-Iruntime/third_party` only, and the files include "inner.h" and "bearssl.h" from their own folder.
 No upstream file is changed. (Not taken: the client, the X.509 validation, PEM, the tests, the samples, the T0 compiler.)
-Parts that need an option of the compiler to be used (AES-NI, PCLMUL, POWER8, RDRAND) are in their portable form: BearSSL selects at
-run time, and without BR_ENABLE_INTRINSICS in the file they are stubs. Everything that touches secrets is constant-time (aes_ct64,
+Parts that need an option of the compiler to be used (AES-NI, PCLMUL, POWER8, RDRAND) are used when the CPU has them: BearSSL selects at
+run time, and the files that need an intrinsic (aes_x86ni*.c and the like) define BR_ENABLE_INTRINSICS themselves. Everything that touches secrets is constant-time (aes_ct64,
 ghash_ctmul64, chacha20_ct, poly1305_ctmul, the i31/i62 big integers).
 TLS 1.2 is the newest version it speaks (no TLS 1.3); session resumption is not used by Sharp.
 

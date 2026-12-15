@@ -34,10 +34,9 @@ import ( std.io, std.net )
  *    pattern, counts the request in flight, times the handler, and records what it answered - also when it THROWS (an http_error is the
  *    status it carries, anything else 500). This is exact, and it is the way to use.
  *  - `attach(server, patterns)` uses the server's before and after hooks, for routes already written. A hook cannot know the route, so
- *    it is matched against the `patterns` you list; and the server does NOT run the after hooks of a request whose handler threw (that
- *    includes the 404 and 405 the server gives itself, and every http_error): such a request is recorded when the NEXT request on the
- *    same worker begins - as 404 when no pattern fits it, else as 500, whatever status it really had - and stays "in flight" until
- *    then. Use `instrument` where the status of errors must be right.
+ *    it is matched against the `patterns` you list. The server runs the after hooks also for a request whose handler threw, with the
+ *    answer it made of the error (an http_error its status, anything else 500), so those are counted at once. Not counted: the answers
+ *    the server gives before any hook (a 503 when it is too busy, a 400 for a request it cannot read).
  *
  * Counting costs an atomic add or two and a lookup in a table that is read without a lock; see series_set.
  */
@@ -200,8 +199,8 @@ class http_metrics {
     private def began_request(call: http_exchange) {
         left : request_timing? = own_entry();
         if(left != null && !left!!.finished) {
-            // the request this worker answered before threw: the server skipped its after hooks. What it answered is not known here: a path no
-            // route fits was answered 404 (or 405), anything else is counted as the 500 it most likely was
+            // a safety net: the request this worker answered before never reached the after hooks (the server runs them after a throw too,
+            // so this should not happen). What it answered is not known here: no route fits is counted 404, anything else 500
             finish(left!!.method, left!!.route, left!!.route == "unmatched" ? 404 : 500, left!!.began, 0);
             left!!.finished = true;
         }

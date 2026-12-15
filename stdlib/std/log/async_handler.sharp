@@ -6,7 +6,7 @@ import ( std.io )
  * A HANDLER THAT NEVER MAKES THE CALLER WAIT: records are put in a queue and a thread of its own writes them with
  * the handler behind it, in the order they were queued.
  *
- *      sink := new rotating_writer("app.log", 10000000, 5);
+ *      sink := new rotating_writer("app.log").by_size(10000000, 5);
  *      fast := new async_handler(new json_handler(sink), 10000);        // a queue of 10000 records
  *      l := new slog(fast);
  *      ...
