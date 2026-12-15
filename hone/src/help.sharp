@@ -107,7 +107,7 @@ class hone_help {
             .example("hone update androdevcd/yaml", "one of them"));
         packages.add(new help_command("packages", "hone packages", "everything installed on this machine, with versions and sizes")
             .example("hone packages", ""));
-        packages.add(new help_command("login", "hone login", "keep a GitHub token (only needed when GitHub says to: rate limits, private repositories)")
+        packages.add(new help_command("login", "hone login", "keep a GitHub token (only needed when GitHub says you are asking too often; only public repositories are supported for now)")
             .example("hone login", "asks for the token; `hone logout` forgets it"));
         packages.add(new help_command("logout", "hone logout", "forget the GitHub token"));
         all.add(packages);
@@ -149,7 +149,7 @@ class hone_help {
         all.add(index);
 
         config := new help_section("config", "the settings of the tools (<install folder>/options)",
-            "A setting is a key and a value, such as `sharpc.memory 1gb` or `hone.memory 1gb`; `sharp` and `sharpc` read them at start.");
+            "A setting is a key and a value, such as `sharpc.memory 1gb` or `hone.memory 1gb`; `sharpc`, `sdb` and `hone` read them each time they start (`sharp`, which runs your programs, does not).");
         config.add(new help_command("config list", "hone config list", "every setting")
             .also("config")
             .example("hone config list", ""));

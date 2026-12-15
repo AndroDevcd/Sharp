@@ -779,6 +779,30 @@ tests "hone.uninstall_from_machine" {
         expect(fx.said()).should_contain("still needed by github.com/a/top 1.0.0");
     }
 
+    test "a package that asks for a version that stays installed is not named" {
+        // a/top asks for base 2.0.0, 1.0.0 goes; a/any asks for 1.x, 1.0.0 goes but 1.5.0 stays; a/old asks for 1.0.0 exactly
+        fx := new fixture();
+        fx.publish("github.com/a/base", "1.0.0", "");
+        fx.publish("github.com/a/base", "1.5.0", "");
+        fx.publish("github.com/a/base", "2.0.0", "");
+        fx.publish("github.com/a/top", "1.0.0", "\"github.com/a/base\": \"2.0.0\"");
+        fx.publish("github.com/a/any", "1.0.0", "\"github.com/a/base\": \"1.x\"");
+        fx.publish("github.com/a/old", "1.0.0", "\"github.com/a/base\": \"1.0.0\"");
+        fx.commands(fx.root).install_package("github.com/a/base@1.0.0");
+        fx.commands(fx.root).install_package("github.com/a/base@1.5.0");
+        fx.commands(fx.root).install_package("github.com/a/top");
+        fx.commands(fx.root).install_package("github.com/a/any");
+        fx.commands(fx.root).install_package("github.com/a/old");
+        fx.context.out.lines().clear();
+        fx.context.answers.add("n");
+
+        fx.commands(fx.root).uninstall("github.com/a/base@1.0.0");
+
+        expect_false(fx.said().contains("github.com/a/top"));      // needs 2.0.0, which stays
+        expect_false(fx.said().contains("github.com/a/any"));      // 1.x: 1.5.0 stays
+        expect(fx.said()).named("needs exactly 1.0.0").should_contain("still needed by github.com/a/old 1.0.0 (it asks for 1.0.0)");
+    }
+
     test "a project whose package was uninstalled shows it as not installed, and install restores it" {
         fx := new fixture();
         fx.publish("github.com/a/b", "1.0.0", "");

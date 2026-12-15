@@ -190,7 +190,7 @@ class hone_commands {
             total = total + file_utils.size_of_tree(item.folder);
         }
         say("this removes " + address + " " + io_strings.join(versions, ", ") + "  (" + package_listing.size_text(total) + ")");
-        foreach(line in needed_by_installed(address)) { say("  " + line); }
+        foreach(line in needed_by_installed(address, doomed)) { say("  " + line); }
         say("a project that uses " + (doomed.size() == 1 ? "it" : "them") + " has to run `hone install` again to get " + (doomed.size() == 1 ? "it" : "them") + " back");
         if(!context.ask("remove " + (doomed.size() == 1 ? "it" : "them") + "?")) {
             say("nothing was removed");
@@ -200,16 +200,33 @@ class hone_commands {
         say("removed " + address + " " + io_strings.join(versions, ", "));
     }
 
-    /** the installed packages (other than another version of itself) that need `address`: "github.com/a/b 1.2.0 needs it" */
-    private def needed_by_installed(address: string) : list<string> {
+    /**
+     * the installed packages (other than another version of itself) left without a version of `address` they can use
+     * once `doomed` is removed: one asks for a range that a doomed version is inside and no version that stays is
+     * ("still needed by github.com/a/top 1.0.0 (it asks for 1.x)"). A package that asks for a version kept is fine.
+     */
+    private def needed_by_installed(address: string, doomed: list<cached_version>) : list<string> {
+        removed := new list<semver>();
+        kept := new list<semver>();
+        foreach(item in context.cache.installed()) {
+            if(item.address != address) { continue; }
+            parsed := semver.parse(item.version);
+            if(parsed == null) { continue; }
+            going := false;
+            foreach(gone in doomed) { if(gone.version == item.version) { going = true; } }
+            if(going) { removed.add(parsed!!); } else { kept.add(parsed!!); }
+        }
         found := new list<string>();
         foreach(item in context.cache.installed()) {
             if(item.address == address) { continue; }
             settings := project_files.settings_of(item.folder);
             if(settings == null) { continue; }
             try {
-                if(project_files.packages_of(settings!!, item.address).contains_key(address)) {
-                    found.add("still needed by " + item.address + " " + item.version);
+                asked := project_files.packages_of(settings!!, item.address).at(address);
+                if(asked == null) { continue; }
+                wanted := wanted_versions.read(asked!!, address, item.address);
+                if(wanted.newest(removed) != null && wanted.newest(kept) == null) {
+                    found.add("still needed by " + item.address + " " + item.version + " (it asks for " + wanted.text() + ")");
                 }
             } catch(unreadable: hone_error) { }
         }
