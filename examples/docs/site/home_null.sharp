@@ -1,0 +1,20 @@
+mod app;
+
+def place_of(words: string[], wanted: string) : _int64? {
+    for(i : _int64 = 0; i < sizeof(words); i++) {
+        if(words[i] == wanted) { return i; }
+    }
+    return null;                                // a number that may be null
+}
+
+def main() {
+    shelf := new string[] { "tea", "milk" };
+
+    println("milk is at " + (place_of(shelf, "milk") ?: 0 - 1));
+
+    with(place_of(shelf, "salt")) as place {
+        println("salt is at " + place);
+    } else {
+        println("no salt");
+    }
+}

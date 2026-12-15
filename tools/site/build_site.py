@@ -218,11 +218,12 @@ def markdown(text, facts):
                     items[-1] += " " + lines[i].strip()
                 i += 1
             out.append('<ul class="plainlist">%s</ul>' % "".join("<li>%s</li>" % inline(item, facts) for item in items))
-        elif line.strip() == "" or line.startswith("# ") or line.startswith("---"):
+        elif line.strip() == "" or line.startswith("# ") or line.startswith("---") or re.match(r"^<!--.*-->\s*$", line):
+            # (an HTML comment on a line of its own is for tools, not the reader: `<!-- example: name -->`)
             i += 1
         else:
             para = []
-            while i < len(lines) and lines[i].strip() and not re.match(r"^(```|#{1,4} |\||\s*(-|\d+\.) )", lines[i]):
+            while i < len(lines) and lines[i].strip() and not re.match(r"^(```|#{1,4} |\||\s*(-|\d+\.) |<!--)", lines[i]):
                 para.append(lines[i].strip())
                 i += 1
             out.append("<p>%s</p>" % inline(" ".join(para), facts))

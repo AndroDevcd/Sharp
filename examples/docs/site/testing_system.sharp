@@ -1,0 +1,32 @@
+mod app;
+
+import ( std.testing, std.system )
+
+// the program: dice, an environment variable, another program
+def roll_two() : _int64 { return rand_int(1, 6).value + rand_int(1, 6).value; }
+
+def home() : string { return environment.value_or("HOME", "nowhere"); }
+
+def branch() : string { return process.run("git branch --show-current").output(); }
+
+tests "system" {
+    test "two sixes" {
+        test_random({ 6, 6 });
+        expect(roll_two() == 12);
+    }
+
+    test "home is what the test says" {
+        vars := test_environment();
+        expect(home()).should_be("nowhere");
+
+        vars.put("HOME", "/home/ada");
+        expect(home()).should_be("/home/ada");
+    }
+
+    test "git is not started" {
+        programs := test_programs();
+        programs.command("git branch --show-current").prints("develop").exits(0);
+
+        expect(branch()).should_be("develop");
+    }
+}

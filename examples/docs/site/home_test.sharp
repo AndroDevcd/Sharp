@@ -1,0 +1,29 @@
+mod app;
+
+import ( std.testing, std.di )
+
+class bank {
+    def charge(amount: _int64) : bool { return true; }
+}
+
+class checkout {
+    inject gateway : bank;
+
+    def sell(amount: _int64) : string {
+        if(gateway.charge(amount)) { return "sold"; }
+        return "declined";
+    }
+}
+
+component app {
+    factory { new bank() }
+}
+
+tests "checkout" {
+    test "the bank says no" {
+        desk := subject<checkout>();        // its bank is a mock
+        given { desk.gateway.charge(30); }.returns(false);
+
+        expect(desk.sell(30)).should_be("declined");
+    }
+}

@@ -1,0 +1,23 @@
+mod app;
+
+interface greeting {
+    def words() : string;
+}
+
+class friendly : greeting {
+    override def words() : string { return "Good morning"; }
+}
+
+class door {
+    inject hello : greeting;            // the door asks for a greeting; it never makes one
+
+    def open(name: string) { println("${hello.words()}, $name!"); }
+}
+
+component app {
+    single { friendly() as greeting }   // this one line decides which greeting everyone gets
+}
+
+def main() {
+    door().open("ada");
+}

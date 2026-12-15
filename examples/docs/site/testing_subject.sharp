@@ -1,0 +1,44 @@
+mod app;
+
+import ( std.testing, std.di )
+
+class payment_gateway {
+    def charge(amount: _int64) : bool { return true; }     // talks to the bank
+}
+
+class mailer {
+    def receipt(to: string, amount: _int64) { }             // sends a mail
+}
+
+class checkout {
+    inject gateway : payment_gateway;
+    inject mail : mailer;
+
+    def sell(to: string, amount: _int64) : bool {
+        if(!gateway.charge(amount)) { return false; }
+        mail.receipt(to, amount);
+        return true;
+    }
+}
+
+component app {
+    factory { new payment_gateway() }
+    factory { new mailer() }
+}
+
+tests "checkout" {
+    test "a sale that is paid sends a receipt" {
+        desk := subject<checkout>();                    // gateway and mail are mocks
+        given { desk.gateway.charge(30); }.returns(true);
+
+        expect_true(desk.sell("ada", 30));
+        verify { desk.mail.receipt("ada", 30); }.once();
+    }
+
+    test "a payment that fails sends nothing" {
+        desk := subject<checkout>();                    // charge(...) answers false until told otherwise
+
+        expect_false(desk.sell("ada", 30));
+        verify { desk.mail.receipt("ada", 30); }.never();
+    }
+}

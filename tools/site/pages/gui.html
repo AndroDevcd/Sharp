@@ -11,7 +11,7 @@
       <div class="col">
         <h2>A counter in 20 lines</h2>
         <p>Layouts are <code>column</code> and <code>row</code>. Changing <code>count.value</code> redraws the text.</p>
-        <div class="code"><pre class="sharp">mod app;
+        <div class="code"><pre class="sharp" data-example="site/gui_counter" data-check="compile">mod app;
 
 import ( std.guikit.* )
 
@@ -42,15 +42,30 @@ def main() {
       <div class="col">
         <h2>Charts</h2>
         <p>Bars, lines, axes, legends and animation. Mix series in one chart and style each label.</p>
-        <div class="code"><pre class="sharp">chart {
-    bars("Revenue", revenue).gradient(sky, deep).corner(6);
-    line("Target", target).color(amber).thickness(3).dots(4);
+        <div class="code"><pre class="sharp" data-example="site/gui_chart" data-check="compile">mod app;
 
-    x_axis(months);
-    y_axis().ticks(5);
-    grid_lines().dashed();
-    legend().bottom();
-};</pre></div>
+import ( std.guikit.* )
+
+def main() {
+    months := new string[] { "Jan", "Feb", "Mar", "Apr", "May", "Jun" };
+    revenue := new decimal[] { 12, 18, 15, 22, 26, 24 };
+    target := new decimal[] { 15, 16, 17, 18, 20, 22 };
+    sky := rgb(120, 200, 255);
+    deep := rgb(50, 90, 220);
+    amber := rgb(245, 170, 60);
+
+    gui.run("Revenue", 640, 400, { -&gt;
+        return chart {
+            bars("Revenue", revenue).gradient(sky, deep).corner(6);
+            line("Target", target).color(amber).thickness(3).dots(4);
+
+            x_axis(months);
+            y_axis().ticks(5);
+            grid_lines().dashed();
+            legend().bottom();
+        };
+    });
+}</pre></div>
       </div>
     </div>
 
@@ -59,15 +74,23 @@ def main() {
         <h2>3D scenes</h2>
         <p>A <code>scene</code> is a widget like any other, drawn with OpenGL. It has meshes, lights, shadows, fog, a camera and your own shaders, and regular widgets go on top of it.</p>
         <p>Sharpcraft is a block-building game written this way: the world is 3D, and the hotbar and hearts are ordinary widgets.</p>
-        <div class="code"><pre class="sharp">scene {
-    sky(0x3F86E8FF, 0xC6E4FFFF);
-    sun().from(0.5, 0.8, 0.3).shadows(60);
+        <div class="code"><pre class="sharp" data-example="site/gui_scene" data-check="compile">mod app;
 
-    box := cube(1, 1, 1).at(0, 0.5, 0).color(0x6AA84FFF);
-    camera().at(0, 2, 4).look_at(0, 0.5, 0);
+import ( std.guikit.* )
 
-    on_frame { f: frame -> box.turn(f.time * 40); };
-};</pre></div>
+def main() {
+    gui.run("Cube", 800, 600, { -&gt;
+        return scene {
+            sky(0x3F86E8FF, 0xC6E4FFFF);
+            sun().from(0.5, 0.8, 0.3).shadows(60);
+
+            box := cube(1, 1, 1).at(0, 0.5, 0).color(0x6AA84FFF);
+            camera().at(0, 2, 4).look_at(0, 0.5, 0);
+
+            on_frame { f: frame -&gt; box.turn(f.time * 40); };
+        };
+    });
+}</pre></div>
       </div>
       <figure class="shot"><img src="{root}shots/sharpcraft.jpg" alt="Sharpcraft: a first-person view of a blocky landscape with trees and sheep, a pickaxe in hand and a hotbar with hearts at the bottom" width="1000" height="586"><figcaption>Sharpcraft, running at 60 frames a second.</figcaption></figure>
     </div>
