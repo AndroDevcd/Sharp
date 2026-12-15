@@ -199,6 +199,11 @@ class tree_set<T> : loopable<T>, iterable<T> {
         return members.keys();
     }
 
+    /** "[a, b, c]", the elements in ascending order, as Kotlin writes a collection: text unquoted, a null item `null` (see std's item_text). O(n). */
+    override def to_string() : string? {
+        return item_text<T>.of_items(get_elements(), self);
+    }
+
     /**
      * The elements in ascending order, or null when the set is empty. This
      * is what `foreach` uses. O(n).

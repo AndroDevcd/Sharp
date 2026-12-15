@@ -395,6 +395,11 @@ class hash_map<k, v> {
         return result;
     }
 
+    /** "{k=v, ...}", as Kotlin writes a map: key=value in the order entries() gives, text unquoted, null as `null` (see std's map_text). O(n). */
+    override def to_string() : string? {
+        return map_text<k, v>.of_entries(entries(), self);
+    }
+
     /** One link of a bucket chain: a key, its value, and the next entry of the same bucket. */
     class entry<k, v> {
         protected key: k;

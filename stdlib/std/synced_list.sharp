@@ -154,22 +154,9 @@ class synced_list<T base _object_> : loopable<T> {
         lock(self) { items.reverse(); }
     }
 
-    /** "[ a, b, c ]" */
+    /** "[a, b, c]", as list writes itself (see item_text): the elements as they are at one moment. */
     override def to_string() : string? {
-        elements := to_array();
-        str := new string_builder();
-
-        str += "[ ";
-        for(i : _int64 = 0; i < sizeof(elements); i++) {
-            str += elements[i];
-
-            if((i + 1) < sizeof(elements)) {
-                str += ", ";
-            }
-        }
-
-        str += " ]";
-        return str.to_string();
+        return item_text<T>.of_items(get_elements(), self);
     }
 
     override def hash_code() : _int64 {
