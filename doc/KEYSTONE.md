@@ -79,9 +79,9 @@ What a field can be, and what SQLite stores:
 | any other type | a converter (below) |
 
 Checked while compiling, in Room's words: a missing primary key, a nullable key (but a single `_int64` key may be),
-`auto` on a key that is not a whole number or has several fields, two columns of one name, an index over a column that
-is not there, a foreign key to an entity that is not in the database or to columns that are not unique, a field no
-column can hold. A foreign key whose column has no index is a warning.
+`auto` on a key that is not a whole number or has several fields, two columns of one name, two indices of one name, a
+foreign key to an entity that is not in the database or to columns that are not unique, a field no column can hold. A
+foreign key whose column has no index is a warning.
 
 ## DAOs
 
@@ -97,6 +97,9 @@ bodiless functions is abstract.) Each function has exactly one of:
 | `@query("sql")` | the SQL, with `:name` for each parameter |
 | `@raw_query` | takes one `raw_sql`: SQL made when it is called (`new raw_sql("select ... where age > ?").with(18)`); nothing about it is checked |
 
+`@skip_query_check` beside a `@query` leaves that one query out of the check while compiling (a table made by hand,
+SQL the check cannot run).
+
 A list given to an `@insert` / `@update` / `@delete` runs as one transaction. `@transaction` goes with a `@query` (the
 function then runs as one). A function you write yourself - with a body - can ask for the database to run several
 as one: give the class `base keystone_dao`, and call `database().transaction { ... }`.
@@ -108,26 +111,23 @@ as one: give the class `base keystone_dao`, and call `database().transaction { .
 * A parameter is a type a column holds (or a converted one), or a list of them.
 * **What a function gives**: one value (`_int64`, `string`, a converted type ...; `?` for "maybe no row"), a list of
   values, an entity or a class from `@dao(results: { ... })` (a column fills the field of its name), `?` of that,
-  a list of them. A non-null result with no row throws `keystone_exception: The query result was empty, but expected a
-  single row ...`.
+  a list of them. A non-null result with no row throws a `keystone_exception` that says the result was empty.
 * **A class for some of the columns**: `@dao(results: { user_card })` and `class user_card { id : _int64 = 0; name : string = ""; }`.
   The query's columns are matched with the fields by name; columns the class does not use are a warning.
 * For an `insert` query the function may give the new id, for `update` / `delete` the rows changed.
 
 ### Checked while the program is compiled
 
-The way Room does it: an in-memory SQLite database is made from the entities, and each query is prepared there.
+The way Room does it: an in-memory SQLite database is made from the entities, and each query is prepared there. An error
+names the function and points at the DAO class. Among what is caught:
 
-```
-error: `broken_column`: There is a problem with the query of `broken_column`: no such column: nope
-    in: select nope from person
-error: `two_columns` gives a list of values, so its query returns one column: it returns 2 (id, name)
-error: `unused_parameter`: unused parameter `extra`: it is not in the query as `:extra`
-error: `missing_parameter`: each bind variable in the query must have a matching function parameter. Cannot find function parameters for :id.
-```
+* a column or table that is not there, in SQLite's own words, with the query under it ("no such column: nope");
+* a function that gives one value, or a list of values, over a query that returns several columns;
+* a parameter the query does not use ("unused parameter `extra`"), and a `:name` in the query that no parameter has;
+* more than one statement in a `@query`, a `@insert` that is not given an entity, a result no column of the query
+  fits, a `flow` of a query that reads no table, one DAO given out by two functions of a database.
 
-Also: more than one statement in a `@query`, a `@insert` that is not given an entity, a result no column of the query
-fits, a `flow` of a query that reads no table, one DAO given out by two functions of a database.
+The SQLite checks of a DAO run once it has no errors of the other kinds.
 
 ## The database
 
@@ -188,8 +188,9 @@ class app_data base keystone_database {
   without a default: an error that says what to write as a step.
 * A column or table the entities no longer have is **kept**, unless `drop_removed: true` - and a kept column that is
   NOT NULL without a default would stop every insert, so that is an error too.
-* No step and no `auto_migrate`: `a migration from version 1 to version 3 was required but not found: write
-  @migrate(from: 1, to: 3), or use auto_migrate: true`.
+* No step and no `auto_migrate`: a `keystone_exception` when the file is opened. It says which versions it had to
+  go between, how far the steps written go, and the `@migrate(from: ..., to: ...)` to write (or `auto_migrate: true`).
+  With `destructive: true` the tables start again empty instead.
 
 ## Observable queries
 
@@ -227,7 +228,7 @@ A raw flow over SQL that reads no table is a `keystone_exception` when the flow 
 asks a flow for its answer now, on another thread.
 
 ```
-people := data.background<list<user> >({ -> (list<user>) return data.users().everyone(); });
+people := data.background<list<user> >({ -> (list<user>) return data.users().named("A%"); });
 ...
 show(people.await());
 
@@ -241,7 +242,7 @@ open. `t` is an object type, as for any `deferred` - a class, a list, a string, 
 ## Relations
 
 A class that rows are made into (`@dao(results: ...)`) can have fields filled with rows of other tables, in one more
-query for all the parents (500 keys at a time, inside one transaction):
+query for all the parents (inside one transaction with the first):
 
 ```
 class author_with_books {
@@ -295,14 +296,14 @@ test "a signed-up user is in the database" {
 
     data := store.database<app_data>("app.db");        // the very database the code opened (open again, when it closed it)
     expect(data.users().how_many()).should_be(1);
-    expect(store.queries("app.db").size()).should_be(3);   // no more statements than it needed
+    expect(store.queries("app.db").size()).should_be(2);   // its insert, and the count above: no more than it needed
 }
 ```
 
 | | |
 |---|---|
 | a path is a name | opening `"app.db"` twice gives the same data, as a disk would; another path is another database; nothing is left on the disk |
-| `store.queries(path)` | every statement run since the program opened the database, with its values: ``insert into `note` (`id`, `text`) values (?, ?)  [null, 'hello']``; `forget_queries(path)` |
+| `store.queries(path)` | every statement run since the program opened the database, each with its values; `forget_queries(path)` starts the list again |
 | `store.fail_writes(path, "database or disk is full")` | writes fail with that message until `heal(path)` - does the program survive a full disk? |
 | `store.busy(path)`, `store.corrupt(path)` | everything fails: a locked file, a damaged one |
 | `store.start_at(path, 1)` | a file as version 1 of the program made it, for the program's own `open` to migrate: make its tables with the connection that comes back |
@@ -321,8 +322,5 @@ body cannot be done (only functions without a body can be overridden): `database
 
 ## Where it is
 
-`stdlib/std/keystone/` - `annotations.sharp` (the annotations, documented), `keystone_generator.sharp` (the
-compiler's side), `entities.sharp`, `dao_reader.sharp`, `dao_checks.sharp`, `dao_writer.sharp`, `mapping_writer.sharp`
-(what it writes); `shapes.sharp`, `opening.sharp`, `schema_checks.sharp`, `database.sharp`, `flow.sharp`,
-`engine.sharp`, `mock_keystone_engine.sharp` (what runs). Tests: `tests/suite/library/keystone/`,
-`compiler/tests/backend/fail/keystone_rules.sharp`.
+The module `std.keystone` (`stdlib/std/keystone/`); its annotations are documented in `annotations.sharp`. Its tests are
+in `tests/suite/library/keystone/`.

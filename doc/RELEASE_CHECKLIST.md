@@ -1,28 +1,31 @@
 # What is left before the next release
 
-Brought up to date 2026-12-12. The last published release is 0.7.2. Anything after it is under "Current development" in
+The last published release is the newest on GitHub Releases (`gh release list`). Anything after it is under "Current development" in
 `doc/CHANGELIST.md`. Tick a line off by deleting it.
 
-## How a release is made now: the tag (since 0.7.5)
+## How a release is made now: the tag
 
 1. On `develop`: `python build-scripts/release.py set-version <version>` (the sources), rename "Current development" in
    `doc/CHANGELIST.md` to `##### Version <version> (<date>)` with the version lines at its end and a new, empty "Current
    development" above it; `python build-scripts/release.py check <version>` says when something is missing. Commit, push.
 2. Pull request `develop` -> `master`, merge (the short tests ran on the push, `.github/workflows/tests.yml`).
 3. `git tag v<version> <the merge commit> && git push origin v<version>`. `.github/workflows/release.yml` then builds the Linux half
-   (Ubuntu 24.04: the short tests, the three compilers, GUI library, sdb, the ARM VMs), the Windows half (MSYS2's MinGW, SDL2 2.32.10,
+   (Ubuntu 24.04: the short tests, the three compilers, GUI library, sdb, the ARM VMs), the Windows half (MSYS2's MinGW, SDL2 - the version the workflow pins,
    the plugin with Gradle), packs the archives, then UNPACKS EACH ARCHIVE ON A MACHINE OF ITS PLATFORM and runs its installer into
    a folder, which compiles and runs examples/hello.sharp (Windows, Ubuntu, GitHub's ARM runner; linux-arm32 under qemu-arm,
    linux-x86 natively as a 32-bit program), and only then makes a DRAFT release "Sharp <version>" whose text is the change list's
-   section and a table of sizes and SHA-256 (`release.py notes`). About 45 minutes. It refuses a tag that is not on master, a change list
+   section and a table of sizes and SHA-256 (`release.py notes`). Under an hour. It refuses a tag that is not on master, a change list
    without the section, sources that say another version, and a tag whose release is PUBLISHED already. A deleted draft and a
    re-pushed tag start it over.
 4. Read the draft, then **Publish** it. That click runs `.github/workflows/site.yml`: the archives of every published release are
    downloaded, the site is built from master and pushed to `gh-pages`; `versions.json` (what `hone sharp` reads) lists the new
    version from then on - never before the click. `workflow_dispatch` rebuilds the site by hand.
-5. `python build-scripts\build.py snapshot <version + 1>` on Windows when the pin should move (it does not have to).
+5. `python build-scripts\build.py snapshot <version + 1>` on Windows when the pin should move (it does not have to). A release
+   never moves the pin: only a snapshot does (`build-scripts/seed.txt`, and `snapshots/latest/sharp-snapshot.zip` over git LFS,
+   committed together).
 
-The steps below are the release made on this PC (`release.py <version>`), which still works and which the workflow follows.
+The steps below are the release made on this PC (`release.py <version>`, eleven steps: the top of `release.py` lists them),
+which still works and which the workflow follows.
 
 ## Done since this list was first written (kept for one release, so it is clear what was decided)
 
@@ -32,12 +35,11 @@ The steps below are the release made on this PC (`release.py <version>`), which 
 - The old compression code (SCZ, under the LGPL) is out of the VM; `legacy/README.md` says what the
   archive still holds.
 - The layout: `runtime/`, `debugger/`, `compiler/`, `stdlib/` at the top; `lib/` is gone.
-- 0.5.13 and 0.5.14 went out: the Windows builds, the release run, the zip on GitHub Releases
-  (`v0.5.14`), `runtime-3.0.0_r8` merged into `master`. Work happens on `develop` since.
+- Work happens on `develop`; `master` is what was released.
 - The site was rebuilt from `master` (its "source" links), with the logo, dark mode and phone width.
-- `tests/suite/known_bugs/README.md` was checked on 2026-11-25; fixed bugs left it.
 - `GETTING_STARTED.md` has `-watch`, `with ... as`, `apply` and the division rule.
-- A fresh checkout gets its first compiler by itself: `build.py` builds it up from the pinned release's zip, downloading it.
+- A fresh checkout gets its first compiler by itself: `build.py` builds it up from the pinned snapshot, which the commit
+  carries (`snapshots/latest/sharp-snapshot.zip`, git LFS); a pinned release would be downloaded from its GitHub release.
 
 ## To do with Claude
 
@@ -45,11 +47,12 @@ The steps below are the release made on this PC (`release.py <version>`), which 
 
 0. `doc/CHANGELIST.md`: rename "Current development" to the version being released, with its version lines, and
    put a new, empty "Current development" above it. `release.py` stops without it; nothing is published before it.
-1. The full tests (`python test.py full`, on Windows: the Linux half runs inside WSL, then the Windows
-   half - the suite on the Windows VM, sdb, the plugin's tests). ARM under qemu.
+1. The full tests (`python test.py nightly`, HOURS - doc/TESTING.md; on Windows: the Linux half runs inside WSL, then the
+   Windows half - the suite on the Windows VM, sdb, the plugin's tests). ARM under qemu.
 2. A release run (`python build-scripts\release.py install`), on Windows.
-3. Merge `develop` into `master`; rebuild the site from `master` (the library pages, the guides).
-4. Commit and push - with `build-scripts/seed.txt`, which the release run moved to the release.
+3. Merge `develop` into `master`; the site is rebuilt from `master` when the release is published (`site.yml`), or by hand
+   with its `workflow_dispatch`.
+4. Commit and push. (`build-scripts/seed.txt` does not move with a release; only `build.py snapshot` moves it.)
 4a. `tests/compatibility/<version>/`: a folder for the release - the newest folder's programs as
    they are now, plus programs for what the release added (tests/compatibility/README.md).
 
@@ -58,9 +61,9 @@ The steps below are the release made on this PC (`release.py <version>`), which 
 5. `-watch` has no automated test yet (it was tried by hand).
 6. The library: `hash_map`, `hash_table` and `dictionary` side by side; `atomic.sharp`; the C++ random
    generator, to be replaced by the Sharp one.
-7. The VM: what is left of the old profiler (`SHARP_PROF_`, in four files).
+7. The VM: what is left of the old profiler (`SHARP_PROF_`).
 8. The name lookup in `stdlib/std/net/udp.sharp` has no thread guard yet; the picture cache has no size limit.
-9. `tests/suite/known_bugs/README.md`: its status is from 2026-11-25 (Sharp 0.5.13); check the two open bugs again.
+9. `tests/suite/known_bugs/README.md`: check its open bugs again.
 
 **Before it goes out**
 
@@ -68,12 +71,13 @@ The steps below are the release made on this PC (`release.py <version>`), which 
 11. A bug sweep on what the site advertises: injection, testing, GUI, C calls.
 12. Decide on the warning gap: a parameter that hides a field is not flagged, a local is (W1036).
 13. Look into `nano_time()`: it once gave a negative difference in WSL.
-14. The benchmark table in the README and `doc/benchmarks.html` is from 2026-11-23 (VM 4.0.9); the VM
-    is faster in places since. Measure again (`bash benchmark/game/run.sh`).
+14. The benchmark table in the README and `doc/benchmarks.html` is older than the VM's latest speed work. Measure
+    again (`bash benchmark/game/run.sh`).
 
 ## Only Braxton can do
 
-1. Publish on GitHub Releases. A release is FOUR ARCHIVES, one per platform (a .zip for Windows, a .tar.gz for the Linux ones), which `release.py` makes in `releases/<version>/` (every release has a folder of its own):
+1. Publish on GitHub Releases: read the draft that `release.yml` made from the tag, then click Publish (the top of this list).
+   By hand, from this PC: a release is FOUR ARCHIVES, one per platform (a .zip for Windows, a .tar.gz for the Linux ones), which `release.py` makes in `releases/<version>/` (every release has a folder of its own):
    `sharp-<version>-windows-x64.zip`, `-linux-x64.tar.gz`, `-linux-arm64.tar.gz`, `-linux-arm32.tar.gz` (and, optional, `-linux-x86.tar.gz`). Build all
    four (release.py builds the ARM ones by cross compilers and the linux-x86 one with `g++ -m32`: see "What WSL needs" below; a
    platform it could not build is SKIPPED, loudly, and its last lines say `INCOMPLETE ... NO ZIP FOR ...`; linux-x86 is never
@@ -83,11 +87,12 @@ The steps below are the release made on this PC (`release.py <version>`), which 
    (it is the interpreter alone, no machine-code compiler).
 1b. After packing, run `python3 tools/site/versions_json.py` to preview the manifest `hone sharp` reads (format 2: the new version must be
    first, with a `downloads` entry for each of the four platforms and the right size and sha256 each). The site build publishes it as
-   `versions.json` with the rest. Upload the four archives `releases/<version>/sharp-<version>-<platform>.zip|.tar.gz` to the GitHub release `v<version>` BEFORE
+   `versions.json` with the rest (`site.yml` downloads the archives of every published release first). Upload the four archives `releases/<version>/sharp-<version>-<platform>.zip|.tar.gz` to the GitHub release `v<version>` BEFORE
    publishing the site, because `versions.json` points at them. When old zips are removed from `releases/`, first copy their entry into
    `tools/site/released_versions.json` (`{version, released, vm, notes, downloads: {<platform>: {size, sha256}}}`).
-1a. Snapshots (`snapshots/`) are not published: back up the zip that `build-scripts/seed.txt` names
-   somewhere else, since the sources can only be rebuilt from it until the next release.
+1a. Snapshots are not published as releases. The one `build-scripts/seed.txt` names is committed as
+   `snapshots/latest/sharp-snapshot.zip` (git LFS, `snapshots/README.md`), and every older one lives on in LFS with its commit;
+   the numbered zips in `snapshots/` stay on this machine only.
 2. Play-test Sharpcraft and Abyss by hand.
 3. Decide whether Escape always lets a kept mouse go, in the library itself.
 4. Test on a real Raspberry Pi: the installer, the GUI, sdb.
@@ -95,7 +100,7 @@ The steps below are the release made on this PC (`release.py <version>`), which 
 
 ## Parked on purpose
 
-- Tests on every push (CI). - VS Code support. - `list<decimal>` (generics over plain numbers). - A package manager.
+- VS Code support. - `list<decimal>` (generics over plain numbers).
 - Ahead-of-time compiling: the JIT is fast enough.
 - The shorter `for`.
 

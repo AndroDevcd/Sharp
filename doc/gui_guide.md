@@ -182,7 +182,7 @@ What a widget **is** has its own words on the widget: `text(...).size(24).bold()
 | `toggle(state)` | a switch |
 | `radio("words", state, 2)` | one of several; it is chosen when the state is its number |
 | `slider(state, 0, 100)` | a number chosen by dragging |
-| `dropdown(state) { option("A"); option("B"); }` | a list to pick from; the state is the option's number |
+| `dropdown(state) { option("A"); option("B"); }` | a list to pick from; the state is the option's number, 0 for the first |
 | `chip("words")`, `badge(3)` | small labels |
 | `progress(0.4)` | how far along something is |
 | `image("picture.png")`, `image("https://...")` | a picture, from a file or from a link |
@@ -213,7 +213,7 @@ image(link, modifier().size(100, 100)).on_error("assets/logo.png");             
   somewhere else than the rest.
 
 (These lines were run in a window, not by this page's tests: a test without a window reads no
-picture and fetches no link. There a picture counts as 100 x 100.)
+picture and fetches no link. There a picture has a fixed stand-in size unless the modifier gives it one.)
 
 A form puts them together. The widgets are bound to states, and the rest of the screen reads the
 same states:
@@ -480,6 +480,8 @@ class stopwatch base composable {
 - `every(1) { }` in a screen's constructor runs each second while that screen is up.
 - `gui.after(2) { }` runs once, two seconds from now; `gui.every(1) { }` runs until the timer it
   gives back is cancelled.
+- `when_shown { }` and `when_gone { }` in a screen's constructor run once, when the screen comes up and
+  when it is gone for good.
 - `animated(0)` is a number that glides: `width.go(240, 0.25)` takes a quarter of a second to get
   there, and the screen follows on the way.
 
@@ -675,7 +677,8 @@ There is no `main`: `-tests` builds the groups, and the compiler writes the star
   real window uses, so a click on a disabled button does nothing and a click on something a dialog
   covers fails the test.
 - A check that does not hold fails the test there and prints the whole screen as text: every
-  widget, its tag, its words, where it is.
+  widget, its tag, its words, where it is. `print_tree()` prints the same, to see what a test sees.
+- The screen has a size of its own until `screen_size(400, 700)` gives it another.
 
 ### Finding
 
@@ -706,7 +709,7 @@ stays.
 | `scroll_to()` | brings the widget into sight |
 | `on_tag("list").scroll_to(on_tag("row_40"))` | scrolls a list until that row is there |
 | `scroll_to_end()`, `scroll_to_start()`, `scroll_down(3)`, `scroll_up(3)` | on a scrolling area |
-| `swipe_left()`, `swipe_up()`, `drag(dx, dy)` | dragging |
+| `swipe_left()`, `swipe_right()`, `swipe_up()`, `swipe_down()`, `drag(dx, dy)` | dragging |
 | `back()` | the back key |
 
 ### Checking
@@ -721,8 +724,8 @@ stays.
 | `should_say("words")`, `should_contain("part")` | its words |
 | `should_have_value(0.5)` | a slider or a progress bar |
 | `should_have_count(3)` | on a group |
-| `should_show_toast("Saved")`, `should_show_no_toast()` | a toast |
-| `should_show_tooltip("words")` | a tooltip, after `hover()` and `advance(1)` |
+| `should_show_toast("Saved")`, `should_show_no_toast()` | a toast (said on its own, not on a widget) |
+| `should_show_tooltip("words")` | a tooltip, after `hover()` and `advance(1)` (said on its own, too) |
 
 They chain: `on_tag("agree").click().should_be_on();`
 
@@ -746,15 +749,16 @@ sharp guide_tests -watch
 
 The same tests run in a real window, titled with the test's name, slowly enough to follow: the
 screen comes up, a ring shows where the test presses, the words appear as it types. Nothing in the
-tests changes for it.
+tests changes for it. (`watch_ui_tests()` in a group's `before_all { }` does the same from the code.)
 
-`hold_on_failure()` in a group's `before_all { }` keeps the window of a failed test up, as the
-test left it, until you close it.
+`hold_on_failure()` in a group's `before_all { }` keeps the window of a failed watched test up, as
+the test left it, until you close it.
 
 ### What something looks like
 
 A test that is not watched paints nothing, so it cannot see a colour. The words that look at
-colours work in a watched test only:
+colours, `should_have_color(colour)` (the middle of the widget) and `should_have_color_at(...)`,
+work in a watched test only:
 
 ```javascript
 def check_the_price_tag() {

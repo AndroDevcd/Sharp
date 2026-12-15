@@ -31,7 +31,7 @@ pool.transaction { tx ->                                    // all of it, or - w
 pool.with_connection { c ->                                 // several statements on ONE connection
     c.sql("set search_path to tenant_7").run();
     rows := c.sql("select * from invoices").rows();         // streaming: read row by row
-    while(rows.next()) { use(rows.row().text("number")); }
+    while(rows.next()) { println(rows.row().text("number")); }
 };
 pool.close();
 ```
@@ -69,8 +69,8 @@ Default ports: 5432, 3306. Keys: `sslmode` or `tls` (`disable`, `prefer` = the d
 `allow`, `verify-ca`, `verify-full` and MySQL's `true`, `false`, `skip-verify`, `ssl-mode=VERIFY_IDENTITY` are read too),
 `connect_timeout` (seconds), `application_name`, `statement_timeout` (ms; the default query timeout); anything else is an
 *option* handed to the driver (PostgreSQL sends it as a run-time parameter, e.g. `search_path`). Driver options:
-`statement_cache` (0 turns the prepared statement cache off, default 64), `max_message_bytes` (the largest message accepted
-from the server, default 256 MiB), PostgreSQL `binary=false` (results as text), MySQL `multi_statements=true`.
+`statement_cache` (the size of the prepared statement cache; 0 turns it off), `max_message_bytes` (the largest message
+accepted from the server), PostgreSQL `binary=false` (results as text), MySQL `multi_statements=true`.
 
 SQLite: `sqlite:///abs/path.db`, `sqlite:relative.db`, `sqlite::memory:`.
 
@@ -124,7 +124,8 @@ refused with a `db_error` that says so. SQLite reads its rows one at a time too 
 ## Transactions
 
 `pool.transaction { tx -> }`, `transaction(level, read_only, work)`, `lease.begin_transaction()` (then `commit()` / `rollback()`
-yourself), `tx.savepoint { }` (undone when the block throws, the transaction goes on). Isolation: `db_isolation.READ_UNCOMMITTED,
+yourself), `tx.savepoint { }` (undone when the block throws, the transaction goes on; the exception is thrown on, so
+catch it around the savepoint to carry on). Isolation: `db_isolation.READ_UNCOMMITTED,
 READ_COMMITTED, REPEATABLE_READ, SERIALIZABLE` (PostgreSQL: `BEGIN ISOLATION LEVEL ... READ ONLY`; MySQL: `SET TRANSACTION
 ISOLATION LEVEL ...` then `START TRANSACTION [READ ONLY]`; SQLite is serializable always and runs read-only transactions with
 `PRAGMA query_only`). `pool.transaction_retrying(attempts, level, work)` runs the block again, with a growing pause, when it
@@ -160,9 +161,8 @@ caller noticing), `acquire_timeout` (30 s; 0 = forever), `on_connect { c -> }` (
 * `prune()` closes idle connections that have expired; `close()` closes idle ones at once and the rest as they come back.
 
 Limits: no thread of its own, so idle time and lifetime are looked at when a connection is taken or given back (call `prune()`
-from a timer if the pool sits idle); waiting is by polling every millisecond (the VM has no condition variable), the order is
-exact but hundreds of waiting threads cost a little CPU; a statement is never retried automatically; a `db_lease` is for one
-thread at a time.
+from a timer if the pool sits idle); waiting callers poll, so very many waiting threads cost a little CPU; a statement is never
+retried automatically; a `db_lease` is for one thread at a time.
 
 ## Timeouts and cancellation
 
@@ -171,15 +171,15 @@ server may be silent. When it runs out the driver tells the server to stop (Post
 connection with the process id and key from login; MySQL: `KILL QUERY <id>` on a second connection with the same login) and the
 connection is closed: `db_timeout`. `lease.cancel()` does the same on demand, from another thread (SQLite: `sqlite3_interrupt`).
 For SQLite the timeout is the busy timeout (how long to wait for a lock), not a limit on a running statement.
-There is no connect timeout: `tcp_socket.connect` has none.
+`connect_timeout` limits the login - the TLS request and the authentication - but not the TCP connect
+itself: `tcp_socket.connect` has no timeout.
 
 ## PostgreSQL (`pg_*`)
 
 Protocol 3.0. Startup, `SSLRequest` (bytes after the one-byte answer are refused: CVE-2021-23222), logins cleartext, md5 and
-SCRAM-SHA-256 (the client checks the server's signature, refuses a server nonce that does not continue its own and iteration
-counts above 1,000,000). Statements without values go in the simple protocol (several statements per text are fine); with values in
-the extended protocol: Parse / Describe / Sync once, then Bind / Execute / Sync, with the statement kept by name in an LRU cache
-(64), so the second run is one round trip. Parameters travel as text (bytea as raw bytes); results come in the **binary** format
+SCRAM-SHA-256 (the client checks the server's signature and refuses a server nonce that does not continue its own or an
+absurd iteration count). Statements without values go in the simple protocol (several statements per text are fine); with values in
+the extended protocol, with the prepared statement kept in a cache, so the second run is one round trip. Parameters travel as text (bytea as raw bytes); results come in the **binary** format
 for every type `pg_types.binary_ok` lists and in text for the rest. Notices are kept (`notices()`), `LISTEN` / `NOTIFY`
 (`listen`, `unlisten`, `notify`, `take_notifications`, `wait_for_notification(ms)`), `COPY ... FROM STDIN` (`copy_in`) and
 `TO STDOUT` (`copy_out`). A FATAL error ends the connection at once. "cached plan must not change result type" re-prepares once.
@@ -194,14 +194,14 @@ other than bytea (the server parses the text), a `?` that is a JSON operator ins
 Handshake v10, TLS (the SSL request), `mysql_native_password`, `caching_sha2_password` (fast path; the full path over TLS with
 the password inside the encrypted connection), authentication switch, `mysql_clear_password` and `sha256_password` over TLS only.
 Statements without values: `COM_QUERY` (text results converted by column type). With values: `COM_STMT_PREPARE` / `EXECUTE`
-(binary protocol, values and rows), cached by text (64), `COM_STMT_CLOSE` when they leave the cache. Several results (with
-`multi_statements=true`): the first is read, the others read away. LOCAL INFILE is never answered with a file. Packets over 16 MB
-are split and joined.
+(binary protocol, values and rows), cached by text, `COM_STMT_CLOSE` when they leave the cache. Several results (with
+`multi_statements=true`): the first is read, the others read away. LOCAL INFILE is never answered with a file. Packets larger than
+MySQL's packet size are split and joined.
 
 Not done: the RSA key exchange of `caching_sha2_password` / `sha256_password` **on a connection without TLS** (Sharp has no RSA:
 use TLS; a server that does not have the password cached answers with an error that says so), `ed25519` and other plugins, the
 compressed protocol, session tracking, `COM_STMT_SEND_LONG_DATA` (a value must fit one packet: the server's
-`max_allowed_packet`), unix sockets, a connect timeout. `tinyint(1)` is a WHOLE number (MySQL has no bool type); `DATETIME` and
+`max_allowed_packet`), unix sockets, a timeout on the TCP connect. `tinyint(1)` is a WHOLE number (MySQL has no bool type); `DATETIME` and
 `TIMESTAMP` come without a zone (the session's time zone).
 `mysql_connection.over(wire, settings, true)` logs in over a wire the caller says is encrypted (an ssh or stunnel tunnel) and
 allows the cleartext methods on it.
@@ -215,52 +215,34 @@ TEXT as TEXT; a flag goes in as 1 / 0 and comes back WHOLE.
 
 ## Writing a driver
 
-Implement `db_driver` (`name`, `open(db_settings)`), `db_connection` (`execute`, `query`, `prepare`, `begin`, `commit`,
-`rollback`, `ping`, `close`, `is_open`, `server_version`, `set_timeout`, `cancel`), `db_prepared` and `db_cursor`
-(`columns`, `fetch`, `close`, `outcome`). `databases.register(driver)` makes it known by name. The promises are in
-`db_driver.sharp`: `?` placeholders, `db_error` with SQLSTATE for server errors, `db_connection_lost` for a dead wire,
-`close()` safe twice. `tests/suite/library/sql/sql_pool.sharp` has a small driver for the tests that is a good template.
-`db_stream` (bytes off a connection with exact reads and timeouts that lose nothing) is reusable for another wire protocol.
+Implement `db_driver` (`name`, `open(db_settings)`), `db_connection`, `db_prepared` and `db_cursor`;
+`databases.register(driver)` makes it known by name. The promises a driver makes are written at the top of `std.sql`'s
+`db_driver` source: `?` placeholders, `db_error` with SQLSTATE for server errors, `db_connection_lost` for a dead wire,
+`close()` safe twice. The tests in `tests/suite/library/sql/` have a small driver that is a good template, and `db_stream`
+(bytes off a connection with exact reads and timeouts that lose nothing) is reusable for another wire protocol.
 
-## Keystone on std.sql
+## Keystone and std.sql
 
-`std.keystone` (the Room-style layer) is written against the SQLite class directly (`db.sql(...).with(...)`, `columns()`,
-`parameter_names()` to check queries while compiling). To put it on `std.sql` the steps are: (1) take a `db_pool` where it takes a
-`sqlite`; (2) its compile-time checks need `columns()` / `parameter_names()` of a *prepared* statement without running it:
-`db_prepared` has `parameter_count()`, a `columns()` accessor on it would complete that (the PostgreSQL driver already learns both
-from Describe, MySQL from Prepare, SQLite from `sqlite3_prepare`); (3) its migrations use `pool.transaction`; (4) the
-placeholder style is already portable. Nothing in `std.sql` needs to change for (1), (3) and (4); (2) is one small addition to
-`db_prepared`. Keystone was not touched.
+`std.keystone` (the Room-style layer) is written against `std.data`'s `sqlite` class directly, not against `std.sql`. Its
+queries already use `?`, so moving it onto a `db_pool` is mostly a matter of taking a pool where it takes a `sqlite`; its
+compile-time query checks would need `db_prepared` to report its columns, which it does not do yet.
 
-## Where things are
+## Tests, and what a real server must still be asked
 
-`stdlib/std/sql/`: `db_errors` `db_value` `db_driver` `db_query` `db_pool` `db_stream` (generic) · `sqlite_driver` ·
-`pg_connection` `pg_protocol` `pg_types` `pg_scram` · `mysql_connection` `mysql_protocol`.
-Tests: `tests/suite/library/sql/` (`sql_core`, `sql_sqlite`, `sql_pool`, `postgres`, `postgres_server`, `mysql`, `mysql_server`,
-and the fake servers `fake_postgres`, `fake_mysql`).
+The tests are in `tests/suite/library/sql/`: known-answer checks of the protocols, fake PostgreSQL and MySQL servers over real
+sockets (including hostile ones that cut a result short, lie about lengths or go silent), the generic layer against SQLite, and
+the pool against a test driver with a clock moved by hand.
 
-## What the tests are, and what a real server must still be asked
-
-* `postgres.sharp`, `mysql.sharp`: known answers - RFC 7677's SCRAM-SHA-256 example, md5 and mysql_native_password /
-  caching_sha2_password scrambles computed with Python's `hashlib`, byte-exact startup / handshake messages, binary values from the
-  documented formats (numeric, timestamps, arrays, ...), packet framing including the 16 MB split.
-* `postgres_server.sharp`, `mysql_server.sharp`: the fake servers (real sockets, threads): login in every method, simple and extended
-  queries, text and binary results, transactions, errors, notices, notifications, COPY; hostile servers (cut mid-result, lengths
-  that lie, wrong sequence numbers, messages out of order, silence -> timeout and cancel, FATAL errors, a server that restarts).
-* `sql_sqlite.sharp`: the generic layer against a real SQL engine (SQLite). `sql_pool.sharp`: the pool against a test driver with a
-  clock moved by hand. `sql_core.sharp`: URLs, registry, values, and the pool over both fakes.
-
-A smoke test against REAL servers (PostgreSQL 14, 16 or 17; MySQL 8.0 and 8.4; MariaDB 10.11 and 11) should cover:
-1. login with each method the server can be set to (scram-sha-256, md5, password; MySQL native and caching_sha2 with a cold and a
-   warm cache, over TLS) and with TLS `require` / `verify` against a real certificate; a wrong password; a missing database;
-2. every column type of the table above, in the simple and the extended / prepared protocols, with NULLs, empty strings, very
-   large values (above 16 MB for MySQL), unicode, `bigint` extremes, `numeric` of many digits, dates before 1970 and after 2038,
-   `timestamptz` in a session with another time zone, arrays with NULLs, `jsonb`;
+A smoke test against REAL servers (PostgreSQL, MySQL and MariaDB of current versions) should cover:
+1. login with each method the server can be set to, over TLS `require` / `verify` with a real certificate; a wrong password; a
+   missing database;
+2. every column type of the table above, in the simple and the prepared protocols, with NULLs, empty strings, very large
+   values, unicode, number extremes, dates far from today, `timestamptz` in another session time zone, arrays with NULLs, `jsonb`;
 3. `INSERT ... RETURNING` (PostgreSQL) and `last_id` / affected rows (MySQL), `ON CONFLICT`, multi-statement texts;
 4. transactions at each isolation level, savepoints, a serialization failure and a deadlock produced on purpose and retried;
-5. a statement cancelled by its timeout (`pg_sleep`, `SLEEP()`), and the server killing a connection (`pg_terminate_backend`,
-   `KILL`, `wait_timeout`) between and during statements; a restart of the server under a running pool;
+5. a statement cancelled by its timeout, and the server killing a connection between and during statements; a restart of the
+   server under a running pool;
 6. `LISTEN` / `NOTIFY`, `COPY` both ways, notices;
-7. a pool under load (hundreds of threads on a handful of connections) for a few minutes: no leaked connection, no corrupted
-   conversation (`stats()` must end with `in_use` 0 and `waiting` 0);
-8. behind pgbouncer (transaction mode: the statement cache must be off: `statement_cache=0`) and a MySQL proxy.
+7. a pool under load for a few minutes: no leaked connection, no corrupted conversation (`stats()` ends with `in_use` and
+   `waiting` at 0);
+8. behind pgbouncer (transaction mode: turn the statement cache off with `statement_cache=0`) and a MySQL proxy.

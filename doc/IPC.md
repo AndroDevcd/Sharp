@@ -89,7 +89,7 @@ A host and a client find each other by a name: the interface's name, or `@ipc("n
 ## What can be sent
 
 Text, `_int64` and the smaller numbers, `decimal`, `bool`, enums, classes with `@json`, and lists
-of those. Any of them may be `?`. A function may give nothing, and `ipc_flow<t>` gives many.
+of those. Any of them may be `?` (but not the items of a list, and a list holds no lists). A function may give nothing, and `ipc_flow<t>` gives many.
 Anything else is a compile error. One message is at most 16 MB.
 
 ## Errors

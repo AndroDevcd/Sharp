@@ -43,6 +43,11 @@ not know the language: what can be done now, or what behaves differently.
           that sends events (`send`, `json`, `id`, `retry`, `comment`) until the client goes; the client side is
           `event_source.connect(address)` with `on(name, handler)` / `run()` or `next()`, reconnecting with the last event id.
           The first connection failing throws.
+        * `rate_limiting.trust_proxy` takes version 6 proxies too (`fd00::/8`, `::1`, `[::1]`), and a version 4 range also holds
+          its addresses written `::ffff:10.1.2.3`; a range that is not one is an error when it is said, where before it was
+          silently never matched.
+    # Not compatible with earlier versions
+        * `memory_backend.cas()` is now `memory_backend.exact()`, the same name as `redis_backend.exact()`.
         * Lists, maps, sets and the other collections print their items (`[1, 2, 3]`, `{a: 1}`), and so do arrays, the same
           way.
     # Tools
@@ -51,6 +56,11 @@ not know the language: what can be done now, or what behaves differently.
           outside. Two packages asking for different exact versions of one package in the same major get the higher one, with
           a warning; ranges that do not overlap, or different majors, are an error naming who asked for which. The project's
           own exact version is always exact.
+        * hone's help says `hone login` is for GitHub's rate limit only (public repositories only, for now), and that the
+          options file is read by `sharpc`, `sdb` and `hone`, not by `sharp`.
+        * `hone uninstall` of one version warns only about packages that would be left without a version they can use: one
+          that asks for a version that stays installed (another exact version, or a range a kept version is inside) is no
+          longer named as "still needed".
 
 ##### Version 0.7.8 (December 14, 2026)
     # Virtual machine

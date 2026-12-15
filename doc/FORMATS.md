@@ -41,12 +41,9 @@ text := toml.write(config);   text := toml.write_document(doc);
 w := new toml_writer().set_skip_nulls(true);
 ```
 
-The whole of TOML 1.0: bare, quoted and dotted keys; basic, literal and the two multi-line string kinds (line ending backslash, quotes before the
-closing three); integers with `_`, `0x 0o 0b`, 64 bit range checks; floats with `inf` / `nan`; booleans; offset date-times, local date-times,
-local dates, local times - checked (leap years, month lengths, hour, minute, second 0 - 60, offsets); arrays over lines; inline tables;
-`[tables]`, `[[arrays of tables]]`, tables defined after their subtables. What the specification calls invalid is an error:
-a key or table twice, an inline table or static array that is extended, dotted keys that add to a table made another way, control characters,
-bad escapes (a surrogate, a code above 10FFFF), numbers with leading zeros or misplaced underscores, text that is not UTF-8, a bare CR.
+The whole of TOML 1.0: every kind of key and string, integers in every base, floats with `inf` / `nan`, the four date and time kinds (checked),
+arrays over lines, inline tables, `[tables]` and `[[arrays of tables]]`. What the specification calls invalid is an error: a key or table defined twice,
+an inline table that is extended, bad escapes, numbers with leading zeros or misplaced underscores, text that is not UTF-8, and so on.
 
 Dates are strings in the tree (`"1979-05-27T07:32:00Z"`, the delimiter normalised to `T`), which is what `@json` reads into a `std.time`
 field. `toml_document.date_kind(node)` says which of the four kinds a string was (and `is_float(node)` which numbers were floats that are whole, `2.0`),
@@ -65,27 +62,24 @@ n := r.read_map_header();  key := r.read_string();  id := r.read_int();  r.skip(
 ```
 
 Every type: nil, bool, ints of every width (written in the smallest form; `read_int` is exact for 64 bits), float32 and float64, str, bin, array, map, the
-extension types (`msgpack_ext`) and the timestamp extension in its 4, 8 and 12 byte forms (`msgpack_timestamp`, `to_iso()`). The reader is strict: every
-length is checked against the bytes left before anything is made of it, nesting is limited (512), `0xc1` is refused, texts have to be valid UTF-8, a key twice in a map
-is refused. `has_value()` / `value_length()` say whether a whole value is there, which cuts a stream that arrives in pieces into values (the tests cut a stream
-at every 7 bytes). `skip()` and the scan behind it do not recurse.
+extension types (`msgpack_ext`) and the timestamp extension (`msgpack_timestamp`, `to_iso()`). The reader is strict: every length is checked against the
+bytes left before anything is made of it, nesting is limited (`set_max_depth`), texts have to be valid UTF-8, a key twice in a map is refused.
+`has_value()` / `value_length()` say whether a whole value is there, which cuts a stream that arrives in pieces into values.
 
-The tree mapping: `bin` is a Base64 string, a timestamp an ISO 8601 text, another extension an error (read it with `read_ext()`), an integer key becomes its text; a number
-of 2^63 or more from the tree is a float64. Whole numbers are exact to 2^53 in the tree and exact to 2^63 with the typed calls.
+The tree mapping: `bin` is a Base64 string, a timestamp an ISO 8601 text, another extension an error (read it with `read_ext()`), an integer key becomes its text.
+Whole numbers are exact to 2^53 in the tree and exact to 2^63 with the typed calls.
 
 ## CBOR
 
 The same shape as MessagePack, RFC 8949: `cbor.encode` / `cbor.decode`, `cbor_writer` / `cbor_reader`. The writer produces the preferred serialization (shortest
-integer heads, and a float in the shortest of float16 / float32 / float64 that holds the number *exactly*); the reader accepts every form, including the indefinite
-length arrays, maps, texts and byte strings (joined), tags (`read_tag()`; the tree drops them except the big numbers, tags 2 and 3), simple values, half floats. All the
-examples of Appendix A that have a JSON form are tests, written and read. Bytes the RFC calls not well-formed (additional information 28 - 30, a break where none is open, a
-chunk of the wrong type, `f8 00`-`f8 1f`) are errors; so are the hostile cases of MessagePack (lengths, depth, UTF-8, keys twice).
+integer heads, and the shortest float that holds the number *exactly*); the reader accepts every form, including indefinite length items (joined), tags
+(`read_tag()`; the tree drops them except the big numbers), simple values and half floats. Bytes the RFC calls not well-formed are errors, and so are the
+hostile cases of MessagePack (lengths, depth, UTF-8, keys twice).
 
 ## Protocol Buffers
 
-The runtime is `proto_writer` and `proto_reader` (module `std.proto`): the wire format byte for byte - varints (a negative int32 / int64 is ten bytes), zigzag, fixed32 /
-fixed64, floats, length-delimited fields, packed runs, groups, field numbers up to 2^29 - 1 - with the examples of the encoding guide as tests. On top of it there are two
-ways to use messages.
+The runtime is `proto_writer` and `proto_reader` (module `std.proto`): the wire format byte for byte - varints, zigzag, fixed widths, floats,
+length-delimited fields, packed runs and groups. On top of it there are two ways to use messages.
 
 **Classes with annotations.** The compiler writes the code, as `@json` does:
 
@@ -107,10 +101,10 @@ bytes := someone.to_proto();      back := person.from_proto(bytes);      someone
 ```
 
 The table of types, the proto3 rules (a default is not written; `T?` is `optional`; a message that is not null is always written), unknown-field
-preservation and the errors the build gives are in `std.proto#proto_message` (stdlib/std/data/protobuf/proto.sharp). Reading keeps what the class does not know (the fields a newer
+preservation and the errors the build gives are in the comments of `std.proto#proto_message`. Reading keeps what the class does not know (the fields a newer
 .proto added) and writes it out again; a field with the wrong wire type is kept, not read; an enum number the enum does not have is kept.
 
-**A schema, no classes.** `proto_schema.parse(text)` reads a `.proto` (proto2 and proto3: messages, nested messages and enums, maps, oneofs, options, `reserved`, comments, services skipped)
+**A schema, no classes.** `proto_schema.parse(text)` reads a `.proto` (proto2 and proto3: messages, nested messages and enums, maps, oneofs, options, `reserved`, comments; services skipped)
 and reads and writes messages as `json_value`s by it:
 
 ```
@@ -120,45 +114,26 @@ doc := schema.decode("Order", bytes);
 new file("shop_messages.sharp").write_text(schema.to_sharp("shop_messages"));       // the classes, with @proto_message
 ```
 
-`to_sharp` was chosen over a compiler generator: a generator would need a child program that reads files while the compiler runs; a function that a build
-script or a tool calls once, and whose result is a source file that is read and edited, is simpler and cannot surprise a build. What it writes for each construct, and what it cannot write
-(repeated bytes, negative enum values, sparse enums above 1000), is in `proto_code`. The JSON of a message follows protobuf's JSON mapping where the tree can: enums by name, bytes in Base64,
-`set_int64_as_text(true)` for 64 bit numbers as texts.
+`to_sharp` was chosen over a compiler generator: a function that a build script or a tool calls once, and whose result is a source file that is read
+and edited, is simpler and cannot surprise a build. A few constructs cannot be written as classes (repeated bytes, for one); `proto_code` lists them.
+The JSON of a message follows protobuf's JSON mapping where the tree can: enums by name, bytes in Base64, `set_int64_as_text(true)` for 64 bit numbers as texts.
 
-Limits: messages and groups nest at most 100 deep (the number of the C++ implementation); the generated classes do not keep a `oneof` exclusive (all its members are fields);
-proto2 `required` is a nullable field, not enforced; extensions, groups as fields, `default` values, `import` of other files (give the texts to `proto_schema.parse_all` together) and services
-are not carried. Strings are checked to be UTF-8 on both sides.
+Not carried: the generated classes do not keep a `oneof` exclusive (all its members are fields); proto2 `required` is a nullable field, not enforced;
+extensions, groups as fields, `default` values, `import` of other files (give the texts to `proto_schema.parse_all` together) and services.
+Strings are checked to be UTF-8 on both sides.
 
 ## Decisions
 
-* **No native code.** The brief asked for a measured benchmark before any. 5,000 records of 5 fields: MessagePack writes in 6 ms and reads in 12 ms;
-  TOML 17 / 30 ms (JSON, whose reader is native in the VM, 1 / 4 ms). 20,000 protobuf messages of 5 fields: 16 ms to write, 13 ms to read - faster than the JSON of the same
-  class. Nothing was slow enough to justify a library, and a pure Sharp implementation builds on every target the VM does. The area `serial` (351 - 399) is left empty.
+* **No native code.** It was measured before deciding: none of these formats was slow enough to justify a C library, and a pure Sharp
+  implementation builds on every target the VM does.
 * **One tree for the text formats.** Reusing `json_value` means `@json` classes work with all of them. What the tree cannot hold is the job of the typed calls (and, for TOML, `toml_document`).
 * **Refuse rather than guess.** Duplicate keys everywhere, lengths longer than the input, depth beyond a limit and invalid UTF-8 are errors, not repairs.
 
-## Tests and what they could not do
+## Tests and limits
 
-`tests/suite/library/formats/`: 466 tests, all passing.
-
-| file | tests | what |
-|---|---|---|
-| `toml_reading.sharp` | 83 | the grammar, the specification's examples, about 150 invalid texts, limits |
-| `toml_writing.sharp` | 39 | shape, nulls, documents with dates, round trips, `@json` classes |
-| `msgpack_codec.sharp` | 86 | every encoding byte for byte, typed reader, streams, hostile bytes, random documents |
-| `cbor_codec.sharp` | 78 | Appendix A of RFC 8949, indefinite lengths, tags, hostile bytes, random documents |
-| `proto_wire.sharp` | 68 | the encoding guide's examples, every type and boundary, groups, unknown fields, hostile bytes |
-| `proto_messages.sharp` | 53 | generated classes: every type, packed, maps, presence, unknown fields, hostile bytes |
-| `proto_schema.sharp` | 59 | the parser, its errors, the codec against the tutorial's bytes and against the classes, `to_sharp` |
-
-The official suites (toml-test, the msgpack test vectors) could not be fetched offline: the cases are the specifications' own examples and the test vectors the
-author remembers, plus invalid cases written from the specifications' rules. They are a good net, not a proof of conformance. Not tested: use from several threads (the readers and writers hold state:
-one per thread; a `proto_schema` is read only after it is made), other systems than Windows x64 (nothing in the code is platform specific), very large inputs.
-
-## Where the code is
-
-`stdlib/std/data/toml/`, `msgpack/`, `cbor/`, `protobuf/` (module `std.proto`), `format_text.sharp` (the few helpers they share: UTF-8, places in a text). Each class starts with
-a comment that shows an example and states what it does and does not do.
+The tests are in `tests/suite/library/formats/`. They are built from the specifications' own examples and rules (the official conformance suites
+were not run), so they are a good net, not a proof of conformance. The readers and writers hold state: use one per thread (a `proto_schema` is only
+read once it is made).
 
 ## YAML
 

@@ -49,18 +49,9 @@ histogram buckets and `quantile` of summaries, so a histogram or summary cannot 
 
 ### Thread safety and cost
 
-Many threads and fibers may count at once and **totals are exact**: the whole part of a counter is an `atomic_int`, a fraction (`add(0.5)`) an
-`atomic_decimal`, a histogram's cells are `atomic_int`s and its sum an `atomic_decimal`. Measured (one thread, `sharp` of this repository,
-1,000,000 calls, Windows x64):
-
-| call | per call |
-|---|---|
-| `counter.increment()` | 30 ns |
-| `gauge.add(1)` | 30 ns |
-| `histogram.observe(x)` | 70 ns |
-| `counter_vec.with("GET", "/users/{id}", "200").increment()` | 360 ns (keep the series in a variable on a hot path: back to 30 ns) |
-| `summary.observe(x)` | 320 ns |
-| one scrape of the process metrics (16 families) | 0.02 ms |
+Many threads and fibers may count at once and **totals are exact**: counters, gauges and histogram cells are atomic, so the hot path of a
+counter, a gauge or a histogram takes no lock; a summary takes a short one. Looking up a labelled series with `with(...)` costs more than the
+count itself, so on a hot path keep the series in a variable.
 
 A scrape that runs while observations arrive may see an observation in a histogram's cells and not yet in its sum; the buckets and the count always
 agree with each other (the count is worked out from the cells).
@@ -73,18 +64,16 @@ a raw URL or an id is how a metric eats a server. So each labelled metric has a 
 * the series after the cap are not made; their readings go to ONE shared series whose label values are all `overflow`, and `dropped()` counts how
   often that happened (`registry.expose_self_metrics()` shows it as `metrics_series_dropped_total{metric="..."}`);
 * `v.series().set_throw_on_overflow(true)` throws `metrics_exception` instead - for the test that must notice;
-* looking a series up takes no lock when it exists (an atomic reference to a snapshot of the table that is re-published when the table has grown
-  by an eighth, so making N series costs O(N) in all).
+* looking up a series that exists takes no lock, and making many series stays cheap.
 
 ### Histograms and summaries
 
 Buckets are upper bounds (less than or equal), strictly rising, finite; `+Inf` is added. `histogram.latency()` (0.005 ... 10 s, the default),
 `histogram.linear(start, width, count)`, `histogram.exponential(start, factor, count)`. NaN is not an observation and is left out.
 
-A **summary** keeps quantiles over a sliding window (10 minutes in 5 parts unless said) with a `quantile_digest`: a merging t-digest of
-bounded memory (about 100 points per part for compression 100, `2 * compression + 8` array slots and a buffer of `4 * compression` values - for ever,
-however many values come). Error on 100,000 values spread evenly: the median and the 99th percentile within 1-2 % of the range. Count and sum are exact
-and over everything since the start. (Use a histogram when the numbers of several servers must be added together: quantiles cannot be.)
+A **summary** keeps quantiles over a sliding window (a default window, or the one you give) with a `quantile_digest`, a t-digest of bounded memory:
+it stays the same size however many values come, and its quantiles are approximate. Count and sum are exact and over everything since the start.
+(Use a histogram when the numbers of several servers must be added together: quantiles cannot be.)
 
 ### The exposition (`exposition`)
 
@@ -106,9 +95,10 @@ wrote, not what a stranger types. Two ways in:
 
 * `seen.instrument(server)` gives an `instrumented_server` whose `GET/POST/PUT/PATCH/DELETE/add` register wrapped handlers: exact, also when the handler
   throws (an `http_error` is the status it carries, anything else 500). A path no route fits never reaches a handler and is not counted.
-* `seen.attach(server, patterns)` uses the server's `before` / `after` hooks for routes already written. The server **does not run after hooks of a request
-  whose handler threw** (every `http_error` and the 404 / 405 it gives itself): such a request is counted when the *next* request on the same worker
-  begins - as 404 when no pattern fits it, else as 500, whatever it really was - and stays "in flight" until then.
+* `seen.attach(server, patterns)` uses the server's `before` / `after` hooks for routes already written. A hook cannot know the route, so the path is
+  matched against the `patterns` you list; a path none fits is counted under the route `unmatched`. A handler that throws is counted with the answer
+  the server made for it (an `http_error`'s status, 500 for anything else, the server's own 404 / 405), because the server runs the after hooks for
+  that answer too. Answers the server makes before any hook (503 for too many connections, 400 for a request it cannot read) are not counted.
 
 ### Process and runtime metrics (`process_metrics.install(registry)`)
 
@@ -117,9 +107,9 @@ wrote, not what a stranger types. Two ways in:
 `sharp_memory_pressure_ratio`, `sharp_gc_collections_total{kind="young|full"}`, `sharp_gc_pause_seconds_total` / `_max` / `_last`,
 `sharp_gc_allocated_since_collection_bytes`, `sharp_gc_manual`, `sharp_hardware_threads`. A figure a system cannot give is **left out, not written as 0**.
 
-Not available, and why: a fiber and thread count (the VM keeps no list a program can ask for; the Linux thread count is the system's); the telemetry of
-`runtime/telemetry` (a build option of the VM that writes a file when the program ends, no programmatic access); CPU time resolution is the system's
-(about 16 ms on Windows, 10 ms on Linux); the start time is the moment `std.metrics` was first used, not the VM's start.
+Not available, and why: a fiber and thread count (the VM keeps no list a program can ask for; the Linux thread count is the system's); the
+VM's build-time telemetry (it writes a file when the program ends; a program cannot read it); CPU time is as coarse as the system keeps it;
+the start time is the moment `std.metrics` was first used, not the VM's start.
 
 ---
 
@@ -135,7 +125,7 @@ health.shared().check("database", { -> check_result.of(pool.ping(), "no answer f
 health_http.mount(server);    // GET /health /live /ready /startup
 ```
 
-* A check gives a `check_result`: `up`, `degraded` or `down` (+ message and details). A check that throws is down with the exception's message.
+* A check gives a `check_result`: `up`, `degraded` or `down` (+ message and details). A check that throws is down with the message `threw: <the exception's message>`.
 * Overall status: `down` if a critical check is down (HTTP 503), `degraded` if a check is degraded or a non-critical one is down (HTTP 200), else `up`.
 * **Timeouts are true**: each check runs on a thread of its own and the report stops waiting at the check's timeout ("down: timed out after N ms"). A thread cannot
   be killed safely, so a stuck check is **not started again** while its run lasts (its answer is "timed out" meanwhile) - a stuck check costs one thread, not one per scrape.
@@ -155,8 +145,8 @@ database or Redis wraps its ping in the closure - the library does not know your
 
 `trace_context.parse(header)` reads a `traceparent` by the W3C rules (all lower-case hex; version `ff` and all-zero ids invalid; version `00` is exactly 55
 characters; a later version may continue after a `-`); a header that is not valid gives `null` and a new trace starts - never an error to the caller. `problem(header)`
-says why. `trace_state` is the `tracestate` list (32 members, key and value rules of the specification, `with` puts an entry first); an invalid `tracestate` is dropped
-whole, the `traceparent` stays. Every invalid form of the specification is a test (56 in `trace_context.sharp`).
+says why. `trace_state` is the `tracestate` list (the member limit and key and value rules of the specification, `with` puts an entry first); an invalid `tracestate` is dropped
+whole, the `traceparent` stays.
 
 ### Spans and the tracer
 
@@ -167,7 +157,7 @@ tracer.shared().in_span("checkout") {                      // current inside the
 };
 ```
 
-A span has ids, a parent id, name, kind, start and end (nanoseconds since 1970), status, attributes, events and links, with limits (128 / 128 / 32, text cut at 4096)
+A span has ids, a parent id, name, kind, start and end (nanoseconds since 1970), status, attributes, events and links, each with a limit (long texts are cut)
 whose overflow is counted. A span the sampler did not choose is still made and carries its ids (flag 00) so the decision travels on, but keeps nothing.
 
 **The context mechanism** (for everything that wants to follow a request): the language has `localized` variables - one copy for each *fiber* - and every thread and
@@ -178,7 +168,7 @@ every coroutine runs on a fiber, so `localized active_span : span?` is the "curr
 
 ### Samplers
 
-`always_sampler`, `never_sampler`, `ratio_sampler(0.1)` (by the last 52 bits of the trace id: the same trace is chosen by every service that uses it),
+`always_sampler`, `never_sampler`, `ratio_sampler(0.1)` (decided by the trace id: the same trace is chosen by every service that uses it),
 `parent_sampler(root)` (the caller's flag; the default is `parent_sampler(always_sampler())`).
 
 ### Exporters and processors
@@ -191,7 +181,7 @@ every coroutine runs on a fiber, so `localized active_span : span?` is the "curr
 | `otlp_http_exporter(url, service)` | OTLP/HTTP JSON (`/v1/traces`), headers, timeout, resource attributes |
 
 `tracer.add_exporter(e)` puts a `batch_processor` in front: `on_end` only appends to a queue (one lock, held for a list add); a thread of its own exports
-batches of up to 512 every 5 s or when full, **one batch at a time**; the queue is **bounded** (2048) and a full queue **drops** the span and counts it
+batches every few seconds or when a batch is full, **one batch at a time**; the queue is **bounded** (for other sizes and intervals: `add_processor(new batch_processor(exporter, queue_size, batch_size, interval_ms))`) and a full queue **drops** the span and counts it
 (`dropped()`), never waits; a batch the exporter throws for is counted (`failed_batches()`) and dropped - nothing is retried, so a dead collector cannot grow
 memory. `flush()` and `shutdown()` (call it when the program ends) export what is queued before they return. `simple_processor` exports each span at once.
 
@@ -238,22 +228,11 @@ profile is a way the program is compiled - so without `-profile` the page says s
 
 ---
 
-## Where the code is
-
-```
-stdlib/std/metrics/   metric_core  counter (counter, gauge)  histogram  quantile_digest  summary  metric_vec (series_set + the four vecs)  registry
-                      exposition  http_metrics (metrics_http, http_metrics, instrumented_server)  process_metrics
-stdlib/std/health/    check_result  health (health_check, health, health_report)  health_http
-stdlib/std/trace/     trace_context (trace_context, trace_state, trace_ids)  span  sampler  tracer  exporters  trace_http
-stdlib/std/vars/      vars  vars_http
-tests/suite/library/observability/   metrics  metrics_concurrent  metrics_http  health  trace_context  trace_spans  vars   (321 tests)
-```
-
 ## Tested, and not
 
-Tests run on a real `http_server` asked by the real client (pages, middleware, OTLP receiver, a trace crossing two servers), with many threads (exact totals, caps
-under a race, an exporter never called twice at once, scrapes while counting), with the exact exposition text (every escape, NaN / infinities, cumulative buckets),
-the whole W3C matrix, and health checks that really sleep past their timeouts. They pass on Windows x64 and on Linux x86-64 (WSL).
+The tests are in `tests/suite/library/observability/`. They run on a real `http_server` asked by the real client (pages, middleware, an OTLP receiver, a
+trace crossing two servers), with many threads (exact totals, caps under a race, scrapes while counting), with the exact exposition text, the W3C
+Trace Context rules, and health checks that really sleep past their timeouts.
 
-Not tested: a real OTLP collector, Prometheus or Jaeger reading the output (the formats are checked against their specifications, not their parsers); ARM (nothing
-here is native - the only C calls are Windows' `GetProcessTimes`, so ARM64 / ARM32 Linux take the same Sharp path as x86-64); macOS; behind a reverse proxy.
+Not tested: a real OTLP collector, Prometheus or Jaeger reading the output (the formats are checked against their specifications, not their parsers); ARM
+(nothing here is native except the Windows CPU-time call, so ARM Linux takes the same Sharp path as x86-64); macOS; behind a reverse proxy.
