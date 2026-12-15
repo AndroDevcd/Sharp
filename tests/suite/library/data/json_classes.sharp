@@ -6,7 +6,9 @@ import ( std.testing, std.io, std.json, std.data )
  * std.json: `@json` in front of a class gives it to_json(), to_json_value(),
  * from_json(text) and from_json(value) - written by the library's
  * generator while this program was compiled - and `@key("x")` names a field
- * in the text.
+ * in the text. Also what reading refuses: a text that breaks @pattern, what
+ * a strict class (`@json(strict: true)`) has no field for, a number a field
+ * of whole numbers cannot hold.
  */
 
 enum sex { mail, female }
@@ -54,6 +56,78 @@ class odd_names {
 
 @json
 class nothing_in_it { }
+
+@json
+class coded {
+    @pattern("[A-Z]{2}-[0-9]+") code : string = "AA-1";
+    @pattern("[a-z]+") maybe : string? = null;
+    @pattern("#[0-9a-f]{6}") colours : list<string?> = new list<string?>();
+    @pattern("[0-9]+") @key("by_name") numbers : hash_map<string, string> = new hash_map<string, string>();
+}
+
+@json(strict: true)
+class strict_order {
+    count : _int64 = 0;
+    note : string? = null;
+    loose : loose_part? = null;
+}
+
+@json
+class loose_part {
+    name : string = "";
+    inner : strict_part? = null;
+}
+
+@json(strict: true)
+class strict_part { n : _int64 = 0; }
+
+@json
+class whole_numbers {
+    big : _int64 = 0;
+    tiny : _int8 = 0;
+    positive : _uint8 = 0;
+    boxed : int = 0;
+    maybe : _int64? = null;
+    many : list<_int64> = new list<_int64>();
+    by_number : hash_map<_int64, string> = new hash_map<_int64, string>();
+    ratio : decimal = 0;
+}
+
+/** rows of one test: each row that is not as wanted is kept by its name, and all of them are said at once */
+class checked_rows {
+    private wrong : list<string> = new list<string>();
+
+    def row(name: string, got: string, wanted: string) {
+        if(got != wanted) { wrong.add(name + ": got <" + got + ">, wanted <" + wanted + ">"); }
+    }
+
+    def all_wrong() : string {
+        said := new string_builder("");
+        foreach(one in wrong) { said.append("\n    " + one); }
+        return said.build();
+    }
+}
+
+/** what reading the text as a `coded` says: "ok", or the message of the json_exception */
+def coded_said(text: string) : string {
+    try { coded.from_json(text); } catch(e: json_exception) { return e.get_message(); }
+    return "ok";
+}
+
+def strict_said(text: string) : string {
+    try { strict_order.from_json(text); } catch(e: json_exception) { return e.get_message(); }
+    return "ok";
+}
+
+/** the object read, written again - or the message of the json_exception */
+def whole_said(text: string) : string {
+    try { return whole_numbers.from_json(text).to_json(); } catch(e: json_exception) { return e.get_message(); }
+}
+
+def user_said(text: string) : string {
+    try { user.from_json(text); } catch(e: json_exception) { return e.get_message(); }
+    return "ok";
+}
 
 def filled() : user {
     someone := new user();
@@ -136,9 +210,16 @@ tests "suite.library.data.json_classes" {
     }
 
     test "a value of the wrong kind throws, saying what was expected" {
+        rows := new checked_rows();
         said := "";
         try { small.from_json("{\"n\": \"one\"}"); } catch(e: json_exception) { said = e.get_message(); }
-        expect(said).should_contain("expected a number");
+        rows.row("a text where a number goes", "" + said.contains("expected a number"), "true");
+        rows.row("a number where a text goes", "" + user_said("{\"label\": 5}").contains("expected"), "true");
+        rows.row("an object where a text goes", "" + user_said("{\"label\": {}}").contains("expected"), "true");
+        rows.row("a bool where a number goes", "" + user_said("{\"user_id\": true}").contains("expected"), "true");
+        rows.row("a text where a class goes", "" + user_said("{\"work\": \"x\"}").contains("expected"), "true");
+        rows.row("a number where a list goes", "" + user_said("{\"tags\": 1}").contains("expected"), "true");
+        expect(rows.all_wrong()).should_be("");
     }
 
     test "members in any order, unknown ones stepped over - also whole objects and arrays" {
@@ -174,5 +255,63 @@ tests "suite.library.data.json_classes" {
         expect(back.first == 8 && back.second == 9);
         expect(new nothing_in_it().to_json()).should_be("{}");
         nothing_in_it.from_json(" { \"x\": 1 } ");
+    }
+
+    test "@pattern: a text that is read must match the whole pattern, in a list or a map every text" {
+        rows := new checked_rows();
+        rows.row("a text that matches", coded_said("{\"code\":\"AB-12\"}"), "ok");
+        rows.row("a text only part of which matches", coded_said("{\"code\":\"xAB-12\"}"), "`code` must match the pattern [A-Z]{2}-[0-9]+: it does not");
+        rows.row("the value the constructor gave is measured too", coded_said("{}"), "ok");
+        rows.row("a field with ? that is null is not measured", coded_said("{\"maybe\":null}"), "ok");
+        rows.row("a field with ? that is not null", coded_said("{\"maybe\":\"Abc\"}"), "`maybe` must match the pattern [a-z]+: it does not");
+        rows.row("every item of a list", coded_said("{\"colours\":[\"#00ff00\",\"red\"]}"), "`colours` must match the pattern #[0-9a-f]{6}: the entry at 1 does not");
+        rows.row("a null item of a list is not measured", coded_said("{\"colours\":[null,\"#000000\"]}"), "ok");
+        rows.row("every value of a map, by its @key", coded_said("{\"by_name\":{\"a\":\"12\",\"b\":\"x\"}}"), "`by_name` must match the pattern [0-9]+: the value at `b` does not");
+        expect(rows.all_wrong()).should_be("");
+    }
+
+    test "@pattern: validate() checks an object made by hand" {
+        made := new coded();
+        made.validate();
+        made.code = "ab-1";
+        said := "";
+        try { made.validate(); } catch(e: json_exception) { said = e.get_message(); }
+        expect(said).should_be("`code` must match the pattern [A-Z]{2}-[0-9]+: it does not");
+    }
+
+    test "a strict class refuses a member it has no field for, and null for a field without ?" {
+        rows := new checked_rows();
+        rows.row("the members it has", strict_said("{\"count\":1,\"note\":\"x\"}"), "ok");
+        rows.row("a member it has no field for", strict_said("{\"count\":1,\"cuont\":2}"),
+                 "the text has `cuont`, which `strict_order` has no field for (@json(strict: true))");
+        rows.row("null for a field with ?", strict_said("{\"note\":null}"), "ok");
+        rows.row("null for a field without ?", strict_said("{\"count\":null}"),
+                 "`count` is null in the text: `strict_order` takes null only for a field with `?` (@json(strict: true))");
+        rows.row("a class that is not strict, inside a strict one, steps over", strict_said("{\"loose\":{\"name\":\"a\",\"extra\":1}}"), "ok");
+        rows.row("a strict class inside one that is not refuses", strict_said("{\"loose\":{\"inner\":{\"n\":1,\"m\":2}}}"),
+                 "the text has `m`, which `strict_part` has no field for (@json(strict: true))");
+        said := "ok";
+        try { loose_part.from_json("{\"x\":1,\"name\":null}"); } catch(e: json_exception) { said = e.get_message(); }
+        rows.row("a class that is not strict steps over, and takes null", said, "ok");
+        expect(rows.all_wrong()).should_be("");
+    }
+
+    test "a number with a fraction, or out of the field's range, is refused - 5.5 into an _int64 was read as 5" {
+        rows := new checked_rows();
+        rows.row("a fraction into _int64", whole_said("{\"big\":5.5}"), "`big` must be a whole number: it is 5.5");
+        rows.row("5.0 is the whole number 5", whole_said("{\"big\":5.0}"),
+                 "{\"big\":5,\"tiny\":0,\"positive\":0,\"boxed\":0,\"maybe\":null,\"many\":[],\"by_number\":{},\"ratio\":0}");
+        rows.row("above an _int8", whole_said("{\"tiny\":300}"), "`tiny` must be a whole number from -128 to 127 (_int8): it is 300");
+        rows.row("below an _int8", whole_said("{\"tiny\":-129}"), "`tiny` must be a whole number from -128 to 127 (_int8): it is -129");
+        rows.row("the ends of an _int8 and an _uint8", whole_said("{\"tiny\":-128,\"positive\":255}"),
+                 "{\"big\":0,\"tiny\":-128,\"positive\":255,\"boxed\":0,\"maybe\":null,\"many\":[],\"by_number\":{},\"ratio\":0}");
+        rows.row("below 0 for an unsigned type", whole_said("{\"positive\":-1}"), "`positive` must be a whole number from 0 to 255 (_uint8): it is -1");
+        rows.row("a fraction into a number class", whole_said("{\"boxed\":2.5}"), "`boxed` must be a whole number: it is 2.5");
+        rows.row("a fraction into a field with ?", whole_said("{\"maybe\":1.5}"), "`maybe` must be a whole number: it is 1.5");
+        rows.row("a fraction in a list", whole_said("{\"many\":[1,2.5]}"), "`many` must be a whole number: it is 2.5");
+        rows.row("a fraction as a key", whole_said("{\"by_number\":{\"1.5\":\"x\"}}"), "`by_number` must be a whole number: it is 1.5");
+        rows.row("a decimal takes a fraction", whole_said("{\"ratio\":2.5}"),
+                 "{\"big\":0,\"tiny\":0,\"positive\":0,\"boxed\":0,\"maybe\":null,\"many\":[],\"by_number\":{},\"ratio\":2.5}");
+        expect(rows.all_wrong()).should_be("");
     }
 }

@@ -1,6 +1,6 @@
 mod std.json;
 
-import ( std.io, std.data, std.generate, std.time )
+import ( std.io, std.data, std.generate, std.time, std.text )
 
 /**
  * JSON FOR A CLASS, WRITTEN BY THE COMPILER
@@ -33,6 +33,8 @@ import ( std.io, std.data, std.generate, std.time )
  *
  *      to_json_value() : std.data#json_value           the object as a value to build on
  *      static from_json(value: json_value) : user      ... from a value (one read from JSON, YAML, TOML, CBOR ...)
+ *
+ *      static json_schema() : string                   the JSON Schema of the text (below)
  *
  * FAST. The text is written and read in one pass, with no values in between:
  * to_json() puts every field straight into one buffer, from_json() puts every
@@ -82,6 +84,7 @@ import ( std.io, std.data, std.generate, std.time )
  *          @min(1) @max(99) count : _int64 = 1;                // 1 to 99
  *          @min_length(1) items : list<string> = new list<string>();      // at least one
  *          @required who : address? = null;                    // must be there, and not null
+ *          @pattern("[A-Z]{2}-[0-9]+") code : string? = null;  // "AB-12": all of the text fits
  *      }
  *
  *   A rule in front of a field is checked when an object is READ: a text that
@@ -93,11 +96,45 @@ import ( std.io, std.data, std.generate, std.time )
  *      @min(n)  @max(n)            a number is at least / at most n
  *      @min_length(n)              a text has at least n characters, a list or map n entries
  *      @max_length(n)              ... at most n
+ *      @pattern("regex")           a text matches the regular expression as a whole (std.text#regex,
+ *                                  matches); on a `list<string>`, every item; on a map of texts, every value
  *
  *   The class also gets `validate()`, which checks the same rules on an
  *   object made any other way (all but @required, which is about the text).
  *   A field that is null is not measured: `@min(1) count : int? = null` lets
- *   null through, and `@required` is what forbids it.
+ *   null through, and `@required` is what forbids it; a null item of a list
+ *   is not matched either. A rule that does not fit its field (@pattern on a
+ *   number, @min on a text) or a @pattern that is no regular expression is an
+ *   error at the class. The regex of a @pattern is made once, for the class.
+ *
+ * A STRICT CLASS
+ *
+ *      @json(strict: true)
+ *      class payment {
+ *          amount : _int64 = 0;
+ *          note : string? = null;
+ *      }
+ *
+ *      payment.from_json("{\"amount\":5,\"amonut\":7}")    // json_exception: the text has `amonut`, which `payment` has no field for
+ *      payment.from_json("{\"amount\":null}")              // json_exception: `amount` is null in the text ...
+ *      payment.from_json("{\"note\":null}")                // fine: `note` has `?`
+ *
+ *   Without it (`@json`, the same as `@json(strict: false)`) a member of the
+ *   text the class has no field for is stepped over, and a `null` leaves any
+ *   field as the constructor made it - as Gson and Jackson's defaults do. A
+ *   strict class refuses both, as kotlinx.serialization does: a member it has
+ *   no field for, and `null` for a field without `?`. A @server answers such a
+ *   body with 400. Strictness is the class's own: a strict class may hold
+ *   classes that are not, and the other way round; each reads its own object
+ *   by its own declaration. json_schema() says it with
+ *   `"additionalProperties": false`.
+ *
+ * NUMBERS. A field that holds whole numbers (`_int64`, `_int8`, `int`,
+ * `_uint16` ...) takes only a whole number its type holds: 5.5, 300 for an
+ * `_int8` or -1 for an unsigned type throws json_exception naming the field.
+ * 5.0 is the number 5 and is taken (JSON has one kind of number; Gson and JSON
+ * Schema take it too). A value of the wrong kind - a text where a number goes,
+ * a number where a text goes - throws for every class.
  *
  * A CLASS WITH TYPE PARAMETERS
  *
@@ -111,6 +148,49 @@ import ( std.io, std.data, std.generate, std.time )
  *
  *   `t` is whatever the table has but a list, a map or an enum: `page<user>`,
  *   `page<string>`, `page<date>` (json_of.sharp).
+ *
+ * THE JSON SCHEMA OF A CLASS
+ *
+ *      @json(strict: true)
+ *      class person {
+ *          @required @pattern("[a-z]+") name : string = "";
+ *          @key("years") @min(0) age : int? = null;
+ *          @max_length(3) friends : list<person> = new list<person>();
+ *          home : address? = null;
+ *      }
+ *
+ *      person.json_schema()     // (one line; here over several)
+ *
+ *      {"$schema":"https://json-schema.org/draft/2020-12/schema","title":"person","type":"object",
+ *       "properties":{"name":{"type":"string","pattern":"^(?:[a-z]+)$"},
+ *                     "years":{"anyOf":[{"type":"integer","minimum":0},{"type":"null"}]},
+ *                     "friends":{"type":"array","items":{"$ref":"#"},"maxItems":3},
+ *                     "home":{"anyOf":[{"$ref":"#/$defs/address"},{"type":"null"}]}},
+ *       "required":["name"],"additionalProperties":false,
+ *       "$defs":{"address":{"title":"address","type":"object","properties":{ ... }}}}
+ *
+ *   `json_schema()` is the JSON Schema (draft 2020-12) of the text to_json()
+ *   writes and from_json() takes, made while the program is compiled from
+ *   what the class says: every field that is not static, by its @key; text
+ *   "string", bool "boolean", a whole number "integer", `decimal` and `double`
+ *   "number", an enum its names, a list "array", a map "object" (its values
+ *   under "additionalProperties", an enum or number key under
+ *   "propertyNames"), a class with @json a "$ref" to it in "$defs" (each class
+ *   once; "#" for the class itself). A date is `"format": "date"`, an `instant`
+ *   and an `offset_date_time` "date-time"; a `date_time` and a `time_of_day`
+ *   (no offset), a `duration` and a `period` (not RFC 3339's text), and every
+ *   date with @format are a plain "string". `?` is `anyOf` the type and null
+ *   (not with @required, which refuses null). The rules: @required
+ *   "required", @min / @max "minimum" / "maximum", @min_length / @max_length
+ *   "minLength" / "maxLength" of a text, "minItems" / "maxItems" of a list,
+ *   "minProperties" / "maxProperties" of a map, @pattern "pattern" (anchored:
+ *   in a JSON Schema a pattern may match anywhere). A length in JSON Schema
+ *   counts code points, @min_length counts bytes: the same for ASCII.
+ *
+ *   A class with type parameters has json_schema() on every use of it -
+ *   `page<user>.json_schema()` - with the schema of `user` filled in where `t`
+ *   stands (json_of<t>.schema(), when it is called; the rest was made while
+ *   compiling).
  *
  * READING. `from_json` makes the object with its constructor without
  * parameters, then sets every field the text has. A field the text does not
@@ -126,8 +206,11 @@ import ( std.io, std.data, std.generate, std.time )
  * it); it can be made without parameters.
  */
 
-/** a class with this gets to_json(), to_json_value(), from_json(text) and from_json(value) */
-annotation json on class
+/**
+ * a class with this gets to_json(), to_json_value(), from_json(text), from_json(value) and json_schema();
+ * `@json(strict: true)`: text with a member the class has no field for is refused (json_exception) instead of stepped over
+ */
+annotation json(strict: bool = false) on class
 
 /** the name a field has in the JSON text (without it: the field's own name) */
 annotation key(text: string) on field
@@ -145,6 +228,8 @@ annotation max(most: decimal) on field
 annotation min_length(least: _int64) on field
 /** a text that is read must have at most this many characters; a list or a map this many entries */
 annotation max_length(most: _int64) on field
+/** a text that is read must match this regular expression as a whole (std.text#regex); for a list or a map: every text in it */
+annotation pattern(expression: string) on field
 
 /**
  * `@repeat` (std.generate, repeat.sharp): a generator of the program may write a class and put @json in front of it;
@@ -233,7 +318,7 @@ class json_generator base generator<json> {
     private def find_readable(all: list<declared>) {
         read_by_vm = new list<string>();
         foreach(target in all) {
-            if(target.kind == "class" && target.base_class == "" && target.type_parameters.size() == 0) { read_by_vm.add(target.full_name); }
+            if(target.kind == "class" && target.base_class == "" && target.type_parameters.size() == 0 && !is_strict(target)) { read_by_vm.add(target.full_name); }
         }
         changed : bool = true;
         while(changed) {
@@ -255,6 +340,12 @@ class json_generator base generator<json> {
             }
             read_by_vm = kept;
         }
+    }
+
+    /** does the class say `@json(strict: true)`: a member of the text it has no field for is refused (the VM's reader steps over them, so such a class is read by the program) */
+    private def is_strict(target: declared) : bool {
+        said := target.find<json>();
+        return said != null && said!!.strict;
     }
 
     /** the letters json_read_plan has for a type; "" for one the VM does not read */
@@ -343,6 +434,7 @@ class json_generator base generator<json> {
             value : string = "self->" + field.name;
             if(field.type.is_nullable) { value = value + "!!"; }
             number : string = "" + count;
+            reading = generated_code.literal("`" + entry + "`");
             into : string = "__made." + field.name;
 
             // `{"user_id":` for the first field, `,"name":` for the others: the name is text the
@@ -375,8 +467,8 @@ class json_generator base generator<json> {
                         works.add(`if(__field == $number) { return new ${without_mark(field.type.source)}(); }`);
                     }
                     if(asked == "x") {
-                        given : string = "__number";
-                        if(is_number_class(field.type.class_name)) { given = "new " + field.type.class_name + "(__number)"; }
+                        given : string = checked_whole("__number", whole_type(field.type));
+                        if(is_number_class(field.type.class_name)) { given = "new " + field.type.class_name + "(" + given + ")"; }
                         works.add(`
                             if(__field == $number) {
                                 __target := __into!! as $own;
@@ -457,6 +549,9 @@ class json_generator base generator<json> {
             checks : string? = rules_of(field, entry_text, target, code);
             if(checks == null) { return; }
             if(checks!! != "") { rules.add(checks!!); }
+            matched : string? = pattern_of(field, entry_text, number, target, code, formatters);
+            if(matched == null) { return; }
+            if(matched!! != "") { rules.add(matched!!); }
             mark : string = "";
             if(is_needed) {
                 seen.add(`__seen_$number : bool = false;`);
@@ -465,28 +560,58 @@ class json_generator base generator<json> {
             }
 
             if(!field.is_const) {
-                // (a `null` in the text leaves the field as the constructor made it)
+                // (a `null` in the text leaves the field as the constructor made it; a strict class
+                //  refuses it for a field without `?`)
+                refused : string = "";
+                if(is_strict(target) && !field.type.is_nullable) {
+                    said : string = generated_code.literal(" is null in the text: `" + target.name + "` takes null only for a field with `?` (@json(strict: true))");
+                    refused = ` else { throw new std.data#json_exception($entry_text + $said); }`;
+                }
                 reads.add(`
                     if(__at == $number) {
                         if(!__from.take_null()) {
                             $read
                             $mark
-                        }
+                        }$refused
                         continue;
                     }
                 `);
             }
         }
         if(rules.size() > 0 && target.has_member("validate")) {
-            code.error(target, "the rules of `" + target.name + "` (@min, @max, @min_length, @max_length) are checked by a function `validate()` that @json writes, and the class has a `validate` of its own");
+            code.error(target, "the rules of `" + target.name + "` (@min, @max, @min_length, @max_length, @pattern) are checked by a function `validate()` that @json writes, and the class has a `validate` of its own");
             return;
+        }
+        if(target.has_member("json_schema")) {
+            code.error(target, "@json writes a function `json_schema()` for `" + target.name + "`, and the class has a `json_schema` of its own");
+            return;
+        }
+        schema_literal : string = generated_code.literal(schema_of(target));
+        schema_body : string = `return $schema_literal;`;
+        if(schema_holes.size() > 0) {
+            filled := new list<string>();
+            for(i : _int64 = 0; i < schema_holes.size(); i++) { filled.add(`__parts[$i] = ${schema_holes.at(i)};`); }
+            schema_body = `
+                __parts := new std#string[${schema_holes.size()}];
+                ${generated_code.lines(filled)}
+                return std.json#json_schema_parts.fill($schema_literal, __parts);
+            `;
+        }
+        // a member of the text the class has no field for: stepped over, or refused by a strict class
+        unknown : string = "__from.skip();";
+        if(is_strict(target)) {
+            refused : string = generated_code.literal("`, which `" + target.name + "` has no field for (@json(strict: true))");
+            unknown = `
+                if(__at == -1) { throw new std.data#json_exception("the text has \`" + __from.name() + $refused); }
+                __from.skip();
+            `;
         }
         checked : string = "";
         validating : string = "";
         if(rules.size() > 0) {
             checked = "__made.validate();";
             validating = `
-                /** checks the rules in front of the fields (@min, @max, @min_length, @max_length); throws std.data#json_exception for the first that is broken */
+                /** checks the rules in front of the fields (@min, @max, @min_length, @max_length, @pattern); throws std.data#json_exception for the first that is broken */
                 def validate() {
                     ${generated_code.lines(rules)}
                 }
@@ -639,13 +764,18 @@ class json_generator base generator<json> {
                         __at = __from.next_member_among(__json_names, __at + 1);
                         if(__at == -2) { break; }
                         ${generated_code.lines(reads)}
-                        __from.skip();
+                        $unknown
                     }
                     ${generated_code.lines(needed)}
                     $checked
                     return __made;
                 }
                 $validating
+
+                /** the JSON Schema (draft 2020-12) of the text this class is written as and read from, made when the program was compiled */
+                static def json_schema() : std#string {
+                    $schema_body
+                }
 
                 /** an object from a JSON value (a tree: one read from JSON, YAML, TOML, CBOR ...); the same name as the text form, the argument tells them apart */
                 static def from_json(__value: std.data#json_value) : $own {
@@ -730,6 +860,389 @@ class json_generator base generator<json> {
             `;
         }
         return generated_code.lines(lines);
+    }
+
+    // ------------------------------------------------------------------ @pattern
+
+    /**
+     * The statements that check @pattern of one field on `self` ("" when it has none); null when the
+     * pattern does not fit the field or is no regular expression (said with code.error). The regex is
+     * made once, as a static of the class (added to `statics`), and used under a lock: one regex
+     * object keeps the working memory of its search, and objects are read on many threads at once.
+     */
+    private def pattern_of(field: declared_field, entry_text: string, number: string, target: declared, code: generated_code, statics: list<string>) : string? {
+        shape := field.find<pattern>();
+        if(shape == null) { return ""; }
+        expression : string = shape!!.expression;
+        type : declared_type = described(field.type);
+        what : string = "the field `" + field.name + "` of `" + target.name + "`";
+
+        // where the texts are: the field itself, the items of a list, the values of a map
+        place : string = "";
+        if(!type.is_array && type.is_text) { place = "text"; }
+        else if(!type.is_array && type.class_name == "std#list" && type.arguments.size() == 1 && is_plain_text(type.arguments.at(0))) { place = "list"; }
+        else if(!type.is_array && is_map(type.class_name) && type.arguments.size() == 2 && is_plain_text(type.arguments.at(1))) { place = "map"; }
+        if(place == "") {
+            code.error(target, "@pattern is for a text, or the texts in a list or in the values of a map: " + what + " is a `" + type.source + "`");
+            return null;
+        }
+        try {
+            new std.text#regex(expression);
+        } catch(wrong: exception) {
+            code.error(target, "@pattern(" + generated_code.literal(expression) + ") of " + what + " is no regular expression: " + wrong.get_message());
+            return null;
+        }
+
+        held : string = "__pattern_" + number;
+        statics.add("private static " + held + " : std.text#regex = new std.text#regex(" + generated_code.literal(expression) + ");");
+        said : string = generated_code.literal(" must match the pattern " + expression);
+        value : string = "self->" + field.name;
+        if(type.is_nullable) { value = value + "!!"; }
+        fits : string = "__fits_" + number;
+        lines : string = "";
+        if(place == "text") {
+            lines = `
+                $fits : bool = false;
+                lock($held) { $fits = $held.matches($value); }
+                if(!$fits) { throw new std.data#json_exception($entry_text + $said + ": it does not"); }
+            `;
+        } else if(place == "list") {
+            item : string = "__text_" + number;
+            at : string = "__entry_" + number;
+            check : string = `
+                $fits : bool = false;
+                lock($held) { $fits = $held.matches($item); }
+                if(!$fits) { throw new std.data#json_exception($entry_text + $said + ": the entry at " + $at + " does not"); }
+            `;
+            if(type.arguments.at(0).is_nullable) {
+                check = `
+                    if($item != null) {
+                        $fits : bool = false;
+                        lock($held) { $fits = $held.matches($item!!); }
+                        if(!$fits) { throw new std.data#json_exception($entry_text + $said + ": the entry at " + $at + " does not"); }
+                    }
+                `;
+            }
+            lines = `
+                $at : _int64 = 0;
+                foreach($item in $value) {
+                    $check
+                    $at++;
+                }
+            `;
+        } else {
+            key : string = "__key_" + number;
+            item : string = "__text_" + number;
+            named : string = key_written(type.arguments.at(0), key);
+            lines = `
+                foreach($key in $value.keys()) {
+                    $item := $value.at($key);
+                    if($item != null) {
+                        $fits : bool = false;
+                        lock($held) { $fits = $held.matches($item!!); }
+                        if(!$fits) { throw new std.data#json_exception($entry_text + $said + ": the value at \`" + $named + "\` does not"); }
+                    }
+                }
+            `;
+        }
+        if(type.is_nullable) {
+            return `
+                if(self->${field.name} != null) {
+                    $lines
+                }
+            `;
+        }
+        return lines;
+    }
+
+    /** a `string` or `string?`, not an array of them */
+    private def is_plain_text(type: declared_type) : bool {
+        return !type.is_array && type.is_text;
+    }
+
+    // ------------------------------------------------------------------ json_schema()
+
+    /* of the schema being made: the classes in "$defs" (their keys, what they stand for, their schemas, in order) ... */
+    private def_keys : list<string> = new list<string>();
+    private def_ids : list<string> = new list<string>();
+    private def_texts : list<string> = new list<string>();
+    /* ... what stands for "#" (the class itself), and the code that gives the parts only known when the program runs */
+    private schema_root : string = "";
+    private schema_holes : list<string> = new list<string>();
+    /* the type parameters of the class whose fields are being described, bound to the schema and the key of what they stand for */
+    private bound_names : list<string> = new list<string>();
+    private bound_texts : list<string> = new list<string>();
+    private bound_keys : list<string> = new list<string>();
+    /* 0 while the fields of the class itself are described; more inside a class it holds */
+    private schema_depth : _int64 = 0;
+
+    /**
+     * The JSON Schema of the class as text: the class itself at the top, every
+     * class with @json it holds once in "$defs" (by its name; `page<user>` for a
+     * class with type parameters), "#" for the class itself. What is known only
+     * where the class is used - a type parameter `t`, or a class with @json from
+     * an earlier round of the generators - is an object `{"$fill": n}`, which
+     * `schema_holes` says how to fill (json_schema_parts, when the program runs).
+     */
+    private def schema_of(target: declared) : string {
+        def_keys = new list<string>();
+        def_ids = new list<string>();
+        def_texts = new list<string>();
+        schema_holes = new list<string>();
+        bound_names = new list<string>();
+        bound_texts = new list<string>();
+        bound_keys = new list<string>();
+        schema_depth = 0;
+        schema_root = target.full_name;
+        if(target.type_parameters.size() > 0) { schema_root = schema_root + "<" + join(target.type_parameters, ",") + ">"; }
+        foreach(name in target.type_parameters) {
+            bound_names.add(name);
+            bound_texts.add("{\"$$fill\":" + schema_holes.size() + "}");
+            bound_keys.add(name);
+            schema_holes.add("std.json#json_of<" + name + ">.schema()");
+        }
+        body : string = class_schema(target);
+        made := new string_builder("");
+        made.append("{\"$$schema\":\"https://json-schema.org/draft/2020-12/schema\",");
+        made.append(body.substring(1, body.size() - 1));
+        if(def_keys.size() > 0) {
+            made.append(",\"$$defs\":{");
+            for(i : _int64 = 0; i < def_keys.size(); i++) {
+                if(i > 0) { made.append(","); }
+                made.append(json_writer.quote(def_keys.at(i)));
+                made.append(":");
+                made.append(def_texts.at(i));
+            }
+            made.append("}");
+        }
+        made.append("}");
+        return made.build();
+    }
+
+    /** the schema of an object of the class: its title, every field that is not static under its name in the text, @required, and `"additionalProperties": false` when it is strict */
+    private def class_schema(target: declared) : string {
+        properties := new list<string>();
+        needed := new list<string>();
+        foreach(field in target.instance_fields()) {
+            entry : string = field.name;
+            named := field.find<key>();
+            if(named != null) { entry = named!!.text; }
+            properties.add(json_writer.quote(entry) + ":" + field_schema(field));
+            if(field.has<required>()) { needed.add(json_writer.quote(entry)); }
+        }
+        made : string = "{\"title\":" + json_writer.quote(target.name) + ",\"type\":\"object\",\"properties\":{" + join(properties, ",") + "}";
+        if(needed.size() > 0) { made = made + ",\"required\":[" + join(needed, ",") + "]"; }
+        if(is_strict(target)) { made = made + ",\"additionalProperties\":false"; }
+        return made + "}";
+    }
+
+    /** the schema of one field: its type, its rules, and null beside it when it may be null (not with @required, which refuses null) */
+    private def field_schema(field: declared_field) : string {
+        if(!field.type.is_known) { return "{}"; }
+        type : declared_type = described(field.type);
+        custom : bool = field.find<format>() != null;
+        matched : string = "";
+        shape := field.find<pattern>();
+        if(shape != null) { matched = anchored(shape!!.expression); }
+        made : string = type_schema(type, custom, matched);
+
+        extra := new list<string>();
+        least := field.find<min>();
+        most := field.find<max>();
+        shortest := field.find<min_length>();
+        longest := field.find<max_length>();
+        is_list : bool = !type.is_array && type.class_name == "std#list";
+        is_object : bool = !type.is_array && is_map(type.class_name);
+        if(least != null) { extra.add("\"minimum\":" + least!!.least); }
+        if(most != null) { extra.add("\"maximum\":" + most!!.most); }
+        lower : string = "minLength";
+        upper : string = "maxLength";
+        if(is_list) { lower = "minItems"; upper = "maxItems"; }
+        if(is_object) { lower = "minProperties"; upper = "maxProperties"; }
+        if(shortest != null) { extra.add("\"" + lower + "\":" + shortest!!.least); }
+        if(longest != null) { extra.add("\"" + upper + "\":" + longest!!.most); }
+        if(matched != "" && is_plain_text(type)) { extra.add("\"pattern\":" + json_writer.quote(matched)); }
+        made = with_members(made, extra);
+        if(type.is_nullable && !field.has<required>()) { return or_null(made); }
+        return made;
+    }
+
+    /** a full match of the regex as JSON Schema says it (there a pattern may match anywhere in the text) */
+    private def anchored(expression: string) : string {
+        return "^(?:" + expression + ")$$";
+    }
+
+    /** the schema of what is in a list or in a map's values: with the field's @pattern for a text, and null beside it when it may be null */
+    private def held_schema(told: declared_type, custom: bool, matched: string) : string {
+        type : declared_type = described(told);
+        made : string = type_schema(type, custom, matched);
+        if(matched != "" && is_plain_text(type)) { made = with_members(made, list_of("\"pattern\":" + json_writer.quote(matched))); }
+        if(type.is_nullable) { return or_null(made); }
+        return made;
+    }
+
+    /**
+     * The schema of a value of this type, not null (`?` is said where the type
+     * is used): `custom` when an @format gives the pattern of a date; `matched`,
+     * the anchored @pattern, for the texts inside a list or a map.
+     */
+    private def type_schema(told: declared_type, custom: bool, matched: string) : string {
+        type : declared_type = described(told);
+        if(type.is_array) { return "{}"; }
+        source : string = without_mark(type.source);
+        bound : _int64 = bound_names.index_of(source);
+        if(bound >= 0) { return bound_texts.at(bound); }
+        if(type.is_text) { return "{\"type\":\"string\"}"; }
+        if(type.is_bool) { return "{\"type\":\"boolean\"}"; }
+        if(is_whole_number(source)) { return "{\"type\":\"integer\"}"; }
+        if(type.is_number || source == "decimal") { return "{\"type\":\"number\"}"; }
+        if(is_number_class(type.class_name)) {
+            if(type.class_name == "std#double") { return "{\"type\":\"number\"}"; }
+            return "{\"type\":\"integer\"}";
+        }
+        if(type.is_enum) { return enum_schema(type); }
+        if(is_time(type.class_name)) {
+            // a format only where the text is the one JSON Schema means (RFC 3339): not a time
+            // without its offset, not std.time's own duration text, not a pattern of @format
+            if(!custom && type.class_name == "std.time#date") { return "{\"type\":\"string\",\"format\":\"date\"}"; }
+            if(!custom && (type.class_name == "std.time#instant" || type.class_name == "std.time#offset_date_time")) {
+                return "{\"type\":\"string\",\"format\":\"date-time\"}";
+            }
+            return "{\"type\":\"string\"}";
+        }
+        if(has_json(type)) { return class_reference(type); }
+        if(type.class_name == "std#list" && type.arguments.size() == 1) {
+            return "{\"type\":\"array\",\"items\":" + held_schema(type.arguments.at(0), custom, matched) + "}";
+        }
+        if(is_map(type.class_name) && type.arguments.size() == 2) {
+            made : string = "{\"type\":\"object\"";
+            key_type : declared_type = described(type.arguments.at(0));
+            if(key_type.is_enum) { made = made + ",\"propertyNames\":" + enum_schema(key_type); }
+            else if(is_whole_number(without_mark(key_type.source))) { made = made + ",\"propertyNames\":{\"pattern\":\"^-?[0-9]+$$\"}"; }
+            return made + ",\"additionalProperties\":" + held_schema(type.arguments.at(1), custom, matched) + "}";
+        }
+        return "{}";
+    }
+
+    private def enum_schema(type: declared_type) : string {
+        names := new list<string>();
+        foreach(name in type.enum_values) { names.add(json_writer.quote(name)); }
+        return "{\"enum\":[" + join(names, ",") + "]}";
+    }
+
+    /**
+     * A class with @json, as a reference into "$defs" - described there the
+     * first time it is met, with its type parameters bound to the arguments
+     * written here - or "#" for the class itself.
+     */
+    private def class_reference(type: declared_type) : string {
+        texts := new list<string>();
+        keys := new list<string>();
+        ids := new list<string>();
+        foreach(argument in type.arguments) {
+            texts.add(held_schema(argument, false, ""));
+            keys.add(type_key(argument, false));
+            ids.add(type_key(argument, true));
+        }
+        id : string = type.class_name;
+        if(ids.size() > 0) { id = id + "<" + join(ids, ",") + ">"; }
+        if(id == schema_root) { return "{\"$$ref\":\"#\"}"; }
+        known : _int64 = def_ids.index_of(id);
+        if(known >= 0) { return reference_to(def_keys.at(known)); }
+
+        found : declared? = null;
+        foreach(one in classes) {
+            if(one.full_name == type.class_name) { found = one; }
+        }
+        if(found == null) {
+            // a class from an earlier round of the generators: its own json_schema(), when the program runs
+            if(schema_depth > 0) { return "{}"; }
+            schema_holes.add(without_mark(type.source) + ".json_schema()");
+            return "{\"$$fill\":" + (schema_holes.size() - 1) + "}";
+        }
+
+        key : string = found!!.name;
+        if(keys.size() > 0) { key = key + "<" + join(keys, ",") + ">"; }
+        if(def_keys.contains(key)) {
+            // two classes of one name, in two modules: the second by its module too
+            spelled := new string_builder("");
+            for(i : _int64 = 0; i < id.size(); i++) {
+                if(id.at(i).value == '#') { spelled.append("."); }
+                else { spelled.append(id.substring(i, i + 1)); }
+            }
+            key = spelled.build();
+        }
+        place : _int64 = def_keys.size();
+        def_keys.add(key);
+        def_ids.add(id);
+        def_texts.add("{}");
+
+        // the fields of that class, its type parameters bound to what is written here
+        kept_parameters : list<string> = parameters;
+        kept_names : list<string> = bound_names;
+        kept_texts : list<string> = bound_texts;
+        kept_keys : list<string> = bound_keys;
+        parameters = found!!.type_parameters;
+        bound_names = found!!.type_parameters;
+        bound_texts = texts;
+        bound_keys = keys;
+        schema_depth++;
+        def_texts.put(place, class_schema(found!!));
+        schema_depth--;
+        parameters = kept_parameters;
+        bound_names = kept_names;
+        bound_texts = kept_texts;
+        bound_keys = kept_keys;
+        return reference_to(key);
+    }
+
+    /** `{"$ref": "#/$defs/<key>"}`, the key as a JSON pointer inside a URI fragment */
+    private def reference_to(key: string) : string {
+        return "{\"$$ref\":" + json_writer.quote("#/$$defs/" + json_schema_parts.pointer(key)) + "}";
+    }
+
+    /** a type as a part of the key of a class with type parameters: `string`, `user`, `page<user>`; with full names for `full` */
+    private def type_key(told: declared_type, full: bool) : string {
+        type : declared_type = described(told);
+        source : string = without_mark(type.source);
+        bound : _int64 = bound_names.index_of(source);
+        if(bound >= 0) { return bound_keys.at(bound); }
+        if(type.class_name == "") { return source; }
+        name : string = type.class_name;
+        if(!full) {
+            cut : _int64 = 0 - 1;
+            for(i : _int64 = 0; i < name.size(); i++) {
+                if(name.at(i).value == '#') { cut = i; }
+            }
+            name = name.substring(cut + 1, name.size());
+        }
+        if(type.arguments.size() == 0) { return name; }
+        parts := new list<string>();
+        foreach(argument in type.arguments) { parts.add(type_key(argument, full)); }
+        return name + "<" + join(parts, ",") + ">";
+    }
+
+    /** a schema with these members added at its end */
+    private def with_members(schema: string, members: list<string>) : string {
+        if(members.size() == 0) { return schema; }
+        if(schema == "{}") { return "{" + join(members, ",") + "}"; }
+        return schema.substring(0, schema.size() - 1) + "," + join(members, ",") + "}";
+    }
+
+    /** a schema that also lets null through */
+    private def or_null(schema: string) : string {
+        return "{\"anyOf\":[" + schema + ",{\"type\":\"null\"}]}";
+    }
+
+    private def list_of(one: string) : list<string> {
+        made := new list<string>();
+        made.add(one);
+        return made;
+    }
+
+    private def is_whole_number(source: string) : bool {
+        return source == "_int8" || source == "_int16" || source == "_int32" || source == "_int64"
+            || source == "_uint8" || source == "_uint16" || source == "_uint32" || source == "_uint64";
     }
 
     // ------------------------------------------------------------------ writing and reading a value
@@ -848,8 +1361,8 @@ class json_generator base generator<json> {
         source : string = without_mark(type.source);
         if(type.is_text) { return both("", `__from.text()`); }
         if(type.is_bool) { return both("", `__from.flag()`); }
-        if(type.is_number || is_plain_number(source)) { return both("", `__from.number()`); }
-        if(is_number_class(type.class_name)) { return both("", `new ${type.class_name}(__from.number())`); }
+        if(type.is_number || is_plain_number(source)) { return both("", checked_whole(`__from.number()`, whole_type(type))); }
+        if(is_number_class(type.class_name)) { return both("", `new ${type.class_name}(${checked_whole("__from.number()", whole_type(type))})`); }
         if(type.is_enum) {
             name : string = fresh("name");
             found : string = fresh("found");
@@ -898,7 +1411,7 @@ class json_generator base generator<json> {
                 key = fresh("key");
                 turned = `
                     if(!std.io#io_strings.is_number($name)) { throw new std.data#json_exception("the name \`" + $name + "\` is not a number"); }
-                    $key : ${key_type.source} = std.io#io_strings.parse_number($name);
+                    $key : ${key_type.source} = ${checked_whole("std.io#io_strings.parse_number(" + name + ")", whole_type(key_type))};
                 `;
             }
             return both(`
@@ -913,6 +1426,38 @@ class json_generator base generator<json> {
             `, map);
         }
         return null;
+    }
+
+    // ------------------------------------------------------------------ whole numbers
+
+    /* the field being read, as the messages say it: a literal, with its marks */
+    private reading : string = "\"\"";
+
+    /**
+     * `value` (a decimal read from the text) checked for a whole-number type: a number with a fraction,
+     * or one the type cannot hold, throws json_exception naming the field - as the VM's reader refuses
+     * it (runtime/interrupts/native/json_read.cpp, fits). As it is for a decimal ("" for `whole`).
+     */
+    private def checked_whole(value: string, whole: string) : string {
+        if(whole == "") { return value; }
+        return `std.json#json_numbers.whole($value, ${generated_code.literal(whole)}, $reading)`;
+    }
+
+    /** the whole-number type a number of this type is held in ("_int8" ... "_uint64"); "" for a decimal and a `double` */
+    private def whole_type(type: declared_type) : string {
+        if(type.is_array) { return ""; }
+        source : string = without_mark(type.source);
+        if(is_whole_number(source)) { return source; }
+        name : string = type.class_name;
+        if(name == "std#int") { return "_int32"; }
+        if(name == "std#long") { return "_int64"; }
+        if(name == "std#short") { return "_int16"; }
+        if(name == "std#uint") { return "_uint32"; }
+        if(name == "std#ulong") { return "_uint64"; }
+        if(name == "std#ushort") { return "_uint16"; }
+        if(name == "std#char") { return "_int8"; }
+        if(name == "std#uchar" || name == "std#byte") { return "_uint8"; }
+        return "";
     }
 
     // ------------------------------------------------------------------ what a type is
