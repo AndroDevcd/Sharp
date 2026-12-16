@@ -50,6 +50,8 @@ not know the language: what can be done now, or what behaves differently.
         * `memory_backend.cas()` is now `memory_backend.exact()`, the same name as `redis_backend.exact()`.
         * Lists, maps, sets and the other collections print their items (`[1, 2, 3]`, `{a: 1}`), and so do arrays, the same
           way.
+        * The debug compiler's `-listing` / `-d` is now `--bytecode` (`sharpc --debug app.sharp --bytecode`), and the file it
+          writes is `<output>.bytecode`: the bytecode of every function, as text.
     # Tools
         * hone: a package may ask for a version range (`1.2.x`, `1.x`, `^1.2`, `[1.0, 2.1]`); install and add take the newest
           version inside it and the lock records it; `hone update` moves each package to the newest inside its range, never

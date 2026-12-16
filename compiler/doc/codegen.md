@@ -210,7 +210,7 @@ compiler/
         output.sharp                  front door: write_executable
         byte_buffer.sharp             bytes, big-endian int32, texts, flag chars
         sections.sharp                header, manifest, symbols, strings, constants, data, code, meta
-      listing/                      -listing / -d: the file as text (one file: listing.sharp)
+      listing/                      --bytecode: the file as text (one file: listing.sharp)
       obfuscation/                  -obf AND `obfuscate { }`: THE NAMES IN THE FILE REPLACED (6.17)
         obfuscation.sharp             front door: rename_for_obfuscation; what keeps its name; E0971
         modifiers.sharp               what each name is told: the default, then the rules, the last one wins
@@ -327,7 +327,7 @@ construct to one of them.
 
 | # | stage | what it builds | what "the gates pass" proves after it |
 |---|---|---|---|
-| 1 | **Output file and skeleton** | the layout (addresses, slots, names, the function-type table, what is kept), the IR, IR -> bytecode (encoding, labels, line table), the verifier, the file writer, `-listing`; just enough lowering to run straight-line code: literals, number locals, static calls, `return`, expression statements, and `asm` blocks (which give tests a way to print); the options `-o`, `-c`, `-v`, `-target`, `-entry` (a test option, removed in stage 4) | the VM loads every file the bootstrap writes; small programs started with `-entry` print what they should, with and without the JIT |
+| 1 | **Output file and skeleton** | the layout (addresses, slots, names, the function-type table, what is kept), the IR, IR -> bytecode (encoding, labels, line table), the verifier, the file writer, `--bytecode`; just enough lowering to run straight-line code: literals, number locals, static calls, `return`, expression statements, and `asm` blocks (which give tests a way to print); the options `-o`, `-c`, `-v`, `-target`, `-entry` (a test option, removed in stage 4) | the VM loads every file the bootstrap writes; small programs started with `-entry` print what they should, with and without the JIT |
 | 2 | **Expressions and calls** | every expression: values, fields, statics, conversions, casts, `is`, null tests, every operator, assignments and `++`, arrays, `sizeof`, `? :`, `?:`, `?.`, string templates, dictionaries; calls of every dispatch kind (static, direct, virtual, interface, base, native), `new` with the constructor's call and its `-> base(...)`; function values of named functions and of lambdas that capture nothing, and their calls (`calld`) | expression programs give the same output as the C++-built program; the suite cases whose code uses nothing else run when started at `main` (13.2) |
 | 3 | **Statements and exceptions** | every statement: blocks, locals with their start values, `if`, `when`, `while`, `do`, `for`, `foreach` (arrays and `loopable`), `break`, `continue`, `return` through the things it leaves; `try` / `catch` / `finally`, `throw`, `lock` | control flow, exceptions and locks behave as with the C++ compiler, including exceptions the VM raises (null, bounds, cast) |
 | 4 | **Objects, lambdas, the rest** | how objects and classes are set up: `init<C>`, `init { }`, `init(x)`, `static_init<C>` and its guard, enum values; the start-up (`platform.static_init`, `platform.tls_init`, the `main` function value) - an ordinary `def main()` runs already since stage 3 (13.3), when its program needs nothing of this row; lambdas, closure records, function values and their calls; components; `localized` fields; obfuscation; `-dbg` source text; the rest of the options that change the file | ordinary programs run through `srt_init`; a chosen set of suite cases (the smoke set) passes |
@@ -356,7 +356,7 @@ IR, one ir_function per function
    |  5. verify       the verifier checks every function (section 5.7); a failure is an internal error
    v
 code of every function
-   |  6. output       the file of section 3 is written; -listing writes the text form next to it
+   |  6. output       the file of section 3 is written; --bytecode writes the text form next to it
    v
 the executable
 ```
@@ -2556,7 +2556,7 @@ a warning (`not_supported_yet`, configuration/configuration.sharp): today there 
 | `-c` | analyse only, write nothing | done (stage 1) | 1 |
 | `-v <version>` | the manifest's version | done (stage 1) | 1 |
 | `-target <n>` | the manifest's target | done (stage 1); without it 2, as the C++ compiler writes | 1 |
-| `-d` | debug mode of the compiler (the C++ compiler writes the `.aout` listing on every compile) | done (stage 1): `-d` and `-listing` write `<output>.listing` | 1 |
+| `-d` | debug mode of the compiler (the C++ compiler writes the `.aout` listing on every compile) | done (stage 1); now `--bytecode`, which writes `<output>.bytecode` | 1 |
 | `-dbg`, `-debug` | debug flag + source text in the file | done (stage 1): the manifest's flag and each file's text in the meta section; stack traces print the lines | 1 |
 | `-R`, `-release` | no debug | done (stage 1): takes `-dbg` out again; the file is without source text unless `-dbg` is given, as in the C++ compiler | 1 (its optimizer half: 6) |
 | `-obf` | obfuscate the program's own names | done (stage 4): 6.17; the map of new names in `<output>.names` | 4 |
@@ -2564,7 +2564,7 @@ a warning (`not_supported_yet`, configuration/configuration.sharp): today there 
 | `-L <dir>` | a library folder: every `.sharp` file in it and below | done (stage 5): every `.sharp` file below the folder, at any depth, as absolute paths, sorted (`sharp_files_below`, source_folders.sharp: one call of the runtime, `file_natives.tree_files`, the same directory walk the C++ compiler makes - names that start with a dot are skipped, files and whole folders); a file also named on the command line is compiled once; the suite runner and the benchmark script build with it; tests/driver.sh | 5 |
 | `-p`, `-P <path>`, `--new-project`, `--create-project` | project mode: sources of a folder, the settings file, the output to `build/outputs/<name>` (the C++ writer makes the folder) | done (stage 7): every `.sharp` file below the folder; `settings.json` read after the command line (its settings are listed at the top of settings_processor.sharp; the C++ names `output`, `debug`, `release`, `extern_lib`, `target_api` are read, and this compiler's earlier names as well); `-L` works in a project too; the executable goes to `<project>/build/outputs/<output>` (the folder is made); `--new-project` writes a settings.json that is JSON (the names were not quoted before) and, as in the C++ compiler, the compile goes on when files or `-p` were given as well; project.sharp, tests/driver.sh | 7 |
 | (no `-o`) | the C++ compiler writes `out` | done (stage 7): `out`, in the current folder; `-c` writes nothing. (The test scripts that only analyse now pass `-c`.) | 7 |
-| (bootstrap only) `-ir`, `-listing` | inspection options of code generation (5.2) | done (stage 1); the test options `-entry` and `-stubs` of stages 1 - 3 were removed in stage 4 (5.8). `-ir` (and `-analysis`) show the last file OF THE PROGRAM - the last named, or the project's - not the last library file `-L` added after it (13.8) | 1 |
+| (bootstrap only) `-ir`, `--bytecode` | inspection options of code generation (5.2) | done (stage 1); the test options `-entry` and `-stubs` of stages 1 - 3 were removed in stage 4 (5.8). `-ir` (and `-analysis`) show the last file OF THE PROGRAM - the last named, or the project's - not the last library file `-L` added after it (13.8) | 1 |
 | `-nativedir`, `-nd <dir>` | where native glue is written | replaced by `-sni <folder>`: `sni.h` and, per native library, `<library>_sni.h` and `<library>_sni.cpp` (doc/sni.md) |
 | `-j <n>` | compiler threads | done (stage 5): the parallelism of the worker pool `parse_all` runs on (`dispatchers.set_parallelism`); a number below 1 or not a number is an error. `-g` still halves the threads (`throttle_max_threads`) | 5 |
 | `-cache <dir>`, `-cacheoff`, `--clean` | the parse cache: its folder, off (the C++ cache holds syntax trees for every compile on the machine, in `<home>/.sharpc/cache`) | done (stage 7): the bootstrap's cache belongs to a project (`<project>/build/cache`: which files changed since the last build; cache/cache_controller.sharp says why it does not store syntax trees). `-cacheoff` switches it off (as `"cache_files": false`), `-cache <folder>` keeps it in that folder - and then it is also used without a project -, `--clean` forgets it (only the cache's own `files` folder is deleted, never the folder `-cache` named) | 7 |
@@ -2640,7 +2640,7 @@ list.
 | names as the VM and reflection read them, generic instance names | 1 |
 | deterministic output (ids, order) | 1 |
 | the verifier | 1 |
-| `-listing` / `-d`, `-ir` | 1 |
+| `--bytecode`, `-ir` | 1 |
 | `-entry` (tests) | 1; removed in 4 |
 | the loader traps avoided (section 11) | 1, 3 |
 | class addresses and the initialisation order (6.15); `__srt_global` classes at the lowest addresses (11.6); `platform.tls_init` at function address 0 (11.5) | 1 |
@@ -2741,7 +2741,7 @@ list.
 ### 9.5 Options
 
 Section 8.2 lists every option with its stage; the ones that change the file:
-`-o`, `-c`, `-v`, `-target`, `-d` / `-listing`, `-dbg`, `-R` (1; `-entry`, a test option of stages 1 - 3, removed in 4);
+`-o`, `-c`, `-v`, `-target`, `--bytecode`, `-dbg`, `-R` (1; `-entry`, a test option of stages 1 - 3, removed in 4);
 `-obf` (4); `-O*`, `-n<opt>`, `-Oreport` (6, done); `-L`, `-p`, `-P`,
 `--new-project`, `-sni`, `-j`, `-cache`, `-cacheoff`, `-eager`, `-run`
 (7).
@@ -2761,7 +2761,7 @@ The observable behaviour is the same in every case; the bytes are not.
 | G5 | the data and meta sections zlib-compressed above 1 MB | never compressed (3.10) | the loader refuses a compressed file; it reads an uncompressed one of any size |
 | G6 | random application id; guids from a randomly offset counter | a fixed function of the program; guids = addresses | deterministic output, needed for self-hosting (8.1) |
 | G7 | an enum value without a fixed number gets an id-like number (16612 in one probe) | the smallest number not used by a fixed value of its enum, in declaration order | deterministic; the language promises only "different from its siblings" |
-| G8 | the `.aout` listing written on every compile | only with `-d` / `-listing` | it is 2 MB for the library; compile time |
+| G8 | the `.aout` listing written on every compile | only with `--bytecode` | it is 2 MB for the library; compile time |
 | G9 | obfuscated names from randomly offset ids | from a counter in a fixed order | deterministic |
 | G10 | a `factory` definition's expression copied into every use | one function per definition, called | one copy of the code; same behaviour |
 | G11 | `self` and captured variables also kept in the frame and copied into the closure object on every write | captured variables live only in the record (analysis D10) | any type can be captured |
@@ -3165,7 +3165,7 @@ begins with the static parts srt_init would have run (5.8).
 - **output/**: every section of section 3, never compressed (G5); the
   application id is a fixed function of the output name and the number of
   functions (G6); guids are addresses.
-- **listing/**: `-listing` (or `-d`) writes `<output>.listing`: every class
+- **listing/**: `--bytecode` writes `<output>.bytecode`: every class
   (fields, methods, and the declared fields that were NOT kept) and every
   function (frame numbers, line table, the words decoded). It is written
   also when the verifier refuses the code, to show what it refused.
@@ -3230,7 +3230,7 @@ E0971 and E0973 stay reserved for stage 4 (E0973: a non-static native is
 as the C++ compiler writes it), `-c` (no code generation), `-v`, `-target`
 (without it the manifest says 2, the C++ default), `-entry`, `-stubs`,
 `-eager` (keep everything analysis has: the C++ compiler's option of that
-name), `-listing` / `-d`, `-ir`, `-dbg` / `-debug` (the manifest's debug flag
+name), `--bytecode`, `-ir`, `-dbg` / `-debug` (the manifest's debug flag
 and the text of every source file in the meta section: stack traces then
 print the lines, as with the C++ compiler's `-dbg`), `-R` / `-release` (takes
 `-dbg` out again; its optimizer half is stage 6). Not done: `-run` (the C++
@@ -3375,7 +3375,7 @@ node kind is one function in the package of its family plus a line in
 `value_of` / `generate_statement`; selection already has every IR
 instruction of 5.2 but the try regions, `lock`, `throw`, function values.
 Write a case in tests/codegen/cases for each construct (its output block is
-checked against the C++-built program too). `-listing` shows the code;
+checked against the C++-built program too). `--bytecode` shows the code;
 `-ir` the IR. A construct without a lowering must call `g.stop(...)`, never
 emit something approximate. Analysis leaves the integer side of a decimal
 operation unconverted (`d * 4`: the 4 is still an `_int32`), so operators
@@ -4588,7 +4588,7 @@ itself).
 - README.md: how to build the compiler with itself and how to use it.
 
 **What stood in the way of the fixed point: one thing.** The first try gave
-two files of different sizes. `-listing` on both and a `diff` showed the
+two files of different sizes. `--bytecode` on both and a `diff` showed the
 globals of a module in a different order: `parse_all` runs one coroutine per
 file and collected the results in the order they FINISHED, and stage 1 and
 stage 2 do not finish in the same order (they are not equally fast). The

@@ -321,8 +321,8 @@ def read_command_line(args: string[]) {
         else if(arg == "-nolazylib" || arg == "-nlzb") {
             options.library_on_demand = false;  // analyse every body of the standard library, also what the program never uses
         }
-        else if(arg == "-listing" || arg == "-d") {
-            options.write_listing_file = true;  // write <output>.listing: the executable as readable text
+        else if(arg == "--bytecode") {
+            options.write_bytecode_file = true; // write <output>.bytecode: every function's bytecode as readable text
         }
         else if(arg == "-obf") {
             options.obfuscate_names = true;
@@ -557,7 +557,7 @@ def help() {
         println(          "    -Oreport          print what the optimizer did"                              );
         println(          "    -Otrace <fn>      print the IR of one function after each optimizer pass"     );
         println(          "    -eager            keep every analysed function and class in the executable"  );
-        println(          "    -listing -d       also write <output>.listing: the executable as text"       );
+        println(          "    --bytecode        also write <output>.bytecode: every function's bytecode"    );
         println(          "    -ir               print the intermediate code of the last file given"       );
         println(          "    -timings          print how long each stage of the compile took"             );
         println(          "    -parsetree -declarations -analysis -analysis-stats -lexstats -parsestats"    );

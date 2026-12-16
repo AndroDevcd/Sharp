@@ -17,7 +17,7 @@ import (
  * through small objects of its own, so that it can be used - and tested -
  * without a command line. This file fills in those objects:
  *
- *      generate_executable             -o, -v, -target, -dbg, -eager, -listing, -ir, -obf, -O ...
+ *      generate_executable             -o, -v, -target, -dbg, -eager, --bytecode, -ir, -obf, -O ...
  *                                      -> a `generation_request` (backend/finalizer), then the
  *                                      file is written and what happened is printed
  *      warning_settings_from_options   -w, -w<kind>, -werror, -wextra, -wlib
@@ -59,7 +59,7 @@ def generate_executable(analysed: analysed_program, files: list<string>, written
     if((options.coverage || options.coverage_build || options.package_build) && request.eager == 0) { request.eager = KEEP_THE_PROGRAMS_OWN; }
     if(options.profile && options.profile_time) { request.profile = options.profile_all ? 2 : 1; }
     request.profile_locks = (options.profile && options.profile_locks) ? 1 : 0;
-    request.listing = options.write_listing_file ? 1 : 0;
+    request.listing = options.write_bytecode_file ? 1 : 0;
     request.show_ir = options.show_ir ? 1 : 0;
     request.rename_names = options.obfuscate_names ? 1 : 0;
     request.optimizer.on = options.optimize ? 1 : 0;

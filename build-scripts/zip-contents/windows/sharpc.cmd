@@ -5,7 +5,7 @@ rem     sharpc main.sharp -o app          compile          (then:  sharp app)
 rem     sharpc --unoptimized ...          use the compiler that was built without the optimizer
 rem                                       (the same compiler; for when the optimized one misbehaves)
 rem     sharpc --debug ...                the debug compiler: also prints how the compile went, stage by
-rem                                       stage, and has -Oreport, -Otrace, -ir, -listing, -timings ...
+rem                                       stage, and has -Oreport, -Otrace, -ir, --bytecode, -timings ...
 rem
 rem EACH VERSION CARRIES ITS OWN COPY of this file (versions<v>starters; `hone sharp use` puts it in bin): it finds the version in use (the text of
 rem <install folder>\current, or the environment variable SHARP_VERSION for one run) and starts that

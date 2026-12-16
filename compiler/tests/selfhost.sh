@@ -92,7 +92,7 @@ written() { # written <folder>: the self-compile wrote its file and reported no 
 }
 same() { # same <name> <file a> <file b>
     if [ -f "$2" ] && cmp -s "$2" "$3"; then pass
-    else fail "$1" "$2 and $3 are not the same bytes: $(cmp "$2" "$3" 2>&1 | head -1)" "(add -listing to both compiles and diff the two .listing files to see what differs)"; fi
+    else fail "$1" "$2 and $3 are not the same bytes: $(cmp "$2" "$3" 2>&1 | head -1)" "(add --bytecode to both compiles and diff the two .bytecode files to see what differs)"; fi
 }
 
 # ---- A. the fixed point

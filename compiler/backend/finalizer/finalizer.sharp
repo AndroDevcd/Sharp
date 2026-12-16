@@ -32,7 +32,7 @@ import (
  *         |  4. verify       every function's words checked                       (verify/)
  *         |  5. write        the file of codegen.md section 3                     (output/)
  *         v
- *      the executable          (and with -listing a readable text of it: listing/)
+ *      the executable          (and with --bytecode a readable text of it: listing/)
  *
  * Each step is one pass over the whole program and has its entry on the
  * `time:` line. A program reaches this only when analysis ended with no error
@@ -62,7 +62,7 @@ import (
  *      bytecode/           IR -> VM instructions
  *      verify/             the bytecode verifier
  *      output/             the executable file
- *      listing/            -listing: the file as readable text
+ *      listing/            --bytecode: the file as readable text
  *      obfuscation/        -obf and `obfuscate { }`: the names in the file replaced (E0971)
  *
  *      C++ comparison: `finalize_compilation` in finalizer/finalizer.cpp:
@@ -77,7 +77,7 @@ class generation_request {
     target : _int64 = 2;                // -target (2: alpha, the C++ default)
     debug : _int64 = 0;                 // -dbg: the debug flag of the manifest, and the source text in the meta section
     eager : _int64 = 0;                 // -eager: keep everything analysis has, reached or not; -coverage: KEEP_THE_PROGRAMS_OWN (layout/kept.sharp)
-    listing : _int64 = 0;               // -listing (or -d): write <output>.listing
+    listing : _int64 = 0;               // --bytecode: write <output>.bytecode
     show_ir : _int64 = 0;               // -ir: print the IR of the functions of the last file given
     inspected_file : string = "";       // ... that file: the program's last, never a library file (empty: the last in file_order)
     rename_names : _int64 = 0;          // -obf: rename everything the `obfuscate` blocks do not keep (6.17)
@@ -250,7 +250,7 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
         refusal := verify_function(made, layout);
         if(refusal != null) {
             result.plain_errors.add("error[E0970]: internal error: the code of `" + made.full_name + "` is wrong: "
-                + refusal!! + "\n  = note: this is a bug of the compiler, not of the program; -listing shows the code\n");
+                + refusal!! + "\n  = note: this is a bug of the compiler, not of the program; --bytecode shows the code\n");
         }
     }
     result.bytecode_ms = clock_ms() - started;
@@ -264,7 +264,7 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
     }
     if(result.error_count() > 0) {
         // the listing shows the code the verifier refused (for the compiler's own bugs, E0970)
-        if(request.listing == 1) { write_listing(layout, request.output + ".listing"); }
+        if(request.listing == 1) { write_listing(layout, request.output + ".bytecode"); }
         return result;
     }
 
@@ -294,7 +294,7 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
         return result;
     }
     if(request.listing == 1) {
-        listing_problem := write_listing(layout, request.output + ".listing");
+        listing_problem := write_listing(layout, request.output + ".bytecode");
         if(sizeof(listing_problem.data) > 0) { result.plain_errors.add("error: " + listing_problem + "\n"); }
     }
     if(sizeof(request.sni_folder.data) > 0) {
