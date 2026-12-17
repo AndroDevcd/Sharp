@@ -192,6 +192,10 @@ def entries_of(made: function_layout) : list<local_entry> {
         entry := entry_for(variable);
         if(variable.storage == null) {
             entry.slot = variable.slot;
+        } else if(variable.is_captured == 1 && loop_record_slot(made, variable) >= 0) {
+            // a lambda uses it and it is declared in a loop: in that loop's record (the current pass's)
+            entry.slot = loop_record_slot(made, variable);
+            entry.field = variable.storage!!.address;
         } else if(variable.is_captured == 1 && made.own_record_slot >= 0) {
             // a lambda uses it: it is in this function's own closure record
             entry.slot = made.own_record_slot;
@@ -204,6 +208,17 @@ def entries_of(made: function_layout) : list<local_entry> {
         entries.add(entry);
     }
     return entries;
+}
+
+/** the slot of the loop record a captured variable lives in; -1 when it lives in the function's own record */
+def loop_record_slot(made: function_layout, variable: local_variable) : _int64 {
+    if(variable.loop_home == null) { return 0 - 1; }
+    for(i : _int64 = 0; i < made.loop_records.size(); i++) {
+        if(made.loop_records.at(i) == variable.loop_home!! && variable.loop_home!!.variables.contains(variable)) {
+            return made.loop_record_slots.at(i);
+        }
+    }
+    return 0 - 1;
 }
 
 /**

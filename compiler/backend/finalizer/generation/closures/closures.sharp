@@ -100,10 +100,7 @@ def fill_new_record(g: generator, record: closure_record, function: sharp_functi
         g.stop("a closure record this frame has no slot for", at.unit, at.node);
     }
     g.b.new_object(slot, record.record_class!!);
-    if(record.parent_field != null) {
-        if(g.record_parameter < 0) { g.stop("a closure record whose parent was never handed in", g.made.of.unit, g.made.of.node); }
-        g.b.set_field(slot, record.parent_field!!, g.record_parameter, NARROW_NONE);
-    }
+    link_to_parent(g, record, slot);
     if(record.self_field != null) {
         if(g.self_slot < 0) { g.stop("a closure record of `self` in a function without an object", g.made.of.unit, g.made.of.node); }
         g.b.set_field(slot, record.self_field!!, g.self_slot, NARROW_NONE);
@@ -118,16 +115,68 @@ def fill_new_record(g: generator, record: closure_record, function: sharp_functi
 }
 
 /**
- * What the new function value of a lambda carries (`bound_lambda.record`):
- * the slot holding that record, or -1 when the lambda captures nothing. The
- * two facts must agree - `calld` pushes a record only when the value carries
- * one, and a lambda that takes none must never get one (4.6).
+ * The `@parent` of a record just made in `slot`: the record its parent is
+ * (closure_record.sharp, wire_closure_records) - this frame's own (a loop's
+ * record inside its function's), or the one the frame was handed.
+ */
+def link_to_parent(g: generator, record: closure_record, slot: _int64) {
+    if(record.parent_field == null) { return; }
+    if(record.parent == null) { g.stop("a closure record whose parent was never worked out", g.made.of.unit, g.made.of.node); }
+    holder : _int64 = own_record_slot(g, record.parent!!);
+    if(holder < 0) {
+        if(g.record_parameter < 0 || g.handed != record.parent) {
+            g.stop("a closure record whose parent was never handed in", g.made.of.unit, g.made.of.node);
+        }
+        holder = g.record_parameter;
+    }
+    g.b.set_field(slot, record.parent_field!!, holder, NARROW_NONE);
+}
+
+/**
+ * A pass of a loop begins (statements/loops.sharp): a new record for the
+ * loop's variables, so the lambdas made in this pass keep this pass's values
+ * (closure_record.is_loop). With `carry_over` the values of the pass before
+ * are copied into it first - a `for` does that before its step, so `i++`
+ * counts on from where the last pass left `i` while that pass's lambdas keep
+ * their own `i`.
+ */
+def open_loop_record(g: generator, record: closure_record, carry_over: bool) {
+    slot : _int64 = own_record_slot(g, record);
+    if(slot < 0 || record.record_class == null) {
+        g.stop("a loop's closure record this frame has no slot for", g.made.of.unit, g.made.of.node);
+    }
+    if(!carry_over) {
+        g.b.new_object(slot, record.record_class!!);
+        link_to_parent(g, record, slot);
+        return;
+    }
+    before : _int64 = g.b.temp(SLOT_REF);
+    g.b.copy(before, slot, NARROW_NONE);
+    g.b.new_object(slot, record.record_class!!);
+    link_to_parent(g, record, slot);
+    for(i : _int64 = 0; i < record.variables.size(); i++) {
+        field := record.variables.at(i).storage;
+        if(field == null) { continue; }
+        value : _int64 = g.temp_for(record.variables.at(i).type);
+        g.b.get_field(value, before, field!!);
+        g.b.set_field(slot, field!!, value, NARROW_NONE);
+        g.b.release(value);
+    }
+    g.b.release(before);
+}
+
+/**
+ * What the new function value of a lambda carries: the slot holding the
+ * record it is handed (record_handed_to: its loop's for this pass, or its
+ * function's), or -1 when the lambda captures nothing. The two facts must
+ * agree - `calld` pushes a record only when the value carries one, and a
+ * lambda that takes none must never get one (4.6).
  */
 def record_for_lambda(g: generator, e: bound_lambda) : _int64 {
-    if(e.record == null) {
+    handed : closure_record? = record_handed_to(e.function);
+    if(handed == null) {
         if(e.function.takes_record == 1) { g.stop("a lambda that takes a record its value does not carry", e.unit, e.node); }
         return 0 - 1;
     }
-    if(e.function.takes_record == 0) { g.stop("a lambda value carrying a record its lambda does not take", e.unit, e.node); }
-    return record_holding(g, e.record!!, e);
+    return record_holding(g, handed!!, e);
 }

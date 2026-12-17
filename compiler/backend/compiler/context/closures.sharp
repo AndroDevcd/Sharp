@@ -53,7 +53,9 @@ def note_local_capture(context: analysis_context, variable: local_variable, dept
         report_asm_local_without_frame_slot(context, variable, variable.asm_operand);
     }
     variable.is_captured = 1;
-    if(variable.function != null) { record_of_function(variable.function!!).add(variable); }
+    // declared in a loop: it lives in the loop's record, a new one each pass; else in the function's
+    if(variable.loop_home != null) { variable.loop_home!!.add(variable); }
+    else if(variable.function != null) { record_of_function(variable.function!!).add(variable); }
     link_records(context.function, depth);
 }
 
@@ -109,12 +111,12 @@ def note_self_capture(context: analysis_context) : _int64 {
             if(lambda.enclosing_field != null) {
                 held := record_of_field(lambda.enclosing_field!!);
                 held.captures_self = 1;
-                if(depth > 0) { record_of_function(lambda).parent = held; }
+                if(depth > 0) { record_of_function(lambda); }       // (linked to `held` by wire_closure_records)
             }
             return depth + 1;
         }
-        held := record_of_function(outer!!);
-        if(depth > 0) { record_of_function(lambda).parent = held; }
+        record_of_function(outer!!);
+        if(depth > 0) { record_of_function(lambda); }
         depth++;
         current = outer;
     }
@@ -124,8 +126,10 @@ def note_self_capture(context: analysis_context) : _int64 {
 
 /**
  * The lambdas from the one being analysed outward, `depth` of them, each
- * take the record of the function around them; each of those functions has
- * a record, linked to the one further out.
+ * take a record of the function around them; each of those functions has
+ * a record. Which record each is handed - the function's, or the record of
+ * a loop it is written in - and how the records link to the ones further
+ * out is settled once every capture is known (`wire_closure_records`).
  */
 def link_records(start: sharp_function?, depth: _int64) {
     current : sharp_function? = start;
@@ -134,8 +138,8 @@ def link_records(start: sharp_function?, depth: _int64) {
         lambda.takes_record = 1;
         outer : sharp_function? = lambda.enclosing;
         if(outer == null) { return; }
-        held := record_of_function(outer!!);
-        if(k > 0) { record_of_function(lambda).parent = held; }
+        record_of_function(outer!!);
+        if(k > 0) { record_of_function(lambda); }
         current = outer;
     }
 }

@@ -2,6 +2,7 @@ mod backend.finalizer.generation.statements;
 
 import (
     std.io,
+    backend.types.declarations,
     backend.types.type_system,
     backend.types.typed_tree,
     backend.types.typed_tree.statements,
@@ -38,8 +39,11 @@ def generate_loop(g: generator, loop: bound_loop) {
     next : _int64 = g.b.new_label();
     finish : _int64 = g.b.new_label();
     kind : _int64 = loop.kind;
+    record : closure_record? = pass_record_of(loop);
 
     if(kind == BS_FOR) {
+        // (a `for` makes the record of its first pass before its start part: `i` lives there)
+        if(record != null) { open_loop_record(g, record!!, false); }
         for_loop := loop as bound_for;
         for(i : _int64 = 0; i < for_loop.initializers.size(); i++) { generate_statement(g, for_loop.initializers.at(i)); }
     }
@@ -54,6 +58,7 @@ def generate_loop(g: generator, loop: bound_loop) {
         g.b.jump_unless(condition, finish);
         g.b.release(condition);
     }
+    if(record != null && kind != BS_FOR) { open_loop_record(g, record!!, false); }
 
     enter_loop(g, loop, finish, next);
     generate_statement(g, loop.body);
@@ -70,6 +75,8 @@ def generate_loop(g: generator, loop: bound_loop) {
             g.b.jump(top);
         }
     } else {
+        // (the next pass of a `for` gets a record of its own, with the values this pass left, before the step)
+        if(kind == BS_FOR && record != null) { open_loop_record(g, record!!, true); }
         if(kind == BS_FOR && (loop as bound_for).step != null) {
             effect_of(g, (loop as bound_for).step!!);
         }
@@ -116,6 +123,8 @@ def generate_foreach(g: generator, loop: bound_foreach) {
     element.second = index_slot;
     element.number = element_code_of(loop.item_type);
     value : _int64 = converted(g, item, loop.item_conversion, loop.collection);
+    record : closure_record? = pass_record_of(loop);
+    if(record != null) { open_loop_record(g, record!!, false); }
     store_local(g, loop.variable, value, loop.unit, loop.node);
     g.b.release(value);         // (a conversion that made a new slot has given `item` back already)
 
@@ -130,6 +139,12 @@ def generate_foreach(g: generator, loop: bound_foreach) {
     g.b.release(one);
     g.b.jump(top);
     g.b.place(finish);
+}
+
+/** the loop's record, when a lambda captures one of its variables: made new every pass (closure_record.is_loop) */
+def pass_record_of(loop: bound_loop) : closure_record? {
+    if(loop.pass_record == null || !loop.pass_record!!.is_used()) { return null; }
+    return loop.pass_record;
 }
 
 /** a loop's body begins: `break` and `continue` inside it jump to these labels */

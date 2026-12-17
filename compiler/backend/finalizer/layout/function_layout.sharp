@@ -92,6 +92,8 @@ class function_layout {
     //  where a variable a lambda uses lives)
     record_parameter_slot : _int64 = 0 - 1;     // a lambda's hidden parameter: the closure record it was handed; -1: none
     own_record_slot : _int64 = 0 - 1;           // the slot of the closure record this function makes for itself; -1: none
+    loop_records := new list<closure_record>(); // the records of its loops that hold something (a new one each pass) ...
+    loop_record_slots := new number_list();     // ... and the slot of each
     ir : ir_function?;
     hot_part : ir_function?;            // -O: what the inliner copies in instead of `ir` - the function with its rare way
                                         //     a call (optimizer/passes/calls/split_functions.sharp); null when it has none
@@ -174,14 +176,12 @@ def name_in_executable(function: sharp_function, lambda_number: _int64) : string
 
 /**
  * The closure record a lambda is handed (its hidden last parameter, codegen.md
- * 6.12): the record of the function it is written in, or of the field whose
- * value it is written in. Null for a lambda that is handed none.
+ * 6.12): the record of the loop it is written in (one per pass), of the
+ * function it is written in, or of the field whose value it is written in.
+ * Null for a lambda that is handed none (closure_record.sharp, record_handed_to).
  */
 def handed_record(function: sharp_function) : closure_record? {
-    if(function.takes_record == 0) { return null; }
-    if(function.enclosing != null) { return function.enclosing!!.closure; }
-    if(function.enclosing_field != null) { return function.enclosing_field!!.closure; }
-    return null;
+    return record_handed_to(function);
 }
 
 /** FUNCTION_...: the kind the record says (codegen.md 3.7) */

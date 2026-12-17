@@ -189,11 +189,21 @@ def number_the_classes(layout: program_layout, walk: kept_walk, order: program_o
     }
 
     // the classes of the closure records (codegen.md 6.12), after every class the program declares
+    // (first every record learns its parent, now that every capture is known: closure_record.sharp)
     closures := new name_table<numbered>();
+    for(i : _int64 = 0; i < walk.functions.size(); i++) { wire_closure_records(walk.functions.at(i)); }
     for(i : _int64 = 0; i < walk.functions.size(); i++) {
         function := walk.functions.at(i);
         if(function.closure != null) {
             add_closure_class(layout, others, function.closure!!, "closure_" + function.full_name(), function.module, closures);
+        }
+        if(function.loop_records != null) {
+            for(j : _int64 = 0; j < function.loop_records!!.size(); j++) {
+                record := function.loop_records!!.at(j);
+                if(record.is_used()) {
+                    add_closure_class(layout, others, record, "closure_" + function.full_name() + "@loop", function.module, closures);
+                }
+            }
         }
     }
     for(i : _int64 = 0; i < walk.fields.size(); i++) {

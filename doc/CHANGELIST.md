@@ -27,6 +27,9 @@ not know the language: what can be done now, or what behaves differently.
           `string` one, as Java, C# and Kotlin do; before, the call was ambiguous.
         * A generic function's type can come from what a block passed to it returns: `deferred { return 6 * 7; }` is a
           `deferred<_int32>` without writing `<_int32>`. A block that returns nothing still needs the type written.
+        * A lambda made in a loop keeps the variables of its own pass: a variable declared in the loop, the `foreach`
+          variable and the counter of a `for` are a new variable every pass, as in Kotlin and JavaScript's `let`. Before,
+          every pass shared one variable, so four lambdas made with `value := i * 10` all gave 40.
     # Compiler
         * The build cache notices a changed `@embed` file: editing the embedded file rebuilds the program, where before the old
           contents stayed until something else changed. A generator can say which files it read (`depends_on`).

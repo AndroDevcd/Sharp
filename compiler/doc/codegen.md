@@ -2051,15 +2051,27 @@ record_slot = new_object <F's record class>           newclass R; popl record_sl
 [for every captured parameter p: record.p = slot of p]
 ```
 
+**The record of a loop** (`closure_record.is_loop`). A variable declared in a
+loop - its body, the `foreach` variable, a `for`'s counter - that a lambda
+captures lives in the loop's own record, made new at the start of EVERY PASS
+(a `while`/`do` after the condition, a `foreach` before it stores the item; a
+`for` before its start part, and then before each step a new record that
+first takes the values the pass left). Each lambda made in a pass is handed
+that pass's record, so it keeps that pass's variables, as Kotlin and
+JavaScript's `let` do. Its `@parent` is the record of the loop around it, else
+its function's record. A loop whose variables nothing captures makes none.
+Each record's `parent` is worked out once analysis is over
+(`wire_closure_records`, closure_record.sharp), when every capture is known.
+
 **Finding a record** at a use in function G. The records G can reach are its
-own (`record_slot`) and the chain through its record parameter (the last
-parameter, when `G.takes_record`): that parameter holds the record of the
-function G is written in; its `@parent` the one around that, and so on. A use
-at `depth` d of a captured variable reads it from: d = 0, G's own record; d >
-0, the record parameter, then `@parent` followed d - 1 times. `self` at depth
-d the same way, field `@self`. For a `bound_lambda.record`, the generator finds
-that record object among the ones G can reach (it is G's own or one of the
-chain) and walks there.
+own (its record and its loops' records, each in a fixed slot) and the chain
+through its record parameter (the last parameter, when `G.takes_record`): that
+parameter holds the record G was handed - its loop's or its function's; its
+`@parent` the one around that, and so on. A captured variable is read from the
+record it lives in: one of G's own, or the first record of the chain that is
+it. `self` the same way: the first record of the chain with `@self`. For the
+record a new lambda value carries, the generator finds that record object among
+the ones G can reach and walks there.
 
 **A function value.** `bound_lambda function record` and
 `bound_function_reference function`:

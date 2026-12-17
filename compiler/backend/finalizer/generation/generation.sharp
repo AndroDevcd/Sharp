@@ -148,6 +148,19 @@ class generator {
         add_own_record(function.closure);
         made.record_parameter_slot = record_parameter;
         if(function.closure != null) { made.own_record_slot = record_slots.at(record_slots.count - 1); }
+        add_loop_records(function);
+    }
+
+    /** the records of a function's loops that hold something: each a fixed slot, made anew every pass */
+    def add_loop_records(function: sharp_function) {
+        if(function.loop_records == null) { return; }
+        for(i : _int64 = 0; i < function.loop_records!!.size(); i++) {
+            record := function.loop_records!!.at(i);
+            if(!record.is_used()) { continue; }
+            add_own_record(record);
+            made.loop_records.add(record);
+            made.loop_record_slots.add(record_slots.at(record_slots.count - 1));
+        }
     }
 
     /** the hidden record parameter of a lambda that is handed one */

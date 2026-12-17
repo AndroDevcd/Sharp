@@ -350,6 +350,10 @@ def try_a_copy(layout: program_layout, callee: function_layout, slots: number_li
     made.ir = code;
     made.record_parameter_slot = callee.record_parameter_slot;
     made.own_record_slot = callee.own_record_slot;
+    for(r : _int64 = 0; r < callee.loop_records.size(); r++) {
+        made.loop_records.add(callee.loop_records.at(r));
+        made.loop_record_slots.add(callee.loop_record_slots.at(r));
+    }
     answer.copy = made;
     result.copies.add(made);
     result.analyses.add(analyses);
