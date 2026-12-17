@@ -105,8 +105,29 @@ class api_generator base generator<api> {
         filled := new list<string>();
         sends_body : bool = method == "POST" || method == "PUT" || method == "PATCH";
 
+        // a parameter that is the whole address (@address): the request goes there, as it is
+        whole : string = "";
+        foreach(parameter in function.parameters) {
+            if(!parameter.has<address>()) { continue; }
+            what : string = target.describe(parameter, function);
+            if(whole != "") {
+                code.error(target, where + " has two parameters with @address (`" + parameter.name + "` is the second): a request goes to one address");
+                return "";
+            }
+            if(!parameter.type.is_known || !parameter.type.is_text || parameter.type.is_nullable) {
+                code.error(target, what + " is @address and is a `" + parameter.type.source + "`: the address is text, and always there (not `?`)");
+                return "";
+            }
+            if(route != "") {
+                code.error(target, where + " has @address, and also the route `" + route + "`: the address is the whole of it - write @" + method + " with no route");
+                return "";
+            }
+            whole = parameter.name;
+        }
+
         lines := new list<string>();
-        lines.add(`${u}request := api_request("$method", ${generated_code.literal(route)});`);
+        if(whole != "") { lines.add(`${u}request := api_request_at("$method", $whole);`); }
+        else { lines.add(`${u}request := api_request("$method", ${generated_code.literal(route)});`); }
         only := function.find<headers>();
         if(only != null) {
             foreach(line in only!!.lines) {
@@ -146,10 +167,11 @@ class api_generator base generator<api> {
             if(as_header != null) { said++; }
             if(as_body) { said++; }
             if(as_form != null) { said++; }
-            if(said > 1) {
-                code.error(target, what + " has more than one of @path, @query, @header, @body, @form: a parameter goes to one place");
+            if(said > 1 || (said > 0 && parameter.has<address>())) {
+                code.error(target, what + " has more than one of @path, @query, @header, @body, @form, @address: a parameter goes to one place");
                 return "";
             }
+            if(parameter.has<address>()) { continue; }          // (the request was made with it)
             is_upload : bool = parameter.type.class_name == "std.net#upload" && !parameter.type.is_array;
 
             // what it is when nothing says so

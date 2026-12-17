@@ -1,6 +1,6 @@
 mod std.net;
 
-import ( std.io, std.data, std.reflect, std.di )
+import ( std.io, std.data, std.reflect, std.di, std.resilience )
 
 /**
  * A SERVER YOU TALK TO, DESCRIBED ONCE
@@ -50,6 +50,11 @@ import ( std.io, std.data, std.reflect, std.di )
  *      retry(times, wait)      try again (after `wait` ms, then twice that ...) when there is no answer
  *                              or the server says 502, 503 or 504 - only for requests that are safe
  *                              to repeat (GET, HEAD, PUT, DELETE)
+ *      retry(policy)           try again as a std.resilience policy says - its tries, its waits:
+ *                              retry(retry.times(4).exponential(200, 2, 0)) - when there is no answer
+ *                              (a timeout, a broken connection) or the status is one of
+ *      retry_statuses(codes)   (429, 500, 502, 503, 504 unless said); also only for requests safe to
+ *                              repeat. The answer says how many tries it took: `answer.attempts`
  *      before { ... }          runs on every request before it is sent (`it` is the request): add a token
  *      after { ... }           runs on every answer (`it` is the response): notice a 401
  *      log(http_log.basic)     print each request and answer: basic (one line each), headers, body
@@ -84,6 +89,8 @@ class http_service {
     private patience : _int64 = 0 - 1;
     private tries : _int64 = 1;
     private retry_wait : _int64 = 200;
+    private policy : std.resilience#retry?;
+    private busy_statuses : _int32[] = { 429, 500, 502, 503, 504 };
     private shown : _int64 = 0;
     private before_hooks : list<http_request_hook> = new list<http_request_hook>();
     private after_hooks : list<http_response_hook> = new list<http_response_hook>();
@@ -105,6 +112,17 @@ class http_service {
         if(times < 0) { times = 0; }
         tries = times + 1;
         retry_wait = wait;
+        policy = null;
+    }
+
+    /** try again as a std.resilience policy says (the header) */
+    def retry(chosen: std.resilience#retry) {
+        policy = chosen;
+    }
+
+    /** the statuses retry(policy) tries again */
+    def retry_statuses(codes: _int32[]) {
+        busy_statuses = codes;
     }
 
     def log(level: _int64) {
@@ -276,8 +294,16 @@ class http_service {
         // the program's network sends through the service's own engine when it has one; a test's network always answers itself
         through : http_engine = http.engine();
         if(engine != null && through is network_hal) { through = engine!!; }
+        // a test's network answers in place of the service's own client: the client's settings go with the request,
+        // so the test's network follows as many redirects, and waits as long, as that client would
+        if(engine != null && through != engine!! && engine!! is http_client) {
+            own := engine!! as http_client;
+            if(asked.most_redirects < 0) { asked.most_redirects = own.most_redirects; }
+            if(asked.wait < 0) { asked.wait = own.wait; }
+        }
         method : string = io_strings.to_upper(asked.method);
         repeatable : bool = method == "GET" || method == "HEAD" || method == "PUT" || method == "DELETE";
+        if(policy != null && repeatable) { return finish(by_policy(through, asked), strict); }
         attempt : _int64 = 0;
         pause : _int64 = retry_wait;
         answer : http_response? = null;
@@ -297,13 +323,49 @@ class http_service {
             if(busy && repeatable && attempt < tries) { thread.sleep(pause); pause = pause * 2; continue; }
             break;
         }
+        answer!!.attempts = attempt;
+        return finish(answer!!, strict);
+    }
 
+    /** the after hooks, then (strict) only 200 to 299 comes back */
+    private def finish(answer: http_response, strict: bool) : http_response {
         for(i : _int64 = 0; i < after_hooks.size(); i++) {
             run := after_hooks.at(i).run;
-            run(answer!!);
+            run(answer);
         }
-        if(strict) { answer!!.require_ok(); }
-        return answer!!;
+        if(strict) { answer.require_ok(); }
+        return answer;
+    }
+
+    /**
+     * Sent as the policy says: tried again on no answer and on a busy status, with the policy's waits (its
+     * sleeper: in a test with test_time() nobody waits). The last answer comes back when every try was busy.
+     */
+    private def by_policy(through: http_engine, asked: http_request) : http_response {
+        count := new counted_tries();
+        try {
+            answer : http_response = policy!!.call<http_response>({ ->
+                count.made++;
+                if(shown >= http_log.basic) { show_request(asked); }
+                started : _int64 = utc_mills().value;
+                got : http_response = through.send(asked);
+                if(shown >= http_log.basic) { show_response(got, utc_mills().value - started); }
+                if(is_busy(got.status)) { throw new busy_answer(got); }
+                return got;
+            });
+            answer.attempts = count.made;
+            return answer;
+        } catch(last: busy_answer) {
+            last.answer.attempts = count.made;
+            return last.answer;
+        }
+    }
+
+    private def is_busy(status: _int64) : bool {
+        for(i : _int64 = 0; i < sizeof(busy_statuses); i++) {
+            if(busy_statuses[i] == status) { return true; }
+        }
+        return false;
     }
 
     private def show_request(asked: http_request) {
@@ -346,4 +408,18 @@ class http_request_hook {
 class http_response_hook {
     run : (http_response)();
     http_response_hook(run: (http_response)()) { self->run = run; }
+}
+
+/** (http_service, retry(policy)) how many times a request was sent */
+class counted_tries {
+    made : _int64 = 0;
+}
+
+/** (http_service, retry(policy)) a busy status, thrown so the policy tries again; its answer is the last one when none was better */
+class busy_answer base exception {
+    answer : http_response;
+
+    busy_answer(answer: http_response) -> base("the server answered " + answer.status) {
+        self->answer = answer;
+    }
 }

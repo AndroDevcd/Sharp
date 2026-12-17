@@ -1,0 +1,91 @@
+mod suite.library.net.client_settings;
+
+import ( std, std.testing, std.io, std.net, std.net.api, std.resilience )
+
+/**
+ * std.net under test_network(): the test's network does what the program's own client would - as many
+ * redirects, as long a wait (an answer can come late: it.respond.after(ms), on the test's time) - and
+ * an @api client can send to a whole address (@address) and try again as a std.resilience policy says.
+ */
+
+@api(base_url: "https://hops.example")
+interface hops {
+    @GET("/start")
+    def start() : http_response;
+
+    @GET
+    def fetch(@address link: string) : http_response;
+}
+
+tries : _int64 = 0;
+
+tests "suite.library.net.client_settings" {
+    net : mock_network_hal;
+    before_each {
+        net = test_network();
+        tries = 0;
+    }
+
+    test "the test's network follows only as many redirects as the client would" {
+        hub := net.server("https://hops.example");
+        hub.GET("/start") { it.respond.redirect("/a"); };
+        hub.GET("/a") { it.respond.redirect("/b"); };
+        hub.GET("/b") { it.respond.redirect("/end"); };
+        hub.GET("/end") { it.respond.text("there"); };
+        expect(new hops_api().start().text()).named("a client that follows 10").should_be("there");
+        near := new hops_api();
+        own := new http_client();
+        own.most_redirects = 2;
+        near.use(own);
+        expect_throws<http_exception>() { near.start(); };
+    }
+
+    test "a late answer: it arrives on the test's time, and is a timeout for a client that waits less" {
+        hub := net.server("https://hops.example");
+        hub.GET("/start") { it.respond.after(15000).text("late"); };
+        time := test_time();
+        before : decimal = time.millis();
+        expect(new hops_api().start().text()).named("waits 30 s: it comes").should_be("late");
+        expect(time.millis() - before).named("15 s of the test's time went by").should_be(15000);
+        hasty := new hops_api();
+        hasty.timeout(10000);
+        expect_throws<http_timeout>() { hasty.start(); };
+    }
+
+    test "@address: the whole address, sent as it is" {
+        hub := net.server("https://files.example");
+        hub.GET("/help/x") { it.respond.text("found"); };
+        expect(new hops_api().fetch("https://files.example/help/x").text()).should_be("found");
+    }
+
+    test "retry(policy): busy answers are tried again with the policy's waits; attempts says how many" {
+        hub := net.server("https://hops.example");
+        hub.GET("/start") {
+            tries++;
+            if(tries < 3) { it.respond.status(503); } else { it.respond.text("ok"); }
+        };
+        time := test_time();
+        client := new hops_api();
+        client.retry(retry.times(4).exponential(200, 2, 0));
+        answer := client.start();
+        expect(answer.text()).named("the answer").should_be("ok");
+        expect(answer.attempts).named("tries").should_be(3);
+        expect(time.sleeps()).named("waits").should_be({ 200, 400 });
+    }
+
+    test "retry(policy): 429 is tried again, 404 is not, and the last answer comes back when every try was busy" {
+        hub := net.server("https://hops.example");
+        hub.GET("/start") { tries++; it.respond.status(429); };
+        test_time();
+        client := new hops_api();
+        client.retry(retry.times(3).fixed(100));
+        answer := client.start();
+        expect(answer.status).named("the last answer").should_be(429);
+        expect(answer.attempts).named("every try").should_be(3);
+
+        tries = 0;
+        hub.GET("/start") { tries++; it.respond.status(404); };
+        client.retry_statuses({ 503 });
+        expect(client.start().attempts).named("404: once").should_be(1);
+    }
+}

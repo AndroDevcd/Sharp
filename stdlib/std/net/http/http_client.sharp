@@ -62,6 +62,8 @@ class http_client : http_engine {
         headers : http_headers = asked.headers.copy_all();
         patience : _int64 = asked.wait;
         if(patience < 0) { patience = wait; }
+        limit : _int64 = asked.most_redirects;
+        if(limit < 0) { limit = most_redirects; }
 
         hops : _int64 = 0;
         while(true) {
@@ -73,8 +75,8 @@ class http_client : http_engine {
             if(!asked.redirects || !is_redirect || link == null) { return answer; }
 
             hops++;
-            if(hops > most_redirects) {
-                throw new http_exception("" + asked.method + " " + asked.address + ": more than " + most_redirects
+            if(hops > limit) {
+                throw new http_exception("" + asked.method + " " + asked.address + ": more than " + limit
                     + " redirects (the last one to " + link!! + ")");
             }
             next : url = where.resolve(link!!);

@@ -43,6 +43,18 @@ not know the language: what can be done now, or what behaves differently.
           gave (`input("yes\n")`). The program's code does not change.
         * Under `test_time()` a thread's `sleep` - and so every wait `std.resilience` makes between tries - is over at once
           and moves the test's time by its length; every sleep and delay is written down: `time.sleeps()`.
+        * `thread.sleep_real(ms)` waits in real time also under a test's time: for loops that look again and again (the
+          library's own polls use it), where `thread.sleep` is a wait the program means.
+        * `test_network()` does what the program's client would: an @api client or http_service with its own
+          `http_client` gets as many redirects followed (`most_redirects`) and waits as long (`wait`) as that client.
+          A route can answer late, `it.respond.after(15000).text("late")`: on the test's time, and an `http_timeout` for
+          a request that waits less - nobody waits for real.
+        * @api: `@address` in front of a parameter sends the request to that whole address as it is (no base_url in front,
+          nothing encoded): `@GET def fetch(@address link: string) : http_response;`. `@GET` and the others may be
+          written without a route.
+        * An @api client or http_service can `retry(policy)` with a std.resilience policy (its tries, its waits - so a
+          test's time makes them instant): it tries again on a timeout, a broken connection and the statuses of
+          `retry_statuses(...)` (429, 500, 502, 503, 504 unless said). `answer.attempts` says how many tries it took.
         * `json.value_of` (and with it `expect(list).should_be(...)`) of a list of plain numbers - `list<_int64>`,
           `list<decimal>` - crashed the program; it gives the numbers.
         * `exit(code)` inside a test ends the test, not the whole run: it throws a `program_exit`, and

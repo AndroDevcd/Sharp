@@ -43,6 +43,8 @@ import ( std.io, std.data, std.net )
  *      @query("page") or @query    `?page=...`; one that may be null is left out when it is
  *      @header("X-Token")      a header of this request; left out when null
  *      @body                   the body, as JSON
+ *      @address                the WHOLE address, sent as it is: `@GET def fetch(@address link: string)` -
+ *                              nothing added in front, nothing encoded (a function with it has no route)
  *      no annotation           named like a `{...}` of the route: that part of the route. A class with
  *                              @json on POST, PUT or PATCH: the body. Anything else: a query value
  *                              under the parameter's name
@@ -118,12 +120,12 @@ import ( std.io, std.data, std.net )
 /** in front of an interface: the class that talks to the server is written for it (`<interface>_api`, or `name`) */
 annotation api(name: string = "", base_url: string = "") on interface
 
-annotation GET(route: string) on function
-annotation POST(route: string) on function
-annotation PUT(route: string) on function
-annotation PATCH(route: string) on function
-annotation DELETE(route: string) on function
-annotation HEAD(route: string) on function
+annotation GET(route: string = "") on function
+annotation POST(route: string = "") on function
+annotation PUT(route: string = "") on function
+annotation PATCH(route: string = "") on function
+annotation DELETE(route: string = "") on function
+annotation HEAD(route: string = "") on function
 
 /** this parameter fills `{name}` of the route (without a name: the parameter's own) */
 annotation path(name: string = "") on param
@@ -133,6 +135,8 @@ annotation query(name: string = "") on param
 annotation header(name: string) on param
 /** this parameter is the body of the request, as JSON */
 annotation body on param
+/** the whole address of the request, sent as it is (no base_url in front of it, nothing encoded): `@GET def fetch(@address link: string)` */
+annotation address on param
 /**
  * This parameter is the field `name` of a web form (without a name: the parameter's own): text, a
  * number, bool or an enum - or a std.net#upload, a file sent with the form. A request with an
@@ -205,6 +209,10 @@ class api_client {
     def timeout(milliseconds: _int64) { service.timeout(milliseconds); }
     /** try again when there is no answer or the server is busy (http_service.retry) */
     def retry(times: _int64, wait: _int64) { service.retry(times, wait); }
+    /** try again as a std.resilience policy says: its tries, its waits (http_service.retry) */
+    def retry(policy: std.resilience#retry) { service.retry(policy); }
+    /** the statuses tried again (429, 500, 502, 503, 504 unless said) */
+    def retry_statuses(codes: _int32[]) { service.retry_statuses(codes); }
     /** print each request and answer: http_log.basic, headers, body */
     def log(level: _int64) { service.log(level); }
     /** send through another engine: a client with other settings */
@@ -232,6 +240,13 @@ class api_client {
             throw new illegal_state_exception("this client has no address: say @api(base_url: \"https://...\") at the interface, or call base_url(\"https://...\") on the client before its first request");
         }
         return service.request(method, route);
+    }
+
+    /** a request to a whole address, sent as it is (`@address`): no base_url in front of it */
+    def api_request_at(method: string, address: string) : http_request {
+        made : http_request = service.request(method, "");
+        made.address = address;
+        return made;
     }
 
     /** send it through the interceptors: the answer, whatever its status */
