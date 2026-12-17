@@ -695,6 +695,7 @@ all 2 tests passed
 | `test_console()` | What `println` and `eprintln` print is kept for the test to read, and `read_line` reads what the test gave. |
 | `test_processes()` | `@child_process` classes run inside the test. No process is started. |
 | `test_ipc()` | The test plays the other programs an `@ipc` client talks to. No socket is opened. |
+| `test_dispatchers()` | `dispatchers.io()`, `default_pool()` and a plain `launch { }` hold their work until the test runs it. |
 
 [`examples/testing`](examples/testing) has longer programs, the network one among them.
 

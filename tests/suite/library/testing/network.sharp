@@ -1,6 +1,6 @@
 mod suite.library.testing.network;
 
-import ( std.testing, std.io, std.net, std.data )
+import ( std.testing, std.io, std.net, std.data, std.resilience )
 
 /**
  * std.testing - test_network(): pretend servers (mock_http_server; in a route
@@ -242,7 +242,7 @@ tests "suite.library.testing.network" {
                 else { it.respond.json(a_user("ann", "third time")); }
             };
             patient := new github();
-            patient.retry(3, 1);
+            patient.retry(retry.times(4).exponential(1, 2, 0));
             expect(patient.user("ann").name).should_be("third time");
             expect(tries.size()).should_be(3);
         }

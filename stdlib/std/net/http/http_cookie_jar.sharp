@@ -300,7 +300,7 @@ class jar_http : http_engine {
             request.headers = headers.copy_all();
             if(body != null && method != "GET" && method != "HEAD") { request.body(body!!, headers.find_or("Content-Type", "application/octet-stream")); }
             request.follow_redirects(false);
-            if(asked.wait >= 0) { request.timeout(asked.wait); }
+            if(asked.wait >= 0) { request.silence_timeout(asked.wait); }
             stored : string = jar.header_for(where);
             if(sizeof(stored.data) > 0) {
                 own : string? = headers.find("Cookie");

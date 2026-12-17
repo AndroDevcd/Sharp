@@ -65,9 +65,16 @@ class http_client : http_engine {
         limit : _int64 = asked.most_redirects;
         if(limit < 0) { limit = most_redirects; }
 
+        started : _int64 = nano_time().value as _int64;
         hops : _int64 = 0;
         while(true) {
-            answer : http_response = exchange(where, method, headers, body, patience);
+            // (the time limit is for the whole request, its redirects included)
+            left : _int64 = 0;
+            if(asked.time_limit > 0) {
+                left = asked.time_limit - (nano_time().value as _int64 - started) / 1000000;
+                if(left <= 0) { throw new http_timeout("" + asked.method + " " + where.to_string()!! + ": no whole answer within " + asked.time_limit + " ms"); }
+            }
+            answer : http_response = exchange(where, method, headers, body, patience, left);
             answer.address = where.to_string()!!;
             status : _int64 = answer.status;
             is_redirect : bool = status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
@@ -117,7 +124,7 @@ class http_client : http_engine {
         return found;
     }
 
-    private def exchange(where: url, method: string, headers: http_headers, body: _int8[]?, patience: _int64) : http_response {
+    private def exchange(where: url, method: string, headers: http_headers, body: _int8[]?, patience: _int64, limit: _int64) : http_response {
         via : http_proxy? = proxy_for(where);
         if(via != null && !where.is_secure() && sizeof(via!!.authorization().data) > 0 && !headers.has("Proxy-Authorization")) {
             headers = headers.copy_all();
@@ -133,6 +140,7 @@ class http_client : http_engine {
             if(line == null) { line = open(where); }
             try {
                 line!!.set_timeout(patience);
+                line!!.set_deadline(limit);
                 line!!.wire.write(message, sizeof(message));
                 answer : http_response = read_answer(line!!, method);
                 if(line!!.reusable && keep) { give_back(line!!); }
@@ -140,6 +148,7 @@ class http_client : http_engine {
                 return answer;
             } catch(late: socket_timeout) {
                 line!!.close();
+                if(limit > 0) { throw new http_timeout(method + " " + where.to_string()!! + ": no whole answer within the time limit, or silent for " + patience + " ms"); }
                 throw new http_timeout(method + " " + where.to_string()!! + ": the server did not answer within " + patience + " ms");
             } catch(broken: socket_exception) {
                 line!!.close();

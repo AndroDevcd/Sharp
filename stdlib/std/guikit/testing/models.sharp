@@ -25,7 +25,7 @@ import (
  * What a test cannot do by itself is wait for work the model starts on another
  * thread. Three words are for that:
  *
- *      test_dispatcher()       a dispatcher that holds the work it is given until the test runs it
+ *      test_dispatcher()       a dispatcher that holds the work it is given until the test runs it (std.testing)
  *      run_work()              run all of it now, and everything on_main handed back, until nothing is left
  *      watching(state)         write down every value a state takes, to check them afterwards
  *
@@ -57,8 +57,7 @@ import (
  *      }
  *
  *      test "loading shows the tasks, and is busy meanwhile" {
- *          work := test_dispatcher();
- *          provide<coroutine_dispatcher>() { return work; };
+ *          test_dispatcher();                              // what provide<coroutine_dispatcher>() gives, for this test
  *
  *          model := new tasks_model();
  *          seen := watching(model.busy);
@@ -91,37 +90,6 @@ import (
  */
 
 /**
- * A dispatcher for tests: the work it is given is kept, not started, until
- * run_work() - which runs it on the thread that made the dispatcher, the
- * test's. Made with test_dispatcher().
- */
-stable class held_dispatcher : coroutine_dispatcher, holding_dispatcher {
-    private owner : thread;
-
-    /** the work every test dispatcher has been given and that has not run yet, in the order it was given */
-    static waiting : list<job> = new list<job>();
-
-    held_dispatcher() {
-        owner = thread.current();
-    }
-
-    /** the thread that made this dispatcher: where its work runs once run_work() starts it */
-    override def select_thread() : thread? {
-        return owner;
-    }
-
-    /** keep a piece of work for run_work() */
-    override def hold(coroutine: job) {
-        waiting.add(coroutine);
-    }
-}
-
-/** a dispatcher that holds the work it is given until run_work() - hand it to the code under test with provide<...>() */
-def test_dispatcher() : coroutine_dispatcher {
-    return new held_dispatcher();
-}
-
-/**
  * Run everything that is waiting: the work given to test dispatchers, in the
  * order it was started, and what on_main handed back to the main thread - and
  * whatever those start in turn, until nothing is left. When the test has a
@@ -131,25 +99,12 @@ def test_dispatcher() : coroutine_dispatcher {
  * fails the test after ten seconds.
  */
 def run_work() {
-    began : decimal = nano_time().value;
     while(true) {
         // what was handed back to the main thread so far (it may start more work)
         handed_back : _int64 = main_queue.run_waiting();
-        if(held_dispatcher.waiting.size() == 0) {
+        // the piece of work that was given first: started now, and waited for (std.testing)
+        if(!held_dispatcher.run_next()) {
             if(handed_back == 0) { break; }
-            continue;
-        }
-
-        // the piece of work that was given first: started now, and waited for
-        next : job = held_dispatcher.waiting.at(0);
-        held_dispatcher.waiting.remove_at(0);
-        start_held(next);
-        while(!next.is_completed()) {
-            delay(1);                               // the test's thread turns to the work
-            if(nano_time().value - began > 10000000000) {
-                fail_test("run_work(): after ten seconds there is still work that has not finished "
-                        + "(does it wait for something that never comes, or loop for ever?)");
-            }
         }
     }
     if(test_screen.host != null) {

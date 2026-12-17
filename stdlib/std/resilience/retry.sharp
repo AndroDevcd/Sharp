@@ -102,7 +102,7 @@ enum retry_jitter {
  * TIME is a `clock` (for max_elapsed) and a `sleeper` (for the waits); `use_clock` and `use_sleeper` let a test run a whole
  * backoff without waiting. The random numbers are a seeded_random (`seed(n)` makes the jitter repeat).
  *
- * LIMITS. A try that hangs is not interrupted (wrap it in timeout_guard). Retrying something that is not safe to repeat (a payment) is
+ * LIMITS. A try that hangs is only stopped with per_try(ms) (each try at most ms, on a thread of its own as with timeout_guard). Retrying something that is not safe to repeat (a payment) is
  * the caller's decision: `retry_if` is where to say so. A policy is not thread safe while it is being configured; once set up, `call` may be used by
  * several threads (each call has its own count; the jitter's random source is locked).
  */
@@ -115,6 +115,7 @@ class retry {
     private jitter_kind : retry_jitter = retry_jitter.none;
     private accepts : (throwable)(bool)? = null;
     private elapsed_limit : _int64 = 0;
+    private try_limit : _int64 = 0;
     private hook : (retry_event)()? = null;
     private time_source : clock = system_clock.instance;
     private pauser : sleeper = new thread_sleeper();
@@ -169,6 +170,20 @@ class retry {
     /** give up when the waits would take the whole thing past this many milliseconds (0: no limit) */
     def max_elapsed(milliseconds: _int64) : self { elapsed_limit = milliseconds; return self; }
 
+    /**
+     * Each try may take at most this many milliseconds in all (0: no limit). In call() and run() a try that
+     * runs out is abandoned as timeout_guard abandons one (it runs on a thread of its own) and counts as a
+     * failure, timeout_exception; an http_service or @api client gives the limit to the request instead.
+     */
+    def per_try(milliseconds: _int64) : self {
+        check_wait(milliseconds);
+        try_limit = milliseconds;
+        return self;
+    }
+
+    /** the limit of one try in milliseconds (per_try), 0 when there is none */
+    def per_try_limit() : _int64 { return try_limit; }
+
     /** told before each wait */
     def on_retry(told: (retry_event)()) : self { hook = told; return self; }
 
@@ -216,12 +231,22 @@ class retry {
 
     /** run `work` with this policy and give its value */
     def call<t>(work: ()(t)) : t {
+        return tried<t>(work, try_limit > 0);
+    }
+
+    /** as call, for work that keeps the per_try limit itself (an http request does): it is not put on a thread */
+    def call_keeping_limit<t>(work: ()(t)) : t {
+        return tried<t>(work, false);
+    }
+
+    private def tried<t>(work: ()(t), guarded: bool) : t {
         started : _int64 = now_ms();
         previous : _int64 = first_wait;
         attempt : _int64 = 0;
         while(true) {
             attempt++;
             try {
+                if(guarded) { return timeout_guard.call<t>(try_limit, work); }
                 return work();
             } catch(problem: throwable) {
                 if(attempt >= max_tries) { throw problem; }

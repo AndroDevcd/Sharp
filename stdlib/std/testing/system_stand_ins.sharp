@@ -31,6 +31,7 @@ import (
  *      con := test_console();              what is printed is kept, input is given mock_console_hal
  *      procs := test_processes();          @child_process classes run in the test  mock_processes
  *      ipc := test_ipc();                  other programs (@ipc) are the test's    mock_ipc
+ *      work := test_dispatchers();         io() and default_pool() hold their work test_dispatcher_set (dispatchers.sharp)
  *      store := test_keystone();           Keystone databases live in memory       mock_keystone_engine
  *
  * Each is a provide<...>() of the library's own stand-in (std.di): it ends
@@ -339,6 +340,29 @@ def test_ipc() : mock_ipc {
     ipc := new mock_ipc();
     provide<mock_ipc>() { return ipc; };
     return ipc;
+}
+
+/** a dispatcher that holds the work it is given until run_work(); it is also what a test's provide<coroutine_dispatcher>() gives */
+def test_dispatcher() : held_dispatcher {
+    only_in_a_test("test_dispatcher()");
+    held := new held_dispatcher();
+    provide<coroutine_dispatcher>() { return held; };
+    return held;
+}
+
+/**
+ * The shared dispatchers, for this test: dispatchers.io() and default_pool()
+ * (and so a launch { } that names none) hold their work until run(), or are
+ * the dispatchers the test says. Called again in the same test, it gives the
+ * same one.
+ */
+def test_dispatchers() : test_dispatcher_set {
+    only_in_a_test("test_dispatchers()");
+    there := replacements.find<dispatcher_stand_ins>();
+    if(there != null && there!! is test_dispatcher_set) { return there!! as test_dispatcher_set; }
+    made := new test_dispatcher_set(new held_dispatcher());
+    provide<dispatcher_stand_ins>() { return made as dispatcher_stand_ins; };
+    return made;
 }
 
 /**

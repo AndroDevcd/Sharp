@@ -126,8 +126,9 @@ class api_generator base generator<api> {
         }
 
         lines := new list<string>();
-        if(whole != "") { lines.add(`${u}request := api_request_at("$method", $whole);`); }
-        else { lines.add(`${u}request := api_request("$method", ${generated_code.literal(route)});`); }
+        called : string = generated_code.literal(function.name);
+        if(whole != "") { lines.add(`${u}request := api_request_at("$method", $whole, $called);`); }
+        else { lines.add(`${u}request := api_request("$method", ${generated_code.literal(route)}, $called);`); }
         only := function.find<headers>();
         if(only != null) {
             foreach(line in only!!.lines) {

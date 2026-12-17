@@ -1,0 +1,49 @@
+mod suite.library.testing.dispatchers;
+
+import ( std, std.di, std.testing, std.io, std.io.coroutines )
+
+/**
+ * std.testing - test_dispatchers() holds the work of the shared dispatchers (code that picks
+ * dispatchers.io() itself), or makes them the dispatchers the test says; test_dispatcher() is a
+ * held dispatcher for code that is given one (std.di).
+ */
+
+ran : list<string> = new list<string>();
+
+tests "suite.library.testing.dispatchers" {
+    before_each {
+        ran = new list<string>();
+    }
+
+    test "test_dispatchers(): io(), default_pool() and a plain launch hold their work until run()" {
+        work := test_dispatchers();
+        launch_on(dispatchers.io(), { -> ran.add("io"); });
+        launch_on(dispatchers.default_pool(), { -> ran.add("pool"); });
+        launch { ran.add("plain"); };
+        expect(ran.size()).named("before run()").should_be(0);
+        work.run();
+        expect(ran).named("after run(), in order").should_be({ "io", "pool", "plain" });
+    }
+
+    test "test_dispatchers(): the test says which dispatcher each shared one is, and a second call gives the same set" {
+        one := dispatchers.unconfined();
+        test_dispatchers().io(one);
+        expect_true(dispatchers.io() == one);
+        expect_true(test_dispatchers().io_stand_in == one);
+        held := test_dispatcher();
+        test_dispatchers().default_pool(held);
+        launch_on(dispatchers.default_pool(), { -> ran.add("held"); });
+        expect(ran.size()).named("held").should_be(0);
+        held.run_work();
+        expect(ran).named("after run_work()").should_be({ "held" });
+    }
+
+    test "test_dispatcher(): provides itself and holds its work until run_work()" {
+        held := test_dispatcher();
+        expect_true(replacements.find<coroutine_dispatcher>() == held);
+        launch_on(held, { -> ran.add("first"); launch { ran.add("started by it"); }; });
+        expect(ran.size()).named("before").should_be(0);
+        held.run_work();
+        expect(ran).named("after, with what it started").should_be({ "first", "started by it" });
+    }
+}

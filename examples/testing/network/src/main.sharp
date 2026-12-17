@@ -4,7 +4,8 @@ import (
     std.testing,
     std.io,
     std.net,
-    std.data
+    std.data,
+    std.resilience
 )
 
 /**
@@ -44,7 +45,7 @@ class github base http_service {
         base_url("https://api.github.com");
         header("Accept", "application/vnd.github+json");
         before { it.bearer(token); };
-        retry(2, 1);
+        retry(retry.times(3).exponential(1, 2, 0));
     }
 
     def repo(owner: string, name: string) : repo? {

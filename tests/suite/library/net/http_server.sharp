@@ -442,6 +442,6 @@ tests "suite.library.net.http_server" {
         server!!.stop();
         expect_false(server!!.is_running());
         http.use(new http_client());                // (no kept connection to the server that stopped)
-        expect_throws<http_exception>() { http.GET(root + "/hello") { it.timeout(1000); }; };
+        expect_throws<http_exception>() { http.GET(root + "/hello") { it.silence_timeout(1000); }; };
     }
 }

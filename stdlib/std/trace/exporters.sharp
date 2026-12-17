@@ -327,7 +327,7 @@ class otlp_http_exporter : span_exporter {
         text : string = body_for(batch).to_string()!!;
         answer := http.POST(endpoint, { it ->
             it.body(text, "application/json");
-            it.timeout(wait_ms);
+            it.silence_timeout(wait_ms);
             for(i : _int64 = 0; i < extra_headers.size(); i++) { it.header(extra_headers.name_at(i), extra_headers.value_at(i)); }
         });
         if(!answer.ok()) {

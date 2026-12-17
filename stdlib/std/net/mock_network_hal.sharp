@@ -175,6 +175,7 @@ class mock_network_hal : http_engine, network_system {
         if(limit < 0) { limit = MOST_REDIRECTS; }
         patience : _int64 = request.wait;
         if(patience < 0) { patience = PATIENCE; }
+        if(request.time_limit > 0 && request.time_limit < patience) { patience = request.time_limit; }
         hops : _int64 = 0;
         while(true) {
             answer : http_response = answer_one(where, method, headers, body, patience);

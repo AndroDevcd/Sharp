@@ -1,6 +1,6 @@
 mod suite.library.net.http;
 
-import ( std.testing, std.io, std.net, std.data, std.compress )
+import ( std.testing, std.io, std.net, std.data, std.compress, std.resilience )
 
 /**
  * std.net: the HTTP client (http, http_client, http_service, the pretend server of a test, url,
@@ -403,9 +403,9 @@ tests "suite.library.net.http" {
             http.GET(root + "/stale");
             expect(http.GET(root + "/hello").text()).should_be("hello");
         }
-        test "a server that is silent too long" { expect_throws<http_timeout>() { http.GET(root + "/slow") { it.timeout(150); }; }; }
+        test "a server that is silent too long" { expect_throws<http_timeout>() { http.GET(root + "/slow") { it.silence_timeout(150); }; }; }
         test "the client works after a timeout" {
-            expect_throws<http_timeout>() { http.GET(root + "/slow") { it.timeout(150); }; };
+            expect_throws<http_timeout>() { http.GET(root + "/slow") { it.silence_timeout(150); }; };
             expect(http.GET(root + "/hello").text()).should_be("hello");
         }
         test "an answer that is not HTTP" {
@@ -446,7 +446,7 @@ tests "suite.library.net.http" {
         }
         test "service: 503 after the retries" {
             staff := new people(port);
-            staff.retry(2, 10);
+            staff.retry(retry.times(3).exponential(10, 2, 0));
             expect(failed_status() { staff.busy(); }).should_be(503);
         }
         test "service: a word of the block outside a block" { expect_throws<illegal_state_exception>() { new people(port).path("id", 1); }; }

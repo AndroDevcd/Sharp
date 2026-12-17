@@ -3,7 +3,8 @@ mod main;
 import (
     std.io,
     std.net,
-    std.data
+    std.data,
+    std.resilience
 )
 
 // HTTP: ask GitHub about a repository - once in one line, once through a
@@ -32,8 +33,8 @@ class github base http_service {
     github() {
         base_url("https://api.github.com");
         header("Accept", "application/vnd.github+json");
-        timeout(10000);
-        retry(2, 300);                                  // again when there is no answer, or GitHub is busy
+        silence_timeout(10000);
+        retry(retry.times(3).exponential(300, 2, 0));   // again when there is no answer, or GitHub is busy
     }
 
     def repo(owner: string, name: string) : repo? {
@@ -58,7 +59,7 @@ def main() {
         // ---- one request, in one line
         answer := http.GET("https://api.github.com/repos/torvalds/linux") {
             it.header("Accept", "application/vnd.github+json");
-            it.timeout(10000);
+            it.silence_timeout(10000);
         };
         println("GET /repos/torvalds/linux: " + answer.status + " " + answer.reason);
         if(answer.ok()) {

@@ -1,6 +1,6 @@
 mod std.io.coroutines;
 
-import ( std.io )
+import ( std.io, std.di )
 
 /**
  * dispatchers - the ready made coroutine dispatchers.
@@ -41,6 +41,8 @@ class dispatchers {
      * coroutine. Kotlin: Dispatchers.Default
      */
     static def default_pool() : coroutine_dispatcher {
+        chosen := replacements.find<dispatcher_stand_ins>();
+        if(chosen != null && chosen!!.default_stand_in != null) { return chosen!!.default_stand_in!!; }
         return shared_pool();
     }
 
@@ -102,6 +104,8 @@ class dispatchers {
      * Kotlin: Dispatchers.IO
      */
     static def io() : coroutine_dispatcher {
+        chosen := replacements.find<dispatcher_stand_ins>();
+        if(chosen != null && chosen!!.io_stand_in != null) { return chosen!!.io_stand_in!!; }
         result : pool_dispatcher? = null;
         lock(guard) {
             if(io_pool == null) {
@@ -177,4 +181,13 @@ class dispatchers {
         }
         return result!!;
     }
+}
+
+/**
+ * What io() and default_pool() are while a test says (std.testing: test_dispatchers());
+ * null: the real one.
+ */
+class dispatcher_stand_ins {
+    io_stand_in : coroutine_dispatcher? = null;
+    default_stand_in : coroutine_dispatcher? = null;
 }

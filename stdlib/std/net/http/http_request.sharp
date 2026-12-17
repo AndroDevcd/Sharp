@@ -37,15 +37,18 @@ import ( std.io, std.data )
  *      part(name, file, type)      a file, sent with its name and what it is ("image/jpeg")
  *
  * OTHER
- *      timeout(milliseconds)   give up when the server is silent for this long
+ *      silence_timeout(ms)     give up when the server is silent for this long (a server that keeps
+ *                              sending a little never runs out of it: `time_limit` is for the whole)
  *      follow_redirects(false) hand back a "go there instead" answer as it is
  */
 class http_request {
     method : string = "GET";
     address : string = "";
     headers : http_headers = new http_headers();
-    /** milliseconds; below 0: what the client has set */
+    /** milliseconds the server may be silent; below 0: what the client has set */
     wait : _int64 = 0 - 1;
+    /** milliseconds the whole exchange may take, every byte of the answer included; 0: no limit (retry(...).per_try sets it) */
+    time_limit : _int64 = 0;
     redirects : bool = true;
     /** how many "go there instead" answers are followed; below 0: what the client has set */
     most_redirects : _int64 = 0 - 1;
@@ -257,7 +260,7 @@ class http_request {
 
     // ================================================================ other
 
-    def timeout(milliseconds: _int64) : http_request {
+    def silence_timeout(milliseconds: _int64) : http_request {
         wait = milliseconds;
         return self;
     }

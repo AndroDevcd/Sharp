@@ -201,6 +201,10 @@ def start_coroutine(coroutine: job, owner: job?, where: coroutine_dispatcher?) :
     p := parent_job!!;
 
     placer := where;
+    if(placer == null && global_scope.is_root(p)) {
+        // a top level coroutine: the shared pool asked for each time (a test may have put its own in place: std.testing test_dispatchers())
+        placer = dispatchers.default_pool();
+    }
     if(placer == null) {
         placer = p.dispatcher;
     }

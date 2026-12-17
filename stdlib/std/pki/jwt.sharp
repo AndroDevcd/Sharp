@@ -479,7 +479,7 @@ class jwks_client {
         try {
             asked := new http_request("GET", address);
             asked.header("Accept", "application/json, application/jwk-set+json");
-            asked.timeout(timeout);
+            asked.silence_timeout(timeout);
             answer = engine.send(asked);
         } catch(e: exception) {
             throw new token_exception("key", "fetching " + address + " failed: " + e.get_message());

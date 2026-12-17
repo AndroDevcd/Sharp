@@ -21,6 +21,11 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+- An `@api` function with `@address` no longer needs a `base_url`: the request goes to the address exactly as given. A route function without a `base_url`, and an `@address` that is not a whole `http://` or `https://` address, now throw errors that name the function.
+- `retry(...).per_try(ms)` limits each try to that many milliseconds in all; on an `@api` client or `http_service`, a try that runs out is a timeout and is tried again like one. An `http_exception` (and so `http_timeout`) now says how many tries were made in `attempts`.
+- `retry(times, wait)` on `http_service` and `@api` clients is deprecated: `retry(policy)` is the one way to retry.
+- `timeout(ms)` on `http_request`, `http_service` and `@api` clients is now `silence_timeout(ms)`, which says what it limits: how long the server may be silent, not how long a request may take.
+- `test_dispatchers()` in std.testing holds the work of `dispatchers.io()`, `dispatchers.default_pool()` and a plain `launch { }` until the test runs it, or makes each of them a dispatcher the test chooses; `test_dispatcher()` moved from std.guikit.testing to std.testing, provides itself, and has `run_work()`.
 
 ##### Version 0.7.9 (December 17, 2026)
     # Language

@@ -85,7 +85,7 @@ import ( std.io, std.data, std.net )
  *      client.base_url("https://staging.example.com");     // where the server is, when the annotation does not
  *                                                          // say or another one is meant; once for a client
  *      client.header("X-App", "shop");   client.bearer(token);   client.basic(user, password);
- *      client.timeout(5000);             client.retry(2, 200);   client.log(http_log.basic);
+ *      client.silence_timeout(5000);     client.retry(retry.times(3).per_try(10000));   client.log(http_log.basic);
  *      client.add_interceptor { call ->
  *          call.request.header("Authorization", token);    // before the request goes out
  *          answer := call.proceed();                       // send it (or the next interceptor)
@@ -205,9 +205,13 @@ class api_client {
     def header(name: string, value: string) { service.header(name, value); }
     def bearer(token: string) { service.bearer(token); }
     def basic(user: string, password: string) { service.basic(user, password); }
-    /** how long a request of this client may take, in milliseconds */
-    def timeout(milliseconds: _int64) { service.timeout(milliseconds); }
-    /** try again when there is no answer or the server is busy (http_service.retry) */
+    /**
+     * How long the server may be SILENT, in milliseconds: a server that keeps sending a little never
+     * runs out of it. A limit on a whole try is retry(retry.times(n).per_try(ms)).
+     */
+    def silence_timeout(milliseconds: _int64) { service.silence_timeout(milliseconds); }
+    /** try again when there is no answer or the server says 502, 503 or 504 (http_service.retry) */
+    @deprecated("retry(retry.times(times + 1).exponential(wait, 2, 0)): one way to retry")
     def retry(times: _int64, wait: _int64) { service.retry(times, wait); }
     /** try again as a std.resilience policy says: its tries, its waits (http_service.retry) */
     def retry(policy: std.resilience#retry) { service.retry(policy); }
@@ -234,19 +238,22 @@ class api_client {
         service.base_url(address);
     }
 
-    /** a request for a route of this client */
-    def api_request(method: string, route: string) : http_request {
-        if(!service.has_base_url() && !io_strings.starts_with(route, "http://") && !io_strings.starts_with(route, "https://")) {
-            throw new illegal_state_exception("this client has no address: say @api(base_url: \"https://...\") at the interface, or call base_url(\"https://...\") on the client before its first request");
+    /** a request for a route of `function` (its name, for the error): the client must have a base_url */
+    def api_request(method: string, route: string, function: string) : http_request {
+        if(!service.has_base_url()) {
+            throw new illegal_state_exception(function + "() has the route \"" + route
+                + "\" and this client has no base_url: give it one with base_url(...) or @api(base_url = \"...\")");
         }
         return service.request(method, route);
     }
 
-    /** a request to a whole address, sent as it is (`@address`): no base_url in front of it */
-    def api_request_at(method: string, address: string) : http_request {
-        made : http_request = service.request(method, "");
-        made.address = address;
-        return made;
+    /** a request to a whole address, sent as it is (`@address`): base_url is not needed or used */
+    def api_request_at(method: string, address: string, function: string) : http_request {
+        if(!io_strings.starts_with(address, "http://") && !io_strings.starts_with(address, "https://")) {
+            throw new illegal_argument_exception(function + "(): `" + address
+                + "` is not a whole address (it must start with http:// or https://)");
+        }
+        return service.request_at(method, address);
     }
 
     /** send it through the interceptors: the answer, whatever its status */

@@ -288,7 +288,7 @@ tests "suite.library.net.api" {
 
     test "a client without an address says so at its first request; its class has the name the annotation gives" {
         fresh := new shop_client();
-        expect(problem_of({ -> fresh.ping(); })).should_contain("has no address");
+        expect(problem_of({ -> fresh.ping(); })).should_contain("has no base_url");
         store := net.server("https://shop.test");
         store.GET("/ping") { it.respond.text("pong"); };
         fresh.base_url("https://shop.test");
